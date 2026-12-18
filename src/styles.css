@@ -2,3 +2,18 @@
 @media(max-width:380px){.dashboard-header{padding:8px 9px;gap:6px}.brand-symbol{width:27px;height:27px}.brand-copy h1{font-size:16px}.brand-copy span{font-size:8px}.header-right{gap:6px}.time-block strong{font-size:10px}.time-label,.usage-label{font-size:6px}.menu-trigger{width:28px;height:28px}.dashboard-content{padding:7px 7px;gap:6px}.overview-section,.performance-section{padding:6px}.kpi-grid{gap:4px}.kpi-card{height:45px}.kpi-card strong{font-size:8px}.chart-area{height:128px}.sku-grid{gap:5px}.sku-panel{padding:5px}.sku-row{height:21px}.sku-name,.sku-row strong{font-size:6.5px}}
 @media(min-width:600px){.dashboard-content{padding:16px;gap:12px}.overview-section,.performance-section{padding:13px}.kpi-card{height:62px}.kpi-card span{font-size:9px}.kpi-card strong{font-size:13px}.chart-area{height:190px}.bar-chart{gap:5px}.bar-value{font-size:7px}.bar-day{font-size:8px}.sku-panel{padding:10px}.sku-row{height:29px}.sku-name,.sku-row strong{font-size:9px}.sku-heading h2{font-size:10px}}
 @media(max-height:740px) and (max-width:600px){.dashboard-header{height:66px}.dashboard-content{gap:5px;padding-top:5px}.overview-section,.performance-section{padding:5px}.section-heading{margin-bottom:4px}.kpi-card{height:41px}.chart-area{height:112px}.sku-row{height:19px}.dashboard-footer{height:23px}}
+
+.login-screen{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:16px;background:linear-gradient(145deg,#edf3f9,#f7f9fc)}
+.login-card{width:min(100%,360px);background:#fff;border:1px solid #e1e9f2;border-radius:14px;padding:24px 20px;display:grid;gap:10px;box-shadow:0 12px 36px #173b6018}
+.login-mark{width:46px;height:46px;border-radius:12px;background:#eaf2fa;color:#1c639e;display:grid;place-items:center;margin:0 auto 2px}
+.login-card h1{font-size:18px;text-align:center;margin:0;color:#183b5e}
+.login-card>p{font-size:9px;text-align:center;color:#75869a;margin:0 0 10px}
+.login-card>label:not(.show-password){font-size:9px;font-weight:700;color:#344b63;margin-top:4px}
+.login-card>input{width:100%;height:40px;border:1px solid #d8e2ed;border-radius:7px;padding:0 10px;font-size:10px;outline:none;background:#fbfcfe;color:#1d344d}
+.login-card>input:focus{border-color:#347db5;box-shadow:0 0 0 2px #347db51c}
+.show-password{display:flex;align-items:center;gap:6px;font-size:8px;color:#5e7084}
+.show-password input{accent-color:#1d659e}
+.login-submit{height:40px;border:0;border-radius:7px;background:#195d94;color:white;font-size:10px;font-weight:700;margin-top:4px}
+.login-submit:disabled{opacity:.55}
+.login-card small{font-size:7px;text-align:center;color:#8a98a8;margin-top:3px}
+.login-error{padding:8px;border-radius:6px;background:#fff1f0;color:#a23c37;font-size:8px;line-height:1.4}
