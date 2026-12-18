@@ -9,9 +9,11 @@ export interface LocalOrderImsEntry {
 export interface DashboardLocalSnapshot {
   orderCartons: number;
   imsCartons: number;
+  orderValue: number;
+  imsValue: number;
   nonExecutionCartons: number;
   nonExecutionRate: number;
-  dailySales: { date: string; cartons: number }[];
+  dailySales: { date: string; cartons: number; value: number }[];
   topSku: { code: string; name: string; cartons: number }[];
   bottomSku: { code: string; name: string; cartons: number }[];
   recordCount: number;
@@ -41,10 +43,17 @@ export function buildLocalDashboardSnapshot(
   const skuTotals = new Map<string, number>();
   let orderCartons = 0;
   let imsCartons = 0;
+  let orderValue = 0;
+  let imsValue = 0;
+  const priceByCode = new Map(skuMaster.map(sku => [sku.code, Number(sku.price ?? sku.dpRate ?? 0) || 0]));
+  const dailyValues = new Map<string, number>();
   for (const entry of relevant) {
-    for (const line of safeLines(entry.order)) orderCartons += line.cartons;
+    for (const line of safeLines(entry.order)) { orderCartons += line.cartons; orderValue += line.cartons * (priceByCode.get(line.skuCode) ?? 0); }
     for (const line of safeLines(entry.ims)) {
       imsCartons += line.cartons;
+      const lineValue = line.cartons * (priceByCode.get(line.skuCode) ?? 0);
+      imsValue += lineValue;
+      dailyValues.set(entry.date, (dailyValues.get(entry.date) ?? 0) + lineValue);
       skuTotals.set(line.skuCode, (skuTotals.get(line.skuCode) ?? 0) + line.cartons);
       daily.set(entry.date, (daily.get(entry.date) ?? 0) + line.cartons);
     }
@@ -55,9 +64,9 @@ export function buildLocalDashboardSnapshot(
   })).sort((a, b) => b.cartons - a.cartons || a.name.localeCompare(b.name));
   const nonExecutionCartons = Math.max(0, orderCartons - imsCartons);
   return {
-    orderCartons, imsCartons, nonExecutionCartons,
+    orderCartons, imsCartons, orderValue, imsValue, nonExecutionCartons,
     nonExecutionRate: orderCartons ? nonExecutionCartons / orderCartons * 100 : 0,
-    dailySales: [...daily.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, cartons]) => ({ date, cartons })),
+    dailySales: [...daily.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, cartons]) => ({ date, cartons, value: dailyValues.get(date) ?? 0 })),
     topSku: ranked.slice(0, 10),
     bottomSku: [...ranked].reverse().slice(0, 10),
     recordCount: relevant.length,
