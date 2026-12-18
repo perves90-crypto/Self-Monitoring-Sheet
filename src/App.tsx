@@ -6,6 +6,7 @@ import TeamManagement from './TeamManagement';
 import Reports from './Reports';
 import SettingsPage from './Settings';
 import SKUStock from './SKUStock';
+import DailySalesReport from './DailySalesReport';
 import { supabase, employeeLoginEmail, isPhoneIdentifier, normalizeBangladeshPhone } from './lib/supabase';
 import {
   Activity, BarChart3, CalendarDays, ChevronDown, ClipboardList,
@@ -288,7 +289,7 @@ export default function App() {
         <footer className="dashboard-footer"><span>Self Monitoring Sheet</span><span>Dashboard Overview</span></footer>
         <p className="demo-note">Illustrative preview data · Connect the approved data source before operational use.</p>
       </main> : <main className="secondary-page">
-        {page === 'SKU & Stock' ? <SKUStock /> : page === 'Work Calendar' ? <WorkCalendar /> : page === 'Target & Achievement' ? <TargetAchievement /> : page === 'Team Management' ? <TeamManagement /> : page === 'Reports' ? <Reports /> : page === 'Settings' ? <SettingsPage fontSize={fontSize} onFontSizeChange={setFontSize} theme={theme} onThemeChange={setTheme} customColor={customColor} onCustomColorChange={setCustomColor} /> : <section className="coming-panel"><h2>{page}</h2><p>This section will be implemented in its development step.</p><button onClick={() => setPage('Dashboard')}>Back to Dashboard</button></section>}
+        {page === 'Daily Sales Report' ? <DailySalesReport /> : page === 'SKU & Stock' ? <SKUStock /> : page === 'Work Calendar' ? <WorkCalendar /> : page === 'Target & Achievement' ? <TargetAchievement /> : page === 'Team Management' ? <TeamManagement /> : page === 'Reports' ? <Reports /> : page === 'Settings' ? <SettingsPage fontSize={fontSize} onFontSizeChange={setFontSize} theme={theme} onThemeChange={setTheme} customColor={customColor} onCustomColorChange={setCustomColor} /> : <section className="coming-panel"><h2>{page}</h2><p>This section will be implemented in its development step.</p><button onClick={() => setPage('Dashboard')}>Back to Dashboard</button></section>}
       </main>}
     </div>
   );
