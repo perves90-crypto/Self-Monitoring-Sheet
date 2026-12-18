@@ -39,7 +39,22 @@ begin
      or (new.unit_type = 'so' and parent_type <> 'asm_area') then
     raise exception 'Invalid parent type for %', new.unit_type;
   end if;
-  if new.id is not null and new.parent_id = new.id then raise exception 'A unit cannot parent itself'; end if;
+  if new.id is not null then
+    if new.parent_id = new.id then raise exception 'A unit cannot parent itself'; end if;
+    -- Prevent moving a node below one of its own descendants (hierarchy cycles).
+    if exists (
+      with recursive descendants(id) as (
+        select new.id
+        union all
+        select child.id from public.org_units child
+        join descendants d on child.parent_id = d.id
+        where child.id <> new.id
+      )
+      select 1 from descendants where id = new.parent_id
+    ) then
+      raise exception 'Organization hierarchy cannot contain cycles';
+    end if;
+  end if;
   return new;
 end $$;
 drop trigger if exists trg_validate_org_parent on public.org_units;
