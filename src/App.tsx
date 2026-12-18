@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import WorkCalendar from './WorkCalendar';
 import TargetAchievement from './TargetAchievement';
+import TeamManagement from './TeamManagement';
 import { supabase, employeeLoginEmail, isPhoneIdentifier, normalizeBangladeshPhone } from './lib/supabase';
 import {
   Activity, BarChart3, CalendarDays, ChevronDown, ClipboardList,
@@ -263,7 +264,7 @@ export default function App() {
         <footer className="dashboard-footer"><span>Self Monitoring Sheet</span><span>Dashboard Overview</span></footer>
         <p className="demo-note">Illustrative preview data · Connect the approved data source before operational use.</p>
       </main> : <main className="secondary-page">
-        {page === 'Work Calendar' ? <WorkCalendar /> : page === 'Target & Achievement' ? <TargetAchievement /> : page === 'Settings' ? <section className="settings-panel">
+        {page === 'Work Calendar' ? <WorkCalendar /> : page === 'Target & Achievement' ? <TargetAchievement /> : page === 'Team Management' ? <TeamManagement /> : page === 'Settings' ? <section className="settings-panel">
           <h2>Settings</h2><label htmlFor="font-size">Font Size <strong>{fontSize}px</strong></label>
           <input id="font-size" type="range" min="4" max="36" value={fontSize} onChange={e => setFontSize(Number(e.target.value))}/>
           <button onClick={() => setFontSize(8)}>Reset to Default (8)</button>
