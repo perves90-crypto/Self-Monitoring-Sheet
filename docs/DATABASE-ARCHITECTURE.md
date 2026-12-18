@@ -1,7 +1,7 @@
 # Database Architecture — Self Monitoring Sheet
 
 ## 1. Design goals
-- Dynamic organization tree: Zone → Region → ASM Area → SO. No application-level fixed counts or fixed dropdown arrays.
+- Dynamic organization tree: Zone → Region → ASM Area → DB Point → SO. No application-level fixed counts or fixed dropdown arrays.
 - PostgreSQL UUID primary keys; parent-child relationships and indexes support large organization trees.
 - Historical sales rows store an organization snapshot (zone, region, area, SO) at submission time so transfers do not rewrite history.
 - Explicit work-calendar status. A zero-sales day remains a Working Day unless explicitly marked Off Day.
@@ -15,7 +15,8 @@
 Zone (parent_id NULL)
   └── Region (parent_id = Zone)
        └── ASM Area (parent_id = Region)
-            └── SO (parent_id = ASM Area)
+            └── DB Point (parent_id = ASM Area; permanent Area mapping)
+                 └── SO (parent_id = DB Point)
 ```
 
 Use `org_units` with `unit_type` and `parent_id`, not separate hard-coded tables or enums with a fixed number of records. The allowed unit types are validated by a CHECK constraint. Counts are not constrained. A unit may be deactivated rather than deleted when it has historical records.
@@ -34,6 +35,7 @@ An account may have more than one explicit scope assignment if business policy p
 - `org_units`: all Zone, Region, Area and SO nodes.
 - `user_profiles`: Supabase Auth user profile and status.
 - `user_scope_assignments`: user role and the organization node they can access.
+- `db_points`: represented as `db_point` organization units; retain stable identity and Area mapping.
 - `sku_items`: product master.
 - `monthly_targets`: target quantity/value per SO, SKU and cycle.
 - `work_calendar_days`: explicit Working Day / Off Day status per SO and date.
@@ -64,3 +66,6 @@ For a selected cycle month, cycle_start = 25th of the previous month; cycle_end 
 3. Test RLS with SO, ASM, Region, Zone and National test users.
 4. Test transfer history and calendar edge cases.
 5. Reconcile calculation formulas against the supplied Excel workbook before enabling production totals.
+
+## 9. DB Point continuity
+DB Point is a distinct permanent organization node below ASM Area. Its Area parent must not be changed through ordinary SO/user editing. If an SO leaves or is replaced, deactivate/transfer the SO assignment and attach the replacement SO under the same DB Point; never rename or re-parent the DB Point merely because the SO changes. Sales entries retain both the DB Point and hierarchy snapshot so reports can search history by DB Point code/name, date, SKU and SO. Changes to DB Point-to-Area mapping require a separately audited administrative correction, not an SO edit.
