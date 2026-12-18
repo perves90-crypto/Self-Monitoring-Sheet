@@ -103,11 +103,11 @@ export default function SKUStock(){
     sourceRows.forEach(row=>{
       const qty=Number(row.quantity);if(qty<=0)return;totalQty+=qty;
       const sourceIndex=next.findIndex(x=>x.dbCode===from&&x.skuCode===row.skuCode);
-      const source=next[sourceIndex];const sourceOut=Number(source.transferOutQty??0)+qty;
-      next[sourceIndex]={...source,transferOutQty:sourceOut,quantity:Number(source.openingQty??source.quantity)+Number(source.liftingQty??0)+Number(source.transferInQty??0)-sourceOut,updatedAt:now,source:'Stock Transfer'};
+      const source=next[sourceIndex];const sourceLifting=Number(source.liftingQty??0);const sourceTransferIn=Number(source.transferInQty??0);const sourceOpening=Number(source.openingQty??(Number(source.quantity)-sourceLifting-sourceTransferIn+Number(source.transferOutQty??0)));const sourceOut=Number(source.transferOutQty??0)+qty;
+      next[sourceIndex]={...source,openingQty:sourceOpening,transferOutQty:sourceOut,quantity:sourceOpening+sourceLifting+sourceTransferIn-sourceOut,updatedAt:now,source:'Stock Transfer'};
       const destIndex=next.findIndex(x=>x.dbCode===to&&x.skuCode===row.skuCode);
       const dest=destIndex>=0?next[destIndex]:{dbCode:to,skuCode:row.skuCode,openingQty:0,liftingQty:0,transferInQty:0,transferOutQty:0,quantity:0,updatedAt:now,source:'Stock Transfer'};
-      const openingQty=Number(dest.openingQty??dest.quantity??0);const liftingQty=Number(dest.liftingQty??0);const transferInQty=Number(dest.transferInQty??0)+qty;const transferOutQty=Number(dest.transferOutQty??0);
+      const liftingQty=Number(dest.liftingQty??0);const openingQty=Number(dest.openingQty??(Number(dest.quantity)-liftingQty-Number(dest.transferInQty??0)+Number(dest.transferOutQty??0)));const transferInQty=Number(dest.transferInQty??0)+qty;const transferOutQty=Number(dest.transferOutQty??0);
       const record={...dest,openingQty,liftingQty,transferInQty,transferOutQty,quantity:openingQty+liftingQty+transferInQty-transferOutQty,updatedAt:now,source:'Stock Transfer'};
       if(destIndex>=0)next[destIndex]=record;else next.push(record);
     });
