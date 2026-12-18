@@ -1,0 +1,19 @@
+import React, { useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import Settings from './Settings';
+import './styles.css';
+
+function SettingsPreview() {
+  const [fontSize, setFontSize] = useState(8);
+  return <div className="app-shell" style={{'--app-font': fontSize + 'px'} as React.CSSProperties}>
+    <header className="dashboard-header">
+      <div className="header-brand">
+        <div className="brand-symbol">SMS</div>
+        <div className="brand-copy"><h1>Settings</h1><span>Self Monitoring Sheet · Interactive Page Preview</span></div>
+      </div>
+      <div className="header-right"><span className="preview-label">LOCAL PREVIEW</span></div>
+    </header>
+    <main className="secondary-page"><Settings fontSize={fontSize} onFontSizeChange={setFontSize}/></main>
+  </div>;
+}
+createRoot(document.getElementById('root')!).render(<React.StrictMode><SettingsPreview /></React.StrictMode>);
