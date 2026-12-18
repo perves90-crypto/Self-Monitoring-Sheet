@@ -32,16 +32,20 @@ export default function AuditTrail() {
     [row.id,row.user,row.role,row.record,row.scope,row.detail].join(' ').toLowerCase().includes(search.toLowerCase())
   ), [search, action, module]);
 
-  const exportCsv = () => {
-    const header = ['Audit ID','Date & Time','User','Role','Action','Module','Scope','Record','Before','After','Details','Status'];
-    const body = rows.map(r => [r.id,r.time,r.user,r.role,r.action,r.module,r.scope,r.record,r.before,r.after,r.detail,r.status]);
-    const csv = [header,...body].map(line => line.map(value => '"' + String(value).replace(/"/g,'""') + '"').join(',')).join('\r\n');
-    const url = URL.createObjectURL(new Blob(['\ufeff' + csv], {type:'text/csv;charset=utf-8;'}));
-    const link = document.createElement('a'); link.href = url; link.download = 'audit-history.csv'; link.click(); URL.revokeObjectURL(url);
+  const exportExcel = () => {
+    const headers = ['Audit ID','Date & Time','User','Role','Action','Module','Scope','Record','Previous Value','New Value','Change Details','Status'];
+    const values = rows.map(r => [r.id,r.time,r.user,r.role,r.action,r.module,r.scope,r.record,r.before,r.after,r.detail,r.status]);
+    const xmlEscape = (value: unknown) => String(value ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');
+    const rowXml = (cells: unknown[]) => '<Row>' + cells.map(cell => '<Cell><Data ss:Type="String">' + xmlEscape(cell) + '</Data></Cell>').join('') + '</Row>';
+    const workbook = '<?xml version="1.0"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Audit History"><Table>' + rowXml(headers) + values.map(rowXml).join('') + '</Table></Worksheet></Workbook>';
+    const blob = new Blob(['\\ufeff', workbook], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a'); link.href = url; link.download = 'audit-history.xls'; link.click();
+    URL.revokeObjectURL(url);
   };
 
   return <main className="audit-page">
-    <div className="audit-title-row"><div><div className="audit-eyebrow"><ShieldCheck size={13}/> SYSTEM GOVERNANCE</div><h2>Audit Trail</h2><p>Immutable activity history across the entire platform</p></div><button className="audit-export" onClick={exportCsv}><Download size={13}/> Export Log</button></div>
+    <div className="audit-title-row"><div><div className="audit-eyebrow"><ShieldCheck size={13}/> SYSTEM GOVERNANCE</div><h2>Audit Trail</h2><p>Immutable activity history across the entire platform</p></div><button className="audit-export" onClick={exportExcel}><Download size={13}/> Export Excel</button></div>
     <div className="audit-security"><LockKeyhole size={16}/><div><strong>Protected Audit Records</strong><span>Records are read-only. No user can edit or delete an audit event. Corrections must be recorded as a new linked event.</span></div><span className="audit-lock-pill">LOCKED</span></div>
     <div className="audit-stats">
       <article><span>Total Events</span><strong>1,284</strong><small>All recorded activities</small></article>
