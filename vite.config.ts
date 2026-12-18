@@ -12,7 +12,8 @@ export default defineConfig({
       input: {
         main: 'index.html',
         preview: 'preview.html',
-        reports: 'reports.html'
+        reports: 'reports.html',
+        settings: 'settings.html'
       }
     }
   }
