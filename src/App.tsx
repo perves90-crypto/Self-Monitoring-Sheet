@@ -123,22 +123,23 @@ export default function App() {
     setAccountName(profile.display_name); setAccountRole(assignment.role); setAuthenticated(true);
   };
   useEffect(() => {
-    if (!supabase) { setAuthReady(true); return; }
+    const client = supabase;
+    if (!client) { setAuthReady(true); return; }
     let alive = true;
-    supabase.auth.getSession().then(async ({ data }) => {
+    client.auth.getSession().then(async ({ data }) => {
       if (!alive) return;
       const user = data.session?.user;
       if (user) {
         const [{ data: profile }, { data: assignment }] = await Promise.all([
-          supabase.from('user_profiles').select('display_name,is_active').eq('user_id', user.id).maybeSingle(),
-          supabase.from('user_scope_assignments').select('role').eq('user_id', user.id).eq('is_active', true).eq('is_primary', true).maybeSingle()
+          client.from('user_profiles').select('display_name,is_active').eq('user_id', user.id).maybeSingle(),
+          client.from('user_scope_assignments').select('role').eq('user_id', user.id).eq('is_active', true).eq('is_primary', true).maybeSingle()
         ]);
         if (profile?.is_active && assignment) { setAccountName(profile.display_name); setAccountRole(assignment.role); setAuthenticated(true); }
-        else await supabase.auth.signOut();
+        else await client.auth.signOut();
       }
       setAuthReady(true);
     });
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: listener } = client.auth.onAuthStateChange((_event, session) => {
       if (!session) { setAuthenticated(false); setAccountName(''); setAccountRole(''); }
     });
     return () => { alive = false; listener.subscription.unsubscribe(); };
