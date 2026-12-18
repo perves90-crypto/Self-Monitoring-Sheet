@@ -4,6 +4,7 @@ import WorkCalendar from './WorkCalendar';
 import TargetAchievement from './TargetAchievement';
 import TeamManagement from './TeamManagement';
 import Reports from './Reports';
+import SettingsPage from './Settings';
 import { supabase, employeeLoginEmail, isPhoneIdentifier, normalizeBangladeshPhone } from './lib/supabase';
 import {
   Activity, BarChart3, CalendarDays, ChevronDown, ClipboardList,
