@@ -4,8 +4,9 @@ import Settings from './Settings';
 import './styles.css';
 
 function SettingsPreview() {
-  const [fontSize, setFontSize] = useState(8);
-  return <div className="app-shell" style={{'--app-font': fontSize + 'px'} as React.CSSProperties}>
+  const [fontSize, setFontSize] = useState(() => Number(localStorage.getItem('sms-font-size') || 8));
+  const [theme, setTheme] = useState(() => localStorage.getItem('sms-theme') || 'light');
+  return <div className="app-shell" data-theme={theme} style={{'--app-font': fontSize + 'px'} as React.CSSProperties}>
     <header className="dashboard-header">
       <div className="header-brand">
         <div className="brand-symbol">SMS</div>
@@ -13,7 +14,7 @@ function SettingsPreview() {
       </div>
       <div className="header-right"><span className="preview-label">LOCAL PREVIEW</span></div>
     </header>
-    <main className="secondary-page"><Settings fontSize={fontSize} onFontSizeChange={setFontSize}/></main>
+    <main className="secondary-page"><Settings fontSize={fontSize} onFontSizeChange={size => { setFontSize(size); localStorage.setItem('sms-font-size', String(size)); }} theme={theme} onThemeChange={value => { setTheme(value); localStorage.setItem('sms-theme', value); }}/></main>
   </div>;
 }
 createRoot(document.getElementById('root')!).render(<React.StrictMode><SettingsPreview /></React.StrictMode>);
