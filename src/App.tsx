@@ -8,6 +8,8 @@ import SettingsPage from './Settings';
 import SKUStock from './SKUStock';
 import DailySalesReport from './DailySalesReport';
 import AuditTrail from './AuditTrail';
+import { buildLocalDashboardSnapshot, readLocalOrderImsEntries } from './domain/dashboardLocal';
+import { getCentralSkuMaster } from './domain/skuMaster';
 import { supabase, employeeLoginEmail, isPhoneIdentifier, normalizeBangladeshPhone } from './lib/supabase';
 import {
   Activity, BarChart3, CalendarDays, ChevronDown, ClipboardList, ShieldCheck,
@@ -30,38 +32,6 @@ const menuItems: { label: PageName | 'Logout'; icon: typeof Home }[] = [
   { label: 'Audit Trail', icon: ShieldCheck },
   { label: 'Settings', icon: Settings },
   { label: 'Logout', icon: LogOut }
-];
-
-const kpis = [
-  { label: 'TARGET', value: '9,300,000', tone: 'blue' },
-  { label: 'SALES', value: '4,250,000', tone: 'green' },
-  { label: 'BALANCE', value: '5,050,000', tone: 'slate' },
-  { label: 'ACH %', value: '45.7%', tone: 'violet' },
-  { label: 'ADT', value: '344,444', tone: 'blue' },
-  { label: 'ADS', value: '236,111', tone: 'green' },
-  { label: 'RDT', value: '561,111', tone: 'slate' },
-  { label: 'LANDING', value: '6,375,000', tone: 'violet' }
-];
-
-const dailySales = [
-  { day: 1, amount: 12500 }, { day: 2, amount: 14800 }, { day: 3, amount: 9600 },
-  { day: 4, amount: 11200 }, { day: 5, amount: 17600 }, { day: 6, amount: 13400 },
-  { day: 7, amount: 10800 }, { day: 8, amount: 19200 }, { day: 9, amount: 15300 },
-  { day: 10, amount: 22800 }, { day: 11, amount: 14200 }, { day: 12, amount: 16800 },
-  { day: 13, amount: 11900 }, { day: 14, amount: 15700 }, { day: 15, amount: 13200 },
-  { day: 16, amount: 18100 }, { day: 17, amount: 14500 }, { day: 18, amount: 10500 },
-  { day: 19, amount: 16400 }, { day: 20, amount: 13800 }, { day: 21, amount: 12100 },
-  { day: 22, amount: 17300 }, { day: 23, amount: 14900 }, { day: 24, amount: 19600 },
-  { day: 25, amount: 12800 }, { day: 26, amount: 15800 }, { day: 27, amount: 11000 }
-];
-
-const topSku = [
-  ['Noodles 30gm', '1,250'], ['Chanachur 150gm', '980'], ['Biscuit 200gm', '850'],
-  ['Cake 100gm', '720'], ['Chips 20gm', '680']
-];
-const bottomSku = [
-  ['Juice 250ml', '0'], ['Cake 100gm', '12'], ['Chips 20gm', '25'],
-  ['Biscuit 50gm', '30'], ['Drink 200ml', '45']
 ];
 
 function getReadableTextColor(hex: string) {
@@ -175,7 +145,17 @@ export default function App() {
   const [customColor, setCustomColor] = useState(() => localStorage.getItem('sms-custom-color') || '#1769aa');
   const [now, setNow] = useState(() => new Date());
   const [usage, setUsage] = useState(() => readUsage(new Date().toLocaleDateString('en-CA')));
-  const [period, setPeriod] = useState('Dec 2026');
+  const [period, setPeriod] = useState(() => new Date().toLocaleDateString('en-US', { month: 'short', year: 'numeric' }));
+  const [dashboardRevision, setDashboardRevision] = useState(0);
+  const periodMonth = useMemo(() => { const parsed = new Date(period + ' 1'); return parsed.getFullYear() + '-' + String(parsed.getMonth() + 1).padStart(2, '0'); }, [period]);
+  const dashboardSnapshot = useMemo(() => buildLocalDashboardSnapshot(readLocalOrderImsEntries(), getCentralSkuMaster().filter(s => s.active), periodMonth), [periodMonth, dashboardRevision]);
+  useEffect(() => {
+    const refresh = () => setDashboardRevision(value => value + 1);
+    window.addEventListener('storage', refresh);
+    window.addEventListener('focus', refresh);
+    return () => { window.removeEventListener('storage', refresh); window.removeEventListener('focus', refresh); };
+  }, []);
+  useEffect(() => { setDashboardRevision(value => value + 1); }, [page]);
 
   useEffect(() => {
     const tick = () => {
@@ -215,7 +195,28 @@ export default function App() {
     localStorage.setItem('sms-custom-color', customColor);
   }, [customColor]);
 
-  const chartMax = useMemo(() => Math.max(...dailySales.map(d => d.amount), 25000), []);
+  const chartDays = useMemo(() => {
+    const [year, month] = periodMonth.split('-').map(Number);
+    const count = new Date(year, month, 0).getDate();
+    const byDate = new Map(dashboardSnapshot.dailySales.map(row => [row.date, row]));
+    return Array.from({ length: count }, (_, index) => {
+      const day = index + 1;
+      const date = periodMonth + '-' + String(day).padStart(2, '0');
+      const row = byDate.get(date);
+      return { day, amount: row?.value ?? 0, cartons: row?.cartons ?? 0 };
+    });
+  }, [periodMonth, dashboardSnapshot]);
+  const chartMax = useMemo(() => Math.max(...chartDays.map(d => d.amount), 1), [chartDays]);
+  const dashboardKpis = [
+    { label: 'TARGET', value: '—', tone: 'blue' },
+    { label: 'SALES', value: dashboardSnapshot.imsValue.toLocaleString('en-US', { maximumFractionDigits: 2 }), tone: 'green' },
+    { label: 'BALANCE', value: '—', tone: 'slate' },
+    { label: 'ACH %', value: '—', tone: 'violet' },
+    { label: 'ADT', value: '—', tone: 'blue' },
+    { label: 'ADS', value: '—', tone: 'green' },
+    { label: 'RDT', value: '—', tone: 'slate' },
+    { label: 'LANDING', value: '—', tone: 'violet' }
+  ];
   const isDashboard = page === 'Dashboard';
 
   return (
@@ -251,10 +252,10 @@ export default function App() {
         <section className="overview-section">
           <div className="section-heading">
             <div className="section-title"><CalendarDays size={16}/><h2>Monthly Overview</h2></div>
-            <label className="period-select"><select value={period} onChange={e => setPeriod(e.target.value)}><option>Dec 2026</option><option>Jan 2027</option></select><ChevronDown size={13}/></label>
+            <label className="period-select"><select value={period} onChange={e => setPeriod(e.target.value)}>{[0,1,2,3,4,5,6].map(offset => { const date = new Date(); date.setMonth(date.getMonth() - offset); return <option key={offset}>{date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}</option>; })}</select><ChevronDown size={13}/></label>
           </div>
           <div className="kpi-grid">
-            {kpis.map(item => <article className={'kpi-card ' + item.tone} key={item.label}>
+            {dashboardKpis.map(item => <article className={'kpi-card ' + item.tone} key={item.label}>
               <span>{item.label}</span><strong>{item.value}</strong>
             </article>)}
           </div>
@@ -263,13 +264,13 @@ export default function App() {
         <section className="performance-section">
           <div className="section-heading performance-heading">
             <div className="section-title"><Activity size={17}/><h2>Daily Performance</h2></div>
-            <span className="chart-period">1 – 31 Dec</span>
+            <span className="chart-period">{period}</span>
           </div>
-          <div className="chart-subtitle">Daily Sales (BDT) <span>· 27 Working Days</span></div>
+          <div className="chart-subtitle">Daily IMS Value (BDT) <span>· {dashboardSnapshot.recordCount} approved records</span></div>
           <div className="chart-area">
             <div className="y-axis"><span>25k</span><span>20k</span><span>15k</span><span>10k</span><span>5k</span><span>0</span></div>
             <div className="chart-scroll"><div className="bar-chart">
-              {dailySales.map(d => <div className="bar-column" key={d.day}>
+              {chartDays.map(d => <div className="bar-column" key={d.day}>
                 <span className="bar-value">{d.amount.toLocaleString('en-US')}</span>
                 <div className="bar-track"><div className="sales-bar" style={{ height: (d.amount / chartMax * 100) + '%' }} /></div>
                 <span className="bar-day">{d.day}</span>
@@ -281,15 +282,15 @@ export default function App() {
         <section className="sku-grid">
           <article className="sku-panel top-sku">
             <div className="sku-heading"><div><Trophy size={15}/><h2>TOP 10 SKU</h2></div><button onClick={() => setPage('Reports')}>View All <span>→</span></button></div>
-            {topSku.map(([name, qty], i) => <div className="sku-row" key={name}><span className="sku-rank">{i + 1}</span><span className="sku-name">{name}</span><strong>{qty} Ctn</strong></div>)}
+            {dashboardSnapshot.topSku.map((item, i) => <div className="sku-row" key={item.code}><span className="sku-rank">{i + 1}</span><span className="sku-name">{item.name}</span><strong>{item.cartons.toLocaleString('en-US')} Ctn</strong></div>)}
           </article>
           <article className="sku-panel bottom-sku">
             <div className="sku-heading"><div><Trophy size={15}/><h2>BOTTOM 10 SKU</h2></div><button onClick={() => setPage('Reports')}>View All <span>→</span></button></div>
-            {bottomSku.map(([name, qty], i) => <div className="sku-row" key={name}><span className="sku-rank">{i + 1}</span><span className="sku-name">{name}</span><strong>{qty} Ctn</strong></div>)}
+            {dashboardSnapshot.bottomSku.map((item, i) => <div className="sku-row" key={item.code}><span className="sku-rank">{i + 1}</span><span className="sku-name">{item.name}</span><strong>{item.cartons.toLocaleString('en-US')} Ctn</strong></div>)}
           </article>
         </section>
         <footer className="dashboard-footer"><span>Self Monitoring Sheet</span><span>Dashboard Overview</span></footer>
-        <p className="demo-note">Illustrative preview data · Connect the approved data source before operational use.</p>
+        <p className="demo-note">Dashboard uses locally saved approved Order & IMS entries and the Central SKU Master on this device. Target-based KPIs remain blank until approved monthly targets and working-day calculations are connected. {dashboardSnapshot.recordCount === 0 ? 'No approved entries are available for this month yet.' : 'Pending drafts and unapproved submissions are excluded.'}</p>
       </main> : <main className="secondary-page">
         {page === 'Daily Sales Report' ? <DailySalesReport /> : page === 'SKU & Stock' ? <SKUStock /> : page === 'Work Calendar' ? <WorkCalendar /> : page === 'Target & Achievement' ? <TargetAchievement /> : page === 'Team Management' ? <TeamManagement /> : page === 'Reports' ? <Reports /> : page === 'Settings' ? <SettingsPage fontSize={fontSize} onFontSizeChange={setFontSize} theme={theme} onThemeChange={setTheme} customColor={customColor} onCustomColorChange={setCustomColor} /> : <section className="coming-panel"><h2>{page}</h2><p>This section will be implemented in its development step.</p><button onClick={() => setPage('Dashboard')}>Back to Dashboard</button></section>}
       </main>}
