@@ -144,3 +144,11 @@
 .app-shell[data-theme="dark"] .theme-tile-desc,.app-shell[data-theme="dark"] .theme-mode-row>span{color:#a8b8c9}
 .app-shell[data-theme="dark"] .custom-color-row code{color:#dbe6f2}
 @media(max-width:380px){.theme-gallery{gap:5px}.theme-tile{min-height:61px;padding-left:32px}.theme-swatch{left:7px;width:18px;height:36px}.theme-mode-row{align-items:flex-start;flex-direction:column}.theme-mode-row .theme-options{width:100%;max-width:none}}
+
+/* Automatic accessible foreground contrast for every accent surface */
+.app-shell[data-theme="custom"]{--accent-ink:color-mix(in srgb,var(--accent-color) 48%,#10283f)}
+.app-shell .dashboard-header{background:linear-gradient(112deg,var(--accent-ink),color-mix(in srgb,var(--accent-ink) 78%,#10283f))}
+.app-shell .target-action-wrap>button,.app-shell .reports-action-wrap>button:not(.reports-download),.app-shell .apply-custom-theme{color:var(--accent-contrast)!important}
+.app-shell .theme-option.selected{color:var(--accent-contrast)}
+.app-shell .settings-current{color:var(--accent-ink)}
+.app-shell[data-theme="dark"]{--accent-contrast:#ffffff}
