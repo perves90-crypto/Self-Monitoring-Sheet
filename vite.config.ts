@@ -15,7 +15,8 @@ export default defineConfig({
         reports: 'reports.html',
         audit: 'audit.html',
         settings: 'settings.html',
-        skuStock: 'sku-stock.html'
+        skuStock: 'sku-stock.html',
+        dailySales: 'daily-sales.html'
       }
     }
   }
