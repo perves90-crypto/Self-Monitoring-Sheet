@@ -1,4 +1,5 @@
-import { RotateCcw, Type, Palette, Sun, Moon, Monitor, Check, Pipette, Sparkles } from 'lucide-react';
+import { useState } from 'react';
+import { RotateCcw, Type, Palette, Sun, Moon, Monitor, Check, Pipette, Sparkles, UserRound, Camera, ShieldCheck, LockKeyhole, Eye, EyeOff, Save, Trash2 } from 'lucide-react';
 
 type SettingsProps = {
   fontSize: number;
@@ -23,11 +24,76 @@ const themes = [
 ];
 
 export default function Settings({ fontSize, onFontSizeChange, theme, onThemeChange, customColor, onCustomColorChange }: SettingsProps) {
+  const [photo, setPhoto] = useState<string>(() => localStorage.getItem('sms-profile-photo') || '');
+  const [profileName, setProfileName] = useState(() => localStorage.getItem('sms-profile-name') || '');
+  const [designation, setDesignation] = useState(() => localStorage.getItem('sms-profile-designation') || '');
+  const [contact, setContact] = useState(() => localStorage.getItem('sms-profile-contact') || '');
+  const [showPassword, setShowPassword] = useState(false);
+  const [profileSaved, setProfileSaved] = useState(false);
+
+  const handlePhoto = (file?: File) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) return;
+    if (file.size > 3 * 1024 * 1024) {
+      window.alert('Please select an image smaller than 3 MB.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const value = String(reader.result || '');
+      setPhoto(value);
+      try { localStorage.setItem('sms-profile-photo', value); } catch { window.alert('This image is too large to save on this device. Please choose a smaller image.'); }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const saveProfile = () => {
+    localStorage.setItem('sms-profile-name', profileName);
+    localStorage.setItem('sms-profile-designation', designation);
+    localStorage.setItem('sms-profile-contact', contact);
+    setProfileSaved(true);
+    window.setTimeout(() => setProfileSaved(false), 1800);
+  };
+
   return (
     <section className="settings-page">
       <div className="settings-heading">
-        <div><h2>Display Settings</h2><p>Personalize the appearance of your application.</p></div>
+        <div><h2>Settings</h2><p>Manage your profile, security and application preferences.</p></div>
         <span className="settings-current">{fontSize}px</span>
+      </div>
+      <article className="settings-card profile-settings-card">
+        <div className="settings-card-title"><UserRound size={15}/><h3>My Profile</h3><span className="theme-count">PERSONAL DETAILS</span></div>
+        <div className="profile-photo-row">
+          <div className="profile-avatar">{photo ? <img src={photo} alt="Profile" /> : <UserRound size={30}/>}</div>
+          <div className="profile-photo-actions">
+            <strong>Profile Photo</strong>
+            <span>JPG, PNG or WEBP · Maximum 3 MB</span>
+            <div className="profile-photo-buttons">
+              <label className="profile-upload-button"><Camera size={13}/> Upload Photo<input type="file" accept="image/*" onChange={event => handlePhoto(event.target.files?.[0])}/></label>
+              {photo && <button type="button" className="profile-remove-button" onClick={() => { setPhoto(''); localStorage.removeItem('sms-profile-photo'); }}><Trash2 size={12}/> Remove</button>}
+            </div>
+          </div>
+        </div>
+        <div className="profile-fields-grid">
+          <label>Full Name<input value={profileName} onChange={event => setProfileName(event.target.value)} placeholder="Enter your full name"/></label>
+          <label>Designation<input value={designation} onChange={event => setDesignation(event.target.value)} placeholder="Your designation"/></label>
+          <label>Contact Number<input value={contact} onChange={event => setContact(event.target.value)} placeholder="Enter contact number"/></label>
+          <label>Employee ID<input value="Available after account setup" readOnly /></label>
+        </div>
+        <div className="profile-save-row"><button type="button" className="apply-custom-theme" onClick={saveProfile}><Save size={13}/>{profileSaved ? 'Saved on This Device' : 'Save Profile'}</button><span>Profile details are currently stored on this device.</span></div>
+      </article>
+      <article className="settings-card security-settings-card">
+        <div className="settings-card-title"><ShieldCheck size={15}/><h3>Account Security</h3><span className="theme-count">PASSWORD</span></div>
+        <div className="security-notice"><LockKeyhole size={17}/><div><strong>Change Password</strong><span>Password changes will be activated during the final Login & Authentication setup.</span></div></div>
+        <div className="password-fields">
+          <label>Current Password<div className="password-input-wrap"><input type="password" disabled placeholder="Current password"/><LockKeyhole size={14}/></div></label>
+          <label>New Password<div className="password-input-wrap"><input type={showPassword ? 'text' : 'password'} disabled placeholder="New password"/><button type="button" aria-label="Toggle password visibility" onClick={() => setShowPassword(value => !value)}>{showPassword ? <EyeOff size={14}/> : <Eye size={14}/>}</button></div></label>
+          <label>Confirm New Password<div className="password-input-wrap"><input type={showPassword ? 'text' : 'password'} disabled placeholder="Confirm new password"/><LockKeyhole size={14}/></div></label>
+        </div>
+        <button type="button" className="password-save-button" disabled><LockKeyhole size={13}/> Save New Password · Coming in Final Security Setup</button>
+      </article>
+      <div className="settings-heading settings-display-heading">
+        <div><h2>Display Settings</h2><p>Personalize the appearance of your application.</p></div>
       </div>
       <article className="settings-card">
         <div className="settings-card-title"><Type size={15}/><h3>Font Size</h3></div>
@@ -50,7 +116,7 @@ export default function Settings({ fontSize, onFontSizeChange, theme, onThemeCha
           <div className="settings-card-title"><Pipette size={14}/><h3>Manual Color</h3></div>
           <p className="theme-description">Choose your own main accent color to create a personal theme.</p>
           <div className="custom-color-row">
-            <input aria-label="Choose custom theme color" type="color" value={customColor} onChange={e => { onCustomColorChange(e.target.value); onThemeChange('custom'); }}/>
+            <input aria-label="Choose custom theme color" type="color" value={customColor} onChange={event => { onCustomColorChange(event.target.value); onThemeChange('custom'); }}/>
             <code>{customColor.toUpperCase()}</code>
             <button type="button" onClick={() => { onCustomColorChange('#1769aa'); onThemeChange('custom'); }}>Reset Color</button>
           </div>
@@ -61,7 +127,7 @@ export default function Settings({ fontSize, onFontSizeChange, theme, onThemeCha
           <div className="theme-options" role="group" aria-label="Appearance mode">
             <button type="button" className={theme === 'dark' ? 'theme-option selected' : 'theme-option'} aria-pressed={theme === 'dark'} onClick={() => onThemeChange('dark')}><Moon size={14}/><span>Dark</span></button>
             <button type="button" className={theme === 'system' ? 'theme-option selected' : 'theme-option'} aria-pressed={theme === 'system'} onClick={() => onThemeChange('system')}><Monitor size={14}/><span>System</span></button>
-            <button type="button" className={theme === 'ocean' || theme === 'ruby' || theme === 'emerald' || theme === 'sunshine' || theme === 'violet' || theme === 'sunset' || theme === 'rose' || theme === 'teal' || theme === 'midnight' || theme === 'rainbow' || theme === 'custom' ? 'theme-option selected' : 'theme-option'} aria-pressed={theme !== 'dark' && theme !== 'system'} onClick={() => onThemeChange('ocean')}><Sun size={14}/><span>Light</span></button>
+            <button type="button" className={theme !== 'dark' && theme !== 'system' ? 'theme-option selected' : 'theme-option'} aria-pressed={theme !== 'dark' && theme !== 'system'} onClick={() => onThemeChange('ocean')}><Sun size={14}/><span>Light</span></button>
           </div>
         </div>
       </article>
@@ -73,7 +139,7 @@ export default function Settings({ fontSize, onFontSizeChange, theme, onThemeCha
         </div>
         <p className="settings-help">Theme and display changes apply immediately and are saved on this device.</p>
       </article>
-      <div className="settings-footnote">Display preference · Font range: 4–36 px · Default: 8 px</div>
+      <div className="settings-footnote">Profile & display preferences · Font range: 4–36 px · Default: 8 px</div>
     </section>
   );
 }
