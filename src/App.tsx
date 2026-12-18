@@ -156,7 +156,8 @@ export default function App() {
   const [page, setPage] = useState<PageName>('Dashboard');
   const [menuOpen, setMenuOpen] = useState(false);
   const [fontSize, setFontSize] = useState(() => Number(localStorage.getItem('sms-font-size') || 8));
-  const [theme, setTheme] = useState(() => localStorage.getItem('sms-theme') || 'light');
+  const [theme, setTheme] = useState(() => localStorage.getItem('sms-theme') || 'ocean');
+  const [customColor, setCustomColor] = useState(() => localStorage.getItem('sms-custom-color') || '#1769aa');
   const [now, setNow] = useState(() => new Date());
   const [usage, setUsage] = useState(() => readUsage(new Date().toLocaleDateString('en-CA')));
   const [period, setPeriod] = useState('Dec 2026');
@@ -195,11 +196,15 @@ export default function App() {
     localStorage.setItem('sms-theme', theme);
   }, [theme]);
 
+  useEffect(() => {
+    localStorage.setItem('sms-custom-color', customColor);
+  }, [customColor]);
+
   const chartMax = useMemo(() => Math.max(...dailySales.map(d => d.amount), 25000), []);
   const isDashboard = page === 'Dashboard';
 
   return (
-    <div className="app-shell" data-theme={theme} style={{ '--app-font': fontSize + 'px' } as React.CSSProperties}>
+    <div className="app-shell" data-theme={theme} style={{ '--app-font': fontSize + 'px', '--accent-color': theme === 'custom' ? customColor : undefined } as React.CSSProperties}>
       <header className="dashboard-header">
         <div className="header-brand">
           <div className="brand-symbol"><TrendingUp size={22} strokeWidth={2.4} /></div>
@@ -271,7 +276,7 @@ export default function App() {
         <footer className="dashboard-footer"><span>Self Monitoring Sheet</span><span>Dashboard Overview</span></footer>
         <p className="demo-note">Illustrative preview data · Connect the approved data source before operational use.</p>
       </main> : <main className="secondary-page">
-        {page === 'Work Calendar' ? <WorkCalendar /> : page === 'Target & Achievement' ? <TargetAchievement /> : page === 'Team Management' ? <TeamManagement /> : page === 'Reports' ? <Reports /> : page === 'Settings' ? <SettingsPage fontSize={fontSize} onFontSizeChange={setFontSize} theme={theme} onThemeChange={setTheme} /> : <section className="coming-panel"><h2>{page}</h2><p>This section will be implemented in its development step.</p><button onClick={() => setPage('Dashboard')}>Back to Dashboard</button></section>}
+        {page === 'Work Calendar' ? <WorkCalendar /> : page === 'Target & Achievement' ? <TargetAchievement /> : page === 'Team Management' ? <TeamManagement /> : page === 'Reports' ? <Reports /> : page === 'Settings' ? <SettingsPage fontSize={fontSize} onFontSizeChange={setFontSize} theme={theme} onThemeChange={setTheme} customColor={customColor} onCustomColorChange={setCustomColor} /> : <section className="coming-panel"><h2>{page}</h2><p>This section will be implemented in its development step.</p><button onClick={() => setPage('Dashboard')}>Back to Dashboard</button></section>}
       </main>}
     </div>
   );
