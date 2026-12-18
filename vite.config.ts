@@ -5,5 +5,14 @@ export default defineConfig({
   base: '/Self-Monitoring-Sheet/',
   plugins: [react()],
   server: { host: '0.0.0.0' },
-  build: { outDir: 'dist', sourcemap: true }
+  build: {
+    outDir: 'dist',
+    sourcemap: true,
+    rollupOptions: {
+      input: {
+        main: 'index.html',
+        preview: 'preview.html'
+      }
+    }
+  }
 });
