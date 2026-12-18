@@ -13,6 +13,7 @@ export default defineConfig({
         main: 'index.html',
         preview: 'preview.html',
         reports: 'reports.html',
+        audit: 'audit.html',
         settings: 'settings.html'
       }
     }
