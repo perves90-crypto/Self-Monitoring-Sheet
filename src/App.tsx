@@ -1,11 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Activity, BarChart3, CalendarDays, ChevronDown, ClipboardList, Download,
-  FileSpreadsheet, FileText, Home, LogOut, MoreVertical, Package, Settings,
-  Target, UserRound, Users, Wallet, TrendingUp, Trophy
-} from 'lucide-react';
-
-type PageName =
+  Activity, BarChart3, CalendarDays, ChevronDown, ClipboardList,
+  Home, LogOut, MoreVertical, Package, Settings,
+  Target, UserRound, Users, TrendingUp, Trophy
+} from 'lucide-react';\ntype PageName =
   | 'My Profile' | 'Dashboard' | 'Daily Sales Report' | 'Work Calendar'
   | 'Target & Achievement' | 'SKU & Stock' | 'Team Management' | 'Reports' | 'Settings';
 
