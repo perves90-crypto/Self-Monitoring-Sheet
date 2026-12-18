@@ -3,7 +3,8 @@ import {
   Activity, BarChart3, CalendarDays, ChevronDown, ClipboardList,
   Home, LogOut, MoreVertical, Package, Settings,
   Target, UserRound, Users, TrendingUp, Trophy
-} from 'lucide-react';\ntype PageName =
+} from 'lucide-react';
+type PageName =
   | 'My Profile' | 'Dashboard' | 'Daily Sales Report' | 'Work Calendar'
   | 'Target & Achievement' | 'SKU & Stock' | 'Team Management' | 'Reports' | 'Settings';
 
