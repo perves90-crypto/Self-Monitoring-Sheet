@@ -7,15 +7,16 @@ import Reports from './Reports';
 import SettingsPage from './Settings';
 import SKUStock from './SKUStock';
 import DailySalesReport from './DailySalesReport';
+import AuditTrail from './AuditTrail';
 import { supabase, employeeLoginEmail, isPhoneIdentifier, normalizeBangladeshPhone } from './lib/supabase';
 import {
-  Activity, BarChart3, CalendarDays, ChevronDown, ClipboardList,
+  Activity, BarChart3, CalendarDays, ChevronDown, ClipboardList, ShieldCheck,
   Home, LogOut, MoreVertical, Package, Settings,
   Target, UserRound, Users, TrendingUp, Trophy
 } from 'lucide-react';
 type PageName =
   | 'My Profile' | 'Dashboard' | 'Daily Sales Report' | 'Work Calendar'
-  | 'Target & Achievement' | 'SKU & Stock' | 'Team Management' | 'Reports' | 'Settings';
+  | 'Target & Achievement' | 'SKU & Stock' | 'Team Management' | 'Reports' | 'Audit Trail' | 'Settings';
 
 const menuItems: { label: PageName | 'Logout'; icon: typeof Home }[] = [
   { label: 'My Profile', icon: UserRound },
@@ -26,6 +27,7 @@ const menuItems: { label: PageName | 'Logout'; icon: typeof Home }[] = [
   { label: 'SKU & Stock', icon: Package },
   { label: 'Team Management', icon: Users },
   { label: 'Reports', icon: BarChart3 },
+  { label: 'Audit Trail', icon: ShieldCheck },
   { label: 'Settings', icon: Settings },
   { label: 'Logout', icon: LogOut }
 ];
@@ -233,7 +235,7 @@ export default function App() {
             <button className="menu-trigger" aria-label="Open main menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(v => !v)}><MoreVertical size={19}/></button>
             {menuOpen && <><button className="menu-dismiss" aria-label="Close menu" onClick={() => setMenuOpen(false)} /><div className="main-dropdown">
               <div className="dropdown-heading">MENU</div>
-              {menuItems.map(item => {
+              {menuItems.filter(item => item.label !== 'Audit Trail' || accountRole.toLowerCase().includes('admin')).map(item => {
                 const Icon = item.icon;
                 return <button key={item.label} className={item.label === 'Logout' ? 'logout-item' : ''} onClick={() => {
                   setMenuOpen(false);
@@ -245,7 +247,7 @@ export default function App() {
         </div>
       </header>
 
-      {isDashboard ? <main className="dashboard-content">
+      {page === 'Audit Trail' ? (accountRole.toLowerCase().includes('admin') ? <AuditTrail /> : <main className="dashboard-content"><section className="empty-state">Administrator access is required to view Audit Trail.</section></main>) : isDashboard ? <main className="dashboard-content">
         <section className="overview-section">
           <div className="section-heading">
             <div className="section-title"><CalendarDays size={16}/><h2>Monthly Overview</h2></div>
