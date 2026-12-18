@@ -4,7 +4,7 @@ import { Download, FileSearch, Filter, LockKeyhole, ShieldCheck, SlidersHorizont
 type AuditEvent = {
   id: string; time: string; user: string; role: string; action: string;
   module: string; scope: string; record: string; before: string; after: string;
-  detail: string; status: 'Locked' | 'System';
+  detail: string; status: 'Locked' | 'System'; deviceId?: string; imei?: string; phoneModel?: string;
 };
 
 const demoEvents: AuditEvent[] = [
@@ -15,11 +15,12 @@ const demoEvents: AuditEvent[] = [
   { id:'AUD-000121', time:'2026-12-18 14:03:51', user:'Nusrat Jahan', role:'Zone Manager · 2101', action:'Update', module:'Target & Achievement', scope:'Khulna Zone', record:'TGT-2026-12-5206', before:'1,200 Carton', after:'1,250 Carton', detail:'Monthly target increased by 50 Carton', status:'Locked' },
   { id:'AUD-000120', time:'2026-12-18 12:45:20', user:'System', role:'System', action:'Login', module:'Authentication', scope:'Account: 5206', record:'SESSION-8F31', before:'Signed out', after:'Signed in', detail:'Successful account login', status:'System' },
   { id:'AUD-000119', time:'2026-12-18 11:22:09', user:'Rahim Uddin', role:'ASM · 4102', action:'Rollback', module:'Order Entry', scope:'Jashore · Jashore Sadar', record:'ORD-20261217-5206', before:'120 Carton', after:'130 Carton', detail:'Correction restored previous approved quantity · linked audit AUD-000116', status:'Locked' },
-  { id:'AUD-000118', time:'2026-12-18 10:15:33', user:'Atikul Alam Rahat', role:'SO · 5206', action:'Password Change', module:'Account Security', scope:'Account: 5206', record:'SEC-5206-018', before:'Password value hidden', after:'Password value hidden', detail:'Password change event recorded; credentials are never stored in audit logs', status:'Locked' }
+  { id:'AUD-000118', time:'2026-12-18 10:15:33', user:'Atikul Alam Rahat', role:'SO · 5206', action:'Password Change', module:'Account Security', scope:'Account: 5206', record:'SEC-5206-018', before:'Password value hidden', after:'Password value hidden', detail:'Password change event recorded; credentials are never stored in audit logs', status:'Locked' },
+  { id:'AUD-000117', time:'2026-12-18 09:02:11', user:'Atikul Alam Rahat', role:'SO · 5206', action:'Device Registered', module:'Device Management', scope:'Account: 5206 · Jashore Region', record:'DEV-5206-001', before:'No device linked', after:'Device linked · Pending approval', detail:'Android device registration submitted · Android ID: demo-aid-7F3A · IMEI: Not available to ordinary app · Samsung SM-A057F', status:'Locked', deviceId:'demo-aid-7F3A', imei:'Unavailable (Android permission restricted)', phoneModel:'Samsung SM-A057F' }
 ];
 
-const actions = ['All Actions','Login','Submit','Approve','Edit','Delete','Update','Export','Download','Password Change','Rollback'];
-const modules = ['All Modules','Authentication','Order Entry','Reports','Target & Achievement','Account Security','SKU & Stock','Settings'];
+const actions = ['All Actions','Login','Submit','Approve','Edit','Delete','Update','Export','Download','Password Change','Rollback','Device Registered','Device Approved','Device Rejected','Device Unlinked'];
+const modules = ['All Modules','Authentication','Order Entry','Reports','Target & Achievement','Account Security','SKU & Stock','Settings','Device Management'];
 
 export default function AuditTrail() {
   const [search, setSearch] = useState('');
@@ -33,8 +34,8 @@ export default function AuditTrail() {
   ), [search, action, module]);
 
   const exportExcel = () => {
-    const headers = ['Audit ID','Date & Time','User','Role','Action','Module','Scope','Record','Previous Value','New Value','Change Details','Status'];
-    const values = rows.map(r => [r.id,r.time,r.user,r.role,r.action,r.module,r.scope,r.record,r.before,r.after,r.detail,r.status]);
+    const headers = ['Audit ID','Date & Time','User','Role','Action','Module','Scope','Record','Previous Value','New Value','Change Details','Device ID','IMEI','Phone Model','Status'];
+    const values = rows.map(r => [r.id,r.time,r.user,r.role,r.action,r.module,r.scope,r.record,r.before,r.after,r.detail,r.deviceId ?? '',r.imei ?? '',r.phoneModel ?? '',r.status]);
     const xmlEscape = (value: unknown) => String(value ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');
     const rowXml = (cells: unknown[]) => '<Row>' + cells.map(cell => '<Cell><Data ss:Type="String">' + xmlEscape(cell) + '</Data></Cell>').join('') + '</Row>';
     const workbook = '<?xml version="1.0"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Audit History"><Table>' + rowXml(headers) + values.map(rowXml).join('') + '</Table></Worksheet></Workbook>';
@@ -69,7 +70,7 @@ export default function AuditTrail() {
       {rows.length===0&&<tr><td colSpan={7} className="audit-empty">No audit records match the selected filters.</td></tr>}
       </tbody></table></div>
     </section>
-    {selected&&<section className="audit-detail"><div className="audit-detail-heading"><div><strong>Selected Event Details</strong><span>{selected.id} · Full change history</span></div><button onClick={()=>setSelected(null)}>Close</button></div><div className="audit-detail-grid"><div><small>Performed By</small><strong>{selected.user}</strong><span>{selected.role}</span></div><div><small>Action & Module</small><strong>{selected.action}</strong><span>{selected.module}</span></div><div><small>Previous Value</small><strong>{selected.before}</strong></div><div><small>New Value</small><strong>{selected.after}</strong></div><div className="audit-detail-wide"><small>Change Description</small><strong>{selected.detail}</strong></div><div className="audit-detail-wide"><small>Record & Scope</small><strong>{selected.record} · {selected.scope}</strong></div></div><div className="audit-detail-foot"><LockKeyhole size={12}/> This event is displayed as read-only. Any correction must create a separate, traceable event.</div></section>}
+    {selected&&<section className="audit-detail"><div className="audit-detail-heading"><div><strong>Selected Event Details</strong><span>{selected.id} · Full change history</span></div><button onClick={()=>setSelected(null)}>Close</button></div><div className="audit-detail-grid"><div><small>Performed By</small><strong>{selected.user}</strong><span>{selected.role}</span></div><div><small>Action & Module</small><strong>{selected.action}</strong><span>{selected.module}</span></div><div><small>Previous Value</small><strong>{selected.before}</strong></div><div><small>New Value</small><strong>{selected.after}</strong></div><div className="audit-detail-wide"><small>Change Description</small><strong>{selected.detail}</strong></div><div className="audit-detail-wide"><small>Record & Scope</small><strong>{selected.record} · {selected.scope}</strong></div></div><div className="audit-detail-grid"><div><small>Device ID</small><strong>{selected.deviceId ?? "Not applicable"}</strong></div><div><small>IMEI</small><strong>{selected.imei ?? "Not available / not applicable"}</strong></div><div><small>Phone Model</small><strong>{selected.phoneModel ?? "Not recorded"}</strong></div></div><div className="audit-detail-foot"><LockKeyhole size={12}/> This event is displayed as read-only. Any correction must create a separate, traceable event.</div></section>}
     <p className="audit-demo-note">DEMO ONLY · Counts and events are illustrative. Live, tamper-resistant server logging and admin-only access will be implemented with the final security and database phase.</p>
   </main>;
 }
