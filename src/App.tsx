@@ -266,11 +266,7 @@ export default function App() {
         <footer className="dashboard-footer"><span>Self Monitoring Sheet</span><span>Dashboard Overview</span></footer>
         <p className="demo-note">Illustrative preview data · Connect the approved data source before operational use.</p>
       </main> : <main className="secondary-page">
-        {page === 'Work Calendar' ? <WorkCalendar /> : page === 'Target & Achievement' ? <TargetAchievement /> : page === 'Team Management' ? <TeamManagement /> : page === 'Reports' ? <Reports /> : page === 'Settings' ? <section className="settings-panel">
-          <h2>Settings</h2><label htmlFor="font-size">Font Size <strong>{fontSize}px</strong></label>
-          <input id="font-size" type="range" min="4" max="36" value={fontSize} onChange={e => setFontSize(Number(e.target.value))}/>
-          <button onClick={() => setFontSize(8)}>Reset to Default (8)</button>
-        </section> : <section className="coming-panel"><h2>{page}</h2><p>This section will be implemented in its development step.</p><button onClick={() => setPage('Dashboard')}>Back to Dashboard</button></section>}
+        {page === 'Work Calendar' ? <WorkCalendar /> : page === 'Target & Achievement' ? <TargetAchievement /> : page === 'Team Management' ? <TeamManagement /> : page === 'Reports' ? <Reports /> : page === 'Settings' ? <SettingsPage fontSize={fontSize} onFontSizeChange={setFontSize} /> : <section className="coming-panel"><h2>{page}</h2><p>This section will be implemented in its development step.</p><button onClick={() => setPage('Dashboard')}>Back to Dashboard</button></section>}
       </main>}
     </div>
   );
