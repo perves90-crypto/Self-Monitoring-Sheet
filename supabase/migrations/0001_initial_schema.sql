@@ -5,7 +5,7 @@ create extension if not exists pgcrypto;
 create table if not exists public.org_units (
   id uuid primary key default gen_random_uuid(),
   parent_id uuid references public.org_units(id) on delete restrict,
-  unit_type text not null check (unit_type in ('zone','region','asm_area','so')),
+  unit_type text not null check (unit_type in ('zone','region','asm_area','db_point','so')),
   code text not null,
   name text not null,
   is_active boolean not null default true,
@@ -36,7 +36,8 @@ begin
   if parent_type is null then raise exception 'Parent organization unit not found'; end if;
   if (new.unit_type = 'region' and parent_type <> 'zone')
      or (new.unit_type = 'asm_area' and parent_type <> 'region')
-     or (new.unit_type = 'so' and parent_type <> 'asm_area') then
+     or (new.unit_type = 'db_point' and parent_type <> 'asm_area')
+     or (new.unit_type = 'so' and parent_type <> 'db_point') then
     raise exception 'Invalid parent type for %', new.unit_type;
   end if;
   if new.id is not null then
@@ -114,6 +115,10 @@ create table if not exists public.monthly_targets (
   id uuid primary key default gen_random_uuid(),
   cycle_id uuid not null references public.reporting_cycles(id) on delete restrict,
   so_unit_id uuid not null references public.org_units(id) on delete restrict,
+  db_point_unit_id uuid references public.org_units(id) on delete restrict,
+  area_unit_id uuid references public.org_units(id) on delete restrict,
+  region_unit_id uuid references public.org_units(id) on delete restrict,
+  zone_unit_id uuid references public.org_units(id) on delete restrict,
   sku_id uuid not null references public.sku_items(id) on delete restrict,
   target_qty numeric(18,3) not null default 0 check (target_qty >= 0),
   target_value numeric(18,2) not null default 0 check (target_value >= 0),
@@ -122,12 +127,15 @@ create table if not exists public.monthly_targets (
   updated_at timestamptz not null default now(),
   unique (cycle_id, so_unit_id, sku_id)
 );
+create index if not exists monthly_targets_dbpoint_cycle_idx on public.monthly_targets(db_point_unit_id, cycle_id);
 create index if not exists monthly_targets_so_cycle_idx on public.monthly_targets(so_unit_id, cycle_id);
 create index if not exists monthly_targets_cycle_sku_idx on public.monthly_targets(cycle_id, sku_id);
 
 create table if not exists public.work_calendar_days (
   id uuid primary key default gen_random_uuid(),
   so_unit_id uuid not null references public.org_units(id) on delete restrict,
+  db_point_unit_id uuid references public.org_units(id) on delete restrict,
+  area_unit_id uuid references public.org_units(id) on delete restrict,
   work_date date not null,
   day_status text not null default 'working_day' check (day_status in ('working_day','off_day')),
   note text,
@@ -135,6 +143,7 @@ create table if not exists public.work_calendar_days (
   updated_at timestamptz not null default now(),
   unique (so_unit_id, work_date)
 );
+create index if not exists work_calendar_dbpoint_date_idx on public.work_calendar_days(db_point_unit_id, work_date);
 create index if not exists work_calendar_so_date_idx on public.work_calendar_days(so_unit_id, work_date);
 
 create table if not exists public.daily_sales_entries (
@@ -149,6 +158,7 @@ create table if not exists public.daily_sales_entries (
   zone_unit_id uuid references public.org_units(id) on delete restrict,
   region_unit_id uuid references public.org_units(id) on delete restrict,
   area_unit_id uuid references public.org_units(id) on delete restrict,
+  db_point_unit_id uuid references public.org_units(id) on delete restrict,
   remarks text,
   entry_status text not null default 'draft' check (entry_status in ('draft','submitted','approved','returned','cancelled')),
   created_by uuid references auth.users(id),
@@ -162,6 +172,7 @@ create index if not exists daily_sales_date_idx on public.daily_sales_entries(sa
 create index if not exists daily_sales_zone_date_idx on public.daily_sales_entries(zone_unit_id, sales_date);
 create index if not exists daily_sales_region_date_idx on public.daily_sales_entries(region_unit_id, sales_date);
 create index if not exists daily_sales_area_date_idx on public.daily_sales_entries(area_unit_id, sales_date);
+create index if not exists daily_sales_dbpoint_date_idx on public.daily_sales_entries(db_point_unit_id, sales_date);
 create index if not exists daily_sales_sku_date_idx on public.daily_sales_entries(sku_id, sales_date);
 
 create table if not exists public.approval_events (
