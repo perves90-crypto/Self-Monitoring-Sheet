@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import type { FormEvent } from 'react';
+import { supabase, employeeLoginEmail, isPhoneIdentifier, normalizeBangladeshPhone } from './lib/supabase';
 import {
   Activity, BarChart3, CalendarDays, ChevronDown, ClipboardList,
   Home, LogOut, MoreVertical, Package, Settings,
@@ -69,7 +71,82 @@ function formatTime(date: Date) {
   return date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
 }
 
+
+function LoginScreen({ onLogin }: { onLogin: (identifier: string, password: string) => Promise<void> }) {
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const submit = async (event: FormEvent) => {
+    event.preventDefault(); setError(''); setBusy(true);
+    try { await onLogin(identifier, password); }
+    catch (err) { setError(err instanceof Error ? err.message : 'Login failed. Check your credentials.'); }
+    finally { setBusy(false); }
+  };
+  return <main className="login-screen"><form className="login-card" onSubmit={submit}>
+    <div className="login-mark"><TrendingUp size={25}/></div>
+    <h1>Self Monitoring Sheet</h1><p>Secure Account Login</p>
+    <label htmlFor="login-identifier">Employee ID / Mobile Number</label>
+    <input id="login-identifier" autoComplete="username" value={identifier} onChange={e => setIdentifier(e.target.value)} placeholder="Enter Employee ID or Mobile Number" required />
+    <label htmlFor="login-password">Password</label>
+    <input id="login-password" autoComplete="current-password" type={showPassword ? 'text' : 'password'} value={password} onChange={e => setPassword(e.target.value)} placeholder="Enter Password" required />
+    <label className="show-password"><input type="checkbox" checked={showPassword} onChange={e => setShowPassword(e.target.checked)}/> Show password</label>
+    {error && <div className="login-error" role="alert">{error}</div>}
+    {!supabase && <div className="login-error" role="status">Authentication is not configured. Add the Supabase project URL and anonymous key.</div>}
+    <button className="login-submit" type="submit" disabled={busy || !supabase}>{busy ? 'Signing in…' : 'Login'}</button>
+    <small>Use your registered Employee ID or Mobile Number.</small>
+  </form></main>;
+}
+
 export default function App() {
+  const [authReady, setAuthReady] = useState(false);
+  const [authenticated, setAuthenticated] = useState(false);
+  const [accountName, setAccountName] = useState('');
+  const [accountRole, setAccountRole] = useState('');
+  const login = async (identifier: string, password: string) => {
+    if (!supabase) throw new Error('Authentication is not configured.');
+    const value = identifier.trim();
+    const credentials = isPhoneIdentifier(value)
+      ? { phone: normalizeBangladeshPhone(value), password }
+      : { email: employeeLoginEmail(value), password };
+    const { data, error } = await supabase.auth.signInWithPassword(credentials);
+    if (error || !data.user) throw new Error('Invalid Employee ID/Mobile Number or Password.');
+    const [{ data: profile, error: profileError }, { data: assignment, error: assignmentError }] = await Promise.all([
+      supabase.from('user_profiles').select('display_name,is_active').eq('user_id', data.user.id).maybeSingle(),
+      supabase.from('user_scope_assignments').select('role').eq('user_id', data.user.id).eq('is_active', true).eq('is_primary', true).maybeSingle()
+    ]);
+    if (profileError || assignmentError || !profile || !profile.is_active || !assignment) {
+      await supabase.auth.signOut();
+      throw new Error('Account inactive or primary role missing. Contact the administrator.');
+    }
+    setAccountName(profile.display_name); setAccountRole(assignment.role); setAuthenticated(true);
+  };
+  useEffect(() => {
+    if (!supabase) { setAuthReady(true); return; }
+    let alive = true;
+    supabase.auth.getSession().then(async ({ data }) => {
+      if (!alive) return;
+      const user = data.session?.user;
+      if (user) {
+        const [{ data: profile }, { data: assignment }] = await Promise.all([
+          supabase.from('user_profiles').select('display_name,is_active').eq('user_id', user.id).maybeSingle(),
+          supabase.from('user_scope_assignments').select('role').eq('user_id', user.id).eq('is_active', true).eq('is_primary', true).maybeSingle()
+        ]);
+        if (profile?.is_active && assignment) { setAccountName(profile.display_name); setAccountRole(assignment.role); setAuthenticated(true); }
+        else await supabase.auth.signOut();
+      }
+      setAuthReady(true);
+    });
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!session) { setAuthenticated(false); setAccountName(''); setAccountRole(''); }
+    });
+    return () => { alive = false; listener.subscription.unsubscribe(); };
+  }, []);
+  const logout = async () => { if (supabase) await supabase.auth.signOut(); setAuthenticated(false); };
+  if (!authReady) return <main className="login-screen"><div className="login-card">Loading secure session…</div></main>;
+  if (!authenticated) return <LoginScreen onLogin={login} />;
+
   const [page, setPage] = useState<PageName>('Dashboard');
   const [menuOpen, setMenuOpen] = useState(false);
   const [fontSize, setFontSize] = useState(() => Number(localStorage.getItem('sms-font-size') || 8));
@@ -115,7 +192,7 @@ export default function App() {
       <header className="dashboard-header">
         <div className="header-brand">
           <div className="brand-symbol"><TrendingUp size={22} strokeWidth={2.4} /></div>
-          <div className="brand-copy"><h1>{page}</h1><span>Self Monitoring Sheet</span></div>
+          <div className="brand-copy"><h1>{page}</h1><span>{accountName} · {accountRole.replace(/_/g, " ")}</span></div>
         </div>
         <div className="header-right">
           <div className="time-block">
@@ -131,7 +208,7 @@ export default function App() {
                 const Icon = item.icon;
                 return <button key={item.label} className={item.label === 'Logout' ? 'logout-item' : ''} onClick={() => {
                   setMenuOpen(false);
-                  if (item.label !== 'Logout') setPage(item.label);
+                  if (item.label === 'Logout') { void logout(); } else setPage(item.label);
                 }}><Icon size={14}/><span>{item.label}</span></button>;
               })}
             </div></>}
