@@ -50,7 +50,7 @@ For a selected cycle month, cycle_start = 25th of the previous month; cycle_end 
 - Enable RLS on all user-facing tables.
 - SO writes only own SO records.
 - ASM/Region/Zone roles read descendants only within assigned scope.
-- National Admin reads and administers all business data.
+- National Admin has company-wide read/reporting scope across all Zones; administrative write privileges are granted only through separately tested policies.\n- Submitted sales entries cannot change their SO owner, preserving the historical hierarchy snapshot after SO transfers.
 - Sensitive role changes, hierarchy transfers, and target changes are audited.
 - Do not put Supabase service-role keys in the web or Android client.
 
