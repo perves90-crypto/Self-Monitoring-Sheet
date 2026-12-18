@@ -1,71 +1,195 @@
-import { useMemo, useState } from 'react';
-import { Activity, CalendarDays, ChartNoAxesCombined, ChevronDown, Download, FileSpreadsheet, FileText, LayoutDashboard, Menu, Settings, Users } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  Activity, BarChart3, CalendarDays, ChevronDown, ClipboardList, Download,
+  FileSpreadsheet, FileText, Home, LogOut, MoreVertical, Package, Settings,
+  Target, UserRound, Users, Wallet, TrendingUp, Trophy
+} from 'lucide-react';
 
-type FormatMenu = 'download' | 'export' | null;
-const nav = [
-  { label: 'Dashboard', icon: LayoutDashboard },
-  { label: 'Self Monitoring Sheet', icon: FileSpreadsheet },
-  { label: 'Daily Sales Entry', icon: Activity },
+type PageName =
+  | 'My Profile' | 'Dashboard' | 'Daily Sales Report' | 'Work Calendar'
+  | 'Target & Achievement' | 'SKU & Stock' | 'Team Management' | 'Reports' | 'Settings';
+
+const menuItems: { label: PageName | 'Logout'; icon: typeof Home }[] = [
+  { label: 'My Profile', icon: UserRound },
+  { label: 'Dashboard', icon: Home },
+  { label: 'Daily Sales Report', icon: ClipboardList },
   { label: 'Work Calendar', icon: CalendarDays },
-  { label: 'Reports', icon: ChartNoAxesCombined },
-  { label: 'Users & Hierarchy', icon: Users },
-  { label: 'Settings', icon: Settings }
+  { label: 'Target & Achievement', icon: Target },
+  { label: 'SKU & Stock', icon: Package },
+  { label: 'Team Management', icon: Users },
+  { label: 'Reports', icon: BarChart3 },
+  { label: 'Settings', icon: Settings },
+  { label: 'Logout', icon: LogOut }
 ];
 
+const kpis = [
+  { label: 'TARGET', value: '9,300,000', tone: 'blue' },
+  { label: 'SALES', value: '4,250,000', tone: 'green' },
+  { label: 'BALANCE', value: '5,050,000', tone: 'slate' },
+  { label: 'ACH %', value: '45.7%', tone: 'violet' },
+  { label: 'ADT', value: '344,444', tone: 'blue' },
+  { label: 'ADS', value: '236,111', tone: 'green' },
+  { label: 'RDT', value: '561,111', tone: 'slate' },
+  { label: 'LANDING', value: '6,375,000', tone: 'violet' }
+];
+
+const dailySales = [
+  { day: 1, amount: 12500 }, { day: 2, amount: 14800 }, { day: 3, amount: 9600 },
+  { day: 4, amount: 11200 }, { day: 5, amount: 17600 }, { day: 6, amount: 13400 },
+  { day: 7, amount: 10800 }, { day: 8, amount: 19200 }, { day: 9, amount: 15300 },
+  { day: 10, amount: 22800 }, { day: 11, amount: 14200 }, { day: 12, amount: 16800 },
+  { day: 13, amount: 11900 }, { day: 14, amount: 15700 }, { day: 15, amount: 13200 },
+  { day: 16, amount: 18100 }, { day: 17, amount: 14500 }, { day: 18, amount: 10500 },
+  { day: 19, amount: 16400 }, { day: 20, amount: 13800 }, { day: 21, amount: 12100 },
+  { day: 22, amount: 17300 }, { day: 23, amount: 14900 }, { day: 24, amount: 19600 },
+  { day: 25, amount: 12800 }, { day: 26, amount: 15800 }, { day: 27, amount: 11000 }
+];
+
+const topSku = [
+  ['Noodles 30gm', '1,250'], ['Chanachur 150gm', '980'], ['Biscuit 200gm', '850'],
+  ['Cake 100gm', '720'], ['Chips 20gm', '680']
+];
+const bottomSku = [
+  ['Juice 250ml', '0'], ['Cake 100gm', '12'], ['Chips 20gm', '25'],
+  ['Biscuit 50gm', '30'], ['Drink 200ml', '45']
+];
+
+function readUsage(date: string) {
+  try {
+    const saved = JSON.parse(localStorage.getItem('sms-active-usage') || '{}');
+    return saved[date] || 0;
+  } catch { return 0; }
+}
+function formatDuration(seconds: number) {
+  const h = Math.floor(seconds / 3600).toString().padStart(2, '0');
+  const m = Math.floor((seconds % 3600) / 60).toString().padStart(2, '0');
+  const s = (seconds % 60).toString().padStart(2, '0');
+  return h + ':' + m + ':' + s;
+}
+function formatTime(date: Date) {
+  return date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
+}
+
 export default function App() {
-  const [fontSize, setFontSize] = useState(8);
-  const [page, setPage] = useState('Dashboard');
-  const [menu, setMenu] = useState<FormatMenu>(null);
-  const [level, setLevel] = useState('SO');
-  const [period, setPeriod] = useState('December 2026');
-  const [mobileNav, setMobileNav] = useState(false);
+  const [page, setPage] = useState<PageName>('Dashboard');
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [fontSize, setFontSize] = useState(() => Number(localStorage.getItem('sms-font-size') || 8));
+  const [now, setNow] = useState(() => new Date());
+  const [usage, setUsage] = useState(() => readUsage(new Date().toLocaleDateString('en-CA')));
+  const [period, setPeriod] = useState('Dec 2026');
 
-  const metrics = useMemo(() => [
-    { title: 'Monthly Target', value: '—', tone: 'blue' },
-    { title: 'Cumulative Sales', value: '—', tone: 'green' },
-    { title: 'Achievement', value: '—', tone: 'amber' },
-    { title: 'Required Daily Target', value: '—', tone: 'red' }
-  ], []);
+  useEffect(() => {
+    const tick = () => {
+      const current = new Date();
+      const dateKey = current.toLocaleDateString('en-CA');
+      setNow(current);
+      if (document.visibilityState === 'visible') {
+        const next = readUsage(dateKey) + 1;
+        try {
+          const saved = JSON.parse(localStorage.getItem('sms-active-usage') || '{}');
+          saved[dateKey] = next;
+          localStorage.setItem('sms-active-usage', JSON.stringify(saved));
+        } catch { /* storage may be unavailable */ }
+        setUsage(next);
+      } else {
+        setUsage(readUsage(dateKey));
+      }
+    };
+    const timer = window.setInterval(tick, 1000);
+    const onVisibility = () => { setUsage(readUsage(new Date().toLocaleDateString('en-CA'))); };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
 
-  return <div className="app-shell" style={{ '--app-font': `${fontSize}px` } as React.CSSProperties}>
-    <header className="topbar">
-      <button className="icon-button mobile-menu" aria-label="Open menu" onClick={() => setMobileNav(!mobileNav)}><Menu /></button>
-      <div className="brand-mark">SM</div>
-      <div className="brand-copy"><strong>Self Monitoring Sheet</strong><small>Sales Monitoring Workspace</small></div>
-      <div className="top-spacer" />
-      <span className="user-label">Workspace</span>
-    </header>
-    <div className="workspace">
-      <aside className={`sidebar ${mobileNav ? 'open' : ''}`}>
-        <div className="nav-caption">WORKSPACE</div>
-        {nav.map(item => <button key={item.label} className={`nav-item ${page === item.label ? 'active' : ''}`} onClick={() => { setPage(item.label); setMobileNav(false); }}><item.icon size={15}/><span>{item.label}</span></button>)}
-        <div className="sidebar-foot">Compact interface · v0.1.0</div>
-      </aside>
-      <main className="main-content">
-        <div className="page-heading"><div><div className="eyebrow">SELF MONITORING WORKSPACE</div><h1>{page}</h1><p>Monitor targets, sales performance and working days.</p></div>
-          <div className="actions">
-            <div className="menu-wrap"><button className="action-button download" onClick={() => setMenu(menu === 'download' ? null : 'download')}><Download size={12}/> Download <ChevronDown size={11}/></button>
-              {menu === 'download' && <div className="dropdown"><button onClick={() => setMenu(null)}><FileSpreadsheet size={13}/> Excel File</button><button onClick={() => setMenu(null)}><FileText size={13}/> PDF File</button></div>}
-            </div>
-            <div className="menu-wrap"><button className="action-button export" onClick={() => setMenu(menu === 'export' ? null : 'export')}><FileSpreadsheet size={12}/> Export <ChevronDown size={11}/></button>
-              {menu === 'export' && <div className="dropdown"><button onClick={() => setMenu(null)}><FileSpreadsheet size={13}/> Download Excel File</button></div>}
-            </div>
+  useEffect(() => {
+    localStorage.setItem('sms-font-size', String(fontSize));
+  }, [fontSize]);
+
+  const chartMax = useMemo(() => Math.max(...dailySales.map(d => d.amount), 25000), []);
+  const isDashboard = page === 'Dashboard';
+
+  return (
+    <div className="app-shell" style={{ '--app-font': fontSize + 'px' } as React.CSSProperties}>
+      <header className="dashboard-header">
+        <div className="header-brand">
+          <div className="brand-symbol"><TrendingUp size={22} strokeWidth={2.4} /></div>
+          <div className="brand-copy"><h1>{page}</h1><span>Self Monitoring Sheet</span></div>
+        </div>
+        <div className="header-right">
+          <div className="time-block">
+            <span className="time-label">TODAY TIME</span>
+            <strong>{formatTime(now)}</strong>
+            <span className="usage-label">TODAY USAGE <b>{formatDuration(usage)}</b></span>
+          </div>
+          <div className="menu-anchor">
+            <button className="menu-trigger" aria-label="Open main menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(v => !v)}><MoreVertical size={19}/></button>
+            {menuOpen && <><button className="menu-dismiss" aria-label="Close menu" onClick={() => setMenuOpen(false)} /><div className="main-dropdown">
+              <div className="dropdown-heading">MENU</div>
+              {menuItems.map(item => {
+                const Icon = item.icon;
+                return <button key={item.label} className={item.label === 'Logout' ? 'logout-item' : ''} onClick={() => {
+                  setMenuOpen(false);
+                  if (item.label !== 'Logout') setPage(item.label);
+                }}><Icon size={14}/><span>{item.label}</span></button>;
+              })}
+            </div></>}
           </div>
         </div>
-        <section className="filters panel">
-          <label>View Level<select value={level} onChange={e => setLevel(e.target.value)}>{['SO','ASM Area','Region','Zone','National'].map(x => <option key={x}>{x}</option>)}</select></label>
-          <label>Reporting Period<select value={period} onChange={e => setPeriod(e.target.value)}><option>December 2026</option><option>January 2027</option></select></label>
-          <label>Search / Select<input placeholder={`Select ${level}`} /></label>
-          <button className="show-button">Show Report</button>
+      </header>
+
+      {isDashboard ? <main className="dashboard-content">
+        <section className="overview-section">
+          <div className="section-heading">
+            <div className="section-title"><CalendarDays size={16}/><h2>Monthly Overview</h2></div>
+            <label className="period-select"><select value={period} onChange={e => setPeriod(e.target.value)}><option>Dec 2026</option><option>Jan 2027</option></select><ChevronDown size={13}/></label>
+          </div>
+          <div className="kpi-grid">
+            {kpis.map(item => <article className={'kpi-card ' + item.tone} key={item.label}>
+              <span>{item.label}</span><strong>{item.value}</strong>
+            </article>)}
+          </div>
         </section>
-        <section className="metric-grid">{metrics.map(m => <article className={`metric-card ${m.tone}`} key={m.title}><span>{m.title}</span><strong>{m.value}</strong></article>)}</section>
-        <section className="panel report-panel">
-          <div className="panel-title"><div><strong>Performance Overview</strong><small>Report preview · Live data connection pending</small></div><span className="status-pill">DEMO / NO DATA</span></div>
-          <div className="table-scroll"><table><thead><tr><th>SL</th><th>LOCATION / NAME</th><th>ROLE</th><th>TARGET</th><th>SALES</th><th>ACH %</th><th>RDT</th></tr></thead><tbody><tr><td colSpan={7} className="empty">No live records connected yet. Database and verified Excel calculations are the next implementation stage.</td></tr></tbody></table></div>
+
+        <section className="performance-section">
+          <div className="section-heading performance-heading">
+            <div className="section-title"><Activity size={17}/><h2>Daily Performance</h2></div>
+            <span className="chart-period">1 – 31 Dec</span>
+          </div>
+          <div className="chart-subtitle">Daily Sales (BDT) <span>· 27 Working Days</span></div>
+          <div className="chart-area">
+            <div className="y-axis"><span>25k</span><span>20k</span><span>15k</span><span>10k</span><span>5k</span><span>0</span></div>
+            <div className="chart-scroll"><div className="bar-chart">
+              {dailySales.map(d => <div className="bar-column" key={d.day}>
+                <span className="bar-value">{d.amount.toLocaleString('en-US')}</span>
+                <div className="bar-track"><div className="sales-bar" style={{ height: (d.amount / chartMax * 100) + '%' }} /></div>
+                <span className="bar-day">{d.day}</span>
+              </div>)}
+            </div></div>
+          </div>
         </section>
-        <footer>Self Monitoring Sheet · Compact view · Font size {fontSize}</footer>
-      </main>
+
+        <section className="sku-grid">
+          <article className="sku-panel top-sku">
+            <div className="sku-heading"><div><Trophy size={15}/><h2>TOP 10 SKU</h2></div><button onClick={() => setPage('Reports')}>View All <span>→</span></button></div>
+            {topSku.map(([name, qty], i) => <div className="sku-row" key={name}><span className="sku-rank">{i + 1}</span><span className="sku-name">{name}</span><strong>{qty} Ctn</strong></div>)}
+          </article>
+          <article className="sku-panel bottom-sku">
+            <div className="sku-heading"><div><Trophy size={15}/><h2>BOTTOM 10 SKU</h2></div><button onClick={() => setPage('Reports')}>View All <span>→</span></button></div>
+            {bottomSku.map(([name, qty], i) => <div className="sku-row" key={name}><span className="sku-rank">{i + 1}</span><span className="sku-name">{name}</span><strong>{qty} Ctn</strong></div>)}
+          </article>
+        </section>
+        <footer className="dashboard-footer"><span>Self Monitoring Sheet</span><span>Dashboard Overview</span></footer>
+        <p className="demo-note">Illustrative preview data · Connect the approved data source before operational use.</p>
+      </main> : <main className="secondary-page">
+        {page === 'Settings' ? <section className="settings-panel">
+          <h2>Settings</h2><label htmlFor="font-size">Font Size <strong>{fontSize}px</strong></label>
+          <input id="font-size" type="range" min="4" max="36" value={fontSize} onChange={e => setFontSize(Number(e.target.value))}/>
+          <button onClick={() => setFontSize(8)}>Reset to Default (8)</button>
+        </section> : <section className="coming-panel"><h2>{page}</h2><p>This section will be implemented in its development step.</p><button onClick={() => setPage('Dashboard')}>Back to Dashboard</button></section>}
+      </main>}
     </div>
-    <div className="settings-float"><label>Font size <strong>{fontSize}</strong></label><input aria-label="Font size" type="range" min="4" max="36" value={fontSize} onChange={e => setFontSize(Number(e.target.value))}/><button onClick={() => setFontSize(8)}>Reset 8</button></div>
-  </div>;
+  );
 }
