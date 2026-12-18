@@ -11,7 +11,8 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: 'index.html',
-        preview: 'preview.html'
+        preview: 'preview.html',
+        reports: 'reports.html'
       }
     }
   }
