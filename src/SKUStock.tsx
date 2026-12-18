@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Boxes, Package, Plus, Search, Download, ArrowDownToLine, ArrowUpFromLine, AlertTriangle, Layers, X, Save } from 'lucide-react';
+import { Boxes, Package, Plus, Search, Download, ArrowDownToLine, Layers, X, Save } from 'lucide-react';
 
 type SKU = { id:string; code:string; name:string; category:string; unit:string; opening:number; stock:number; reorder:number; price:number; active:boolean };
 type Movement = { id:string; date:string; code:string; name:string; type:'Stock In'|'Stock Out'|'Adjustment'; qty:number; balance:number; note:string };
