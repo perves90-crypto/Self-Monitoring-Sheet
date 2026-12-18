@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Users, Search, Plus, Pencil, Eye, UserX, UserCheck, X, Download, ChevronDown } from 'lucide-react';
+import { Users, Search, Plus, Pencil, Eye, UserX, UserCheck, X, Download } from 'lucide-react';
 
 type Member = { id: string; name: string; employeeId: string; role: 'SO'|'ASM'|'RSM'|'Zone Manager'|'National Admin'; zone: string; region: string; area: string; dbPoint: string; status: 'Active'|'Inactive' };
 const initialMembers: Member[] = [
