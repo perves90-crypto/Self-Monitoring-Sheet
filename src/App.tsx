@@ -215,10 +215,12 @@ export default function App() {
   const isAdminRole = roleKey.includes('admin') || roleKey === 'development_admin_preview';
   const canManagePermissions = roleKey === 'system_admin' || roleKey === 'development_admin_preview';
   const allowedPanels = roleKey === 'system_admin'
-    ? ['Team Management','Audit Trail','Settings']
-    : roleKey === 'national_admin' || roleKey === 'development_admin_preview'
-      ? panelNames
-      : (panelAccess[roleKey] || ['Dashboard']);
+    ? (panelAccess.system_admin || ['Team Management','Audit Trail','Settings']).filter(panel => ['Team Management','Audit Trail','Settings'].includes(panel))
+    : roleKey === 'national_admin'
+      ? (panelAccess.national_admin || panelNames)
+      : roleKey === 'development_admin_preview'
+        ? panelNames
+        : (panelAccess[roleKey] || ['Dashboard']);
   const savePanelAccess = (role:string,panel:string,enabled:boolean) => { const next={...panelAccess,[role]:enabled?[...new Set([...(panelAccess[role]||[]),panel])]: (panelAccess[role]||[]).filter(x=>x!==panel)}; setPanelAccess(next); localStorage.setItem('sms-panel-access-v1',JSON.stringify(next)); };
   const saveActionPermission = (role:string,module:string,action:PermissionAction,enabled:boolean) => {
     const next={...permissionMatrix,[role]:{...permissionMatrix[role],[module]:{...permissionMatrix[role]?.[module],[action]:enabled}}};
@@ -355,7 +357,7 @@ export default function App() {
               const technicalLock=selectedPermissionRole==='system_admin'&&!['Team Management','Audit Trail','Settings'].includes(panel);
               return <tr key={panel}>
                 <td><strong>{panel}</strong></td>
-                <td><input type="checkbox" aria-label={selectedPermissionRole+' '+panel+' view'} disabled={technicalLock} checked={(panelAccess[selectedPermissionRole]||[]).includes(panel)} onChange={e=>savePanelAccess(selectedPermissionRole,panel,e.target.checked)}/></td>
+                <td><input type="checkbox" aria-label={selectedPermissionRole+' '+panel+' view'} disabled={technicalLock} checked={(panelAccess[selectedPermissionRole]||[]).includes(panel) && !technicalLock} onChange={e=>savePanelAccess(selectedPermissionRole,panel,e.target.checked)}/></td>
                 {permissionActions.map(action=><td key={action}><input type="checkbox" aria-label={selectedPermissionRole+' '+panel+' '+action} disabled={technicalLock} checked={Boolean(permissionMatrix[selectedPermissionRole]?.[panel]?.[action])} onChange={e=>saveActionPermission(selectedPermissionRole,panel,action,e.target.checked)}/></td>)}
                 <td><span className="permission-scope-chip">{roleScopes[selectedPermissionRole]}</span></td>
               </tr>;
