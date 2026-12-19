@@ -1,9 +1,9 @@
 export type StockEntryLine = { skuCode:string; cartons:number; rate?:number; value?:number };
 export type StockEntry = { employeeId:string; dbCode?:string; status:string; ims:StockEntryLine[]; imsOrderSnapshot?:StockEntryLine[] };
-export type ReconciledDBStock = { dbCode:string; skuCode:string; openingQty:number; liftingQty:number; transferInQty?:number; transferOutQty?:number; salesOutQty?:number; salesOutValue?:number; salesOutUnvaluedQty?:number; quantity:number; [key:string]:unknown };
+export type ReconciledDBStock = { dbCode:string; skuCode:string; openingQty:number; liftingQty:number; transferInQty?:number; transferOutQty?:number; salesOutQty?:number; salesOutValue?:number; salesOutUnvaluedQty?:number; quantity:number; reconciliationStatus?:'NEGATIVE BALANCE'|'OK'; updatedAt?:string; source?:string };
 
 /** Rebuild DB stock sales-out from approved IMS quantities only. */
-export function reconcileDBStock<T extends ReconciledDBStock>(stocks:T[], entries:StockEntry[]):T[]{
+export function reconcileDBStock(stocks:ReconciledDBStock[], entries:StockEntry[]):ReconciledDBStock[]{
  const sold=new Map<string,{quantity:number;value:number;unvaluedQuantity:number}>();
  for(const entry of entries){
   if(entry.status!=='Approved'||!entry.dbCode)continue;
@@ -41,7 +41,7 @@ export function reconcileDBStock<T extends ReconciledDBStock>(stocks:T[], entrie
  for(const [key,sales] of sold){
   if(seen.has(key))continue;
   const [dbCode,skuCode]=key.split('::');
-  reconciled.push({dbCode,skuCode,openingQty:0,liftingQty:0,transferInQty:0,transferOutQty:0,salesOutQty:sales.quantity,salesOutValue:sales.value,salesOutUnvaluedQty:sales.unvaluedQuantity,quantity:-sales.quantity,reconciliationStatus:'NEGATIVE BALANCE',updatedAt:'',source:'IMS without opening stock'} as unknown as T);
+  reconciled.push({dbCode,skuCode,openingQty:0,liftingQty:0,transferInQty:0,transferOutQty:0,salesOutQty:sales.quantity,salesOutValue:sales.value,salesOutUnvaluedQty:sales.unvaluedQuantity,quantity:-sales.quantity,reconciliationStatus:'NEGATIVE BALANCE',updatedAt:'',source:'IMS without opening stock'});
  }
  return reconciled;
 }
