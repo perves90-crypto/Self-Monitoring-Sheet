@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { reconcileDBStock } from './dbStockReconciliation';
 
 describe('reconcileDBStock',()=>{
- const stocks=[{dbCode:'DB-01',skuCode:'SKU-1',openingQty:100,liftingQty:40,transferInQty:5,transferOutQty:10,quantity:135,updatedAt:'',source:''}];
+ const stocks=[{dbCode:'DB-01',skuCode:'SKU-1',openingQty:100,liftingQty:40,transferInQty:5,transferOutQty:10,salesOutQty:0,quantity:135,updatedAt:'',source:''}];
  it('deducts only approved IMS quantities from the matching DB and SKU',()=>{
   const result=reconcileDBStock(stocks,[
    {employeeId:'SO1',dbCode:'DB-01',status:'Approved',ims:[{skuCode:'SKU-1',cartons:25}]},
