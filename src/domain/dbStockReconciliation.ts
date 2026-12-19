@@ -20,8 +20,8 @@ export function reconcileDBStock<T extends ReconciledDBStock>(stocks:T[], entrie
    const snapshotValue=Number(snapshot?.value);const snapshotRate=Number(snapshot?.rate);
    if(line.value!==undefined&&Number.isFinite(lineValue))current.value+=lineValue;
    else if(line.rate!==undefined&&Number.isFinite(lineRate))current.value+=qty*lineRate;
-   else if(snapshot?.value!==undefined&&Number.isFinite(snapshotValue))current.value+=snapshotValue;
    else if(snapshot?.rate!==undefined&&Number.isFinite(snapshotRate))current.value+=qty*snapshotRate;
+   else if(snapshot?.value!==undefined&&Number.isFinite(snapshotValue)&&Number(snapshot.cartons)===qty)current.value+=snapshotValue;
    else current.unvaluedQuantity+=qty;
    sold.set(key,current);
   }
