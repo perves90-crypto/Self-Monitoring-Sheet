@@ -151,12 +151,17 @@ export default function SelfMonitoringAnalysis() {
   const timePassRate = calendarComplete && totalWorking > 0 ? elapsedWorking / totalWorking : null;
   const assessedAnalysis = analysis.map(row => {
     const assessmentRate = row.current.achievement;
-    const matchesTimePass = timePassRate !== null && assessmentRate !== null &&
-      Number((assessmentRate * 100).toFixed(1)) === Number((timePassRate * 100).toFixed(1));
-    return { ...row, assessmentStatus: matchesTimePass ? 'GREEN' as const : 'RED' as const };
+    const achievementPct = assessmentRate === null ? null : Number((assessmentRate * 100).toFixed(1));
+    const timePassPct = timePassRate === null ? null : Number((timePassRate * 100).toFixed(1));
+    const assessmentStatus = achievementPct === null || timePassPct === null
+      ? 'RED' as const
+      : achievementPct === timePassPct ? 'GREEN' as const
+      : achievementPct > timePassPct ? 'ORANGE' as const : 'RED' as const;
+    return { ...row, assessmentStatus };
   });
   const greenSkuCount = assessedAnalysis.filter(row => row.assessmentStatus === 'GREEN').length;
-  const redSkuCount = assessedAnalysis.length - greenSkuCount;
+  const orangeSkuCount = assessedAnalysis.filter(row => row.assessmentStatus === 'ORANGE').length;
+  const redSkuCount = assessedAnalysis.filter(row => row.assessmentStatus === 'RED').length;
   const ownerName = level === 'National' ? 'National Total' : ownerMember?.name || levelOptions.find(x => x.id === activeOwner)?.name || '—';
 
   const exportExcel = () => {
@@ -206,7 +211,7 @@ export default function SelfMonitoringAnalysis() {
 
     <section className="sma-assessment-summary" aria-label="SKU assessment summary">
       <div className="sma-assessment-heading"><strong>SKU ASSESSMENT SUMMARY</strong><span>Time Pass: {pct(timePassRate)}</span></div>
-      <div className="sma-assessment-counts"><div className="sma-assessment-green"><strong>{greenSkuCount}</strong><span>GREEN SKU</span></div><div className="sma-assessment-red"><strong>{redSkuCount}</strong><span>RED SKU</span></div><div className="sma-assessment-total"><strong>{assessedAnalysis.length}</strong><span>TOTAL SKU</span></div></div>
+      <div className="sma-assessment-counts"><div className="sma-assessment-green"><strong>{greenSkuCount}</strong><span>GREEN SKU</span></div><div className="sma-assessment-orange"><strong>{orangeSkuCount}</strong><span>ORANGE SKU</span></div><div className="sma-assessment-red"><strong>{redSkuCount}</strong><span>RED SKU</span></div><div className="sma-assessment-total"><strong>{assessedAnalysis.length}</strong><span>TOTAL SKU</span></div></div>
     </section>
 
     <section className="sma-table-panel">
@@ -214,7 +219,7 @@ export default function SelfMonitoringAnalysis() {
       <div className="sma-table-scroll"><table className="sma-table">
         <thead><tr><th className="sma-fixed sma-category">Category</th><th className="sma-fixed sma-subcategory">Sub Category</th><th className="sma-fixed sma-sku">SKU Name</th><th className="sma-fixed sma-target">Target</th><th className="sma-fixed sma-adt">ADT</th><th className="sma-metric">Details</th>{days.map(d => <th key={d.date} className={d.off ? 'sma-off-day' : d.date === safeDate ? 'sma-current-day' : ''}>{dateLabel(d.date)}{d.off && <small>NO WORKING DAY</small>}</th>)}</tr></thead>
         <tbody>{assessedAnalysis.map(row => <React.Fragment key={row.sku.code}>{METRICS.map((metric, metricIndex) => <tr key={row.sku.code + '-' + metric}>
-          {metricIndex === 0 && <><td rowSpan={5} className="sma-fixed sma-category sma-merged">{row.sku.category || '—'}</td><td rowSpan={5} className="sma-fixed sma-subcategory sma-merged">{row.sku.subcategory || '—'}</td><td rowSpan={5} className="sma-fixed sma-sku sma-merged"><b>{row.sku.name}</b><small>{row.sku.code}</small><span className={'sma-status-led ' + (row.assessmentStatus === 'GREEN' ? 'is-green' : 'is-red')} aria-label={row.assessmentStatus + ' signal'} /><em className={'sma-assessment-pill ' + (row.assessmentStatus === 'GREEN' ? 'is-green' : 'is-red')}>{row.assessmentStatus}</em></td><td rowSpan={5} className="sma-fixed sma-target sma-merged">{fmt(row.targetQty)}</td><td rowSpan={5} className="sma-fixed sma-adt sma-merged">{row.adt === null ? '—' : fmt(row.adt)}</td></>}
+          {metricIndex === 0 && <><td rowSpan={5} className="sma-fixed sma-category sma-merged">{row.sku.category || '—'}</td><td rowSpan={5} className="sma-fixed sma-subcategory sma-merged">{row.sku.subcategory || '—'}</td><td rowSpan={5} className="sma-fixed sma-sku sma-merged"><b>{row.sku.name}</b><small>{row.sku.code}</small><span className={'sma-status-led ' + (row.assessmentStatus === 'GREEN' ? 'is-green' : row.assessmentStatus === 'ORANGE' ? 'is-orange' : 'is-red')} aria-label={row.assessmentStatus + ' signal'} /><em className={'sma-assessment-pill ' + (row.assessmentStatus === 'GREEN' ? 'is-green' : row.assessmentStatus === 'ORANGE' ? 'is-orange' : 'is-red')}>{row.assessmentStatus}</em></td><td rowSpan={5} className="sma-fixed sma-target sma-merged">{fmt(row.targetQty)}</td><td rowSpan={5} className="sma-fixed sma-adt sma-merged">{row.adt === null ? '—' : fmt(row.adt)}</td></>}
           <td className="sma-metric">{metric}</td>
           {row.values.map((v, i) => {
             const value = metric === 'Today Sales' ? fmt(v.todayQty) : metric === 'Cumulative Sales' ? fmt(v.cumulative) :
