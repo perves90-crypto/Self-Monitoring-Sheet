@@ -148,19 +148,28 @@ export default function SelfMonitoringAnalysis() {
   const landingRate = calendarComplete && totalTarget > 0 && elapsedWorking > 0
     ? (totalSales / elapsedWorking * totalWorking) / totalTarget : 0;
   const variance = achievement - (totalWorking > 0 ? elapsedWorking / totalWorking : 0);
+  const timePassRate = calendarComplete && totalWorking > 0 ? elapsedWorking / totalWorking : null;
+  const assessedAnalysis = analysis.map(row => {
+    const assessmentRate = row.current.achievement;
+    const matchesTimePass = timePassRate !== null && assessmentRate !== null &&
+      Number((assessmentRate * 100).toFixed(1)) === Number((timePassRate * 100).toFixed(1));
+    return { ...row, assessmentStatus: matchesTimePass ? 'GREEN' as const : 'RED' as const };
+  });
+  const greenSkuCount = assessedAnalysis.filter(row => row.assessmentStatus === 'GREEN').length;
+  const redSkuCount = assessedAnalysis.length - greenSkuCount;
   const ownerName = level === 'National' ? 'National Total' : ownerMember?.name || levelOptions.find(x => x.id === activeOwner)?.name || '—';
 
   const exportExcel = () => {
-    const header = ['Category', 'Sub Category', 'SKU Name', 'Target', 'ADT', 'Analysis', ...days.map(d => d.off ? dateLabel(d.date) + ' - NO WORKING DAY' : dateLabel(d.date))];
+    const header = ['Category', 'Sub Category', 'SKU Name', 'Assessment Status', 'Target', 'ADT', 'Analysis', ...days.map(d => d.off ? dateLabel(d.date) + ' - NO WORKING DAY' : dateLabel(d.date))];
     const rows: (string | number)[][] = [header];
     for (const row of analysis) METRICS.forEach(metric => rows.push([
-      row.sku.category || '', row.sku.subcategory || '', row.sku.name, row.targetQty, row.adt ?? '', metric,
+      row.sku.category || '', row.sku.subcategory || '', row.sku.name, row.assessmentStatus, row.targetQty, row.adt ?? '', metric,
       ...row.values.map(v => metric === 'Today Sales' ? v.todayQty : metric === 'Cumulative Sales' ? v.cumulative :
         metric === 'RDT' ? (v.rdt ?? '') : metric === 'Ach in%' ? (v.achievement === null ? '' : v.achievement * 100) :
         (v.landing === null ? '' : v.landing * 100))
     ]));
     const worksheet = XLSX.utils.aoa_to_sheet(rows);
-    worksheet['!cols'] = [{ wch: 16 }, { wch: 18 }, { wch: 28 }, { wch: 11 }, { wch: 10 }, { wch: 19 }, ...days.map(() => ({ wch: 13 }))];
+    worksheet['!cols'] = [{ wch: 16 }, { wch: 18 }, { wch: 28 }, { wch: 18 }, { wch: 11 }, { wch: 10 }, { wch: 19 }, ...days.map(() => ({ wch: 13 }))];
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, 'Self Monitoring');
     XLSX.writeFile(workbook, 'self-monitoring-analysis-' + month + '.xlsx');
@@ -195,12 +204,17 @@ export default function SelfMonitoringAnalysis() {
       <article><span>REMAINING TARGET</span><strong>{fmt(Math.max(totalTarget - totalSales, 0))} Ctn</strong></article>
     </section>
 
+    <section className="sma-assessment-summary" aria-label="SKU assessment summary">
+      <div className="sma-assessment-heading"><strong>SKU ASSESSMENT SUMMARY</strong><span>Time Pass: {pct(timePassRate)}</span></div>
+      <div className="sma-assessment-counts"><div className="sma-assessment-green"><strong>{greenSkuCount}</strong><span>GREEN SKU</span></div><div className="sma-assessment-red"><strong>{redSkuCount}</strong><span>RED SKU</span></div><div className="sma-assessment-total"><strong>{assessedAnalysis.length}</strong><span>TOTAL SKU</span></div></div>
+    </section>
+
     <section className="sma-table-panel">
-      <header><strong>SKU-WISE DAILY ANALYSIS · 60 SKU REGISTER</strong><span>{analysis.length} SKU · {daysInMonth} days · {safeDate}</span></header>
+      <header><strong>SKU-WISE DAILY ANALYSIS · 60 SKU REGISTER</strong><span>{assessedAnalysis.length} SKU · {daysInMonth} days · {safeDate}</span></header>
       <div className="sma-table-scroll"><table className="sma-table">
         <thead><tr><th className="sma-fixed sma-category">Category</th><th className="sma-fixed sma-subcategory">Sub Category</th><th className="sma-fixed sma-sku">SKU Name</th><th className="sma-fixed sma-target">Target</th><th className="sma-fixed sma-adt">ADT</th><th className="sma-metric">Details</th>{days.map(d => <th key={d.date} className={d.off ? 'sma-off-day' : d.date === safeDate ? 'sma-current-day' : ''}>{dateLabel(d.date)}{d.off && <small>NO WORKING DAY</small>}</th>)}</tr></thead>
-        <tbody>{analysis.map(row => <React.Fragment key={row.sku.code}>{METRICS.map((metric, metricIndex) => <tr key={row.sku.code + '-' + metric}>
-          {metricIndex === 0 && <><td rowSpan={5} className="sma-fixed sma-category sma-merged">{row.sku.category || '—'}</td><td rowSpan={5} className="sma-fixed sma-subcategory sma-merged">{row.sku.subcategory || '—'}</td><td rowSpan={5} className="sma-fixed sma-sku sma-merged"><b>{row.sku.name}</b><small>{row.sku.code}</small></td><td rowSpan={5} className="sma-fixed sma-target sma-merged">{fmt(row.targetQty)}</td><td rowSpan={5} className="sma-fixed sma-adt sma-merged">{row.adt === null ? '—' : fmt(row.adt)}</td></>}
+        <tbody>{assessedAnalysis.map(row => <React.Fragment key={row.sku.code}>{METRICS.map((metric, metricIndex) => <tr key={row.sku.code + '-' + metric}>
+          {metricIndex === 0 && <><td rowSpan={5} className="sma-fixed sma-category sma-merged">{row.sku.category || '—'}</td><td rowSpan={5} className="sma-fixed sma-subcategory sma-merged">{row.sku.subcategory || '—'}</td><td rowSpan={5} className="sma-fixed sma-sku sma-merged"><b>{row.sku.name}</b><small>{row.sku.code}</small><em className={'sma-assessment-pill ' + (row.assessmentStatus === 'GREEN' ? 'is-green' : 'is-red')}>{row.assessmentStatus}</em></td><td rowSpan={5} className="sma-fixed sma-target sma-merged">{fmt(row.targetQty)}</td><td rowSpan={5} className="sma-fixed sma-adt sma-merged">{row.adt === null ? '—' : fmt(row.adt)}</td></>}
           <td className="sma-metric">{metric}</td>
           {row.values.map((v, i) => {
             const value = metric === 'Today Sales' ? fmt(v.todayQty) : metric === 'Cumulative Sales' ? fmt(v.cumulative) :
@@ -209,7 +223,7 @@ export default function SelfMonitoringAnalysis() {
           })}
         </tr>)}</React.Fragment>)}</tbody>
       </table>
-      {analysis.length === 0 && <div className="sma-empty">No active SKUs found in the central SKU register.</div>}
+      {assessedAnalysis.length === 0 && <div className="sma-empty">No active SKUs found in the central SKU register.</div>}
       </div>
     </section>
     <p className="sma-note">The register displays up to 60 active SKUs. SO, ASM, RSM, Zone Manager and National views aggregate approved IMS and monthly SKU targets according to Team Management assignments. Off dates are highlighted red from the header through every SKU analysis row. ADT, RDT and Landing require a completed Work Calendar. Quantities are carton-based; Piece conversion will be enabled when pack conversion is configured.</p>
