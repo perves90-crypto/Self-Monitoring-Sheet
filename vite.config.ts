@@ -15,6 +15,7 @@ export default defineConfig({
         dashboard: 'dashboard.html',
         workCalendar: 'work-calendar.html',
         targetAchievement: 'target-achievement.html',
+        teamManagement: 'team-management.html',
         reports: 'reports.html',
         audit: 'audit.html',
         settings: 'settings.html',
