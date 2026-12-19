@@ -1,0 +1,134 @@
+import type { LocalOrderImsEntry } from './dashboardLocal';
+import type { CalendarStatus } from './calculations';
+
+export interface MonthlyTargetRow {
+  id: string;
+  month: string;
+  soId: string;
+  soName: string;
+  skuCode: string;
+  skuName: string;
+  targetCartons: number;
+}
+
+export interface MonthlyTargetPerformance {
+  targetCartons: number;
+  achievedCartons: number;
+  balanceCartons: number;
+  achievementRate: number;
+  totalWorkingDays: number;
+  elapsedWorkingDays: number;
+  remainingWorkingDays: number;
+  adt: number | null;
+  ads: number | null;
+  rdt: number | null;
+  calendarComplete: boolean;
+  byTarget: Array<MonthlyTargetRow & {
+    achievedCartons: number;
+    balanceCartons: number;
+    achievementRate: number;
+    rdt: number | null;
+  }>;
+}
+
+export const MONTHLY_TARGET_STORAGE_KEY = 'sms-monthly-targets-v1';
+export const WORK_CALENDAR_STORAGE_KEY = 'sms-work-calendar-v1';
+
+export function readMonthlyTargets(): MonthlyTargetRow[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(MONTHLY_TARGET_STORAGE_KEY) || '[]');
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((row): row is MonthlyTargetRow =>
+      row && typeof row.id === 'string' && /^\\d{4}-\\d{2}$/.test(row.month) &&
+      typeof row.soId === 'string' && typeof row.skuCode === 'string' &&
+      Number.isFinite(Number(row.targetCartons)) && Number(row.targetCartons) >= 0
+    ).map(row => ({ ...row, targetCartons: Number(row.targetCartons) }));
+  } catch { return []; }
+}
+
+export function readWorkCalendarStatuses(): Record<string, CalendarStatus | ''> {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(WORK_CALENDAR_STORAGE_KEY) || '{}');
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch { return {}; }
+}
+
+function isoDate(year: number, month: number, day: number): string {
+  return year + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+}
+
+export function buildMonthlyTargetPerformance(
+  targets: MonthlyTargetRow[],
+  entries: LocalOrderImsEntry[],
+  calendar: Record<string, CalendarStatus | ''>,
+  month: string,
+  reportDate: string,
+): MonthlyTargetPerformance {
+  if (!/^\\d{4}-\\d{2}$/.test(month)) throw new Error('month must be YYYY-MM');
+  const [year, monthNumber] = month.split('-').map(Number);
+  const monthStart = isoDate(year, monthNumber, 1);
+  const monthEnd = isoDate(year, monthNumber, new Date(year, monthNumber, 0).getDate());
+  if (reportDate < monthStart || reportDate > monthEnd) throw new Error('reportDate must be within the selected month');
+
+  const monthTargets = targets.filter(row => row.month === month);
+  const achievedBySoSku = new Map<string, number>();
+  for (const entry of entries) {
+    if (entry.date < monthStart || entry.date > reportDate) continue;
+    if (!['Approved', 'Approved by RSM', 'Approved by ASM'].includes(entry.status)) continue;
+    for (const line of Array.isArray(entry.ims) ? entry.ims : []) {
+      const key = entry.employeeId.trim() + '|' + line.skuCode;
+      achievedBySoSku.set(key, (achievedBySoSku.get(key) ?? 0) + Math.max(0, Number(line.cartons) || 0));
+    }
+  }
+
+  const byTarget = monthTargets.map(row => {
+    const achievedCartons = achievedBySoSku.get(row.soId.trim() + '|' + row.skuCode) ?? 0;
+    const balanceCartons = Math.max(row.targetCartons - achievedCartons, 0);
+    return {
+      ...row,
+      achievedCartons,
+      balanceCartons,
+      achievementRate: row.targetCartons ? achievedCartons / row.targetCartons : 0,
+      rdt: null as number | null,
+    };
+  });
+
+  const daysInMonth = new Date(year, monthNumber, 0).getDate();
+  let totalWorkingDays = 0;
+  let elapsedWorkingDays = 0;
+  let remainingWorkingDays = 0;
+  let calendarComplete = true;
+  for (let day = 1; day <= daysInMonth; day++) {
+    const date = isoDate(year, monthNumber, day);
+    const status = calendar[date];
+    if (status !== 'working' && status !== 'off') {
+      calendarComplete = false;
+      continue;
+    }
+    if (status === 'working') {
+      totalWorkingDays += 1;
+      if (date <= reportDate) elapsedWorkingDays += 1;
+      else remainingWorkingDays += 1;
+    }
+  }
+
+  const targetCartons = byTarget.reduce((sum, row) => sum + row.targetCartons, 0);
+  const achievedCartons = byTarget.reduce((sum, row) => sum + row.achievedCartons, 0);
+  const balanceCartons = Math.max(targetCartons - achievedCartons, 0);
+  const adt = calendarComplete && totalWorkingDays > 0 ? targetCartons / totalWorkingDays : null;
+  const ads = calendarComplete && elapsedWorkingDays > 0 ? achievedCartons / elapsedWorkingDays : null;
+  const rdt = calendarComplete && remainingWorkingDays > 0 ? Math.ceil(balanceCartons / remainingWorkingDays) : null;
+
+  for (const row of byTarget) {
+    row.rdt = calendarComplete && remainingWorkingDays > 0
+      ? Math.ceil(row.balanceCartons / remainingWorkingDays)
+      : null;
+  }
+
+  return {
+    targetCartons, achievedCartons, balanceCartons,
+    achievementRate: targetCartons ? achievedCartons / targetCartons : 0,
+    totalWorkingDays, elapsedWorkingDays, remainingWorkingDays,
+    adt, ads, rdt, calendarComplete, byTarget,
+  };
+}
