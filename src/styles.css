@@ -313,3 +313,19 @@
 @media(max-width:380px){.mt-target-sku-row{grid-template-columns:17px 48px minmax(0,1fr) 52px 58px;gap:3px;padding:3px}.mt-target-subcategory{font-size:5.5px}}
 
 .mt-target-value{display:block;min-width:0;text-align:right;white-space:nowrap;font-size:7px;font-weight:700;color:#18805b}.mt-form-panel>footer b{display:inline-block;margin-top:3px;color:#166b4d;font-size:9px}
+
+.page-navigation{display:flex;align-items:center;gap:4px;flex:none}
+.page-navigation button{height:27px;padding:0 7px;border-radius:6px;font-size:8px;font-weight:700;cursor:pointer;white-space:nowrap}
+.page-back-button{border:1px solid #ffffff70;background:#ffffff16;color:#fff}
+.page-back-button:disabled{opacity:.4;cursor:default}
+.page-exit-button{border:1px solid #ffffff65;background:#a7353d;color:#fff}
+.sms-exit-overlay{position:fixed;inset:0;z-index:1000;background:#10243b80;display:grid;place-items:center;padding:16px}
+.sms-exit-dialog{width:min(100%,300px);background:#fff;border:1px solid #e0e8f1;border-radius:11px;padding:15px;box-shadow:0 15px 45px #10243b40}
+.sms-exit-dialog h2{font-size:13px;margin:0 0 7px;color:#173d66}
+.sms-exit-dialog p{font-size:9px;color:#607287;margin:0 0 14px}
+.sms-exit-dialog>div{display:flex;justify-content:flex-end;gap:6px}
+.sms-exit-dialog button{height:27px;padding:0 10px;border:1px solid #dce5ee;border-radius:5px;background:#f7f9fb;color:#36516d;font-size:8px;font-weight:700}
+.sms-exit-dialog button.confirm-exit{background:#ad343c;border-color:#ad343c;color:#fff}
+.sms-exit-notice{position:fixed;z-index:1001;left:12px;right:12px;bottom:16px;padding:10px;border-radius:7px;background:#173d66;color:#fff;text-align:center;font-size:9px;box-shadow:0 5px 20px #10243b30}
+@media(max-width:430px){.dashboard-header{gap:5px}.header-right{gap:5px}.page-navigation{gap:3px}.page-navigation button{height:25px;padding:0 5px;font-size:7px}.time-block{display:none}.brand-copy h1{font-size:14px}.brand-copy span{font-size:7px}}
+@media(max-width:340px){.brand-symbol{display:none}.page-navigation button{padding:0 4px}.menu-trigger{width:25px;height:25px}}
