@@ -78,11 +78,7 @@ export default function DailySalesReport(){
    {notice&&<p className="oe-notice" role="status">{notice}</p>}<div className="oe-actions"><button className="oe-save" onClick={()=>persist('Draft')}><Save size={13}/> Save Draft</button><button className="oe-submit" onClick={()=>persist('Pending ASM Approval')}><Send size={13}/> Submit for Approval</button></div>
   </>:activeTab==='History'?<section className="oe-history"><header><h3>Submitted Entries & Drafts</h3><button onClick={()=>{setEntries(readEntries());setNotice('History refreshed.')}}><RefreshCw size={12}/> Refresh</button></header>{entries.length===0?<p>No entries saved on this device.</p>:<div className="oe-history-scroll"><table><thead><tr><th>Date</th><th>Employee</th><th>Order Ctn</th><th>IMS Ctn</th><th>Non-Execution</th><th>Status</th><th>Action</th></tr></thead><tbody>{entries.map(e=>{const sum=(lines:Line[])=>lines.reduce((n,l)=>n+l.cartons,0);const o=sum(e.order),i=sum(e.ims);return <tr key={e.id}><td>{e.date}</td><td>{e.employeeName}<small>{e.employeeId}</small></td><td>{fmt(o)}</td><td>{fmt(i)}</td><td>{fmt(Math.max(0,o-i))} ({o?((Math.max(0,o-i)/o)*100).toFixed(1):'0.0'}%)</td><td><span className="oe-status">{e.status}</span></td><td>{e.status==='Draft'?<button onClick={()=>{const next=entries.filter(x=>x.id!==e.id);setEntries(next);localStorage.setItem(STORAGE_KEY,JSON.stringify(next));setNotice('Draft deleted.')}}>Delete Draft</button>:<span>—</span>}</td></tr>})}</tbody></table></div>}<p className="oe-local-note">History is currently stored on this device. Shared approvals and cross-user synchronization will be connected in the final database/security phase.</p></section>:<section className="oe-history"><header><h3>Approval Inbox</h3><span className="oe-status">Local workflow preview</span></header><p className="oe-local-note">Approval actions are simulated on this device for workflow review. Real reviewer identity, permissions and server-side approval locks will be implemented in the final authentication and database phase.</p>{entries.filter(e=>e.status==='Pending ASM Approval'||e.status==='Pending RSM Approval').length===0?<p>No entries are waiting for approval.</p>:<div className="oe-history-scroll"><table><thead><tr><th>Date</th><th>Employee</th><th>Order Ctn</th><th>IMS Ctn</th><th>Current Stage</th><th>Action</th></tr></thead><tbody>{entries.filter(e=>e.status==='Pending ASM Approval'||e.status==='Pending RSM Approval').map(e=>{const sum=(lines:Line[])=>lines.reduce((n,l)=>n+l.cartons,0);const stage=e.status==='Pending ASM Approval'?'ASM Review':'RSM Review';const advance=()=>{const next=entries.map(x=>x.id!==e.id?x:{...x,status:(e.status==='Pending ASM Approval'?'Pending RSM Approval':'Approved') as Entry['status'],updatedAt:new Date().toISOString()});setEntries(next);localStorage.setItem(STORAGE_KEY,JSON.stringify(next));setNotice(e.status==='Pending ASM Approval'?'ASM stage completed. Sent to RSM.':'Entry approved at RSM stage.')};const returnToSO=()=>{const next=entries.map(x=>x.id===e.id?{...x,status:'Returned to SO' as Entry['status'],updatedAt:new Date().toISOString()}:x);setEntries(next);localStorage.setItem(STORAGE_KEY,JSON.stringify(next));setNotice('Entry returned to SO.')};return <tr key={e.id}><td>{e.date}</td><td>{e.employeeName}<small>{e.employeeId}</small></td><td>{fmt(sum(e.order))}</td><td>{fmt(sum(e.ims))}</td><td><span className="oe-status">{stage}</span></td><td><button onClick={advance}>{e.status==='Pending ASM Approval'?'Approve & Forward':'Final Approve'}</button> <button onClick={returnToSO}>Return</button></td></tr>})}</tbody></table></div>}</section>}
    <p className="oe-disclaimer">SKU list and rates are read from the Central SKU Master on this device. Entries shown here are local preview records, not live approved company data.</p>
- </main>;
-}
-
-<style>
-
+ <style>{`
 /* Hierarchical Category > Subcategory > SKU picker */
 .oe-line-picker{align-items:start!important}
 .oe-sku-picker{position:relative;min-width:0;width:100%;z-index:2}
@@ -100,5 +96,6 @@ export default function DailySalesReport(){
 .oe-sku-option:hover,.oe-sku-option.selected{background:#dcfce7;color:#166534}
 .oe-sku-option span{min-width:0;overflow-wrap:anywhere}
 .oe-sku-empty{padding:8px;color:#64748b;font-size:8px}
-
-</style>
+`}</style>
+ </main>;
+}
