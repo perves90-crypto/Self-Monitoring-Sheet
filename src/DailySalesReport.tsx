@@ -49,7 +49,7 @@ export default function DailySalesReport(){
     const line=lines.find(x=>x.skuCode===sku.code);
     const qty=Number(line?.cartons)||0;
     const rate=Number(sku.tpRate??sku.price??sku.dpRate??0)||0;
-    const serial=master.findIndex(x=>x.code===sku.code)+1;
+    const serial=orderedSkus.findIndex(x=>x.code===sku.code)+1;
     const showCategory=kind==='order'&&sku.category!==lastCategory;
     if(kind==='order')lastCategory=sku.category||'';
     const setQty=(value:number)=>{
