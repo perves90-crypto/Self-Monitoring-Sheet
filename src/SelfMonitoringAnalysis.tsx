@@ -163,6 +163,28 @@ export default function SelfMonitoringAnalysis() {
   const greenSkuCount = assessedAnalysis.filter(row => row.assessmentStatus === 'GREEN').length;
   const orangeSkuCount = assessedAnalysis.filter(row => row.assessmentStatus === 'ORANGE').length;
   const redSkuCount = assessedAnalysis.filter(row => row.assessmentStatus === 'RED').length;
+  const groupedAssessmentCounts = (field: 'category' | 'subcategory') => {
+    const groups = new Map<string, { target: number; achieved: number }>();
+    for (const row of assessedAnalysis) {
+      const key = (field === 'category' ? row.sku.category : row.sku.subcategory) || 'Uncategorized';
+      const current = groups.get(key) || { target: 0, achieved: 0 };
+      current.target += row.targetQty;
+      current.achieved += row.current.cumulative;
+      groups.set(key, current);
+    }
+    const counts = { GREEN: 0, ORANGE: 0, RED: 0 };
+    for (const group of groups.values()) {
+      const groupAchievement = group.target > 0 ? Number(((group.achieved / group.target) * 100).toFixed(1)) : null;
+      const timePassPct = timePassRate === null ? null : Number((timePassRate * 100).toFixed(1));
+      const status = groupAchievement === null || timePassPct === null ? 'RED'
+        : groupAchievement === timePassPct ? 'GREEN'
+        : groupAchievement > timePassPct ? 'ORANGE' : 'RED';
+      counts[status]++;
+    }
+    return counts;
+  };
+  const subCategoryAssessmentCounts = groupedAssessmentCounts('subcategory');
+  const categoryAssessmentCounts = groupedAssessmentCounts('category');
   const ownerName = level === 'National' ? 'National Total' : ownerMember?.name || levelOptions.find(x => x.id === activeOwner)?.name || '—';
   const displayAnalysis = useMemo(() => assessedAnalysis.slice().sort((a, b) => {
     if (sheetView === 'SUB CATEGORY') return sortText(a.sku.subcategory || 'Uncategorized', b.sku.subcategory || 'Uncategorized') || sortText(a.sku.category || '', b.sku.category || '') || sortText(a.sku.code, b.sku.code);
@@ -217,7 +239,7 @@ export default function SelfMonitoringAnalysis() {
 
     <section className="sma-assessment-summary" aria-label="Assessment summary">
       <div className="sma-assessment-heading"><strong>{sheetView === 'REGISTER' ? 'SKU ASSESSMENT SUMMARY' : sheetView === 'SUB CATEGORY' ? 'SUB CATEGORY ASSESSMENT SUMMARY' : 'CATEGORY ASSESSMENT SUMMARY'}</strong><span>Time Pass: {pct(timePassRate)}</span></div>
-      {sheetView === 'REGISTER' ? <div className="sma-assessment-counts"><div className="sma-assessment-green"><strong>{greenSkuCount}</strong><span>GREEN SKU</span></div><div className="sma-assessment-orange"><strong>{orangeSkuCount}</strong><span>ORANGE SKU</span></div><div className="sma-assessment-red"><strong>{redSkuCount}</strong><span>RED SKU</span></div><div className="sma-assessment-total"><strong>{assessedAnalysis.length}</strong><span>TOTAL SKU</span></div></div> : <div className="sma-assessment-counts" style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:8}}>{Array.from(new Set(displayAnalysis.map(row => sheetView === 'SUB CATEGORY' ? (row.sku.subcategory || 'Uncategorized') : (row.sku.category || 'Uncategorized')))).sort(sortText).map(group => { const groupRows = displayAnalysis.filter(row => (sheetView === 'SUB CATEGORY' ? (row.sku.subcategory || 'Uncategorized') : (row.sku.category || 'Uncategorized')) === group); return <div key={group} className="sma-assessment-group" style={{border:'1px solid #cbd5e1',borderRadius:7,padding:8,minWidth:0}}><strong style={{display:'block',marginBottom:6,fontSize:11}}>{group}</strong><div style={{display:'flex',gap:10,flexWrap:'wrap'}}><span className="sma-assessment-green">{groupRows.filter(row => row.assessmentStatus === 'GREEN').length} GREEN</span><span className="sma-assessment-orange">{groupRows.filter(row => row.assessmentStatus === 'ORANGE').length} ORANGE</span><span className="sma-assessment-red">{groupRows.filter(row => row.assessmentStatus === 'RED').length} RED</span></div></div>; })}</div>}
+      {sheetView === 'REGISTER' ? <div className="sma-assessment-counts"><div className="sma-assessment-green"><strong>{greenSkuCount}</strong><span>GREEN SKU</span></div><div className="sma-assessment-orange"><strong>{orangeSkuCount}</strong><span>ORANGE SKU</span></div><div className="sma-assessment-red"><strong>{redSkuCount}</strong><span>RED SKU</span></div><div className="sma-assessment-total"><strong>{assessedAnalysis.length}</strong><span>TOTAL SKU</span></div></div> : <div className="sma-assessment-counts"><div className="sma-assessment-green"><strong>{(sheetView === 'SUB CATEGORY' ? subCategoryAssessmentCounts : categoryAssessmentCounts).GREEN}</strong><span>GREEN {sheetView === 'SUB CATEGORY' ? 'SUB CATEGORY' : 'CATEGORY'}</span></div><div className="sma-assessment-orange"><strong>{(sheetView === 'SUB CATEGORY' ? subCategoryAssessmentCounts : categoryAssessmentCounts).ORANGE}</strong><span>ORANGE {sheetView === 'SUB CATEGORY' ? 'SUB CATEGORY' : 'CATEGORY'}</span></div><div className="sma-assessment-red"><strong>{(sheetView === 'SUB CATEGORY' ? subCategoryAssessmentCounts : categoryAssessmentCounts).RED}</strong><span>RED {sheetView === 'SUB CATEGORY' ? 'SUB CATEGORY' : 'CATEGORY'}</span></div></div>}
     </section>
 
     <nav className="sma-sheet-tabs" aria-label="SKU analysis sheets" style={{display:'flex',gap:5,overflowX:'auto',padding:'7px 8px 0',borderBottom:'1px solid #d7dee8'}}>{(['REGISTER','SUB CATEGORY','CATEGORY'] as const).map(tab => <button key={tab} type="button" onClick={() => setSheetView(tab)} aria-pressed={sheetView===tab} style={{whiteSpace:'nowrap',fontSize:10,fontWeight:700,padding:'7px 12px',border:'1px solid '+(sheetView===tab?'#2563eb':'#cbd5e1'),borderBottom:sheetView===tab?'2px solid #2563eb':'1px solid #cbd5e1',borderRadius:'6px 6px 0 0',background:sheetView===tab?'linear-gradient(180deg,#eff6ff,#dbeafe)':'#f8fafc',color:sheetView===tab?'#1d4ed8':'#475569',boxShadow:sheetView===tab?'0 2px 4px rgba(37,99,235,.16)':'none'}}>{tab==='REGISTER'?'SKU-WISE DAILY ANALYSIS · 60 SKU REGISTER':tab}</button>)}</nav>
