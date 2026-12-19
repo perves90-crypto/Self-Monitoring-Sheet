@@ -34,7 +34,7 @@ export function buildLocalDashboardSnapshot(
   month: string,
   includePending = false,
 ): DashboardLocalSnapshot {
-  if (!/^\\d{4}-\\d{2}$/.test(month)) throw new Error('month must be YYYY-MM');
+  if (!/^\d{4}-\d{2}$/.test(month)) throw new Error('month must be YYYY-MM');
   const monthPrefix = month + '-';
   const relevant = entries.filter(entry =>
     typeof entry.date === 'string' && entry.date.startsWith(monthPrefix) &&
