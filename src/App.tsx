@@ -92,10 +92,10 @@ function LoginScreen({ onLogin }: { onLogin: (identifier: string, password: stri
 }
 
 export default function App() {
-  const [authReady, setAuthReady] = useState(false);
-  const [authenticated, setAuthenticated] = useState(false);
-  const [accountName, setAccountName] = useState('');
-  const [accountRole, setAccountRole] = useState('');
+  const [authReady, setAuthReady] = useState(true);
+  const [authenticated, setAuthenticated] = useState(!supabase);
+  const [accountName, setAccountName] = useState(supabase ? '' : 'Development Preview');
+  const [accountRole, setAccountRole] = useState(supabase ? '' : 'development_admin_preview');
   const login = async (identifier: string, password: string) => {
     if (!supabase) throw new Error('Authentication is not configured.');
     const value = identifier.trim();
@@ -136,7 +136,7 @@ export default function App() {
     });
     return () => { alive = false; listener.subscription.unsubscribe(); };
   }, []);
-  const logout = async () => { if (supabase) await supabase.auth.signOut(); setAuthenticated(false); };
+  const logout = async () => { if (!supabase) { setAuthenticated(true); return; } await supabase.auth.signOut(); setAuthenticated(false); };
   if (!authReady) return <main className="login-screen"><div className="login-card">Loading secure session…</div></main>;
   if (!authenticated) return <LoginScreen onLogin={login} />;
 
@@ -226,7 +226,7 @@ export default function App() {
       <header className="dashboard-header">
         <div className="header-brand">
           <div className="brand-symbol"><TrendingUp size={22} strokeWidth={2.4} /></div>
-          <div className="brand-copy"><h1>{page}</h1><span>{accountName} · {accountRole.replace(/_/g, " ")}</span></div>
+          <div className="brand-copy"><h1>{page}</h1><span>{accountName} · {accountRole.replace(/_/g, " ")}{!supabase ? ' · LOCAL PREVIEW ONLY' : ''}</span></div>
         </div>
         <div className="header-right">
           <div className="time-block">
