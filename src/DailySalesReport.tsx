@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ClipboardList, CalendarDays, Save, Send, RefreshCw } from 'lucide-react';
 import { getCentralSkuMaster, type CentralSkuRecord } from './domain/skuMaster';
+import { buildImsSkuRegister, buildOrderSkuRegister } from './domain/orderSkuRegister';
 
 type Line = { skuCode:string; cartons:number };
 type Entry = { id:string; date:string; employeeId:string; employeeName:string; order:Line[]; ims:Line[]; imsSourceEntryId?:string; imsOrderSnapshot?:Line[]; status:'Draft'|'Pending ASM Approval'|'Pending RSM Approval'|'Approved'|'Returned to SO'; createdAt:string; updatedAt:string };
@@ -37,16 +38,16 @@ export default function DailySalesReport(){
  };
  const skuRows=(kind:'order'|'ims',lines:Line[])=>{
   const orderedSkus=kind==='order'
-   ? master.slice().sort((a,b)=>(a.category||'').localeCompare(b.category||'')||(a.subcategory||'').localeCompare(b.subcategory||'')||a.code.localeCompare(b.code))
-   : lines.map(line=>skuByCode.get(line.skuCode)).filter((sku):sku is CentralSkuRecord=>Boolean(sku));
+   ? buildOrderSkuRegister(master).map(row=>row.sku)
+   : buildImsSkuRegister(lines, master);
   let lastCategory='';
   return <div className="oe-lines oe-full-sku-list">
    <div className="oe-line oe-line-head"><span>SL · SKU CODE / PRODUCT</span><span>TP RATE</span><span>CARTON</span><span>VALUE</span></div>
-   {orderedSkus.map(sku=>{
+   {orderedSkus.map((sku,index)=>{
     const line=lines.find(x=>x.skuCode===sku.code);
     const qty=Number(line?.cartons)||0;
     const rate=Number(sku.tpRate??sku.price??sku.dpRate??0)||0;
-    const serial=orderedSkus.findIndex(x=>x.code===sku.code)+1;
+    const serial=index+1;
     const showCategory=kind==='order'&&sku.category!==lastCategory;
     if(kind==='order')lastCategory=sku.category||'';
     const setQty=(value:number)=>{
