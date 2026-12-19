@@ -34,31 +34,28 @@ export default function DailySalesReport(){
   const now=new Date().toISOString();const entry:Entry={id:crypto.randomUUID(),date,employeeId:employeeId.trim(),employeeName:employeeName.trim(),order:clean(order),ims:clean(ims),status,createdAt:now,updatedAt:now};
   const next=[entry,...entries];setEntries(next);localStorage.setItem(STORAGE_KEY,JSON.stringify(next));setNotice(status==='Draft'?'Draft saved on this device.':'Submitted for ASM approval.');setOrder([emptyLine()]);setIms([emptyLine()]);
  };
- const [openCategory,setOpenCategory]=useState<Record<string,boolean>>({});
- const [openSubcategory,setOpenSubcategory]=useState<Record<string,boolean>>({});
+ const [openPicker,setOpenPicker]=useState<Record<string,boolean>>({});
  const [skuSearch,setSkuSearch]=useState('');
  const skuRows=(kind:'order'|'ims',lines:Line[])=>{
-  const choose=(index:number,code:string)=>{updateLine(kind,index,{skuCode:code});setSkuSearch('');};
+  const choose=(index:number,code:string)=>{updateLine(kind,index,{skuCode:code});setSkuSearch('');setOpenPicker(p=>({...p,['__picker_'+kind+'_'+index]:false}));};
   const normalized=(v:string)=>v.trim().toLowerCase();
-  const filtered=skuSearch.trim()?master.filter(s=>[s.code,s.name,s.category,s.subcategory||''].some(v=>normalized(v).includes(normalized(skuSearch)))):master;
-  const visibleCategories=[...new Set(filtered.map(s=>s.category||'Uncategorized'))].sort((a,b)=>a.localeCompare(b));
+  const filtered=(skuSearch.trim()?master.filter(s=>[s.code,s.name,s.category,s.subcategory||''].some(v=>normalized(v).includes(normalized(skuSearch)))):master)
+   .slice().sort((a,b)=>(a.category||'').localeCompare(b.category||'')||(a.subcategory||'').localeCompare(b.subcategory||'')||a.code.localeCompare(b.code));
   return <div className="oe-lines">
    <div className="oe-line oe-line-head"><span>SKU CODE / PRODUCT</span><span>RATE</span><span>CARTON</span><span>VALUE</span><span/></div>
-   {lines.map((line,index)=>{const sku=skuByCode.get(line.skuCode);const rate=Number(sku?.price??sku?.dpRate??0)||0;const selected=Boolean(line.skuCode);return <div className="oe-line oe-line-picker" key={kind+'-'+index}>
+   {lines.map((line,index)=>{const sku=skuByCode.get(line.skuCode);const rate=Number(sku?.price??sku?.dpRate??0)||0;const selected=Boolean(line.skuCode);const pickerKey='__picker_'+kind+'_'+index;return <div className="oe-line oe-line-picker" key={kind+'-'+index}>
     <div className="oe-sku-picker">
-     <button type="button" className="oe-sku-current" onClick={()=>{setOpenCategory(p=>({...p,['__picker_'+kind+'_'+index]:!p['__picker_'+kind+'_'+index]}));setSkuSearch('')}}>
-      <span>{selected?sku?.code+' · '+sku?.name:'Select Category / Subcategory / SKU'}</span><span>{openCategory['__picker_'+kind+'_'+index]?'▴':'▾'}</span>
+     <button type="button" className="oe-sku-current" onClick={()=>{setOpenPicker(p=>({...p,[pickerKey]:!p[pickerKey]}));setSkuSearch('')}}>
+      <span>{selected?sku?.code+' · '+sku?.name:'Select SKU from List'}</span><span>{openPicker[pickerKey]?'▴':'▾'}</span>
      </button>
-     {openCategory['__picker_'+kind+'_'+index]&&<div className="oe-sku-browser">
+     {openPicker[pickerKey]&&<div className="oe-sku-browser oe-sku-flat-list">
       <input className="oe-sku-search" value={skuSearch} onChange={e=>setSkuSearch(e.target.value)} placeholder="Search SKU, category or subcategory..." aria-label="Search SKU master"/>
-      {visibleCategories.map(category=>{const catKey=kind+'_'+index+'_'+category;const catSkus=filtered.filter(s=>(s.category||'Uncategorized')===category);const subcategories=[...new Set(catSkus.map(s=>s.subcategory?.trim()||'Other'))].sort((a,b)=>a.localeCompare(b));const catOpen=Boolean(openCategory[catKey])||Boolean(skuSearch.trim());return <div className="oe-sku-category" key={category}>
-       <button type="button" className="oe-sku-category-btn" onClick={()=>setOpenCategory(p=>({...p,[catKey]:!p[catKey]}))}><span>{catOpen?'▾':'▸'} {category}</span><small>{catSkus.length} SKUs</small></button>
-       {catOpen&&subcategories.map(sub=>{const subKey=catKey+'_'+sub;const subSkus=catSkus.filter(s=>(s.subcategory?.trim()||'Other')===sub);const subOpen=Boolean(openSubcategory[subKey])||Boolean(skuSearch.trim());return <div className="oe-sku-subcategory" key={sub}>
-        <button type="button" className="oe-sku-subcategory-btn" onClick={()=>setOpenSubcategory(p=>({...p,[subKey]:!p[subKey]}))}><span>{subOpen?'▾':'▸'} {sub}</span><small>{subSkus.length}</small></button>
-        {subOpen&&subSkus.map(s=><button type="button" className={'oe-sku-option'+(line.skuCode===s.code?' selected':'')} key={s.code} onClick={()=>choose(index,s.code)}><span>{s.code} · {s.name}</span><small>DP {fmt(Number(s.dpRate??s.price??0))} · TP {fmt(Number(s.tpRate??0))}</small></button>)}
-       </div>})}
-      </div>})}
-      {visibleCategories.length===0&&<p className="oe-sku-empty">No matching SKU found.</p>}
+      <div className="oe-sku-list-heading"><span>NO.</span><span>SKU / PRODUCT</span><span>CATEGORY / SUBCATEGORY</span><span>DP RATE</span></div>
+      {filtered.map((s,i)=><button type="button" className={'oe-sku-option oe-sku-flat-option'+(line.skuCode===s.code?' selected':'')} key={s.code} onClick={()=>choose(index,s.code)}>
+       <span className="oe-sku-serial">{i+1}</span><span className="oe-sku-name"><b>{s.code}</b> · {s.name}</span><span className="oe-sku-group">{s.category||'Uncategorized'} / {s.subcategory||'Other'}</span><small>{fmt(Number(s.dpRate??s.price??0))}</small>
+      </button>)}
+      {filtered.length===0&&<p className="oe-sku-empty">No matching SKU found.</p>}
+      <div className="oe-sku-list-footer">{filtered.length} SKUs listed</div>
      </div>}
     </div>
     <strong className="oe-rate">{fmt(rate)}</strong><input aria-label="Carton quantity" type="number" min="0" step="0.01" value={line.cartons||''} onChange={e=>updateLine(kind,index,{cartons:Math.max(0,Number(e.target.value)||0)})} placeholder="0"/><strong className="oe-value">{fmt(rate*(Number(line.cartons)||0))}</strong><button className="oe-icon-btn" aria-label="Remove SKU row" onClick={()=>removeLine(kind,index)}><Trash2 size={13}/></button>
@@ -78,23 +75,23 @@ export default function DailySalesReport(){
   </>:activeTab==='History'?<section className="oe-history"><header><h3>Submitted Entries & Drafts</h3><button onClick={()=>{setEntries(readEntries());setNotice('History refreshed.')}}><RefreshCw size={12}/> Refresh</button></header>{entries.length===0?<p>No entries saved on this device.</p>:<div className="oe-history-scroll"><table><thead><tr><th>Date</th><th>Employee</th><th>Order Ctn</th><th>IMS Ctn</th><th>Non-Execution</th><th>Status</th><th>Action</th></tr></thead><tbody>{entries.map(e=>{const sum=(lines:Line[])=>lines.reduce((n,l)=>n+l.cartons,0);const o=sum(e.order),i=sum(e.ims);return <tr key={e.id}><td>{e.date}</td><td>{e.employeeName}<small>{e.employeeId}</small></td><td>{fmt(o)}</td><td>{fmt(i)}</td><td>{fmt(Math.max(0,o-i))} ({o?((Math.max(0,o-i)/o)*100).toFixed(1):'0.0'}%)</td><td><span className="oe-status">{e.status}</span></td><td>{e.status==='Draft'?<button onClick={()=>{const next=entries.filter(x=>x.id!==e.id);setEntries(next);localStorage.setItem(STORAGE_KEY,JSON.stringify(next));setNotice('Draft deleted.')}}>Delete Draft</button>:<span>—</span>}</td></tr>})}</tbody></table></div>}<p className="oe-local-note">History is currently stored on this device. Shared approvals and cross-user synchronization will be connected in the final database/security phase.</p></section>:<section className="oe-history"><header><h3>Approval Inbox</h3><span className="oe-status">Local workflow preview</span></header><p className="oe-local-note">Approval actions are simulated on this device for workflow review. Real reviewer identity, permissions and server-side approval locks will be implemented in the final authentication and database phase.</p>{entries.filter(e=>e.status==='Pending ASM Approval'||e.status==='Pending RSM Approval').length===0?<p>No entries are waiting for approval.</p>:<div className="oe-history-scroll"><table><thead><tr><th>Date</th><th>Employee</th><th>Order Ctn</th><th>IMS Ctn</th><th>Current Stage</th><th>Action</th></tr></thead><tbody>{entries.filter(e=>e.status==='Pending ASM Approval'||e.status==='Pending RSM Approval').map(e=>{const sum=(lines:Line[])=>lines.reduce((n,l)=>n+l.cartons,0);const stage=e.status==='Pending ASM Approval'?'ASM Review':'RSM Review';const advance=()=>{const next=entries.map(x=>x.id!==e.id?x:{...x,status:(e.status==='Pending ASM Approval'?'Pending RSM Approval':'Approved') as Entry['status'],updatedAt:new Date().toISOString()});setEntries(next);localStorage.setItem(STORAGE_KEY,JSON.stringify(next));setNotice(e.status==='Pending ASM Approval'?'ASM stage completed. Sent to RSM.':'Entry approved at RSM stage.')};const returnToSO=()=>{const next=entries.map(x=>x.id===e.id?{...x,status:'Returned to SO' as Entry['status'],updatedAt:new Date().toISOString()}:x);setEntries(next);localStorage.setItem(STORAGE_KEY,JSON.stringify(next));setNotice('Entry returned to SO.')};return <tr key={e.id}><td>{e.date}</td><td>{e.employeeName}<small>{e.employeeId}</small></td><td>{fmt(sum(e.order))}</td><td>{fmt(sum(e.ims))}</td><td><span className="oe-status">{stage}</span></td><td><button onClick={advance}>{e.status==='Pending ASM Approval'?'Approve & Forward':'Final Approve'}</button> <button onClick={returnToSO}>Return</button></td></tr>})}</tbody></table></div>}</section>}
    <p className="oe-disclaimer">SKU list and rates are read from the Central SKU Master on this device. Entries shown here are local preview records, not live approved company data.</p>
  <style>{`
-/* Hierarchical Category > Subcategory > SKU picker */
+/* Flat serial SKU list */
 .oe-line-picker{align-items:start!important}
 .oe-sku-picker{position:relative;min-width:0;width:100%;z-index:2}
 .oe-sku-current{width:100%;min-height:30px;display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;padding:5px 8px;border:1px solid #cbd5e1;border-radius:5px;background:#fff;color:#1e293b;font-size:8px;cursor:pointer}
 .oe-sku-current span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.oe-sku-browser{position:absolute;top:calc(100% + 3px);left:0;width:min(330px,80vw);max-height:300px;overflow:auto;background:#fff;border:1px solid #cbd5e1;border-radius:6px;box-shadow:0 8px 24px #0f172a22;padding:6px;z-index:30}
+.oe-sku-browser{position:absolute;top:calc(100% + 3px);left:0;width:min(620px,92vw);max-height:none;overflow:visible;background:#fff;border:1px solid #cbd5e1;border-radius:6px;box-shadow:0 8px 24px #0f172a22;padding:6px;z-index:30}
 .oe-sku-search{width:100%;box-sizing:border-box;padding:6px 7px;margin-bottom:5px;border:1px solid #cbd5e1;border-radius:4px;font-size:8px}
-.oe-sku-category{border:1px solid #e2e8f0;border-radius:4px;margin:3px 0;overflow:hidden}
-.oe-sku-category-btn,.oe-sku-subcategory-btn{width:100%;display:flex;justify-content:space-between;align-items:center;text-align:left;border:0;cursor:pointer;font-size:8px;padding:6px 7px}
-.oe-sku-category-btn{background:#eff6ff;color:#1e40af;font-weight:700}
-.oe-sku-category-btn small,.oe-sku-subcategory-btn small,.oe-sku-option small{font-size:7px;color:#64748b}
-.oe-sku-subcategory{margin-left:9px;border-left:2px solid #dbeafe}
-.oe-sku-subcategory-btn{background:#f8fafc;color:#334155;font-weight:600}
-.oe-sku-option{width:calc(100% - 8px);margin:2px 4px;padding:5px 6px;display:flex;justify-content:space-between;align-items:center;gap:6px;text-align:left;border:0;border-radius:3px;background:#fff;color:#334155;font-size:8px;cursor:pointer}
-.oe-sku-option:hover,.oe-sku-option.selected{background:#dcfce7;color:#166534}
-.oe-sku-option span{min-width:0;overflow-wrap:anywhere}
+.oe-sku-list-heading,.oe-sku-flat-option{display:grid;grid-template-columns:28px minmax(130px,1.5fr) minmax(120px,1fr) 55px;gap:6px;align-items:center}
+.oe-sku-list-heading{padding:5px 6px;background:#eff6ff;color:#1e40af;font-size:7px;font-weight:700}
+.oe-sku-option.oe-sku-flat-option{width:100%;box-sizing:border-box;margin:0;padding:5px 6px;border:0;border-bottom:1px solid #edf2f7;border-radius:0;display:grid;text-align:left;font-size:8px}
+.oe-sku-serial,.oe-sku-flat-option small{font-size:7px;color:#64748b}
+.oe-sku-name{min-width:0;overflow-wrap:anywhere}
+.oe-sku-group{font-size:7px;color:#64748b;overflow-wrap:anywhere}
+.oe-sku-flat-option:hover,.oe-sku-flat-option.selected{background:#dcfce7;color:#166534}
+.oe-sku-list-footer{padding:5px 6px;text-align:right;color:#64748b;font-size:7px}
 .oe-sku-empty{padding:8px;color:#64748b;font-size:8px}
+@media(max-width:520px){.oe-sku-browser{width:92vw;left:0}.oe-sku-list-heading,.oe-sku-flat-option{grid-template-columns:20px minmax(100px,1.4fr) minmax(85px,1fr) 42px;gap:4px}.oe-sku-group{font-size:6px}}
 `}</style>
  </main>;
 }
