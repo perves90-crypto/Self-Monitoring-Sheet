@@ -36,9 +36,19 @@ export default function DailySalesReport(){
   const offer=offers.find(o=>o.skuCode===skuCode&&o.active&&o.startDate<=date&&(!o.endDate||o.endDate>=date)&&(!o.scopeSoId||o.scopeSoId===employeeId.trim()));
   if(!offer||!activations.some(a=>a.offerId===offer.id&&a.soId===employeeId.trim()&&a.dbCode===dbCode.trim().toUpperCase()&&a.active))return quantity*regular;
   const lifted=liftings.filter(l=>l.offerId===offer.id&&l.dbCode===dbCode.trim().toUpperCase()&&l.skuCode===skuCode).reduce((n,l)=>n+Number(l.quantity||0),0);
-  const used=entries.filter(e=>e.id!==existingToday?.id&&e.dbCode?.toUpperCase()===dbCode.trim().toUpperCase()&&e.status!=='Draft'&&e.status!=='Returned to SO').reduce((n,e)=>{
-   const o=e.order.filter(x=>x.skuCode===skuCode).reduce((s,x)=>s+Number(x.cartons||0),0);
-   const i=e.ims.filter(x=>x.skuCode===skuCode).reduce((s,x)=>s+Number(x.cartons||0),0);return n+Math.max(o,i);
+  const validEntries=entries.filter(e=>e.dbCode?.toUpperCase()===dbCode.trim().toUpperCase()&&e.status!=='Draft'&&e.status!=='Returned to SO');
+  const linkedOrderIds=new Set(validEntries.filter(e=>e.imsSourceEntryId).map(e=>e.imsSourceEntryId));
+  const used=validEntries.reduce((n,e)=>{
+   if(e.id===existingToday?.id)return n;
+   const ownOrder=e.order.filter(x=>x.skuCode===skuCode).reduce((s,x)=>s+Number(x.cartons||0),0);
+   const ownIms=e.ims.filter(x=>x.skuCode===skuCode).reduce((s,x)=>s+Number(x.cartons||0),0);
+   if(e.imsSourceEntryId)return n;
+   if(linkedOrderIds.has(e.id)){
+    const linked=validEntries.find(x=>x.imsSourceEntryId===e.id);
+    const linkedIms=linked?.ims.filter(x=>x.skuCode===skuCode).reduce((s,x)=>s+Number(x.cartons||0),0)||0;
+    return n+Math.max(ownOrder,linkedIms);
+   }
+   return n+Math.max(ownOrder,ownIms);
   },0);
   const remaining=Math.max(0,lifted-used),promoQty=Math.min(quantity,remaining);
   const buy=Number(offer.buyQty),free=Number(offer.freeQty);if(buy<=0||free<=0)return quantity*regular;
