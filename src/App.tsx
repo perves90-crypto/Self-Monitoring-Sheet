@@ -11,6 +11,7 @@ import DailySalesReport from './DailySalesReport';
 import AuditTrail from './AuditTrail';
 import { buildLocalDashboardSnapshot, readLocalOrderImsEntries } from './domain/dashboardLocal';
 import { getCentralSkuMaster } from './domain/skuMaster';
+import { buildMonthlyTargetPerformance, readMonthlyTargets, readWorkCalendarStatuses } from './domain/monthlyTargets';
 import { supabase, employeeLoginEmail, isPhoneIdentifier, normalizeBangladeshPhone } from './lib/supabase';
 import {
   Activity, BarChart3, CalendarDays, ChevronDown, ClipboardList, ShieldCheck,
@@ -157,13 +158,20 @@ export default function App() {
   const [usage, setUsage] = useState(() => readUsage(new Date().toLocaleDateString('en-CA')));
   const [period, setPeriod] = useState(() => new Date().toLocaleDateString('en-US', { month: 'short', year: 'numeric' }));
   const [dashboardRevision, setDashboardRevision] = useState(0);
+  const [reportDate, setReportDate] = useState(() => new Date().toLocaleDateString('en-CA'));
   const periodMonth = useMemo(() => { const parsed = new Date(period + ' 1'); return parsed.getFullYear() + '-' + String(parsed.getMonth() + 1).padStart(2, '0'); }, [period]);
+  const monthStart = periodMonth + '-01';
+  const monthEnd = periodMonth + '-' + String(new Date(Number(periodMonth.slice(0,4)),Number(periodMonth.slice(5,7)),0).getDate()).padStart(2,'0');
+  const safeReportDate = reportDate < monthStart ? monthStart : reportDate > monthEnd ? monthEnd : reportDate;
   const dashboardSnapshot = useMemo(() => buildLocalDashboardSnapshot(readLocalOrderImsEntries(), getCentralSkuMaster().filter(s => s.active), periodMonth), [periodMonth, dashboardRevision]);
+  const dashboardTargetPerformance = useMemo(() => buildMonthlyTargetPerformance(readMonthlyTargets(), readLocalOrderImsEntries(), readWorkCalendarStatuses(), periodMonth, safeReportDate), [periodMonth, safeReportDate, dashboardRevision]);
   useEffect(() => {
     const refresh = () => setDashboardRevision(value => value + 1);
     window.addEventListener('storage', refresh);
     window.addEventListener('focus', refresh);
-    return () => { window.removeEventListener('storage', refresh); window.removeEventListener('focus', refresh); };
+    window.addEventListener('sms-work-calendar-updated', refresh);
+    window.addEventListener('sms-monthly-targets-updated', refresh);
+    return () => { window.removeEventListener('storage', refresh); window.removeEventListener('focus', refresh); window.removeEventListener('sms-work-calendar-updated', refresh); window.removeEventListener('sms-monthly-targets-updated', refresh); };
   }, []);
   useEffect(() => { setDashboardRevision(value => value + 1); }, [page]);
 
@@ -209,22 +217,24 @@ export default function App() {
     const [year, month] = periodMonth.split('-').map(Number);
     const count = new Date(year, month, 0).getDate();
     const byDate = new Map(dashboardSnapshot.dailySales.map(row => [row.date, row]));
+    const statuses = readWorkCalendarStatuses();
     return Array.from({ length: count }, (_, index) => {
       const day = index + 1;
       const date = periodMonth + '-' + String(day).padStart(2, '0');
       const row = byDate.get(date);
-      return { day, amount: row?.value ?? 0, cartons: row?.cartons ?? 0 };
-    });
-  }, [periodMonth, dashboardSnapshot]);
+      return { day, date, amount: row?.value ?? 0, cartons: row?.cartons ?? 0, status: statuses[date] };
+    }).filter(day => day.status === 'working');
+  }, [periodMonth, dashboardSnapshot, dashboardRevision]);
   const chartMax = useMemo(() => Math.max(...chartDays.map(d => d.amount), 1), [chartDays]);
+  const dashboardQty = (value:number|null) => value === null ? '—' : value.toLocaleString('en-US', { maximumFractionDigits: 2 });
   const dashboardKpis = [
-    { label: 'TARGET', value: '—', tone: 'blue' },
-    { label: 'SALES', value: dashboardSnapshot.imsValue.toLocaleString('en-US', { maximumFractionDigits: 2 }), tone: 'green' },
-    { label: 'BALANCE', value: '—', tone: 'slate' },
-    { label: 'ACH %', value: '—', tone: 'violet' },
-    { label: 'ADT', value: '—', tone: 'blue' },
-    { label: 'ADS', value: '—', tone: 'green' },
-    { label: 'RDT', value: '—', tone: 'slate' },
+    { label: 'TARGET', value: dashboardQty(dashboardTargetPerformance.targetCartons) + ' Ctn', tone: 'blue' },
+    { label: 'SALES', value: dashboardQty(dashboardTargetPerformance.achievedCartons) + ' Ctn', tone: 'green' },
+    { label: 'BALANCE', value: dashboardQty(dashboardTargetPerformance.balanceCartons) + ' Ctn', tone: 'slate' },
+    { label: 'ACH %', value: (dashboardTargetPerformance.achievementRate * 100).toFixed(1) + '%', tone: 'violet' },
+    { label: 'ADT', value: dashboardQty(dashboardTargetPerformance.adt) + ' Ctn', tone: 'blue' },
+    { label: 'ADS', value: dashboardQty(dashboardTargetPerformance.ads) + ' Ctn', tone: 'green' },
+    { label: 'RDT', value: dashboardQty(dashboardTargetPerformance.rdt) + ' Ctn/Day', tone: 'slate' },
     { label: 'LANDING', value: '—', tone: 'violet' }
   ];
   const isDashboard = page === 'Dashboard';
@@ -262,13 +272,20 @@ export default function App() {
         <section className="overview-section">
           <div className="section-heading">
             <div className="section-title"><CalendarDays size={16}/><h2>Monthly Overview</h2></div>
-            <label className="period-select"><select value={period} onChange={e => setPeriod(e.target.value)}>{[0,1,2,3,4,5,6].map(offset => { const date = new Date(); date.setMonth(date.getMonth() - offset); return <option key={offset}>{date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}</option>; })}</select><ChevronDown size={13}/></label>
+            <div className="dashboard-period-controls"><label className="period-select"><select value={period} onChange={e => { const next=e.target.value; setPeriod(next); const d=new Date(next+' 1'); const ym=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); const end=ym+'-'+String(new Date(d.getFullYear(),d.getMonth()+1,0).getDate()).padStart(2,'0'); const today=new Date().toLocaleDateString('en-CA'); setReportDate(today<ym+'-01'?ym+'-01':today>end?end:today); }}>{[0,1,2,3,4,5,6].map(offset => { const date = new Date(); date.setMonth(date.getMonth() - offset); return <option key={offset}>{date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}</option>; })}</select><ChevronDown size={13}/></label><label className="dashboard-report-date">Report Date<input type="date" min={monthStart} max={monthEnd} value={safeReportDate} onChange={e=>setReportDate(e.target.value)}/></label></div>
           </div>
           <div className="kpi-grid">
             {dashboardKpis.map(item => <article className={'kpi-card ' + item.tone} key={item.label}>
               <span>{item.label}</span><strong>{item.value}</strong>
             </article>)}
           </div>
+        </section>
+
+        <section className="dashboard-activity-strip" aria-label="Approved Order and IMS summary">
+          <article><span>ORDER CARTONS</span><strong>{dashboardSnapshot.orderCartons.toLocaleString('en-US',{maximumFractionDigits:2})}</strong><small>Approved Order quantity</small></article>
+          <article><span>ORDER VALUE</span><strong>৳ {dashboardSnapshot.orderValue.toLocaleString('en-US',{maximumFractionDigits:2})}</strong><small>TP Rate priority</small></article>
+          <article><span>IMS CARTONS</span><strong>{dashboardSnapshot.imsCartons.toLocaleString('en-US',{maximumFractionDigits:2})}</strong><small>Approved IMS quantity</small></article>
+          <article><span>NON-EXECUTION</span><strong>{dashboardSnapshot.nonExecutionCartons.toLocaleString('en-US',{maximumFractionDigits:2})} Ctn</strong><small>{dashboardSnapshot.nonExecutionRate.toFixed(2)}% of Order</small></article>
         </section>
 
         <section className="performance-section">
@@ -300,7 +317,7 @@ export default function App() {
           </article>
         </section>
         <footer className="dashboard-footer"><span>Self Monitoring Sheet</span><span>Dashboard Overview</span></footer>
-        <p className="demo-note">Dashboard uses locally saved approved Order & IMS entries and the Central SKU Master on this device. Target-based KPIs remain blank until approved monthly targets and working-day calculations are connected. {dashboardSnapshot.recordCount === 0 ? 'No approved entries are available for this month yet.' : 'Pending drafts and unapproved submissions are excluded.'}</p>
+        <p className="demo-note">Local preview data only. Target and achieved quantities are carton-based and use approved IMS through Report Date. ADT, ADS and RDT require every date in the selected month to be marked Working Day or Off Day. Landing remains blank until its formula is confirmed. {dashboardTargetPerformance.byTarget.length===0?'No monthly SO + SKU targets have been entered for this month.':''} {!dashboardTargetPerformance.calendarComplete?'Work Calendar is incomplete for this month.':''} {dashboardSnapshot.recordCount === 0 ? 'No approved entries are available for this month yet.' : 'Pending drafts and unapproved submissions are excluded.'}</p>
       </main> : <main className="secondary-page">
         {page === 'Daily Sales Report' ? <DailySalesReport /> : page === 'Lifting Entry' ? <TradePromotion role={accountRole} accountName={accountName} /> : page === 'SKU & Stock' ? <SKUStock /> : page === 'Work Calendar' ? <WorkCalendar /> : page === 'Target & Achievement' ? <TargetAchievement /> : page === 'Team Management' ? <TeamManagement /> : page === 'Reports' ? <Reports /> : page === 'Settings' ? <SettingsPage fontSize={fontSize} onFontSizeChange={setFontSize} theme={theme} onThemeChange={setTheme} customColor={customColor} onCustomColorChange={setCustomColor} /> : <section className="coming-panel"><h2>{page}</h2><p>This section will be implemented in its development step.</p><button onClick={() => setPage('Dashboard')}>Back to Dashboard</button></section>}
       </main>}
