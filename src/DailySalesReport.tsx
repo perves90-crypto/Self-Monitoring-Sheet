@@ -36,7 +36,7 @@ export default function DailySalesReport(){
   const offer=offers.find(o=>o.skuCode===skuCode&&o.active&&o.startDate<=date&&(!o.endDate||o.endDate>=date)&&(!o.scopeSoId||o.scopeSoId===employeeId.trim()));
   if(!offer||!activations.some(a=>a.offerId===offer.id&&a.soId===employeeId.trim()&&a.dbCode===dbCode.trim().toUpperCase()&&a.active))return quantity*regular;
   const lifted=liftings.filter(l=>l.offerId===offer.id&&l.dbCode===dbCode.trim().toUpperCase()&&l.skuCode===skuCode).reduce((n,l)=>n+Number(l.quantity||0),0);
-  const validEntries=entries.filter(e=>e.dbCode?.toUpperCase()===dbCode.trim().toUpperCase()&&e.status!=='Draft'&&e.status!=='Returned to SO');
+  const validEntries=entries.filter(e=>e.employeeId===employeeId.trim()&&e.dbCode?.toUpperCase()===dbCode.trim().toUpperCase()&&e.status!=='Draft'&&e.status!=='Returned to SO');
   const linkedOrderIds=new Set(validEntries.filter(e=>e.imsSourceEntryId).map(e=>e.imsSourceEntryId));
   const used=validEntries.reduce((n,e)=>{
    if(e.id===existingToday?.id)return n;
@@ -68,7 +68,7 @@ export default function DailySalesReport(){
   if(status!=='Draft'){
    const readLocal=<T,>(key:string,fallback:T):T=>{try{const value=JSON.parse(localStorage.getItem(key)||'null');return value===null?fallback:value as T}catch{return fallback}};
    const offers=readLocal<any[]>('sms-trade-offers-v1',[]),activations=readLocal<any[]>('sms-trade-activations-v1',[]),liftings=readLocal<any[]>('sms-db-lifting-entries-v1',[]);
-   const valid=next.filter(e=>e.dbCode?.toUpperCase()===entry.dbCode&&e.status!=='Draft'&&e.status!=='Returned to SO');
+   const valid=next.filter(e=>e.employeeId===entry.employeeId&&e.dbCode?.toUpperCase()===entry.dbCode&&e.status!=='Draft'&&e.status!=='Returned to SO');
    const linkedIds=new Set(valid.filter(e=>e.imsSourceEntryId).map(e=>e.imsSourceEntryId));
    let changed=false;
    const updated=activations.map(a=>{
