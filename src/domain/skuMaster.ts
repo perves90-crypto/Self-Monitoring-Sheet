@@ -22,10 +22,25 @@ export function getCentralSkuMaster(): CentralSkuRecord[] {
   try {
     const raw = localStorage.getItem(SKU_MASTER_STORAGE_KEY);
     const parsed = raw ? JSON.parse(raw) : {};
-    if (Array.isArray(parsed.skus) && parsed.skus.length) return parsed.skus;
-    const seeded = seedCompanySkus();
-    localStorage.setItem(SKU_MASTER_STORAGE_KEY, JSON.stringify({ skus: seeded, movements: [] }));
-    return seeded;
+    const existing: CentralSkuRecord[] = Array.isArray(parsed.skus) ? parsed.skus : [];
+    const byCode = new Map(existing.map((sku) => [String(sku.code).trim().toUpperCase(), sku]));
+    let changed = false;
+    for (const seeded of seedCompanySkus()) {
+      const key = seeded.code.toUpperCase();
+      if (!byCode.has(key)) {
+        byCode.set(key, seeded);
+        changed = true;
+      }
+    }
+    const merged = Array.from(byCode.values());
+    if (changed || !raw || !Array.isArray(parsed.skus)) {
+      localStorage.setItem(SKU_MASTER_STORAGE_KEY, JSON.stringify({
+        ...parsed,
+        skus: merged,
+        movements: Array.isArray(parsed.movements) ? parsed.movements : [],
+      }));
+    }
+    return merged;
   } catch { return []; }
 }
 export function getCentralSkuByCode(code: string): CentralSkuRecord | undefined {
