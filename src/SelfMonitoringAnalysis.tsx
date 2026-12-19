@@ -49,6 +49,7 @@ export default function SelfMonitoringAnalysis() {
   const [team, setTeam] = useState<TeamMember[]>(readTeam);
   const [downloadOpen, setDownloadOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [sheetView, setSheetView] = useState<'REGISTER' | 'SUB CATEGORY' | 'CATEGORY'>('REGISTER');
 
   const daysInMonth = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate();
   const monthStart = month + '-01';
@@ -163,11 +164,16 @@ export default function SelfMonitoringAnalysis() {
   const orangeSkuCount = assessedAnalysis.filter(row => row.assessmentStatus === 'ORANGE').length;
   const redSkuCount = assessedAnalysis.filter(row => row.assessmentStatus === 'RED').length;
   const ownerName = level === 'National' ? 'National Total' : ownerMember?.name || levelOptions.find(x => x.id === activeOwner)?.name || '—';
+  const displayAnalysis = useMemo(() => assessedAnalysis.slice().sort((a, b) => {
+    if (sheetView === 'SUB CATEGORY') return sortText(a.sku.subcategory || 'Uncategorized', b.sku.subcategory || 'Uncategorized') || sortText(a.sku.category || '', b.sku.category || '') || sortText(a.sku.code, b.sku.code);
+    if (sheetView === 'CATEGORY') return sortText(a.sku.category || 'Uncategorized', b.sku.category || 'Uncategorized') || sortText(a.sku.subcategory || '', b.sku.subcategory || '') || sortText(a.sku.code, b.sku.code);
+    return sortText(a.sku.category || '', b.sku.category || '') || sortText(a.sku.subcategory || '', b.sku.subcategory || '') || sortText(a.sku.code, b.sku.code);
+  }), [assessedAnalysis, sheetView]);
 
   const exportExcel = () => {
     const header = ['Category', 'Sub Category', 'SKU Name', 'Assessment Status', 'Target', 'ADT', 'Analysis', ...days.map(d => d.off ? dateLabel(d.date) + ' - NO WORKING DAY' : dateLabel(d.date))];
     const rows: (string | number)[][] = [header];
-    for (const row of assessedAnalysis) METRICS.forEach(metric => rows.push([
+    for (const row of displayAnalysis) METRICS.forEach(metric => rows.push([
       row.sku.category || '', row.sku.subcategory || '', row.sku.name, row.assessmentStatus, row.targetQty, row.adt ?? '', metric,
       ...row.values.map(v => metric === 'Today Sales' ? v.todayQty : metric === 'Cumulative Sales' ? v.cumulative :
         metric === 'RDT' ? (v.rdt ?? '') : metric === 'Ach in%' ? (v.achievement === null ? '' : v.achievement * 100) :
@@ -214,11 +220,12 @@ export default function SelfMonitoringAnalysis() {
       <div className="sma-assessment-counts"><div className="sma-assessment-green"><strong>{greenSkuCount}</strong><span>GREEN SKU</span></div><div className="sma-assessment-orange"><strong>{orangeSkuCount}</strong><span>ORANGE SKU</span></div><div className="sma-assessment-red"><strong>{redSkuCount}</strong><span>RED SKU</span></div><div className="sma-assessment-total"><strong>{assessedAnalysis.length}</strong><span>TOTAL SKU</span></div></div>
     </section>
 
+    <nav className="sma-sheet-tabs" aria-label="SKU analysis sheets" style={{display:'flex',gap:5,overflowX:'auto',padding:'7px 8px 0',borderBottom:'1px solid #d7dee8'}}>{(['REGISTER','SUB CATEGORY','CATEGORY'] as const).map(tab => <button key={tab} type="button" onClick={() => setSheetView(tab)} aria-pressed={sheetView===tab} style={{whiteSpace:'nowrap',fontSize:10,fontWeight:700,padding:'7px 12px',border:'1px solid '+(sheetView===tab?'#2563eb':'#cbd5e1'),borderBottom:sheetView===tab?'2px solid #2563eb':'1px solid #cbd5e1',borderRadius:'6px 6px 0 0',background:sheetView===tab?'linear-gradient(180deg,#eff6ff,#dbeafe)':'#f8fafc',color:sheetView===tab?'#1d4ed8':'#475569',boxShadow:sheetView===tab?'0 2px 4px rgba(37,99,235,.16)':'none'}}>{tab==='REGISTER'?'SKU-WISE DAILY ANALYSIS · 60 SKU REGISTER':tab}</button>)}</nav>
     <section className="sma-table-panel">
-      <header><strong>SKU-WISE DAILY ANALYSIS · 60 SKU REGISTER</strong><span>{assessedAnalysis.length} SKU · {daysInMonth} days · {safeDate}</span></header>
+      <header><strong>{sheetView==='REGISTER'?'SKU-WISE DAILY ANALYSIS · 60 SKU REGISTER':sheetView==='SUB CATEGORY'?'SUB CATEGORY · SKU DAILY ANALYSIS':'CATEGORY · SKU DAILY ANALYSIS'}</strong><span>{displayAnalysis.length} SKU · {daysInMonth} days · {safeDate}</span></header>
       <div className="sma-table-scroll"><table className="sma-table">
         <thead><tr><th className="sma-fixed sma-category">Category</th><th className="sma-fixed sma-subcategory">Sub Category</th><th className="sma-fixed sma-sku">SKU Name</th><th className="sma-fixed sma-target">Target</th><th className="sma-fixed sma-adt">ADT</th><th className="sma-metric">Details</th>{days.map(d => <th key={d.date} className={d.off ? 'sma-off-day' : d.date === safeDate ? 'sma-current-day' : ''}>{dateLabel(d.date)}{d.off && <small>NO WORKING DAY</small>}</th>)}</tr></thead>
-        <tbody>{assessedAnalysis.map(row => <React.Fragment key={row.sku.code}>{METRICS.map((metric, metricIndex) => <tr key={row.sku.code + '-' + metric}>
+        <tbody>{displayAnalysis.map((row, rowIndex) => { const groupValue = sheetView==='SUB CATEGORY' ? (row.sku.subcategory || 'Uncategorized') : (row.sku.category || 'Uncategorized'); const previous = displayAnalysis[rowIndex-1]; const previousGroup = sheetView==='SUB CATEGORY' ? (previous?.sku.subcategory || 'Uncategorized') : (previous?.sku.category || 'Uncategorized'); const groupStart = sheetView!=='REGISTER' && (rowIndex===0 || groupValue!==previousGroup); return <React.Fragment key={row.sku.code}>{METRICS.map((metric, metricIndex) => <tr key={row.sku.code + '-' + metric} style={metricIndex===0 && groupStart ? {borderTop:'2px solid #94a3b8'} : undefined}>
           {metricIndex === 0 && <><td rowSpan={5} className="sma-fixed sma-category sma-merged">{row.sku.category || '—'}</td><td rowSpan={5} className="sma-fixed sma-subcategory sma-merged">{row.sku.subcategory || '—'}</td><td rowSpan={5} className="sma-fixed sma-sku sma-merged"><b>{row.sku.name}</b><small>{row.sku.code}</small><span className={'sma-status-led ' + (row.assessmentStatus === 'GREEN' ? 'is-green' : row.assessmentStatus === 'ORANGE' ? 'is-orange' : 'is-red')} aria-label={row.assessmentStatus + ' signal'} /><em className={'sma-assessment-pill ' + (row.assessmentStatus === 'GREEN' ? 'is-green' : row.assessmentStatus === 'ORANGE' ? 'is-orange' : 'is-red')}>{row.assessmentStatus}</em></td><td rowSpan={5} className="sma-fixed sma-target sma-merged">{fmt(row.targetQty)}</td><td rowSpan={5} className="sma-fixed sma-adt sma-merged">{row.adt === null ? '—' : fmt(row.adt)}</td></>}
           <td className="sma-metric">{metric}</td>
           {row.values.map((v, i) => {
@@ -227,7 +234,7 @@ export default function SelfMonitoringAnalysis() {
             const achievementClass = metric === 'Ach in%' && v.achievement !== null ? (v.achievement < 0.8 ? 'sma-ach-red' : v.achievement < 1 ? 'sma-ach-orange' : 'sma-ach-green') : '';
             return <td key={days[i].date} className={(days[i].off ? 'sma-off-day ' : days[i].date === safeDate ? 'sma-current-day ' : '') + (metricIndex === 0 ? 'sma-daily-value ' : '') + achievementClass}>{days[i].off ? 'NO WORKING DAY' : value}</td>;
           })}
-        </tr>)}</React.Fragment>)}</tbody>
+        </tr>)}</React.Fragment>; })}</tbody>
       </table>
       {assessedAnalysis.length === 0 && <div className="sma-empty">No active SKUs found in the central SKU register.</div>}
       </div>
