@@ -33,6 +33,15 @@ describe('reconcileDBStock',()=>{
   expect(result[0].salesOutUnvaluedQty).toBe(8);
   expect(result[0].salesOutValue).toBe(0);
  });
+ it('creates a negative reconciliation row when approved IMS has no stock row',()=>{
+  const result=reconcileDBStock([], [{employeeId:'SO9',dbCode:'DB-99',status:'Approved',ims:[{skuCode:'SKU-X',cartons:12,rate:50,value:600}]}]);
+  expect(result).toHaveLength(1);
+  expect(result[0].dbCode).toBe('DB-99');
+  expect(result[0].skuCode).toBe('SKU-X');
+  expect(result[0].quantity).toBe(-12);
+  expect(result[0].salesOutValue).toBe(600);
+  expect(result[0].reconciliationStatus).toBe('NEGATIVE BALANCE');
+ });
  it('does not deduct Order-only or draft records',()=>{
   const result=reconcileDBStock(stocks,[
    {employeeId:'SO1',dbCode:'DB-01',status:'Draft',ims:[{skuCode:'SKU-1',cartons:50}]}
