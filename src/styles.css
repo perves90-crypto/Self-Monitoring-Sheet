@@ -714,3 +714,33 @@
   }
   .sma-table thead th:not(.sma-fixed):not(.sma-metric){min-width:58px}
 }
+
+
+/* Mobile analysis scrolling: keep only the three identity columns frozen */
+@media(max-width:650px){
+  .sma-table-scroll{
+    display:block;
+    width:100%;
+    min-width:0;
+    max-width:100%;
+    overflow-x:auto!important;
+    overflow-y:auto!important;
+    -webkit-overflow-scrolling:touch;
+    touch-action:pan-x pan-y pinch-zoom;
+    overscroll-behavior-x:contain;
+    overscroll-behavior-y:contain;
+  }
+  .sma-table{
+    width:max-content!important;
+    min-width:100%;
+    table-layout:auto;
+  }
+  .sma-table .sma-target,
+  .sma-table .sma-adt,
+  .sma-table .sma-metric{
+    position:static!important;
+    left:auto!important;
+    z-index:auto!important;
+    box-shadow:none!important;
+  }
+}
