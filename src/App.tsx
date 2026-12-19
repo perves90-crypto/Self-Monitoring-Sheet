@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 type PageName =
   | 'My Profile' | 'Dashboard' | 'Daily Sales Report' | 'Work Calendar'
-  | 'Target & Achievement' | 'SKU & Stock' | 'Lifting Entry' | 'Team Management' | 'Reports' | 'Audit Trail' | 'Settings';
+  | 'Target & Achievement' | 'SKU & Stock' | 'Lifting Entry' | 'Team Management' | 'Reports' | 'Audit Trail' | 'Panel Access' | 'Settings';
 
 const menuItems: { label: PageName | 'Logout'; icon: typeof Home }[] = [
   { label: 'My Profile', icon: UserRound },
@@ -32,6 +32,7 @@ const menuItems: { label: PageName | 'Logout'; icon: typeof Home }[] = [
   { label: 'Team Management', icon: Users },
   { label: 'Reports', icon: BarChart3 },
   { label: 'Audit Trail', icon: ShieldCheck },
+  { label: 'Panel Access', icon: ShieldCheck },
   { label: 'Settings', icon: Settings },
   { label: 'Logout', icon: LogOut }
 ];
@@ -141,6 +142,13 @@ export default function App() {
   if (!authenticated) return <LoginScreen onLogin={login} />;
 
   const [page, setPage] = useState<PageName>('Dashboard');
+  const panelRoles = ['sales_officer','asm','rsm','zone_manager','national_admin','system_admin'];
+  const panelNames: PageName[] = ['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','SKU & Stock','Lifting Entry','Team Management','Reports','Audit Trail','Settings'];
+  const [panelAccess,setPanelAccess] = useState<Record<string,string[]>>(() => { try { return JSON.parse(localStorage.getItem('sms-panel-access-v1') || 'null') || {sales_officer:['Dashboard','Daily Sales Report','Work Calendar','Lifting Entry'],asm:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','SKU & Stock','Lifting Entry','Reports'],rsm:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','SKU & Stock','Lifting Entry','Team Management','Reports'],zone_manager:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','SKU & Stock','Lifting Entry','Team Management','Reports'],national_admin:panelNames,system_admin:['Dashboard','Team Management','Audit Trail','Panel Access','Settings']}; } catch { return {}; } });
+  const roleKey = accountRole.toLowerCase().replace(/ /g,'_');
+  const isAdminRole = roleKey.includes('admin');
+  const allowedPanels = isAdminRole ? panelNames.concat('Panel Access') : (panelAccess[roleKey] || panelAccess[roleKey.replace('sales_officer','sales_officer')] || ['Dashboard']);
+  const savePanelAccess = (role:string,panel:string,enabled:boolean) => { const next={...panelAccess,[role]:enabled?[...new Set([...(panelAccess[role]||[]),panel])]: (panelAccess[role]||[]).filter(x=>x!==panel)}; setPanelAccess(next); localStorage.setItem('sms-panel-access-v1',JSON.stringify(next)); };
   const [menuOpen, setMenuOpen] = useState(false);
   const [fontSize, setFontSize] = useState(() => Number(localStorage.getItem('sms-font-size') || 8));
   const [theme, setTheme] = useState(() => localStorage.getItem('sms-theme') || 'ocean');
@@ -238,7 +246,7 @@ export default function App() {
             <button className="menu-trigger" aria-label="Open main menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(v => !v)}><MoreVertical size={19}/></button>
             {menuOpen && <><button className="menu-dismiss" aria-label="Close menu" onClick={() => setMenuOpen(false)} /><div className="main-dropdown">
               <div className="dropdown-heading">MENU</div>
-              {menuItems.filter(item => item.label !== 'Audit Trail' || accountRole.toLowerCase().includes('admin')).map(item => {
+              {menuItems.filter(item => item.label === 'Logout' || (item.label === 'Panel Access' ? isAdminRole : (item.label === 'Audit Trail' ? isAdminRole && allowedPanels.includes(item.label) : allowedPanels.includes(item.label)))).map(item => {
                 const Icon = item.icon;
                 return <button key={item.label} className={item.label === 'Logout' ? 'logout-item' : ''} onClick={() => {
                   setMenuOpen(false);
@@ -250,7 +258,7 @@ export default function App() {
         </div>
       </header>
 
-      {page === 'Audit Trail' ? (accountRole.toLowerCase().includes('admin') ? <AuditTrail /> : <main className="dashboard-content"><section className="empty-state">Administrator access is required to view Audit Trail.</section></main>) : isDashboard ? <main className="dashboard-content">
+      {page === 'Panel Access' && isAdminRole ? <main className="secondary-page"><section className="tp-panel" style={{padding:12}}><h2>Panel Access Management</h2><p>Choose which panels each role can access. Changes are saved on this device in preview mode.</p><div style={{overflowX:'auto'}}><table className="tp-table"><thead><tr><th>Panel</th>{panelRoles.map(r=><th key={r}>{r.replace(/_/g,' ').toUpperCase()}</th>)}</tr></thead><tbody>{panelNames.map(panel=><tr key={panel}><td>{panel}</td>{panelRoles.map(role=><td key={role}><input type="checkbox" aria-label={role+' '+panel} checked={(panelAccess[role]||[]).includes(panel)} onChange={e=>savePanelAccess(role,panel,e.target.checked)}/></td>)}</tr>)}</tbody></table></div><p>System Admin access is technical only. National Admin access is controlled separately.</p></section></main> : page === 'Audit Trail' ? (isAdminRole ? <AuditTrail /> : <main className="dashboard-content"><section className="empty-state">Administrator access is required to view Audit Trail.</section></main>) : isDashboard ? <main className="dashboard-content">
         <section className="overview-section">
           <div className="section-heading">
             <div className="section-title"><CalendarDays size={16}/><h2>Monthly Overview</h2></div>
