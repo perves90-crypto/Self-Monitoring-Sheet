@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { createRoot } from 'react-dom/client';
 import { Activity, CalendarDays, TrendingUp, Trophy } from 'lucide-react';
 import { buildLocalDashboardSnapshot, readLocalOrderImsEntries } from './domain/dashboardLocal';
 import { getCentralSkuMaster } from './domain/skuMaster';
@@ -28,3 +29,8 @@ function DashboardPreview() {
   </div>;
 }
 export default DashboardPreview;
+
+const rootElement = document.getElementById('root');
+if (rootElement) {
+  createRoot(rootElement).render(<DashboardPreview />);
+}
