@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest';
+import { buildMonthlyTargetPerformance, type MonthlyTargetRow } from './monthlyTargets';
+import type { LocalOrderImsEntry } from './dashboardLocal';
+
+const target = (soId:string, skuCode:string, targetCartons:number):MonthlyTargetRow => ({
+  id: soId+'-'+skuCode, month:'2026-12', soId, soName:soId, skuCode, skuName:skuCode, targetCartons,
+});
+const entry = (status:string, date:string, employeeId:string, ims:{skuCode:string;cartons:number}[]):LocalOrderImsEntry => ({
+  id:status+date+employeeId, date, employeeId, employeeName:employeeId, order:[], ims, status, createdAt:date, updatedAt:date,
+});
+const fullCalendar = () => Object.fromEntries(Array.from({length:31},(_,i)=>[
+  '2026-12-'+String(i+1).padStart(2,'0'), i===1?'off':'working',
+]));
+
+describe('monthly target dashboard calculations',()=>{
+  it('aggregates approved IMS by SO and SKU and excludes pending entries',()=>{
+    const result=buildMonthlyTargetPerformance(
+      [target('SO1','A',100),target('SO1','B',50),target('SO2','A',200)],
+      [
+        entry('Approved','2026-12-01','SO1',[{skuCode:'A',cartons:25},{skuCode:'B',cartons:10}]),
+        entry('Pending ASM Approval','2026-12-02','SO1',[{skuCode:'A',cartons:50}]),
+        entry('Approved','2026-12-03','SO2',[{skuCode:'A',cartons:80}]),
+      ],
+      fullCalendar(),'2026-12','2026-12-18',
+    );
+    expect(result.targetCartons).toBe(350);
+    expect(result.achievedCartons).toBe(115);
+    expect(result.balanceCartons).toBe(235);
+    expect(result.byTarget.find(x=>x.soId==='SO1'&&x.skuCode==='A')?.achievedCartons).toBe(25);
+    expect(result.calendarComplete).toBe(true);
+    expect(result.totalWorkingDays).toBe(30);
+    expect(result.elapsedWorkingDays).toBe(18);
+    expect(result.remainingWorkingDays).toBe(12);
+    expect(result.adt).toBeCloseTo(350/30);
+    expect(result.ads).toBeCloseTo(115/18);
+    expect(result.rdt).toBe(20);
+  });
+
+  it('keeps daily-rate KPIs unavailable when any calendar date is unset',()=>{
+    const calendar=fullCalendar();
+    delete calendar['2026-12-31'];
+    const result=buildMonthlyTargetPerformance([target('SO1','A',100)],[],calendar,'2026-12','2026-12-18');
+    expect(result.calendarComplete).toBe(false);
+    expect(result.adt).toBeNull();
+    expect(result.ads).toBeNull();
+    expect(result.rdt).toBeNull();
+  });
+
+  it('counts only approved IMS through the selected report date',()=>{
+    const result=buildMonthlyTargetPerformance(
+      [target('SO1','A',100)],
+      [
+        entry('Approved','2026-12-10','SO1',[{skuCode:'A',cartons:20}]),
+        entry('Approved','2026-12-20','SO1',[{skuCode:'A',cartons:30}]),
+      ],
+      fullCalendar(),'2026-12','2026-12-18',
+    );
+    expect(result.achievedCartons).toBe(20);
+  });
+});
