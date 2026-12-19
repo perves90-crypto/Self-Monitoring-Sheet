@@ -664,3 +664,53 @@
   .sma-table .sma-off-day,.sma-table thead .sma-off-day{min-width:31px;max-width:36px}
   .sma-table tbody .sma-off-day{font-size:4.5px;padding:2px 1px}
 }
+
+
+/* Analysis table: centered content and reliable two-axis touch scrolling */
+.sma-table-scroll{
+  display:block;
+  width:100%;
+  max-width:100%;
+  overflow-x:auto!important;
+  overflow-y:auto!important;
+  overscroll-behavior-x:contain;
+  overscroll-behavior-y:contain;
+  -webkit-overflow-scrolling:touch;
+  touch-action:pan-x pan-y pinch-zoom;
+  scrollbar-width:thin;
+}
+.sma-table{
+  width:max-content!important;
+  min-width:100%;
+  table-layout:auto;
+}
+.sma-table th,.sma-table td{
+  text-align:center!important;
+  vertical-align:middle;
+}
+.sma-table .sma-fixed,.sma-table .sma-metric,
+.sma-table .sma-target,.sma-table .sma-adt{
+  text-align:center!important;
+}
+.sma-table .sma-merged b,.sma-table .sma-merged small{
+  text-align:center;
+}
+.sma-table thead th:not(.sma-fixed):not(.sma-metric){
+  min-width:58px;
+  white-space:normal;
+  line-height:1.15;
+}
+.sma-table thead .sma-off-day small{
+  max-width:54px;
+  overflow-wrap:anywhere;
+  text-align:center;
+}
+@media(max-width:650px){
+  .sma-table-scroll{
+    overflow-x:scroll!important;
+    overflow-y:auto!important;
+    max-height:70dvh;
+    touch-action:pan-x pan-y pinch-zoom;
+  }
+  .sma-table thead th:not(.sma-fixed):not(.sma-metric){min-width:58px}
+}
