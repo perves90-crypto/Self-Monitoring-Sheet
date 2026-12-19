@@ -772,14 +772,15 @@
   }
   .sma-table .sma-metric{
     position:sticky!important;
-    left:auto!important;
-    right:0!important;
-    z-index:6!important;
+    left:112px!important;
+    right:auto!important;
+    z-index:7!important;
     background:#f5f8fb!important;
-    box-shadow:-2px 0 3px #183b6012;
+    box-shadow:2px 0 3px #183b6012;
   }
   .sma-table thead .sma-metric{
-    z-index:14!important;
+    left:112px!important;
+    z-index:15!important;
     background:#e3edf6!important;
   }
 }
