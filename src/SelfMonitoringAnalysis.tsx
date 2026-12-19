@@ -162,7 +162,7 @@ export default function SelfMonitoringAnalysis() {
   const exportExcel = () => {
     const header = ['Category', 'Sub Category', 'SKU Name', 'Assessment Status', 'Target', 'ADT', 'Analysis', ...days.map(d => d.off ? dateLabel(d.date) + ' - NO WORKING DAY' : dateLabel(d.date))];
     const rows: (string | number)[][] = [header];
-    for (const row of analysis) METRICS.forEach(metric => rows.push([
+    for (const row of assessedAnalysis) METRICS.forEach(metric => rows.push([
       row.sku.category || '', row.sku.subcategory || '', row.sku.name, row.assessmentStatus, row.targetQty, row.adt ?? '', metric,
       ...row.values.map(v => metric === 'Today Sales' ? v.todayQty : metric === 'Cumulative Sales' ? v.cumulative :
         metric === 'RDT' ? (v.rdt ?? '') : metric === 'Ach in%' ? (v.achievement === null ? '' : v.achievement * 100) :
