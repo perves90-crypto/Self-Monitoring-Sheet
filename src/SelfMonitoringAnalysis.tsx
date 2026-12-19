@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, Download, FileSpreadsheet, FileText, RefreshCw } from 'lucide-react';
+import * as XLSX from 'xlsx';
 import { getCentralSkuMaster } from './domain/skuMaster';
 import { readMonthlyTargets, readWorkCalendarStatuses, type MonthlyTargetRow } from './domain/monthlyTargets';
 import { readLocalOrderImsEntries } from './domain/dashboardLocal';
@@ -107,7 +108,7 @@ export default function SelfMonitoringAnalysis() {
   const landingRate = calendarComplete && totalTarget > 0 ? landingQty / totalTarget : 0;
   const variance = achievement - (totalWorking > 0 ? elapsedWorking / totalWorking : 0);
 
-  const exportCsv = () => {
+  const exportExcel = () => {
     const header = ['Category', 'Sub Category', 'SKU Name', 'Target', 'ADT', 'Analysis', ...days.map(d => d.day)];
     const rows: (string | number)[][] = [header];
     for (const row of analysis) {
@@ -118,16 +119,18 @@ export default function SelfMonitoringAnalysis() {
           ...row.values.map(v => metric === 'Today Sales' ? v.todayQty :
             metric === 'Cumulative Sales' ? v.cumulative :
             metric === 'RDT' ? (v.rdt ?? '') :
-            metric === 'Ach in%' ? (v.achievement === null ? '' : (v.achievement * 100).toFixed(2) + '%') :
-            (v.landing === null ? '' : (v.landing * 100).toFixed(2) + '%'))
+            metric === 'Ach in%' ? (v.achievement === null ? '' : v.achievement * 100) :
+            (v.landing === null ? '' : v.landing * 100))
         ]);
       });
     }
-    const csv = rows.map(line => line.map(value => '"' + String(value).replaceAll('"', '""') + '"').join(',')).join('\r\n');
-    const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }));
-    const link = document.createElement('a');
-    link.href = url; link.download = 'self-monitoring-analysis-' + month + '.csv'; link.click();
-    URL.revokeObjectURL(url); setDownloadOpen(false); setExportOpen(false);
+    const worksheet = XLSX.utils.aoa_to_sheet(rows);
+    worksheet['!cols'] = [{ wch: 16 }, { wch: 18 }, { wch: 28 }, { wch: 11 }, { wch: 10 }, { wch: 19 }, ...days.map(() => ({ wch: 9 }))];
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Self Monitoring');
+    XLSX.writeFile(workbook, 'self-monitoring-analysis-' + month + '.xlsx');
+    setDownloadOpen(false);
+    setExportOpen(false);
   };
 
   return <main className="secondary-page sma-page">
@@ -138,8 +141,8 @@ export default function SelfMonitoringAnalysis() {
         <label>Report Date <input type="date" min={monthStart} max={monthEnd} value={safeDate} onChange={e => setReportDate(e.target.value)}/></label>
         <label>SO <select value={activeSo} onChange={e => setSelectedSo(e.target.value)}><option value="">Select SO</option>{soOptions.map(([id, name]) => <option key={id} value={id}>{id} · {name}</option>)}</select></label>
         <label>Unit <select value={selectedUnit} onChange={e => setSelectedUnit(e.target.value)}><option>Carton</option><option>Piece</option></select></label>
-        <div className="sma-menu"><button onClick={() => {setDownloadOpen(v => !v);setExportOpen(false)}}><Download size={11}/> Download</button>{downloadOpen && <div><button onClick={exportCsv}><FileSpreadsheet size={11}/> Excel File (CSV)</button><button onClick={() => {window.print();setDownloadOpen(false)}}><FileText size={11}/> PDF File</button></div>}</div>
-        <div className="sma-menu"><button className="outline" onClick={() => {setExportOpen(v => !v);setDownloadOpen(false)}}>Export ▾</button>{exportOpen && <div><button onClick={exportCsv}><FileSpreadsheet size={11}/> Download Excel File (CSV)</button></div>}</div>
+        <div className="sma-menu"><button onClick={() => {setDownloadOpen(v => !v);setExportOpen(false)}}><Download size={11}/> Download</button>{downloadOpen && <div><button onClick={exportExcel}><FileSpreadsheet size={11}/> Excel File (.xlsx)</button><button onClick={() => {window.print();setDownloadOpen(false)}}><FileText size={11}/> PDF File</button></div>}</div>
+        <div className="sma-menu"><button className="outline" onClick={() => {setExportOpen(v => !v);setDownloadOpen(false)}}>Export ▾</button>{exportOpen && <div><button onClick={exportExcel}><FileSpreadsheet size={11}/> Download Excel File (.xlsx)</button></div>}</div>
         <button className="sma-refresh" onClick={refresh}><RefreshCw size={11}/> Refresh</button>
       </div>
     </section>
