@@ -1,25 +1,51 @@
-import { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, Download, FileSpreadsheet, FileText, RefreshCw } from 'lucide-react';
 import * as XLSX from 'xlsx';
-import { getCentralSkuMaster } from './domain/skuMaster';
+import { getCentralSkuMaster, type CentralSkuRecord } from './domain/skuMaster';
 import { readMonthlyTargets, readWorkCalendarStatuses, type MonthlyTargetRow } from './domain/monthlyTargets';
-import { readLocalOrderImsEntries } from './domain/dashboardLocal';
+import { readLocalOrderImsEntries, type LocalOrderImsEntry } from './domain/dashboardLocal';
 
 type Metric = 'Today Sales' | 'Cumulative Sales' | 'RDT' | 'Ach in%' | 'Landing in%';
+type Level = 'SO' | 'ASM' | 'RSM' | 'Zone Manager' | 'National';
+type TeamMember = { id: string; name: string; employeeId: string; role: string; zone: string; region: string; area: string; status: string };
 const METRICS: Metric[] = ['Today Sales', 'Cumulative Sales', 'RDT', 'Ach in%', 'Landing in%'];
+const TEAM_KEY = 'sms-team-directory-v1';
 const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
-const pct = (n: number) => (n * 100).toFixed(1) + '%';
+const pct = (n: number | null) => n === null ? '—' : (n * 100).toFixed(1) + '%';
 const today = () => new Date().toLocaleDateString('en-CA');
+const DEFAULT_TEAM: TeamMember[] = [
+  { id: '1', name: 'Atikul Alam Rahat', employeeId: '5206', role: 'SO', zone: 'South Zone', region: 'Jashore', area: 'Jashore Sadar', status: 'Active' },
+  { id: '2', name: 'Shagor Ahmed', employeeId: '5207', role: 'SO', zone: 'South Zone', region: 'Jashore', area: 'Gangni', status: 'Active' },
+  { id: '4', name: 'Rahim Uddin', employeeId: '4102', role: 'ASM', zone: 'South Zone', region: 'Jashore', area: 'Jashore Sadar', status: 'Active' },
+  { id: '5', name: 'Karim Hasan', employeeId: '3101', role: 'RSM', zone: 'South Zone', region: 'Jashore', area: '—', status: 'Active' },
+  { id: '6', name: 'Nusrat Jahan', employeeId: '2101', role: 'Zone Manager', zone: 'South Zone', region: '—', area: '—', status: 'Active' },
+];
+const readTeam = (): TeamMember[] => {
+  try { const raw = localStorage.getItem(TEAM_KEY); if (!raw) return DEFAULT_TEAM; const value = JSON.parse(raw); return Array.isArray(value) ? value : DEFAULT_TEAM; }
+  catch { return DEFAULT_TEAM; }
+};
+const normalizeRole = (role: string): Level | '' => {
+  const value = role.toLowerCase().replace(/[_-]/g, ' ');
+  if (value === 'so' || value.includes('sales officer')) return 'SO';
+  if (value === 'asm' || value.includes('area sales')) return 'ASM';
+  if (value === 'rsm' || value.includes('regional sales')) return 'RSM';
+  if (value.includes('zone')) return 'Zone Manager';
+  if (value.includes('national')) return 'National';
+  return '';
+};
+const sortText = (a: string, b: string) => a.localeCompare(b);
 
 export default function SelfMonitoringAnalysis() {
   const [month, setMonth] = useState(today().slice(0, 7));
   const [reportDate, setReportDate] = useState(today());
-  const [selectedSo, setSelectedSo] = useState('');
+  const [level, setLevel] = useState<Level>('SO');
+  const [selectedOwner, setSelectedOwner] = useState('');
   const [selectedUnit, setSelectedUnit] = useState('Carton');
   const [targets, setTargets] = useState<MonthlyTargetRow[]>(() => readMonthlyTargets());
-  const [entries, setEntries] = useState(() => readLocalOrderImsEntries());
+  const [entries, setEntries] = useState<LocalOrderImsEntry[]>(() => readLocalOrderImsEntries());
   const [calendar, setCalendar] = useState(() => readWorkCalendarStatuses());
-  const [skus, setSkus] = useState(() => getCentralSkuMaster().filter(s => s.active));
+  const [skus, setSkus] = useState<CentralSkuRecord[]>(() => getCentralSkuMaster().filter(s => s.active));
+  const [team, setTeam] = useState<TeamMember[]>(readTeam);
   const [downloadOpen, setDownloadOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
 
@@ -29,7 +55,7 @@ export default function SelfMonitoringAnalysis() {
   const safeDate = reportDate < monthStart ? monthStart : reportDate > monthEnd ? monthEnd : reportDate;
   const days = useMemo(() => Array.from({ length: daysInMonth }, (_, i) => {
     const date = month + '-' + String(i + 1).padStart(2, '0');
-    return { day: i + 1, date, working: calendar[date] === 'working' };
+    return { day: i + 1, date, off: calendar[date] === 'off', working: calendar[date] === 'working' };
   }), [month, daysInMonth, calendar]);
 
   const refresh = () => {
@@ -37,6 +63,7 @@ export default function SelfMonitoringAnalysis() {
     setEntries(readLocalOrderImsEntries());
     setCalendar(readWorkCalendarStatuses());
     setSkus(getCentralSkuMaster().filter(s => s.active));
+    setTeam(readTeam());
   };
   useEffect(() => {
     const onRefresh = () => refresh();
@@ -52,17 +79,33 @@ export default function SelfMonitoringAnalysis() {
     };
   }, []);
 
-  const monthTargets = targets.filter(row => row.month === month);
-  const calendarComplete = days.every(d => calendar[d.date] === 'working' || calendar[d.date] === 'off');
-  const totalWorkingDays = days.filter(d => d.working).length;
-  const soOptions = [...new Map(monthTargets.filter(row => !row.soId.startsWith('DBPOINT:')).map(row => [row.soId, row.soName])).entries()]
-    .sort((a, b) => a[1].localeCompare(b[1]));
-  const activeSo = selectedSo || soOptions[0]?.[0] || '';
-  const selectedTargets = monthTargets.filter(row => row.soId === activeSo);
-  const skuByCode = new Map(skus.map(sku => [sku.code, sku]));
+  const activeTeam = team.filter(m => m.status === 'Active');
+  const levelOptions = useMemo(() => {
+    if (level === 'National') return [{ id: 'ALL', name: 'National Total' }];
+    return activeTeam.filter(m => normalizeRole(m.role) === level)
+      .map(m => ({ id: m.employeeId, name: m.name + ' · ' + m.employeeId }))
+      .sort((a, b) => sortText(a.name, b.name));
+  }, [team, level]);
+  const activeOwner = level === 'National' ? 'ALL' : selectedOwner || levelOptions[0]?.id || '';
+  const ownerMember = activeTeam.find(m => m.employeeId === activeOwner);
+  const scopedMembers = useMemo(() => {
+    if (level === 'SO') return activeTeam.filter(m => m.employeeId === activeOwner);
+    if (level === 'ASM') return activeTeam.filter(m => normalizeRole(m.role) === 'SO' && m.area === ownerMember?.area && m.region === ownerMember?.region);
+    if (level === 'RSM') return activeTeam.filter(m => normalizeRole(m.role) === 'SO' && m.region === ownerMember?.region);
+    if (level === 'Zone Manager') return activeTeam.filter(m => normalizeRole(m.role) === 'SO' && m.zone === ownerMember?.zone);
+    return activeTeam.filter(m => normalizeRole(m.role) === 'SO');
+  }, [team, level, activeOwner, ownerMember]);
+  const scopedIds = new Set(scopedMembers.map(m => m.employeeId.trim()));
+  const monthTargets = targets.filter(row => row.month === month && !row.soId.startsWith('DBPOINT:') &&
+    (level === 'National' || scopedIds.has(row.soId.trim())));
   const activeEntries = entries.filter(entry => entry.date >= monthStart && entry.date <= safeDate &&
     ['Approved', 'Approved by RSM', 'Approved by ASM'].includes(entry.status) &&
-    (!activeSo || entry.employeeId.trim() === activeSo.trim()));
+    (level === 'National' || scopedIds.has(entry.employeeId.trim())));
+  const skuList = useMemo(() => skus.slice().sort((a, b) =>
+    sortText(a.category || '', b.category || '') || sortText(a.subcategory || '', b.subcategory || '') || sortText(a.code, b.code)
+  ).slice(0, 60), [skus]);
+  const targetBySku = new Map<string, number>();
+  for (const target of monthTargets) targetBySku.set(target.skuCode, (targetBySku.get(target.skuCode) || 0) + (Number(target.targetCartons) || 0));
   const dailySku = new Map<string, Map<string, number>>();
   for (const entry of activeEntries) {
     const dateMap = dailySku.get(entry.date) || new Map<string, number>();
@@ -72,73 +115,65 @@ export default function SelfMonitoringAnalysis() {
     dailySku.set(entry.date, dateMap);
   }
 
-  const analysis = selectedTargets.map(target => {
-    const sku = skuByCode.get(target.skuCode);
-    const targetQty = Number(target.targetCartons) || 0;
-    const adt = calendarComplete && totalWorkingDays > 0 ? targetQty / totalWorkingDays : null;
+  const analysis = skuList.map(sku => {
+    const targetQty = targetBySku.get(sku.code) || 0;
+    const adt = days.every(d => d.working || d.off) && days.some(d => d.working)
+      ? targetQty / days.filter(d => d.working).length : null;
     let cumulative = 0;
     const values = days.map(d => {
-      const todayQty = d.date <= safeDate ? (dailySku.get(d.date)?.get(target.skuCode) || 0) : 0;
+      const todayQty = d.date <= safeDate ? (dailySku.get(d.date)?.get(sku.code) || 0) : 0;
       cumulative += todayQty;
       const elapsedWorking = days.filter(x => x.working && x.date <= d.date).length;
       const remainingWorking = days.filter(x => x.working && x.date > d.date).length;
       const balance = Math.max(targetQty - cumulative, 0);
+      const calendarComplete = days.every(x => x.working || x.off);
       const rdt = calendarComplete && remainingWorking > 0 ? balance / remainingWorking : null;
       const achievement = targetQty > 0 ? cumulative / targetQty : null;
       const landing = calendarComplete && targetQty > 0 && elapsedWorking > 0
-        ? (cumulative / elapsedWorking * totalWorkingDays) / targetQty : null;
+        ? (cumulative / elapsedWorking * days.filter(x => x.working).length) / targetQty : null;
       return { todayQty, cumulative, rdt, achievement, landing };
     });
-    const selectedDayIndex = Number(safeDate.slice(8, 10)) - 1;
-    const current = values[selectedDayIndex] || values[values.length - 1];
-    return { target, sku, adt, values, current };
-  }).sort((a, b) => (a.sku?.category || '').localeCompare(b.sku?.category || '') ||
-    (a.sku?.subcategory || '').localeCompare(b.sku?.subcategory || '') ||
-    a.target.skuCode.localeCompare(b.target.skuCode));
+    const current = values[Number(safeDate.slice(8, 10)) - 1] || values[values.length - 1];
+    return { sku, targetQty, adt, values, current };
+  });
 
-  const totalTarget = analysis.reduce((sum, row) => sum + Number(row.target.targetCartons || 0), 0);
-  const totalSales = analysis.reduce((sum, row) => sum + row.current.cumulative, 0);
-  const totalWorking = totalWorkingDays;
+  const calendarComplete = days.every(d => d.working || d.off);
+  const totalWorking = days.filter(d => d.working).length;
   const elapsedWorking = days.filter(d => d.working && d.date <= safeDate).length;
   const remainingWorking = days.filter(d => d.working && d.date > safeDate).length;
+  const totalTarget = analysis.reduce((sum, row) => sum + row.targetQty, 0);
+  const totalSales = analysis.reduce((sum, row) => sum + row.current.cumulative, 0);
   const achievement = totalTarget > 0 ? totalSales / totalTarget : 0;
-  const avgPerDay = elapsedWorking > 0 ? totalSales / elapsedWorking : 0;
-  const landingQty = avgPerDay * totalWorking;
-  const landingRate = calendarComplete && totalTarget > 0 ? landingQty / totalTarget : 0;
+  const landingRate = calendarComplete && totalTarget > 0 && elapsedWorking > 0
+    ? (totalSales / elapsedWorking * totalWorking) / totalTarget : 0;
   const variance = achievement - (totalWorking > 0 ? elapsedWorking / totalWorking : 0);
+  const ownerName = level === 'National' ? 'National Total' : ownerMember?.name || levelOptions.find(x => x.id === activeOwner)?.name || '—';
 
   const exportExcel = () => {
-    const header = ['Category', 'Sub Category', 'SKU Name', 'Target', 'ADT', 'Analysis', ...days.map(d => d.day)];
+    const header = ['Category', 'Sub Category', 'SKU Name', 'Target', 'ADT', 'Analysis', ...days.map(d => d.off ? d.day + ' - NO WORKING DAY' : d.day)];
     const rows: (string | number)[][] = [header];
-    for (const row of analysis) {
-      METRICS.forEach(metric => {
-        rows.push([
-          row.sku?.category || '', row.sku?.subcategory || '', row.sku?.name || row.target.skuName,
-          row.target.targetCartons, row.adt === null ? '' : row.adt, metric,
-          ...row.values.map(v => metric === 'Today Sales' ? v.todayQty :
-            metric === 'Cumulative Sales' ? v.cumulative :
-            metric === 'RDT' ? (v.rdt ?? '') :
-            metric === 'Ach in%' ? (v.achievement === null ? '' : v.achievement * 100) :
-            (v.landing === null ? '' : v.landing * 100))
-        ]);
-      });
-    }
+    for (const row of analysis) METRICS.forEach(metric => rows.push([
+      row.sku.category || '', row.sku.subcategory || '', row.sku.name, row.targetQty, row.adt ?? '', metric,
+      ...row.values.map(v => metric === 'Today Sales' ? v.todayQty : metric === 'Cumulative Sales' ? v.cumulative :
+        metric === 'RDT' ? (v.rdt ?? '') : metric === 'Ach in%' ? (v.achievement === null ? '' : v.achievement * 100) :
+        (v.landing === null ? '' : v.landing * 100))
+    ]));
     const worksheet = XLSX.utils.aoa_to_sheet(rows);
-    worksheet['!cols'] = [{ wch: 16 }, { wch: 18 }, { wch: 28 }, { wch: 11 }, { wch: 10 }, { wch: 19 }, ...days.map(() => ({ wch: 9 }))];
+    worksheet['!cols'] = [{ wch: 16 }, { wch: 18 }, { wch: 28 }, { wch: 11 }, { wch: 10 }, { wch: 19 }, ...days.map(() => ({ wch: 13 }))];
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, 'Self Monitoring');
     XLSX.writeFile(workbook, 'self-monitoring-analysis-' + month + '.xlsx');
-    setDownloadOpen(false);
-    setExportOpen(false);
+    setDownloadOpen(false); setExportOpen(false);
   };
 
   return <main className="secondary-page sma-page">
     <section className="sma-toolbar">
-      <div><div className="sma-eyebrow"><CalendarDays size={12}/> SKU-WISE DAILY TRACKER</div><h2>Self Monitoring Analysis</h2><p>Daily and cumulative SKU performance against monthly target.</p></div>
+      <div><div className="sma-eyebrow"><CalendarDays size={12}/> SKU-WISE DAILY TRACKER · 60 SKU</div><h2>Self Monitoring Analysis</h2><p>Daily and cumulative SKU performance against monthly target.</p></div>
       <div className="sma-actions">
-        <label>Month <input type="month" value={month} onChange={e => { setMonth(e.target.value); setReportDate(e.target.value + '-01'); setSelectedSo(''); }}/></label>
+        <label>Month <input type="month" value={month} onChange={e => { setMonth(e.target.value); setReportDate(e.target.value + '-01'); setSelectedOwner(''); }}/></label>
         <label>Report Date <input type="date" min={monthStart} max={monthEnd} value={safeDate} onChange={e => setReportDate(e.target.value)}/></label>
-        <label>SO <select value={activeSo} onChange={e => setSelectedSo(e.target.value)}><option value="">Select SO</option>{soOptions.map(([id, name]) => <option key={id} value={id}>{id} · {name}</option>)}</select></label>
+        <label>Level <select value={level} onChange={e => { setLevel(e.target.value as Level); setSelectedOwner(''); }}>{(['SO', 'ASM', 'RSM', 'Zone Manager', 'National'] as Level[]).map(x => <option key={x}>{x}</option>)}</select></label>
+        <label>{level === 'National' ? 'Scope' : level + ' Name'} <select value={activeOwner} onChange={e => setSelectedOwner(e.target.value)}>{levelOptions.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
         <label>Unit <select value={selectedUnit} onChange={e => setSelectedUnit(e.target.value)}><option>Carton</option><option>Piece</option></select></label>
         <div className="sma-menu"><button onClick={() => {setDownloadOpen(v => !v);setExportOpen(false)}}><Download size={11}/> Download</button>{downloadOpen && <div><button onClick={exportExcel}><FileSpreadsheet size={11}/> Excel File (.xlsx)</button><button onClick={() => {window.print();setDownloadOpen(false)}}><FileText size={11}/> PDF File</button></div>}</div>
         <div className="sma-menu"><button className="outline" onClick={() => {setExportOpen(v => !v);setDownloadOpen(false)}}>Export ▾</button>{exportOpen && <div><button onClick={exportExcel}><FileSpreadsheet size={11}/> Download Excel File (.xlsx)</button></div>}</div>
@@ -147,44 +182,35 @@ export default function SelfMonitoringAnalysis() {
     </section>
 
     <section className="sma-summary">
-      <div><span>REPORT MONTH</span><strong>{month}</strong></div>
-      <div><span>REPORT DATE</span><strong>{safeDate}</strong></div>
-      <div><span>SELECTED LEVEL</span><strong>SO</strong></div>
-      <div><span>SO NAME</span><strong>{soOptions.find(x => x[0] === activeSo)?.[1] || '—'}</strong></div>
-      <div><span>TOTAL WORKING DAYS</span><strong>{calendarComplete ? totalWorking : '—'}</strong></div>
-      <div><span>ELAPSED WORKING DAYS</span><strong>{calendarComplete ? elapsedWorking : '—'}</strong></div>
-      <div><span>REMAINING DAYS</span><strong>{calendarComplete ? remainingWorking : '—'}</strong></div>
-      <div><span>SELECTED UNIT</span><strong>{selectedUnit}</strong></div>
+      <div><span>REPORT MONTH</span><strong>{month}</strong></div><div><span>REPORT DATE</span><strong>{safeDate}</strong></div>
+      <div><span>SELECTED LEVEL</span><strong>{level}</strong></div><div><span>SELECTED NAME</span><strong>{ownerName}</strong></div>
+      <div><span>TOTAL WORKING DAYS</span><strong>{calendarComplete ? totalWorking : '—'}</strong></div><div><span>ELAPSED WORKING DAYS</span><strong>{calendarComplete ? elapsedWorking : '—'}</strong></div>
+      <div><span>REMAINING DAYS</span><strong>{calendarComplete ? remainingWorking : '—'}</strong></div><div><span>SELECTED UNIT</span><strong>{selectedUnit}</strong></div>
     </section>
 
     <section className="sma-kpis">
-      <article><span>TILL TOTAL ACH</span><strong>{fmt(totalSales)} Ctn</strong></article>
-      <article><span>ACHIEVEMENT %</span><strong>{pct(achievement)}</strong></article>
-      <article><span>VARIANCE VS TIME %</span><strong>{pct(variance)}</strong></article>
-      <article><span>LANDING ACH %</span><strong>{pct(landingRate)}</strong></article>
+      <article><span>TILL TOTAL ACH</span><strong>{fmt(totalSales)} Ctn</strong></article><article><span>ACHIEVEMENT %</span><strong>{pct(achievement)}</strong></article>
+      <article><span>VARIANCE VS TIME %</span><strong>{pct(variance)}</strong></article><article><span>LANDING ACH %</span><strong>{calendarComplete ? pct(landingRate) : '—'}</strong></article>
       <article><span>REMAINING TARGET</span><strong>{fmt(Math.max(totalTarget - totalSales, 0))} Ctn</strong></article>
     </section>
 
     <section className="sma-table-panel">
-      <header><strong>SKU-WISE DAILY ANALYSIS</strong><span>{analysis.length} SKU · {daysInMonth} days · {safeDate}</span></header>
+      <header><strong>SKU-WISE DAILY ANALYSIS · 60 SKU REGISTER</strong><span>{analysis.length} SKU · {daysInMonth} days · {safeDate}</span></header>
       <div className="sma-table-scroll"><table className="sma-table">
-        <thead><tr><th className="sma-fixed sma-category">Category</th><th className="sma-fixed sma-subcategory">Sub Category</th><th className="sma-fixed sma-sku">SKU Name</th><th className="sma-fixed sma-target">Target</th><th className="sma-fixed sma-adt">ADT</th><th className="sma-metric">Details</th>{days.map(d => <th key={d.date} className={d.date === safeDate ? 'sma-current-day' : ''}>{d.day}</th>)}</tr></thead>
-        <tbody>{analysis.map(row => <>{METRICS.map((metric, metricIndex) => <tr key={row.target.id + '-' + metric}>
-          {metricIndex === 0 && <><td rowSpan={5} className="sma-fixed sma-category sma-merged">{row.sku?.category || '—'}</td><td rowSpan={5} className="sma-fixed sma-subcategory sma-merged">{row.sku?.subcategory || '—'}</td><td rowSpan={5} className="sma-fixed sma-sku sma-merged"><b>{row.sku?.name || row.target.skuName}</b><small>{row.target.skuCode}</small></td><td rowSpan={5} className="sma-fixed sma-target sma-merged">{fmt(row.target.targetCartons)}</td><td rowSpan={5} className="sma-fixed sma-adt sma-merged">{row.adt === null ? '—' : fmt(row.adt)}</td></>}
+        <thead><tr><th className="sma-fixed sma-category">Category</th><th className="sma-fixed sma-subcategory">Sub Category</th><th className="sma-fixed sma-sku">SKU Name</th><th className="sma-fixed sma-target">Target</th><th className="sma-fixed sma-adt">ADT</th><th className="sma-metric">Details</th>{days.map(d => <th key={d.date} className={d.off ? 'sma-off-day' : d.date === safeDate ? 'sma-current-day' : ''}>{d.day}{d.off && <small>NO WORKING DAY</small>}</th>)}</tr></thead>
+        <tbody>{analysis.map(row => <React.Fragment key={row.sku.code}>{METRICS.map((metric, metricIndex) => <tr key={row.sku.code + '-' + metric}>
+          {metricIndex === 0 && <><td rowSpan={5} className="sma-fixed sma-category sma-merged">{row.sku.category || '—'}</td><td rowSpan={5} className="sma-fixed sma-subcategory sma-merged">{row.sku.subcategory || '—'}</td><td rowSpan={5} className="sma-fixed sma-sku sma-merged"><b>{row.sku.name}</b><small>{row.sku.code}</small></td><td rowSpan={5} className="sma-fixed sma-target sma-merged">{fmt(row.targetQty)}</td><td rowSpan={5} className="sma-fixed sma-adt sma-merged">{row.adt === null ? '—' : fmt(row.adt)}</td></>}
           <td className="sma-metric">{metric}</td>
           {row.values.map((v, i) => {
-            const value = metric === 'Today Sales' ? fmt(v.todayQty) :
-              metric === 'Cumulative Sales' ? fmt(v.cumulative) :
-              metric === 'RDT' ? (v.rdt === null ? '—' : fmt(v.rdt)) :
-              metric === 'Ach in%' ? (v.achievement === null ? '—' : pct(v.achievement)) :
-              (v.landing === null ? '—' : pct(v.landing));
-            return <td key={days[i].date} className={(days[i].date === safeDate ? 'sma-current-day ' : '') + (metricIndex === 0 ? 'sma-daily-value' : '')}>{value}</td>;
+            const value = metric === 'Today Sales' ? fmt(v.todayQty) : metric === 'Cumulative Sales' ? fmt(v.cumulative) :
+              metric === 'RDT' ? (v.rdt === null ? '—' : fmt(v.rdt)) : metric === 'Ach in%' ? pct(v.achievement) : pct(v.landing);
+            return <td key={days[i].date} className={(days[i].off ? 'sma-off-day ' : days[i].date === safeDate ? 'sma-current-day ' : '') + (metricIndex === 0 ? 'sma-daily-value' : '')}>{days[i].off ? 'NO WORKING DAY' : value}</td>;
           })}
-        </tr>)}</>)}</tbody>
+        </tr>)}</React.Fragment>)}</tbody>
       </table>
-      {analysis.length === 0 && <div className="sma-empty">{activeSo ? 'No SKU targets found for this SO and month. Add targets in Target & Achievement.' : 'Select an SO with monthly SKU targets to view analysis.'}</div>}
+      {analysis.length === 0 && <div className="sma-empty">No active SKUs found in the central SKU register.</div>}
       </div>
     </section>
-    <p className="sma-note">Sales figures use approved IMS entries only. ADT = SKU Target ÷ Total Working Days. RDT = Remaining Target ÷ Remaining Working Days. Landing = average daily sales to date × Total Working Days ÷ Target. Work Calendar must be completed for accurate working-day indicators. Unit selector is a display preference; quantities currently use carton data.</p>
+    <p className="sma-note">The register displays up to 60 active SKUs. SO, ASM, RSM, Zone Manager and National views aggregate approved IMS and monthly SKU targets according to Team Management assignments. Off dates are highlighted red from the header through every SKU analysis row. ADT, RDT and Landing require a completed Work Calendar. Quantities are carton-based; Piece conversion will be enabled when pack conversion is configured.</p>
   </main>;
 }
