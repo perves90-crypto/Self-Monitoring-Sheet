@@ -9,7 +9,7 @@ const entry = (status:string, date:string, employeeId:string, ims:{skuCode:strin
   id:status+date+employeeId, date, employeeId, employeeName:employeeId, order:[], ims, status, createdAt:date, updatedAt:date,
 });
 const fullCalendar = () => Object.fromEntries(Array.from({length:31},(_,i)=>[
-  '2026-12-'+String(i+1).padStart(2,'0'), i===1?'off':'working',
+  '2026-12-'+String(i+1).padStart(2,'0'), i===19?'off':'working',
 ]));
 
 describe('monthly target dashboard calculations',()=>{
