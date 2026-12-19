@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildMonthlyTargetPerformance, type MonthlyTargetRow } from './monthlyTargets';
 import type { LocalOrderImsEntry } from './dashboardLocal';
+import type { CalendarStatus } from './calculations';
 
 const target = (soId:string, skuCode:string, targetCartons:number):MonthlyTargetRow => ({
   id: soId+'-'+skuCode, month:'2026-12', soId, soName:soId, skuCode, skuName:skuCode, targetCartons,
@@ -8,9 +9,9 @@ const target = (soId:string, skuCode:string, targetCartons:number):MonthlyTarget
 const entry = (status:string, date:string, employeeId:string, ims:{skuCode:string;cartons:number}[]):LocalOrderImsEntry => ({
   id:status+date+employeeId, date, employeeId, employeeName:employeeId, order:[], ims, status, createdAt:date, updatedAt:date,
 });
-const fullCalendar = () => Object.fromEntries(Array.from({length:31},(_,i)=>[
+const fullCalendar = ():Record<string,CalendarStatus> => Object.fromEntries(Array.from({length:31},(_,i)=>[
   '2026-12-'+String(i+1).padStart(2,'0'), i===19?'off':'working',
-]));
+])) as Record<string,CalendarStatus>;
 
 describe('monthly target dashboard calculations',()=>{
   it('aggregates approved IMS by SO and SKU and excludes pending entries',()=>{
