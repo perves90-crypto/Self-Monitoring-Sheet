@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { Activity, CalendarDays, Home, TrendingUp, Trophy } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Activity, CalendarDays, TrendingUp, Trophy } from 'lucide-react';
 import { buildLocalDashboardSnapshot, readLocalOrderImsEntries } from './domain/dashboardLocal';
 import { getCentralSkuMaster } from './domain/skuMaster';
 import './styles.css';
