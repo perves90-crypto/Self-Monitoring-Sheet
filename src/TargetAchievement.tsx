@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, Download, FileSpreadsheet, FileText, Pencil, Plus, Save, Search, Target, Trash2, X } from 'lucide-react';
+import { Download, FileSpreadsheet, FileText, Pencil, Plus, Save, Search, Target, Trash2, X } from 'lucide-react';
 import { getCentralSkuMaster } from './domain/skuMaster';
 import { buildMonthlyTargetPerformance, MONTHLY_TARGET_STORAGE_KEY, readMonthlyTargets, readWorkCalendarStatuses, type MonthlyTargetRow } from './domain/monthlyTargets';
 import { readLocalOrderImsEntries } from './domain/dashboardLocal';
