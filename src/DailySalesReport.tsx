@@ -93,7 +93,7 @@ export default function DailySalesReport(){
 .oe-sku-browser{position:absolute;top:calc(100% + 3px);left:0;width:min(620px,92vw);max-height:none;overflow:visible;background:#fff;border:1px solid #cbd5e1;border-radius:6px;box-shadow:0 8px 24px #0f172a22;padding:6px;z-index:30}
 .oe-sku-search{width:100%;box-sizing:border-box;padding:6px 7px;margin-bottom:5px;border:1px solid #cbd5e1;border-radius:4px;font-size:8px}
 .oe-sku-list-heading,.oe-sku-flat-option{display:grid;grid-template-columns:28px 65px minmax(120px,1.4fr) minmax(95px,1fr) 55px;gap:6px;align-items:center}
-.oe-sku-list-heading{padding:5px 6px;background:#eff6ff;color:#1e40af;font-size:7px;font-weight:700}.oe-sku-category-heading{padding:5px 6px;background:#eaf1fb;color:#173b70;font-size:8px;font-weight:800;border-top:1px solid #cbd5e1}.oe-sku-code{font-weight:700;font-size:7px;color:#334155}.oe-ims-line{grid-template-columns:minmax(120px,1.5fr) 75px 75px 65px!important}.oe-ims-sku{font-size:8px;min-width:0;overflow-wrap:anywhere}.oe-ims-sku small{display:block;color:#64748b;font-size:7px}.oe-ims-source-note{padding:5px;color:#64748b;font-size:7px}
+.oe-sku-list-heading{padding:5px 6px;background:#eff6ff;color:#1e40af;font-size:7px;font-weight:700}.oe-sku-category-heading{padding:5px 6px;background:#eaf1fb;color:#173b70;font-size:8px;font-weight:800;border-top:1px solid #cbd5e1}.oe-sku-code{font-weight:700;font-size:7px;color:#334155}.oe-ims-line{grid-template-columns:72px minmax(110px,1.5fr) 75px 75px 65px!important}.oe-ims-sku{font-size:8px;min-width:0;overflow-wrap:anywhere}.oe-ims-sku small{display:block;color:#64748b;font-size:7px}.oe-ims-source-note{padding:5px;color:#64748b;font-size:7px}
 .oe-sku-option.oe-sku-flat-option{width:100%;box-sizing:border-box;margin:0;padding:5px 6px;border:0;border-bottom:1px solid #edf2f7;border-radius:0;display:grid;text-align:left;font-size:8px}
 .oe-sku-serial,.oe-sku-flat-option small{font-size:7px;color:#64748b}
 .oe-sku-name{min-width:0;overflow-wrap:anywhere}
@@ -101,7 +101,7 @@ export default function DailySalesReport(){
 .oe-sku-flat-option:hover,.oe-sku-flat-option.selected{background:#dcfce7;color:#166534}
 .oe-sku-list-footer{padding:5px 6px;text-align:right;color:#64748b;font-size:7px}
 .oe-sku-empty{padding:8px;color:#64748b;font-size:8px}
-@media(max-width:520px){.oe-sku-browser{width:92vw;left:0}.oe-sku-list-heading,.oe-sku-flat-option{grid-template-columns:20px 48px minmax(85px,1.2fr) minmax(65px,.9fr) 42px;gap:4px}.oe-sku-group{font-size:6px}.oe-ims-line{grid-template-columns:minmax(95px,1.3fr) 58px 65px 48px!important}}
+@media(max-width:520px){.oe-sku-browser{width:92vw;left:0}.oe-sku-list-heading,.oe-sku-flat-option{grid-template-columns:20px 48px minmax(85px,1.2fr) minmax(65px,.9fr) 42px;gap:4px}.oe-sku-group{font-size:6px}.oe-ims-line{grid-template-columns:58px minmax(85px,1.3fr) 58px 65px 48px!important}}
 `}</style>
  </main>;
 }
