@@ -1,7 +1,7 @@
 export type CentralSkuRecord = {
   id: string; code: string; name: string; category: string; subcategory?: string;
   productCode?: string; unit: string; piecesPerCarton?: number; packSize?: string;
-  barcode?: string; customFields?: Record<string, string>; opening: number; stock: number;
+  barcode?: string; customFields?: Record<string, string>; tpRateManual?: boolean; opening: number; stock: number;
   reorder: number; price: number; dpRate?: number; tpRate?: number; active: boolean;
 };
 export const SKU_MASTER_STORAGE_KEY = 'sms-sku-stock-v1';
