@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, Download, FileSpreadsheet, FileText, RefreshCw } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { getCentralSkuMaster, type CentralSkuRecord } from './domain/skuMaster';
@@ -13,9 +13,16 @@ const TEAM_KEY = 'sms-team-directory-v1';
 const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
 const pct = (n: number | null) => n === null ? '—' : (n * 100).toFixed(1) + '%';
 const today = () => new Date().toLocaleDateString('en-CA');
+const DEFAULT_TEAM: TeamMember[] = [
+  { id: '1', name: 'Atikul Alam Rahat', employeeId: '5206', role: 'SO', zone: 'South Zone', region: 'Jashore', area: 'Jashore Sadar', status: 'Active' },
+  { id: '2', name: 'Shagor Ahmed', employeeId: '5207', role: 'SO', zone: 'South Zone', region: 'Jashore', area: 'Gangni', status: 'Active' },
+  { id: '4', name: 'Rahim Uddin', employeeId: '4102', role: 'ASM', zone: 'South Zone', region: 'Jashore', area: 'Jashore Sadar', status: 'Active' },
+  { id: '5', name: 'Karim Hasan', employeeId: '3101', role: 'RSM', zone: 'South Zone', region: 'Jashore', area: '—', status: 'Active' },
+  { id: '6', name: 'Nusrat Jahan', employeeId: '2101', role: 'Zone Manager', zone: 'South Zone', region: '—', area: '—', status: 'Active' },
+];
 const readTeam = (): TeamMember[] => {
-  try { const value = JSON.parse(localStorage.getItem(TEAM_KEY) || '[]'); return Array.isArray(value) ? value : []; }
-  catch { return []; }
+  try { const raw = localStorage.getItem(TEAM_KEY); if (!raw) return DEFAULT_TEAM; const value = JSON.parse(raw); return Array.isArray(value) ? value : DEFAULT_TEAM; }
+  catch { return DEFAULT_TEAM; }
 };
 const normalizeRole = (role: string): Level | '' => {
   const value = role.toLowerCase().replace(/[_-]/g, ' ');
@@ -191,7 +198,7 @@ export default function SelfMonitoringAnalysis() {
       <header><strong>SKU-WISE DAILY ANALYSIS · 60 SKU REGISTER</strong><span>{analysis.length} SKU · {daysInMonth} days · {safeDate}</span></header>
       <div className="sma-table-scroll"><table className="sma-table">
         <thead><tr><th className="sma-fixed sma-category">Category</th><th className="sma-fixed sma-subcategory">Sub Category</th><th className="sma-fixed sma-sku">SKU Name</th><th className="sma-fixed sma-target">Target</th><th className="sma-fixed sma-adt">ADT</th><th className="sma-metric">Details</th>{days.map(d => <th key={d.date} className={d.off ? 'sma-off-day' : d.date === safeDate ? 'sma-current-day' : ''}>{d.day}{d.off && <small>NO WORKING DAY</small>}</th>)}</tr></thead>
-        <tbody>{analysis.map(row => <tbody key={row.sku.code} className="sma-sku-group">{METRICS.map((metric, metricIndex) => <tr key={row.sku.code + '-' + metric}>
+        <tbody>{analysis.map(row => <React.Fragment key={row.sku.code}>{METRICS.map((metric, metricIndex) => <tr key={row.sku.code + '-' + metric}>
           {metricIndex === 0 && <><td rowSpan={5} className="sma-fixed sma-category sma-merged">{row.sku.category || '—'}</td><td rowSpan={5} className="sma-fixed sma-subcategory sma-merged">{row.sku.subcategory || '—'}</td><td rowSpan={5} className="sma-fixed sma-sku sma-merged"><b>{row.sku.name}</b><small>{row.sku.code}</small></td><td rowSpan={5} className="sma-fixed sma-target sma-merged">{fmt(row.targetQty)}</td><td rowSpan={5} className="sma-fixed sma-adt sma-merged">{row.adt === null ? '—' : fmt(row.adt)}</td></>}
           <td className="sma-metric">{metric}</td>
           {row.values.map((v, i) => {
@@ -199,7 +206,7 @@ export default function SelfMonitoringAnalysis() {
               metric === 'RDT' ? (v.rdt === null ? '—' : fmt(v.rdt)) : metric === 'Ach in%' ? pct(v.achievement) : pct(v.landing);
             return <td key={days[i].date} className={(days[i].off ? 'sma-off-day ' : days[i].date === safeDate ? 'sma-current-day ' : '') + (metricIndex === 0 ? 'sma-daily-value' : '')}>{days[i].off ? 'NO WORKING DAY' : value}</td>;
           })}
-        </tr>)}</tbody>)}</tbody>
+        </tr>)}</React.Fragment>)}</tbody>
       </table>
       {analysis.length === 0 && <div className="sma-empty">No active SKUs found in the central SKU register.</div>}
       </div>
