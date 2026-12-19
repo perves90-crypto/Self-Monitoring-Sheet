@@ -329,3 +329,17 @@
 .sms-exit-notice{position:fixed;z-index:1001;left:12px;right:12px;bottom:16px;padding:10px;border-radius:7px;background:#173d66;color:#fff;text-align:center;font-size:9px;box-shadow:0 5px 20px #10243b30}
 @media(max-width:430px){.dashboard-header{gap:5px}.header-right{gap:5px}.page-navigation{gap:3px}.page-navigation button{height:25px;padding:0 5px;font-size:7px}.time-block{display:none}.brand-copy h1{font-size:14px}.brand-copy span{font-size:7px}}
 @media(max-width:340px){.brand-symbol{display:none}.page-navigation button{padding:0 4px}.menu-trigger{width:25px;height:25px}}
+
+/* Daily Order Entry: compact, complete 1–60 SKU register */
+.oe-lines.oe-full-sku-list{max-height:500px;overflow:auto;padding:6px 7px}
+.oe-full-sku-list .oe-full-sku-row{display:grid;grid-template-columns:25px 52px minmax(105px,1.5fr) minmax(78px,1fr) 58px 60px 68px;gap:5px;align-items:center;min-width:470px;margin:0;padding:4px 3px;border-bottom:1px solid #edf1f5}
+.oe-full-sku-list .oe-line-head{position:sticky;top:-6px;z-index:3;background:#f5f8fb;color:#66788d;padding:6px 3px;font-size:7px;white-space:nowrap}
+.oe-full-sku-list .oe-sku-category-heading{padding:5px 4px;margin:4px 0 0;background:#eaf1fb;border-top:1px solid #dce7f1;color:#244f75;font-size:8px;font-weight:800}
+.oe-full-sku-list .oe-sku-serial{font-size:7px;color:#75869a;text-align:center;font-weight:800}
+.oe-full-sku-list .oe-full-sku-code{font-size:7px;color:#315a7d;white-space:nowrap}
+.oe-full-sku-list .oe-full-sku-product{min-width:0;overflow-wrap:anywhere;font-size:7px;color:#344b62}
+.oe-full-sku-list .oe-full-sku-subcategory{min-width:0;overflow-wrap:anywhere;font-size:6px;color:#8291a1}
+.oe-full-sku-list .oe-rate,.oe-full-sku-list .oe-value{font-size:7px;white-space:nowrap}
+.oe-full-sku-list .oe-full-sku-row input{box-sizing:border-box;width:100%;min-width:0;height:23px;padding:2px 4px;border:1px solid #d3dee8;border-radius:4px;text-align:right;font-size:7px}
+.oe-full-sku-list .oe-sku-list-footer{position:sticky;bottom:0;background:#f8fafc;border-top:1px solid #e5ebf1;text-align:right;padding:5px;color:#687d91;font-size:7px}
+@media(max-width:760px){.oe-entry-grid{grid-template-columns:1fr}.oe-lines.oe-full-sku-list{max-height:440px}.oe-full-sku-list .oe-full-sku-row{min-width:470px}}
