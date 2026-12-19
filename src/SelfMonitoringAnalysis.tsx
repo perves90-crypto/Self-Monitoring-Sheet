@@ -50,6 +50,12 @@ export default function SelfMonitoringAnalysis() {
   const [downloadOpen, setDownloadOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [sheetView, setSheetView] = useState<'REGISTER' | 'SUB CATEGORY' | 'CATEGORY'>('REGISTER');
+  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => new Set());
+  const toggleGroup = (name: string) => setExpandedGroups(current => {
+    const next = new Set(current);
+    if (next.has(name)) next.delete(name); else next.add(name);
+    return next;
+  });
 
   const daysInMonth = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate();
   const monthStart = month + '-01';
@@ -297,13 +303,13 @@ export default function SelfMonitoringAnalysis() {
             {row.values.map((v, i) => { const value = metric === 'Today Sales' ? fmt(v.todayQty) : metric === 'Cumulative Sales' ? fmt(v.cumulative) : metric === 'RDT' ? (v.rdt === null ? '—' : fmt(v.rdt)) : metric === 'Ach in%' ? pct(v.achievement) : pct(v.landing); const achievementClass = metric === 'Ach in%' && v.achievement !== null ? (v.achievement < 0.8 ? 'sma-ach-red' : v.achievement < 1 ? 'sma-ach-orange' : 'sma-ach-green') : ''; return <td key={days[i].date} className={(days[i].off ? 'sma-off-day ' : days[i].date === safeDate ? 'sma-current-day ' : '') + (metricIndex === 0 ? 'sma-daily-value ' : '') + achievementClass}>{days[i].off ? 'NO WORKING DAY' : value}</td>; })}
           </tr>)}</React.Fragment>)}</tbody>
         </table> : <table className="sma-table">
-          <thead><tr><th className="sma-fixed sma-sku">{sheetView === 'SUB CATEGORY' ? 'Sub Category' : 'Category'}</th><th className="sma-fixed sma-sku">Total SKU</th><th className="sma-fixed sma-target">Target</th><th className="sma-fixed sma-adt">ADT</th><th className="sma-metric">Details</th>{days.map(d => <th key={d.date} className={d.off ? 'sma-off-day' : d.date === safeDate ? 'sma-current-day' : ''}>{dateLabel(d.date)}{d.off && <small>NO WORKING DAY</small>}</th>)}</tr></thead>
+          <thead><tr><th className="sma-fixed sma-sku">{sheetView === 'SUB CATEGORY' ? 'Sub Category' : 'Category'}</th><th className="sma-fixed sma-target">Target</th><th className="sma-fixed sma-adt">ADT</th><th className="sma-metric">Details</th>{days.map(d => <th key={d.date} className={d.off ? 'sma-off-day' : d.date === safeDate ? 'sma-current-day' : ''}>{dateLabel(d.date)}{d.off && <small>NO WORKING DAY</small>}</th>)}</tr></thead>
           <tbody>{groupSkuSummary.map(group => <React.Fragment key={group.name}>{METRICS.map((metric, metricIndex) => <tr key={group.name + '-' + metric}>
-            {metricIndex === 0 && <><td rowSpan={5} className="sma-fixed sma-sku sma-merged"><b>{group.name}</b><span className={'sma-status-led ' + (group.assessmentStatus === 'GREEN' ? 'is-green' : group.assessmentStatus === 'ORANGE' ? 'is-orange' : 'is-red')} /><em className={'sma-assessment-pill ' + (group.assessmentStatus === 'GREEN' ? 'is-green' : group.assessmentStatus === 'ORANGE' ? 'is-orange' : 'is-red')}>{group.assessmentStatus}</em></td><td rowSpan={5} className="sma-fixed sma-sku sma-merged">{group.totalSku}</td><td rowSpan={5} className="sma-fixed sma-target sma-merged">{fmt(group.targetQty)}</td><td rowSpan={5} className="sma-fixed sma-adt sma-merged">{group.adt === null ? '—' : fmt(group.adt)}</td></>}
+            {metricIndex === 0 && <><td rowSpan={5} className="sma-fixed sma-sku sma-merged"><button type="button" onClick={() => toggleGroup(group.name)} aria-expanded={expandedGroups.has(group.name)} style={{display:'inline-flex',alignItems:'center',gap:5,padding:0,border:0,background:'transparent',color:'inherit',font:'inherit',fontWeight:700,textAlign:'left',cursor:'pointer'}}><span aria-hidden="true">{expandedGroups.has(group.name) ? '▾' : '▸'}</span><b>{group.name}</b></button>{expandedGroups.has(group.name) && <small style={{display:'block',marginTop:4,fontWeight:700}}>Total SKU: {group.totalSku}</small>}<span className={'sma-status-led ' + (group.assessmentStatus === 'GREEN' ? 'is-green' : group.assessmentStatus === 'ORANGE' ? 'is-orange' : 'is-red')} /><em className={'sma-assessment-pill ' + (group.assessmentStatus === 'GREEN' ? 'is-green' : group.assessmentStatus === 'ORANGE' ? 'is-orange' : 'is-red')}>{group.assessmentStatus}</em></td><td rowSpan={5} className="sma-fixed sma-target sma-merged">{fmt(group.targetQty)}</td><td rowSpan={5} className="sma-fixed sma-adt sma-merged">{group.adt === null ? '—' : fmt(group.adt)}</td></>}
             <td className="sma-metric">{metric}</td>
             {group.values.map((v, i) => { const value = metric === 'Today Sales' ? fmt(v.todayQty) : metric === 'Cumulative Sales' ? fmt(v.cumulative) : metric === 'RDT' ? (v.rdt === null ? '—' : fmt(v.rdt)) : metric === 'Ach in%' ? pct(v.achievement) : pct(v.landing); return <td key={days[i].date} className={(days[i].off ? 'sma-off-day ' : days[i].date === safeDate ? 'sma-current-day ' : '') + (metricIndex === 0 ? 'sma-daily-value' : '')}>{days[i].off ? 'NO WORKING DAY' : value}</td>; })}
           </tr>)}</React.Fragment>)}</tbody>
-          <tfoot><tr><th colSpan={2}>Grand Total · {assessedAnalysis.length} SKU</th><th>{fmt(totalTarget)}</th><th>{calendarComplete && totalWorking > 0 ? fmt(totalTarget / totalWorking) : '—'}</th><th></th>{days.map(d => <th key={d.date}></th>)}</tr></tfoot>
+          <tfoot><tr><th>Grand Total · {assessedAnalysis.length} SKU</th><th>{fmt(totalTarget)}</th><th>{calendarComplete && totalWorking > 0 ? fmt(totalTarget / totalWorking) : '—'}</th><th></th>{days.map(d => <th key={d.date}></th>)}</tr></tfoot>
         </table>}
         {assessedAnalysis.length === 0 && <div className="sma-empty">No active SKUs found in the central SKU register.</div>}
       </div>
