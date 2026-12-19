@@ -64,7 +64,31 @@ export default function DailySalesReport(){
   if(!order.some(x=>x.skuCode&&x.cartons>0)&&!ims.some(x=>x.skuCode&&x.cartons>0)){setNotice('Enter at least one SKU quantity in Order or IMS.');return}
   const clean=(lines:Line[])=>lines.filter(x=>x.skuCode&&Number(x.cartons)>0);
   const now=new Date().toISOString();const entry:Entry={id:existingToday?.id||crypto.randomUUID(),date,employeeId:employeeId.trim(),employeeName:employeeName.trim(),dbCode:dbCode.trim().toUpperCase(),order:clean(order),ims:clean(ims),imsSourceEntryId:imsSource?.id,imsOrderSnapshot:imsSource?.order.map(x=>({...x})),status,createdAt:existingToday?.createdAt||now,updatedAt:now};
-  const next=[entry,...entries];setEntries(next);localStorage.setItem(STORAGE_KEY,JSON.stringify(next));setNotice(status==='Draft'?'Draft saved on this device.':'Submitted for ASM approval.');setOrder([emptyLine()]);
+  const next=[entry,...entries];setEntries(next);localStorage.setItem(STORAGE_KEY,JSON.stringify(next));
+  if(status!=='Draft'){
+   const readLocal=<T,>(key:string,fallback:T):T=>{try{const value=JSON.parse(localStorage.getItem(key)||'null');return value===null?fallback:value as T}catch{return fallback}};
+   const offers=readLocal<any[]>('sms-trade-offers-v1',[]),activations=readLocal<any[]>('sms-trade-activations-v1',[]),liftings=readLocal<any[]>('sms-db-lifting-entries-v1',[]);
+   const valid=next.filter(e=>e.dbCode?.toUpperCase()===entry.dbCode&&e.status!=='Draft'&&e.status!=='Returned to SO');
+   const linkedIds=new Set(valid.filter(e=>e.imsSourceEntryId).map(e=>e.imsSourceEntryId));
+   let changed=false;
+   const updated=activations.map(a=>{
+    if(!a.active||a.soId!==entry.employeeId||a.dbCode!==entry.dbCode)return a;
+    const offer=offers.find(o=>o.id===a.offerId);if(!offer)return a;
+    const lifted=liftings.filter(l=>l.offerId===offer.id&&l.dbCode===entry.dbCode&&l.skuCode===offer.skuCode).reduce((n,l)=>n+Number(l.quantity||0),0);
+    const used=valid.reduce((n,e)=>{
+     if(e.imsSourceEntryId)return n;
+     const orderQty=e.order.filter(x=>x.skuCode===offer.skuCode).reduce((s,x)=>s+Number(x.cartons||0),0);
+     const ownIms=e.ims.filter(x=>x.skuCode===offer.skuCode).reduce((s,x)=>s+Number(x.cartons||0),0);
+     const linked=valid.find(x=>x.imsSourceEntryId===e.id);
+     const linkedIms=linked?.ims.filter(x=>x.skuCode===offer.skuCode).reduce((s,x)=>s+Number(x.cartons||0),0)||0;
+     return n+Math.max(orderQty,ownIms,linkedIds.has(e.id)?linkedIms:0);
+    },0);
+    if(lifted>0&&used>=lifted){changed=true;return {...a,active:false,deactivatedAt:new Date().toISOString()};}
+    return a;
+   });
+   if(changed)localStorage.setItem('sms-trade-activations-v1',JSON.stringify(updated));
+  }
+  setNotice(status==='Draft'?'Draft saved on this device.':'Submitted for ASM approval.');setOrder([emptyLine()]);
  };
  const skuRows=(kind:'order'|'ims',lines:Line[])=>{
   const orderedSkus=kind==='order'
