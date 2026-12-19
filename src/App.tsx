@@ -343,7 +343,32 @@ export default function App() {
         </div>
       </header>
 
-      {page === 'Panel Access' && canManagePermissions ? <main className="secondary-page"><section className="tp-panel" style={{padding:12}}><h2>Panel Access Management</h2><p>Choose which panels each role can access. Changes are saved on this device in preview mode.</p><div style={{overflowX:'auto'}}><table className="tp-table"><thead><tr><th>Panel</th>{panelRoles.map(r=><th key={r}>{r.replace(/_/g,' ').toUpperCase()}</th>)}</tr></thead><tbody>{panelNames.map(panel=><tr key={panel}><td>{panel}</td>{panelRoles.map(role=><td key={role}><input type="checkbox" aria-label={role+' '+panel} checked={(panelAccess[role]||[]).includes(panel)} onChange={e=>savePanelAccess(role,panel,e.target.checked)}/></td>)}</tr>)}</tbody></table></div><p>System Admin access is technical only. National Admin access is controlled separately.</p></section></main> : page === 'Audit Trail' ? (isAdminRole ? <AuditTrail /> : <main className="dashboard-content"><section className="empty-state">Administrator access is required to view Audit Trail.</section></main>) : isDashboard ? <main className="dashboard-content">
+      {page === 'Panel Access' && canManagePermissions ? <main className="secondary-page permission-page">
+        <section className="permission-head"><div><h2>Role Permission Management</h2><p>Configure panel access and permitted actions for each role. Changes are saved automatically on this device in preview mode.</p></div><span className="permission-local-tag">LOCAL PREVIEW CONFIGURATION</span></section>
+        <section className="permission-role-bar">
+          <label>SELECT ROLE<select value={selectedPermissionRole} onChange={e=>setSelectedPermissionRole(e.target.value)}>{panelRoles.map(role=><option key={role} value={role}>{role==='sales_officer'?'SO':role.replace(/_/g,' ').toUpperCase()}</option>)}</select></label>
+          <div className="permission-scope"><span>MAXIMUM DATA SCOPE</span><strong>{roleScopes[selectedPermissionRole]}</strong></div>
+        </section>
+        <section className="permission-table-panel">
+          <div className="permission-table-wrap"><table className="permission-table"><thead><tr><th>MODULE / PANEL</th><th>VIEW</th>{permissionActions.map(action=><th key={action}>{action.toUpperCase()}</th>)}<th>DATA SCOPE</th></tr></thead>
+            <tbody>{panelNames.map(panel=>{
+              const technicalLock=selectedPermissionRole==='system_admin'&&!['Team Management','Audit Trail','Settings'].includes(panel);
+              return <tr key={panel}>
+                <td><strong>{panel}</strong></td>
+                <td><input type="checkbox" aria-label={selectedPermissionRole+' '+panel+' view'} disabled={technicalLock} checked={(panelAccess[selectedPermissionRole]||[]).includes(panel)} onChange={e=>savePanelAccess(selectedPermissionRole,panel,e.target.checked)}/></td>
+                {permissionActions.map(action=><td key={action}><input type="checkbox" aria-label={selectedPermissionRole+' '+panel+' '+action} disabled={technicalLock} checked={Boolean(permissionMatrix[selectedPermissionRole]?.[panel]?.[action])} onChange={e=>saveActionPermission(selectedPermissionRole,panel,action,e.target.checked)}/></td>)}
+                <td><span className="permission-scope-chip">{roleScopes[selectedPermissionRole]}</span></td>
+              </tr>;
+            })}</tbody>
+          </table></div>
+          <div className="permission-legend"><span><i className="permission-dot allowed"/> Enabled</span><span><i className="permission-dot denied"/> Disabled</span><span>System Admin is restricted to technical/access modules.</span></div>
+        </section>
+        <section className="permission-guidance"><strong>Hierarchy &amp; Team Management Rules</strong><ul>
+          <li>SO: own records only.</li><li>ASM: assigned Area and its subordinate SOs only.</li><li>RSM: assigned Region and its Areas only.</li><li>Zone Manager: assigned Zone and its Regions only.</li><li>National Admin: Bangladesh business data; System Admin: technical and access management only.</li>
+          <li>ASM may create or edit SO directory records only when those actions are enabled, and only inside the assigned Area. They cannot change role assignments, expand their scope or grant permissions to others.</li>
+        </ul></section>
+        <p className="permission-security-note">Important: This screen stores a local preview configuration. Actual create/edit/delete/approval and data-scope enforcement must be applied through the final authentication, server authorization and database RLS phase. UI settings alone are not a security boundary.</p>
+      </main> : page === 'Audit Trail' ? (isAdminRole ? <AuditTrail /> : <main className="dashboard-content"><section className="empty-state">Administrator access is required to view Audit Trail.</section></main>) : isDashboard ? <main className="dashboard-content">
         <section className="overview-section">
           <div className="section-heading">
             <div className="section-title"><CalendarDays size={16}/><h2>Monthly Overview</h2></div>
