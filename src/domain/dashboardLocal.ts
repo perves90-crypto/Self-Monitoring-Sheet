@@ -27,48 +27,65 @@ function safeLines(lines: LocalOrderImsLine[] | undefined): LocalOrderImsLine[] 
     .map(line => ({ skuCode: line.skuCode, cartons: Number.isFinite(Number(line.cartons)) ? Math.max(0, Number(line.cartons)) : 0 }));
 }
 
-/** Read the local preview entries and aggregate only approved entries when requested. */
+/** Aggregate only approved local entries for the selected calendar month. */
 export function buildLocalDashboardSnapshot(
   entries: LocalOrderImsEntry[],
   skuMaster: CentralSkuRecord[],
   month: string,
   includePending = false,
 ): DashboardLocalSnapshot {
+  if (!/^\\d{4}-\\d{2}$/.test(month)) throw new Error('month must be YYYY-MM');
   const monthPrefix = month + '-';
   const relevant = entries.filter(entry =>
     typeof entry.date === 'string' && entry.date.startsWith(monthPrefix) &&
-    (includePending || entry.status === 'Approved' || entry.status === 'Approved by RSM' || entry.status === 'Approved by ASM')
+    (includePending || ['Approved', 'Approved by RSM', 'Approved by ASM'].includes(entry.status))
   );
   const daily = new Map<string, number>();
+  const dailyValues = new Map<string, number>();
   const skuTotals = new Map<string, number>();
   let orderCartons = 0;
   let imsCartons = 0;
   let orderValue = 0;
   let imsValue = 0;
-  const priceByCode = new Map(skuMaster.map(sku => [sku.code, Number(sku.price ?? sku.dpRate ?? 0) || 0]));
-  const dailyValues = new Map<string, number>();
+  // Order and IMS valuation follow the same TP-first rate priority as the entry screen.
+  const priceByCode = new Map(skuMaster.map(sku => [
+    sku.code,
+    Number(sku.tpRate ?? sku.price ?? sku.dpRate ?? 0) || 0,
+  ]));
   for (const entry of relevant) {
-    for (const line of safeLines(entry.order)) { orderCartons += line.cartons; orderValue += line.cartons * (priceByCode.get(line.skuCode) ?? 0); }
+    for (const line of safeLines(entry.order)) {
+      orderCartons += line.cartons;
+      orderValue += line.cartons * (priceByCode.get(line.skuCode) ?? 0);
+    }
     for (const line of safeLines(entry.ims)) {
       imsCartons += line.cartons;
       const lineValue = line.cartons * (priceByCode.get(line.skuCode) ?? 0);
       imsValue += lineValue;
       dailyValues.set(entry.date, (dailyValues.get(entry.date) ?? 0) + lineValue);
-      skuTotals.set(line.skuCode, (skuTotals.get(line.skuCode) ?? 0) + line.cartons);
       daily.set(entry.date, (daily.get(entry.date) ?? 0) + line.cartons);
+      skuTotals.set(line.skuCode, (skuTotals.get(line.skuCode) ?? 0) + line.cartons);
     }
   }
-  const names = new Map(skuMaster.map(sku => [sku.code, sku.name]));
-  const ranked = [...skuTotals.entries()].map(([code, cartons]) => ({
-    code, name: names.get(code) ?? code, cartons,
+  const activeSkus = skuMaster.filter(sku => sku.active);
+  const seen = new Set<string>();
+  const ranked = activeSkus.filter(sku => {
+    if (seen.has(sku.code)) return false;
+    seen.add(sku.code);
+    return true;
+  }).map(sku => ({
+    code: sku.code,
+    name: sku.name,
+    cartons: skuTotals.get(sku.code) ?? 0,
   })).sort((a, b) => b.cartons - a.cartons || a.name.localeCompare(b.name));
   const nonExecutionCartons = Math.max(0, orderCartons - imsCartons);
   return {
     orderCartons, imsCartons, orderValue, imsValue, nonExecutionCartons,
     nonExecutionRate: orderCartons ? nonExecutionCartons / orderCartons * 100 : 0,
-    dailySales: [...daily.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, cartons]) => ({ date, cartons, value: dailyValues.get(date) ?? 0 })),
+    dailySales: [...daily.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, cartons]) => ({
+      date, cartons, value: dailyValues.get(date) ?? 0,
+    })),
     topSku: ranked.slice(0, 10),
-    bottomSku: [...ranked].reverse().slice(0, 10),
+    bottomSku: [...ranked].sort((a, b) => a.cartons - b.cartons || a.name.localeCompare(b.name)).slice(0, 10),
     recordCount: relevant.length,
   };
 }
