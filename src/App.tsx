@@ -93,6 +93,68 @@ function LoginScreen({ onLogin }: { onLogin: (identifier: string, password: stri
   </form></main>;
 }
 
+type PermissionAction = 'create'|'edit'|'delete'|'approve'|'return'|'export'|'download';
+type PermissionMatrix = Record<string,Record<string,Record<PermissionAction,boolean>>>;
+const permissionActions:PermissionAction[]=['create','edit','delete','approve','return','export','download'];
+const roleScopes:Record<string,string>={
+  sales_officer:'Own Records Only',
+  asm:'Assigned Area + Subordinate SOs',
+  rsm:'Assigned Region + Areas + SOs',
+  zone_manager:'Assigned Zone + Regions + Areas + SOs',
+  national_admin:'All Bangladesh Business Data',
+  system_admin:'Technical & Access Management Only',
+};
+function defaultPermissionMatrix():PermissionMatrix {
+  const roles=['sales_officer','asm','rsm','zone_manager','national_admin','system_admin'];
+  const modules=['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','SKU & Stock','Lifting Entry','Team Management','Reports','Audit Trail','Settings'];
+  const matrix:PermissionMatrix={};
+  for(const role of roles){
+    matrix[role]={};
+    for(const module of modules) matrix[role][module]={create:false,edit:false,delete:false,approve:false,return:false,export:false,download:false};
+  }
+  const grant=(role:string,module:string,actions:PermissionAction[])=>{for(const action of actions)matrix[role][module][action]=true};
+  const readWrite:PermissionAction[]=['create','edit'];
+  const report:PermissionAction[]=['export','download'];
+  grant('sales_officer','Daily Sales Report',[...readWrite,'delete',...report]);
+  grant('sales_officer','Lifting Entry',readWrite);
+  grant('sales_officer','Reports',report);
+  grant('sales_officer','Settings',['edit']);
+  for(const role of ['asm','rsm','zone_manager']){
+    grant(role,'Daily Sales Report',[...readWrite,'approve','return',...report]);
+    grant(role,'Work Calendar',['edit']);
+    grant(role,'Target & Achievement',readWrite);
+    grant(role,'SKU & Stock',['edit']);
+    grant(role,'Lifting Entry',readWrite);
+    grant(role,'Team Management',readWrite);
+    grant(role,'Reports',report);
+    grant(role,'Settings',['edit']);
+  }
+  for(const module of modules){
+    grant('national_admin',module,['create','edit','delete','approve','return','export','download']);
+  }
+  grant('system_admin','Team Management',['create','edit','delete']);
+  grant('system_admin','Audit Trail',report);
+  grant('system_admin','Settings',['edit']);
+  return matrix;
+}
+function readPermissionMatrix():PermissionMatrix {
+  const defaults=defaultPermissionMatrix();
+  try{
+    const saved=JSON.parse(localStorage.getItem('sms-role-permissions-v1')||'{}');
+    for(const role of Object.keys(defaults)){
+      for(const module of Object.keys(defaults[role])){
+        const savedActions=saved?.[role]?.[module];
+        if(savedActions&&typeof savedActions==='object'){
+          for(const action of permissionActions){
+            if(typeof savedActions[action]==='boolean')defaults[role][module][action]=savedActions[action];
+          }
+        }
+      }
+    }
+  }catch{/* use safe defaults */}
+  return defaults;
+}
+
 export default function App() {
   const [authReady, setAuthReady] = useState(true);
   const [authenticated, setAuthenticated] = useState(!supabase);
