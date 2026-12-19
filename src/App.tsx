@@ -9,6 +9,7 @@ import SKUStock from './SKUStock';
 import TradePromotion from './TradePromotion';
 import DailySalesReport from './DailySalesReport';
 import AuditTrail from './AuditTrail';
+import SelfMonitoringAnalysis from './SelfMonitoringAnalysis';
 import { buildLocalDashboardSnapshot, readLocalOrderImsEntries } from './domain/dashboardLocal';
 import { getCentralSkuMaster } from './domain/skuMaster';
 import { buildMonthlyTargetPerformance, readMonthlyTargets, readWorkCalendarStatuses } from './domain/monthlyTargets';
@@ -20,10 +21,10 @@ import {
 } from 'lucide-react';
 type PageName =
   | 'My Profile' | 'Dashboard' | 'Daily Sales Report' | 'Work Calendar'
-  | 'Target & Achievement' | 'SKU & Stock' | 'Lifting Entry' | 'Team Management' | 'Reports' | 'Audit Trail' | 'Panel Access' | 'Settings';
+  | 'Target & Achievement' | 'Self Monitoring Analysis' | 'SKU & Stock' | 'Lifting Entry' | 'Team Management' | 'Reports' | 'Audit Trail' | 'Panel Access' | 'Settings';
 
 
-const routablePages: PageName[] = ['My Profile','Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','SKU & Stock','Lifting Entry','Team Management','Reports','Audit Trail','Panel Access','Settings'];
+const routablePages: PageName[] = ['My Profile','Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports','Audit Trail','Panel Access','Settings'];
 function readPageFromHash(): PageName {
   if (typeof window === 'undefined') return 'Dashboard';
   const slug = decodeURIComponent(window.location.hash.replace(/^#/, '')).toLowerCase();
@@ -36,6 +37,7 @@ const menuItems: { label: PageName | 'Logout'; icon: typeof Home }[] = [
   { label: 'Daily Sales Report', icon: ClipboardList },
   { label: 'Work Calendar', icon: CalendarDays },
   { label: 'Target & Achievement', icon: Target },
+  { label: 'Self Monitoring Analysis', icon: BarChart3 },
   { label: 'SKU & Stock', icon: Package },
   { label: 'Lifting Entry', icon: Package }, 
   { label: 'Team Management', icon: Users },
@@ -114,7 +116,7 @@ const roleScopes:Record<string,string>={
 };
 function defaultPermissionMatrix():PermissionMatrix {
   const roles=['sales_officer','asm','rsm','zone_manager','national_admin','system_admin'];
-  const modules=['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','SKU & Stock','Lifting Entry','Team Management','Reports','Audit Trail','Settings'];
+  const modules=['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports','Audit Trail','Settings'];
   const matrix:PermissionMatrix={};
   for(const role of roles){
     matrix[role]={};
@@ -126,6 +128,7 @@ function defaultPermissionMatrix():PermissionMatrix {
   grant('sales_officer','Daily Sales Report',[...readWrite,'delete',...report]);
   grant('sales_officer','Lifting Entry',readWrite);
   grant('sales_officer','Reports',report);
+  grant('sales_officer','Self Monitoring Analysis',report);
   grant('sales_officer','Settings',['edit']);
   for(const role of ['asm','rsm','zone_manager']){
     grant(role,'Daily Sales Report',[...readWrite,'approve','return',...report]);
@@ -135,6 +138,7 @@ function defaultPermissionMatrix():PermissionMatrix {
     grant(role,'Lifting Entry',readWrite);
     grant(role,'Team Management',readWrite);
     grant(role,'Reports',report);
+    grant(role,'Self Monitoring Analysis',report);
     grant(role,'Settings',['edit']);
   }
   for(const module of modules){
@@ -246,8 +250,8 @@ export default function App() {
     try { window.close(); } catch { /* browser may block closing tabs not opened by script */ }
   };
   const panelRoles = ['sales_officer','asm','rsm','zone_manager','national_admin','system_admin'];
-  const panelNames: PageName[] = ['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','SKU & Stock','Lifting Entry','Team Management','Reports','Audit Trail','Settings'];
-  const [panelAccess,setPanelAccess] = useState<Record<string,string[]>>(() => { try { return JSON.parse(localStorage.getItem('sms-panel-access-v1') || 'null') || {sales_officer:['Dashboard','Daily Sales Report','Work Calendar','Lifting Entry'],asm:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','SKU & Stock','Lifting Entry','Team Management','Reports'],rsm:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','SKU & Stock','Lifting Entry','Team Management','Reports'],zone_manager:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','SKU & Stock','Lifting Entry','Team Management','Reports'],national_admin:panelNames,system_admin:['Team Management','Audit Trail','Settings']}; } catch { return {}; } });
+  const panelNames: PageName[] = ['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports','Audit Trail','Settings'];
+  const [panelAccess,setPanelAccess] = useState<Record<string,string[]>>(() => { try { return JSON.parse(localStorage.getItem('sms-panel-access-v1') || 'null') || {sales_officer:['Dashboard','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry'],asm:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],rsm:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],zone_manager:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],national_admin:panelNames,system_admin:['Team Management','Audit Trail','Settings']}; } catch { return {}; } });
   const [permissionMatrix,setPermissionMatrix] = useState<PermissionMatrix>(readPermissionMatrix);
   const [selectedPermissionRole,setSelectedPermissionRole] = useState('asm');
   const rawRoleKey = accountRole.toLowerCase().replace(/ /g,'_');
@@ -465,7 +469,7 @@ export default function App() {
         <footer className="dashboard-footer"><span>Self Monitoring Sheet</span><span>Dashboard Overview</span></footer>
         <p className="demo-note">Local preview data only. Target and achieved quantities are carton-based and use approved IMS through Report Date. ADT, ADS and RDT require every date in the selected month to be marked Working Day or Off Day. Landing remains blank until its formula is confirmed. {dashboardTargetPerformance.byTarget.length===0?'No monthly SO + SKU targets have been entered for this month.':''} {!dashboardTargetPerformance.calendarComplete?'Work Calendar is incomplete for this month.':''} {dashboardSnapshot.recordCount === 0 ? 'No approved entries are available for this month yet.' : 'Pending drafts and unapproved submissions are excluded.'}</p>
       </main> : <main className="secondary-page">
-        {page === 'Daily Sales Report' ? <DailySalesReport /> : page === 'Lifting Entry' ? <TradePromotion role={accountRole} accountName={accountName} /> : page === 'SKU & Stock' ? <SKUStock /> : page === 'Work Calendar' ? <WorkCalendar /> : page === 'Target & Achievement' ? <TargetAchievement /> : page === 'Team Management' ? <TeamManagement /> : page === 'Reports' ? <Reports /> : page === 'Settings' ? <SettingsPage fontSize={fontSize} onFontSizeChange={setFontSize} theme={theme} onThemeChange={setTheme} customColor={customColor} onCustomColorChange={setCustomColor} /> : <section className="coming-panel"><h2>{page}</h2><p>This section will be implemented in its development step.</p><button onClick={() => setPage('Dashboard')}>Back to Dashboard</button></section>}
+        {page === 'Daily Sales Report' ? <DailySalesReport /> : page === 'Lifting Entry' ? <TradePromotion role={accountRole} accountName={accountName} /> : page === 'SKU & Stock' ? <SKUStock /> : page === 'Work Calendar' ? <WorkCalendar /> : page === 'Target & Achievement' ? <TargetAchievement /> : page === 'Self Monitoring Analysis' ? <SelfMonitoringAnalysis /> : page === 'Team Management' ? <TeamManagement /> : page === 'Reports' ? <Reports /> : page === 'Settings' ? <SettingsPage fontSize={fontSize} onFontSizeChange={setFontSize} theme={theme} onThemeChange={setTheme} customColor={customColor} onCustomColorChange={setCustomColor} /> : <section className="coming-panel"><h2>{page}</h2><p>This section will be implemented in its development step.</p><button onClick={() => setPage('Dashboard')}>Back to Dashboard</button></section>}
       </main>}
       {showExitConfirm && <div className="sms-exit-overlay" role="dialog" aria-modal="true" aria-labelledby="sms-exit-title"><section className="sms-exit-dialog"><h2 id="sms-exit-title">Exit Self Monitoring Sheet?</h2><p>Do you want to leave the app now?</p><div><button type="button" onClick={() => setShowExitConfirm(false)}>Cancel</button><button type="button" className="confirm-exit" onClick={confirmExit}>Exit App</button></div></section></div>}
       {exitNotice && <div className="sms-exit-notice" role="status">The browser may block automatic closing. You can now close this app tab/window.</div>}
