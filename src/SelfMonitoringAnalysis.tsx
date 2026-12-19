@@ -53,6 +53,8 @@ export default function SelfMonitoringAnalysis() {
   }, []);
 
   const monthTargets = targets.filter(row => row.month === month);
+  const calendarComplete = days.every(d => calendar[d.date] === 'working' || calendar[d.date] === 'off');
+  const totalWorkingDays = days.filter(d => d.working).length;
   const soOptions = [...new Map(monthTargets.filter(row => !row.soId.startsWith('DBPOINT:')).map(row => [row.soId, row.soName])).entries()]
     .sort((a, b) => a[1].localeCompare(b[1]));
   const activeSo = selectedSo || soOptions[0]?.[0] || '';
@@ -73,8 +75,7 @@ export default function SelfMonitoringAnalysis() {
   const analysis = selectedTargets.map(target => {
     const sku = skuByCode.get(target.skuCode);
     const targetQty = Number(target.targetCartons) || 0;
-    const adt = days.filter(d => calendar[d.date] === 'working').length > 0
-      ? targetQty / days.filter(d => calendar[d.date] === 'working').length : null;
+    const adt = calendarComplete && totalWorkingDays > 0 ? targetQty / totalWorkingDays : null;
     let cumulative = 0;
     const values = days.map(d => {
       const todayQty = d.date <= safeDate ? (dailySku.get(d.date)?.get(target.skuCode) || 0) : 0;
@@ -82,10 +83,10 @@ export default function SelfMonitoringAnalysis() {
       const elapsedWorking = days.filter(x => x.working && x.date <= d.date).length;
       const remainingWorking = days.filter(x => x.working && x.date > d.date).length;
       const balance = Math.max(targetQty - cumulative, 0);
-      const rdt = remainingWorking > 0 ? balance / remainingWorking : null;
+      const rdt = calendarComplete && remainingWorking > 0 ? balance / remainingWorking : null;
       const achievement = targetQty > 0 ? cumulative / targetQty : null;
-      const landing = targetQty > 0 && elapsedWorking > 0
-        ? (cumulative / elapsedWorking * days.filter(x => x.working).length) / targetQty : null;
+      const landing = calendarComplete && targetQty > 0 && elapsedWorking > 0
+        ? (cumulative / elapsedWorking * totalWorkingDays) / targetQty : null;
       return { todayQty, cumulative, rdt, achievement, landing };
     });
     const selectedDayIndex = Number(safeDate.slice(8, 10)) - 1;
@@ -97,15 +98,14 @@ export default function SelfMonitoringAnalysis() {
 
   const totalTarget = analysis.reduce((sum, row) => sum + Number(row.target.targetCartons || 0), 0);
   const totalSales = analysis.reduce((sum, row) => sum + row.current.cumulative, 0);
-  const totalWorking = days.filter(d => d.working).length;
+  const totalWorking = totalWorkingDays;
   const elapsedWorking = days.filter(d => d.working && d.date <= safeDate).length;
   const remainingWorking = days.filter(d => d.working && d.date > safeDate).length;
   const achievement = totalTarget > 0 ? totalSales / totalTarget : 0;
   const avgPerDay = elapsedWorking > 0 ? totalSales / elapsedWorking : 0;
   const landingQty = avgPerDay * totalWorking;
-  const landingRate = totalTarget > 0 ? landingQty / totalTarget : 0;
+  const landingRate = calendarComplete && totalTarget > 0 ? landingQty / totalTarget : 0;
   const variance = achievement - (totalWorking > 0 ? elapsedWorking / totalWorking : 0);
-  const calendarComplete = days.every(d => calendar[d.date] === 'working' || calendar[d.date] === 'off');
 
   const exportCsv = () => {
     const header = ['Category', 'Sub Category', 'SKU Name', 'Target', 'ADT', 'Analysis', ...days.map(d => d.day)];
