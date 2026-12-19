@@ -392,3 +392,55 @@
  .oe-full-sku-list .oe-rate,.oe-full-sku-list .oe-value{font-size:5px}
  .oe-ims-line{grid-template-columns:42px minmax(55px,1fr) 39px 42px 42px!important}
 }
+
+
+/* Daily Sales Report: vertical scrolling only, never horizontal scrolling */
+.oe-page{
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  box-sizing:border-box;
+  overflow-x:hidden!important;
+  overflow-y:visible!important;
+}
+.oe-page *{box-sizing:border-box}
+.oe-entry-grid,.oe-card,.oe-lines,.oe-full-sku-list{
+  width:100%;
+  max-width:100%;
+  min-width:0!important;
+}
+.oe-lines.oe-full-sku-list{
+  overflow-x:hidden!important;
+  overflow-y:visible!important;
+  max-height:none!important;
+  touch-action:pan-y pinch-zoom;
+}
+.oe-full-sku-list .oe-full-sku-row{
+  width:100%;
+  max-width:100%;
+  min-width:0!important;
+  grid-template-columns:14px 37px minmax(0,1.3fr) minmax(0,.7fr) 32px 37px 41px;
+}
+.oe-full-sku-list .oe-line-head,
+.oe-full-sku-list .oe-full-sku-row>*{min-width:0}
+.oe-full-sku-list .oe-full-sku-product,
+.oe-full-sku-list .oe-full-sku-subcategory{
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.oe-card:has(.oe-ims-line){overflow-x:hidden}
+.oe-card .oe-lines:not(.oe-full-sku-list){
+  overflow-x:hidden!important;
+  overflow-y:visible!important;
+  max-width:100%;
+  min-width:0;
+  touch-action:pan-y pinch-zoom;
+}
+.oe-card .oe-ims-line{
+  width:100%;
+  max-width:100%;
+  min-width:0!important;
+  grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) 39px 42px 42px!important;
+}
+.oe-ims-line>*{min-width:0;overflow:hidden;text-overflow:ellipsis}
