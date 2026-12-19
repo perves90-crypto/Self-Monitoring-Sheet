@@ -1,0 +1,29 @@
+import { describe, expect, it } from 'vitest';
+import { reconcileDBStock } from './dbStockReconciliation';
+
+describe('reconcileDBStock',()=>{
+ const stocks=[{dbCode:'DB-01',skuCode:'SKU-1',openingQty:100,liftingQty:40,transferInQty:5,transferOutQty:10,quantity:135,updatedAt:'',source:''}];
+ it('deducts only approved IMS quantities from the matching DB and SKU',()=>{
+  const result=reconcileDBStock(stocks,[
+   {employeeId:'SO1',dbCode:'DB-01',status:'Approved',ims:[{skuCode:'SKU-1',cartons:25}]},
+   {employeeId:'SO1',dbCode:'DB-01',status:'Pending RSM Approval',ims:[{skuCode:'SKU-1',cartons:10}]},
+   {employeeId:'SO2',dbCode:'DB-02',status:'Approved',ims:[{skuCode:'SKU-1',cartons:50}]}
+  ]);
+  expect(result[0].salesOutQty).toBe(25);
+  expect(result[0].quantity).toBe(110);
+ });
+ it('sums approved IMS rows and preserves negative balances as discrepancies',()=>{
+  const result=reconcileDBStock(stocks,[
+   {employeeId:'SO1',dbCode:'DB-01',status:'Approved',ims:[{skuCode:'SKU-1',cartons:80},{skuCode:'SKU-1',cartons:70}]}
+  ]);
+  expect(result[0].salesOutQty).toBe(150);
+  expect(result[0].quantity).toBe(-15);
+ });
+ it('does not deduct Order-only or draft records',()=>{
+  const result=reconcileDBStock(stocks,[
+   {employeeId:'SO1',dbCode:'DB-01',status:'Draft',ims:[{skuCode:'SKU-1',cartons:50}]}
+  ]);
+  expect(result[0].salesOutQty).toBe(0);
+  expect(result[0].quantity).toBe(135);
+ });
+});
