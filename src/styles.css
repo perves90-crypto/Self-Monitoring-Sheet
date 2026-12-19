@@ -617,3 +617,50 @@
  .sma-table-scroll{max-height:none;overflow:visible}
  .sma-table{font-size:5px}
 }
+
+
+/* Self Monitoring Analysis: full-column non-working-day treatment and mobile controls */
+.sma-table .sma-off-day,
+.sma-table thead .sma-off-day,
+.sma-table tbody .sma-off-day{
+  background:#ffe1e1!important;
+  color:#b4232d!important;
+  border-color:#e8a5a8!important;
+  font-weight:900!important;
+}
+.sma-table thead .sma-off-day{
+  white-space:normal;
+  min-width:34px;
+  max-width:42px;
+  line-height:1.05;
+}
+.sma-table thead .sma-off-day small{
+  display:block;
+  max-width:38px;
+  margin:3px auto 0;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  font-size:5px;
+  line-height:1.05;
+  color:#b4232d;
+}
+.sma-table tbody .sma-off-day{
+  min-width:34px;
+  max-width:42px;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  text-align:center;
+  font-size:5px;
+  line-height:1.05;
+}
+.sma-table .sma-off-day.sma-current-day{background:#ffd5d5!important;color:#a21d27!important}
+.sma-actions label{min-width:0}
+@media(max-width:650px){
+  .sma-toolbar h2{font-size:10px}
+  .sma-actions>label{flex:1 1 105px;min-width:0}
+  .sma-actions>label:nth-child(3),.sma-actions>label:nth-child(4){flex:1 1 125px}
+  .sma-actions input,.sma-actions select{font-size:7px;min-width:0}
+  .sma-table-scroll{max-height:70dvh}
+  .sma-table .sma-off-day,.sma-table thead .sma-off-day{min-width:31px;max-width:36px}
+  .sma-table tbody .sma-off-day{font-size:4.5px;padding:2px 1px}
+}
