@@ -236,3 +236,15 @@
 .mt-note{margin:0;color:#7b8a9b;font-size:7px;line-height:1.5;text-align:left}
 @media(max-width:760px){.mt-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}.mt-form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.mt-toolbar-actions{width:100%}}
 @media(max-width:430px){.mt-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.mt-toolbar-actions>label{flex:1}.mt-toolbar-actions input{max-width:none;width:100%}.mt-search input{width:100px}.mt-table-panel>header{align-items:flex-start;flex-direction:column}.mt-form-panel>footer{align-items:flex-start;flex-direction:column}}
+
+
+/* Dashboard operational summary and report date */
+.dashboard-period-controls{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.dashboard-report-date{display:flex;align-items:center;gap:5px;color:#64748b;font-size:8px;font-weight:700}
+.dashboard-report-date input{height:28px;max-width:128px;border:1px solid #d7e1eb;border-radius:5px;padding:0 6px;background:#fff;color:#314c67;font-size:8px}
+.dashboard-activity-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 16px}
+.dashboard-activity-strip article{min-width:0;background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:4px}
+.dashboard-activity-strip article span{font-size:8px;font-weight:800;color:#64748b;letter-spacing:.04em}
+.dashboard-activity-strip article strong{font-size:15px;color:#0f172a;overflow-wrap:anywhere}
+.dashboard-activity-strip article small{font-size:7px;color:#64748b}
+@media(max-width:560px){.dashboard-activity-strip{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.dashboard-activity-strip article{padding:8px}.dashboard-activity-strip article strong{font-size:12px}.dashboard-period-controls{justify-content:flex-end}.dashboard-report-date input{max-width:118px}}
