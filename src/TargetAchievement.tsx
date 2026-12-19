@@ -22,6 +22,7 @@ export default function TargetAchievement(){
   const [editingId,setEditingId]=useState('');
   const [formOpen,setFormOpen]=useState(false);
   const [query,setQuery]=useState('');
+  const [skuSearch,setSkuSearch]=useState('');
   const [notice,setNotice]=useState('');
   const [downloadOpen,setDownloadOpen]=useState(false);
   const [exportOpen,setExportOpen]=useState(false);
@@ -105,7 +106,7 @@ export default function TargetAchievement(){
       <div className="mt-form-grid">
         <label>SO ID<input value={draft.soId} onChange={e=>setDraft({...draft,soId:e.target.value})} placeholder="Enter Employee ID"/></label>
         <label>SO Name<input value={draft.soName} onChange={e=>setDraft({...draft,soName:e.target.value})} placeholder="Enter Sales Officer Name"/></label>
-        <label>SKU<select value={draft.skuCode} onChange={e=>setDraft({...draft,skuCode:e.target.value})}><option value="">Select SKU</option>{skus.map(s=><option key={s.code} value={s.code}>{s.code} · {s.name}</option>)}</select></label>
+        <div className="mt-sku-picker"><label htmlFor="mt-sku-search">SKU</label><div className="mt-sku-selected">{draft.skuCode?(()=>{const selected=skus.find(s=>s.code===draft.skuCode);return selected?<><b>{selected.code}</b><span>{selected.name}</span></>:<span>Select SKU</span>})():<span>Select SKU from the list</span>}</div><input id="mt-sku-search" className="mt-sku-search" value={skuSearch} onChange={e=>setSkuSearch(e.target.value)} placeholder="Search SKU Code / Name / Category"/><div className="mt-sku-list">{(()=>{const ordered=skus.slice().sort((a,b)=>(a.category||'').localeCompare(b.category||'')||(a.subcategory||'').localeCompare(b.subcategory||'')||a.code.localeCompare(b.code));const filtered=ordered.map((sku,index)=>({sku,serial:index+1})).filter(({sku})=>[sku.code,sku.name,sku.category,sku.subcategory||''].join(' ').toLowerCase().includes(skuSearch.trim().toLowerCase()));let last='';return filtered.map(({sku,serial})=><div key={sku.code}>{sku.category!==last&&(()=>{last=sku.category||'';return <div className="mt-sku-category">{last||'Uncategorized'}</div>})()}<button type="button" className={'mt-sku-option '+(draft.skuCode===sku.code?'selected':'')} onClick={()=>setDraft(current=>({...current,skuCode:sku.code}))}><span className="mt-sku-serial">{serial}.</span><b>{sku.code}</b><span>{sku.name}</span><small>{sku.subcategory||'—'}</small></button></div>)})()}</div><small className="mt-sku-count">{skus.length} Active SKUs · Same catalogue as Order Entry</small></div>
         <label>Target Cartons<input type="number" min="0" step="0.01" value={draft.targetCartons} onChange={e=>setDraft({...draft,targetCartons:e.target.value})} placeholder="0"/></label>
       </div>
       <footer><span>Month: {month} · Duplicate SO + SKU rows are updated, not duplicated.</span><button onClick={save}><Save size={12}/> Save Target</button></footer>
