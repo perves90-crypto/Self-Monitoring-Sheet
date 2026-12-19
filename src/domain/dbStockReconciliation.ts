@@ -1,6 +1,6 @@
 export type StockEntryLine = { skuCode:string; cartons:number; rate?:number; value?:number };
 export type StockEntry = { employeeId:string; dbCode?:string; status:string; ims:StockEntryLine[]; imsOrderSnapshot?:StockEntryLine[] };
-export type ReconciledDBStock = { dbCode:string; skuCode:string; openingQty:number; liftingQty:number; transferInQty?:number; transferOutQty?:number; salesOutQty?:number; salesOutValue?:number; salesOutUnvaluedQty?:number; quantity:number; reconciliationStatus?:'NEGATIVE BALANCE'|'OK'; updatedAt?:string; source?:string };
+export type ReconciledDBStock = { dbCode:string; skuCode:string; openingQty:number; liftingQty:number; transferInQty?:number; transferOutQty?:number; salesOutQty?:number; salesOutValue?:number; salesOutUnvaluedQty?:number; quantity:number; reconciliationStatus?:'NEGATIVE BALANCE'|'OK'; updatedAt:string; source:string };
 
 /** Rebuild DB stock sales-out from approved IMS quantities only. */
 export function reconcileDBStock(stocks:ReconciledDBStock[], entries:StockEntry[]):ReconciledDBStock[]{
@@ -34,7 +34,8 @@ export function reconcileDBStock(stocks:ReconciledDBStock[], entries:StockEntry[
   const salesOutQty=sales.quantity;
   const base=Number(stock.openingQty||0)+Number(stock.liftingQty||0)+Number(stock.transferInQty||0)-Number(stock.transferOutQty||0);
   const quantity=base-salesOutQty;
-  return {...stock,salesOutQty,salesOutValue:sales.value,salesOutUnvaluedQty:sales.unvaluedQuantity,quantity,reconciliationStatus:quantity<0?'NEGATIVE BALANCE':'OK'};
+  const reconciliationStatus:'NEGATIVE BALANCE'|'OK'=quantity<0?'NEGATIVE BALANCE':'OK';
+  return {...stock,salesOutQty,salesOutValue:sales.value,salesOutUnvaluedQty:sales.unvaluedQuantity,quantity,reconciliationStatus};
  });
  // Keep approved IMS-only DB/SKU pairs visible instead of silently dropping sales
  // when an opening/lifting/transfer stock row has not yet been imported.
