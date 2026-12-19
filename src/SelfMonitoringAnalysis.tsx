@@ -5,7 +5,6 @@ import { getCentralSkuMaster } from './domain/skuMaster';
 import { readMonthlyTargets, readWorkCalendarStatuses, type MonthlyTargetRow } from './domain/monthlyTargets';
 import { readLocalOrderImsEntries } from './domain/dashboardLocal';
 
-type AnalysisRow = MonthlyTargetRow & { dbPointName?: string };
 type Metric = 'Today Sales' | 'Cumulative Sales' | 'RDT' | 'Ach in%' | 'Landing in%';
 const METRICS: Metric[] = ['Today Sales', 'Cumulative Sales', 'RDT', 'Ach in%', 'Landing in%'];
 const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
