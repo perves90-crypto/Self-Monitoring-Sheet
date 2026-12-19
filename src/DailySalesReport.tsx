@@ -27,9 +27,6 @@ export default function DailySalesReport(){
  useEffect(()=>{if(!imsSource){setIms([]);return;}const saved=existingToday?.ims||[];setIms(imsSource.order.map(line=>({skuCode:line.skuCode,cartons:saved.find(x=>x.skuCode===line.skuCode)?.cartons||0})))},[imsSource?.id,existingToday?.id]);
  const calc=(lines:Line[])=>lines.reduce((a,l)=>{const sku=skuByCode.get(l.skuCode);const qty=Math.max(0,Number(l.cartons)||0);return {cartons:a.cartons+qty,value:a.value+qty*(Number(sku?.tpRate??sku?.price??sku?.dpRate??0)||0)}},{cartons:0,value:0});
  const orderTotal=calc(order);const imsTotal=calc(ims);const nonExecution=Math.max(0,orderTotal.cartons-imsTotal.cartons);const nonExecutionPct=orderTotal.cartons?nonExecution/orderTotal.cartons*100:0;
- const updateLine=(kind:'order'|'ims',index:number,patch:Partial<Line>)=>{const setter=kind==='order'?setOrder:setIms;setter(current=>current.map((line,i)=>i===index?{...line,...patch}:line))};
- const addLine=(kind:'order'|'ims')=>(kind==='order'?setOrder:setIms)(current=>[...current,emptyLine()]);
- const removeLine=(kind:'order'|'ims',index:number)=>(kind==='order'?setOrder:setIms)(current=>current.length>1?current.filter((_,i)=>i!==index):[emptyLine()]);
  const persist=(status:Entry['status'])=>{
   if(!date){setNotice('Select the reporting date.');return}
   if(!employeeId.trim()||!employeeName.trim()){setNotice('Enter Employee ID and Employee Name.');return}
