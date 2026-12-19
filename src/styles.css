@@ -311,3 +311,5 @@
 .mt-target-sku-row input:focus{outline:1px solid #3984bd;border-color:#3984bd;background:#fff}
 @media(max-width:650px){.mt-owner-fields{grid-template-columns:1fr 1fr}.mt-owner-fields label:first-child{grid-column:1/-1}.mt-target-sku-list{grid-template-columns:1fr}.mt-sku-register-heading{align-items:flex-start;flex-direction:column;gap:3px}}
 @media(max-width:380px){.mt-target-sku-row{grid-template-columns:17px 48px minmax(0,1fr) 52px 58px;gap:3px;padding:3px}.mt-target-subcategory{font-size:5.5px}}
+
+.mt-target-value{display:block;min-width:0;text-align:right;white-space:nowrap;font-size:7px;font-weight:700;color:#18805b}.mt-form-panel>footer b{display:inline-block;margin-top:3px;color:#166b4d;font-size:9px}
