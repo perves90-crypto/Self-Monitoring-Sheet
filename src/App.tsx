@@ -6,6 +6,7 @@ import TeamManagement from './TeamManagement';
 import Reports from './Reports';
 import SettingsPage from './Settings';
 import SKUStock from './SKUStock';
+import TradePromotion from './TradePromotion';
 import DailySalesReport from './DailySalesReport';
 import AuditTrail from './AuditTrail';
 import { buildLocalDashboardSnapshot, readLocalOrderImsEntries } from './domain/dashboardLocal';
@@ -18,7 +19,7 @@ import {
 } from 'lucide-react';
 type PageName =
   | 'My Profile' | 'Dashboard' | 'Daily Sales Report' | 'Work Calendar'
-  | 'Target & Achievement' | 'SKU & Stock' | 'Team Management' | 'Reports' | 'Audit Trail' | 'Settings';
+  | 'Target & Achievement' | 'SKU & Stock' | 'Lifting Entry' | 'Team Management' | 'Reports' | 'Audit Trail' | 'Settings';
 
 const menuItems: { label: PageName | 'Logout'; icon: typeof Home }[] = [
   { label: 'My Profile', icon: UserRound },
@@ -27,6 +28,7 @@ const menuItems: { label: PageName | 'Logout'; icon: typeof Home }[] = [
   { label: 'Work Calendar', icon: CalendarDays },
   { label: 'Target & Achievement', icon: Target },
   { label: 'SKU & Stock', icon: Package },
+  { label: 'Lifting Entry', icon: Package }, 
   { label: 'Team Management', icon: Users },
   { label: 'Reports', icon: BarChart3 },
   { label: 'Audit Trail', icon: ShieldCheck },
@@ -292,7 +294,7 @@ export default function App() {
         <footer className="dashboard-footer"><span>Self Monitoring Sheet</span><span>Dashboard Overview</span></footer>
         <p className="demo-note">Dashboard uses locally saved approved Order & IMS entries and the Central SKU Master on this device. Target-based KPIs remain blank until approved monthly targets and working-day calculations are connected. {dashboardSnapshot.recordCount === 0 ? 'No approved entries are available for this month yet.' : 'Pending drafts and unapproved submissions are excluded.'}</p>
       </main> : <main className="secondary-page">
-        {page === 'Daily Sales Report' ? <DailySalesReport /> : page === 'SKU & Stock' ? <SKUStock /> : page === 'Work Calendar' ? <WorkCalendar /> : page === 'Target & Achievement' ? <TargetAchievement /> : page === 'Team Management' ? <TeamManagement /> : page === 'Reports' ? <Reports /> : page === 'Settings' ? <SettingsPage fontSize={fontSize} onFontSizeChange={setFontSize} theme={theme} onThemeChange={setTheme} customColor={customColor} onCustomColorChange={setCustomColor} /> : <section className="coming-panel"><h2>{page}</h2><p>This section will be implemented in its development step.</p><button onClick={() => setPage('Dashboard')}>Back to Dashboard</button></section>}
+        {page === 'Daily Sales Report' ? <DailySalesReport /> : page === 'Lifting Entry' ? <TradePromotion role={accountRole} accountName={accountName} /> : page === 'SKU & Stock' ? <SKUStock /> : page === 'Work Calendar' ? <WorkCalendar /> : page === 'Target & Achievement' ? <TargetAchievement /> : page === 'Team Management' ? <TeamManagement /> : page === 'Reports' ? <Reports /> : page === 'Settings' ? <SettingsPage fontSize={fontSize} onFontSizeChange={setFontSize} theme={theme} onThemeChange={setTheme} customColor={customColor} onCustomColorChange={setCustomColor} /> : <section className="coming-panel"><h2>{page}</h2><p>This section will be implemented in its development step.</p><button onClick={() => setPage('Dashboard')}>Back to Dashboard</button></section>}
       </main>}
     </div>
   );
