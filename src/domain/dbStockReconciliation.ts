@@ -13,12 +13,19 @@ export function reconcileDBStock<T extends ReconciledDBStock>(stocks:T[], entrie
    const qty=Math.max(0,Number(line.cartons)||0);
    if(!code||qty<=0)continue;
    const key=db+'::'+code;
-   const current=sold.get(key)||{quantity:0,value:0,unvaluedQuantity:0};\n   current.quantity+=qty;\n   const lineValue=Number(line.value);const lineRate=Number(line.rate);\n   if(Number.isFinite(lineValue)&&line.value!==undefined)current.value+=lineValue;\n   else if(Number.isFinite(lineRate)&&line.rate!==undefined)current.value+=qty*lineRate;\n   else current.unvaluedQuantity+=qty;\n   sold.set(key,current);
+   const current=sold.get(key)||{quantity:0,value:0,unvaluedQuantity:0};
+   current.quantity+=qty;
+   const lineValue=Number(line.value);const lineRate=Number(line.rate);
+   if(Number.isFinite(lineValue)&&line.value!==undefined)current.value+=lineValue;
+   else if(Number.isFinite(lineRate)&&line.rate!==undefined)current.value+=qty*lineRate;
+   else current.unvaluedQuantity+=qty;
+   sold.set(key,current);
   }
  }
  return stocks.map(stock=>{
   const key=stock.dbCode.trim().toUpperCase()+'::'+stock.skuCode;
-  const sales=sold.get(key)||{quantity:0,value:0,unvaluedQuantity:0};\n  const salesOutQty=sales.quantity;
+  const sales=sold.get(key)||{quantity:0,value:0,unvaluedQuantity:0};
+  const salesOutQty=sales.quantity;
   const base=Number(stock.openingQty||0)+Number(stock.liftingQty||0)+Number(stock.transferInQty||0)-Number(stock.transferOutQty||0);
   return {...stock,salesOutQty,salesOutValue:sales.value,salesOutUnvaluedQty:sales.unvaluedQuantity,quantity:base-salesOutQty};
  });
