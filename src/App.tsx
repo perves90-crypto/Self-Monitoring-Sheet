@@ -22,6 +22,14 @@ type PageName =
   | 'My Profile' | 'Dashboard' | 'Daily Sales Report' | 'Work Calendar'
   | 'Target & Achievement' | 'SKU & Stock' | 'Lifting Entry' | 'Team Management' | 'Reports' | 'Audit Trail' | 'Panel Access' | 'Settings';
 
+
+const routablePages: PageName[] = ['My Profile','Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','SKU & Stock','Lifting Entry','Team Management','Reports','Audit Trail','Panel Access','Settings'];
+function readPageFromHash(): PageName {
+  if (typeof window === 'undefined') return 'Dashboard';
+  const slug = decodeURIComponent(window.location.hash.replace(/^#/, '')).toLowerCase();
+  return routablePages.find(name => name.toLowerCase().replace(/[^a-z0-9]+/g, '-') === slug) || 'Dashboard';
+}
+
 const menuItems: { label: PageName | 'Logout'; icon: typeof Home }[] = [
   { label: 'My Profile', icon: UserRound },
   { label: 'Dashboard', icon: Home },
@@ -204,8 +212,8 @@ export default function App() {
   if (!authReady) return <main className="login-screen"><div className="login-card">Loading secure session…</div></main>;
   if (!authenticated) return <LoginScreen onLogin={login} />;
 
-  const [page, setPageState] = useState<PageName>('Dashboard');
-  const [pageStack, setPageStack] = useState<PageName[]>(['Dashboard']);
+  const [page, setPageState] = useState<PageName>(() => readPageFromHash());
+  const [pageStack, setPageStack] = useState<PageName[]>(() => [readPageFromHash()]);
   const [showExitConfirm, setShowExitConfirm] = useState(false);
   const [exitNotice, setExitNotice] = useState(false);
   const setPage = (next: PageName) => {
@@ -220,12 +228,14 @@ export default function App() {
   };
   useEffect(() => {
     const onPopState = (event: PopStateEvent) => {
-      const target = event.state?.smsPage as PageName | undefined;
-      setPageState(target || 'Dashboard');
-      setPageStack(current => current.length > 1 ? current.slice(0, -1) : ['Dashboard']);
+      const stateTarget = event.state?.smsPage as PageName | undefined;
+      const target = stateTarget && routablePages.includes(stateTarget) ? stateTarget : readPageFromHash();
+      setPageState(target);
+      setPageStack(current => current.length > 1 ? current.slice(0, -1) : [target]);
       setMenuOpen(false);
     };
-    window.history.replaceState({ smsPage: 'Dashboard' }, '', window.location.pathname + window.location.search);
+    const initialPage = readPageFromHash();
+    window.history.replaceState({ smsPage: initialPage }, '', window.location.pathname + window.location.search + window.location.hash);
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
