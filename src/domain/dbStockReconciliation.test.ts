@@ -24,7 +24,7 @@ describe('reconcileDBStock',()=>{
  it('recovers legacy IMS value only from a saved linked order rate snapshot',()=>{
   const result=reconcileDBStock(stocks,[{employeeId:'SO1',dbCode:'DB-01',status:'Approved',ims:[{skuCode:'SKU-1',cartons:8}],imsOrderSnapshot:[{skuCode:'SKU-1',cartons:10,rate:115,value:1150}]}]);
   expect(result[0].salesOutQty).toBe(8);
-  expect(result[0].salesOutValue).toBe(1150);
+  expect(result[0].salesOutValue).toBe(920);
   expect(result[0].salesOutUnvaluedQty).toBe(0);
  });
  it('marks legacy approved IMS quantities without a saved rate as unvalued',()=>{
