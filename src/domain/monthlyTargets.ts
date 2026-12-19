@@ -39,7 +39,7 @@ export function readMonthlyTargets(): MonthlyTargetRow[] {
     const parsed = JSON.parse(localStorage.getItem(MONTHLY_TARGET_STORAGE_KEY) || '[]');
     if (!Array.isArray(parsed)) return [];
     return parsed.filter((row): row is MonthlyTargetRow =>
-      row && typeof row.id === 'string' && /^\\d{4}-\\d{2}$/.test(row.month) &&
+      row && typeof row.id === 'string' && /^\d{4}-\d{2}$/.test(row.month) &&
       typeof row.soId === 'string' && typeof row.skuCode === 'string' &&
       Number.isFinite(Number(row.targetCartons)) && Number(row.targetCartons) >= 0
     ).map(row => ({ ...row, targetCartons: Number(row.targetCartons) }));
@@ -64,7 +64,7 @@ export function buildMonthlyTargetPerformance(
   month: string,
   reportDate: string,
 ): MonthlyTargetPerformance {
-  if (!/^\\d{4}-\\d{2}$/.test(month)) throw new Error('month must be YYYY-MM');
+  if (!/^\d{4}-\d{2}$/.test(month)) throw new Error('month must be YYYY-MM');
   const [year, monthNumber] = month.split('-').map(Number);
   const monthStart = isoDate(year, monthNumber, 1);
   const monthEnd = isoDate(year, monthNumber, new Date(year, monthNumber, 0).getDate());
