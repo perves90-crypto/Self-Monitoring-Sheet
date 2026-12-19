@@ -4,7 +4,7 @@ import { getCentralSkuMaster, type CentralSkuRecord } from './domain/skuMaster';
 import { buildImsSkuRegister, buildOrderSkuRegister } from './domain/orderSkuRegister';
 
 type Line = { skuCode:string; cartons:number };
-type Entry = { id:string; date:string; employeeId:string; employeeName:string; order:Line[]; ims:Line[]; imsSourceEntryId?:string; imsOrderSnapshot?:Line[]; status:'Draft'|'Pending ASM Approval'|'Pending RSM Approval'|'Approved'|'Returned to SO'; createdAt:string; updatedAt:string };
+type Entry = { id:string; date:string; employeeId:string; employeeName:string; dbCode?:string; order:Line[]; ims:Line[]; imsSourceEntryId?:string; imsOrderSnapshot?:Line[]; status:'Draft'|'Pending ASM Approval'|'Pending RSM Approval'|'Approved'|'Returned to SO'; createdAt:string; updatedAt:string };
 const STORAGE_KEY='sms-order-ims-entries-v1';
 const today=()=>new Date().toLocaleDateString('en-CA');
 const readEntries=():Entry[]=>{try{const v=JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]');return Array.isArray(v)?v:[]}catch{return []}};
@@ -16,6 +16,7 @@ export default function DailySalesReport(){
  const [date,setDate]=useState(today());
  const [employeeId,setEmployeeId]=useState('');
  const [employeeName,setEmployeeName]=useState('');
+ const [dbCode,setDbCode]=useState('');
  const [order,setOrder]=useState<Line[]>([emptyLine()]);
  const [ims,setIms]=useState<Line[]>([]);
  const [activeTab,setActiveTab]=useState<'Entry'|'History'|'Approval Inbox'>('Entry');
@@ -25,15 +26,34 @@ export default function DailySalesReport(){
  const previousDate=useMemo(()=>{const d=new Date(date+'T12:00:00');d.setDate(d.getDate()-1);return d.toLocaleDateString('en-CA')},[date]);
  const imsSource=useMemo(()=>entries.filter(e=>e.employeeId===employeeId.trim()&&e.date===previousDate&&e.order.length>0).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt))[0],[entries,employeeId,previousDate]);
  const existingToday=useMemo(()=>entries.find(e=>e.employeeId===employeeId.trim()&&e.date===date),[entries,employeeId,date]);
+ useEffect(()=>{if(existingToday?.dbCode)setDbCode(existingToday.dbCode)},[existingToday?.id]);
  useEffect(()=>{if(!imsSource){setIms([]);return;}const saved=existingToday?.ims||[];setIms(buildImsSkuRegister(imsSource.order, master).map(sku=>({skuCode:sku.code,cartons:saved.find(x=>x.skuCode===sku.code)?.cartons||0})))},[imsSource?.id,existingToday?.id]);
- const calc=(lines:Line[])=>lines.reduce((a,l)=>{const sku=skuByCode.get(l.skuCode);const qty=Math.max(0,Number(l.cartons)||0);return {cartons:a.cartons+qty,value:a.value+qty*(Number(sku?.tpRate??sku?.price??sku?.dpRate??0)||0)}},{cartons:0,value:0});
+ const lineValue=(skuCode:string,quantity:number)=>{
+  const sku=skuByCode.get(skuCode);const regular=Number(sku?.tpRate??sku?.price??sku?.dpRate??0)||0;
+  if(quantity<=0||!dbCode.trim())return quantity*regular;
+  const read=<T,>(key:string,fallback:T):T=>{try{const v=JSON.parse(localStorage.getItem(key)||'null');return v===null?fallback:v as T}catch{return fallback}};
+  const offers=read<any[]>('sms-trade-offers-v1',[]),activations=read<any[]>('sms-trade-activations-v1',[]),liftings=read<any[]>('sms-db-lifting-entries-v1',[]);
+  const offer=offers.find(o=>o.skuCode===skuCode&&o.active&&o.startDate<=date&&(!o.endDate||o.endDate>=date)&&(!o.scopeSoId||o.scopeSoId===employeeId.trim()));
+  if(!offer||!activations.some(a=>a.offerId===offer.id&&a.soId===employeeId.trim()&&a.dbCode===dbCode.trim().toUpperCase()&&a.active))return quantity*regular;
+  const lifted=liftings.filter(l=>l.offerId===offer.id&&l.dbCode===dbCode.trim().toUpperCase()&&l.skuCode===skuCode).reduce((n,l)=>n+Number(l.quantity||0),0);
+  const used=entries.filter(e=>e.id!==existingToday?.id&&e.dbCode?.toUpperCase()===dbCode.trim().toUpperCase()&&e.status!=='Draft'&&e.status!=='Returned to SO').reduce((n,e)=>{
+   const o=e.order.filter(x=>x.skuCode===skuCode).reduce((s,x)=>s+Number(x.cartons||0),0);
+   const i=e.ims.filter(x=>x.skuCode===skuCode).reduce((s,x)=>s+Number(x.cartons||0),0);return n+Math.max(o,i);
+  },0);
+  const remaining=Math.max(0,lifted-used),promoQty=Math.min(quantity,remaining);
+  const buy=Number(offer.buyQty),free=Number(offer.freeQty);if(buy<=0||free<=0)return quantity*regular;
+  const freeQty=Math.floor(promoQty/(buy+free))*free;
+  return (promoQty-freeQty)*regular+(quantity-promoQty)*regular;
+ };
+ const calc=(lines:Line[])=>lines.reduce((a,l)=>{const qty=Math.max(0,Number(l.cartons)||0);return {cartons:a.cartons+qty,value:a.value+lineValue(l.skuCode,qty)}},{cartons:0,value:0});
  const orderTotal=calc(order);const imsTotal=calc(ims);const nonExecution=Math.max(0,orderTotal.cartons-imsTotal.cartons);const nonExecutionPct=orderTotal.cartons?nonExecution/orderTotal.cartons*100:0;
  const persist=(status:Entry['status'])=>{
   if(!date){setNotice('Select the reporting date.');return}
   if(!employeeId.trim()||!employeeName.trim()){setNotice('Enter Employee ID and Employee Name.');return}
+  if(!dbCode.trim()){setNotice('Enter the assigned Distributor Point DB Code.');return}
   if(!order.some(x=>x.skuCode&&x.cartons>0)&&!ims.some(x=>x.skuCode&&x.cartons>0)){setNotice('Enter at least one SKU quantity in Order or IMS.');return}
   const clean=(lines:Line[])=>lines.filter(x=>x.skuCode&&Number(x.cartons)>0);
-  const now=new Date().toISOString();const entry:Entry={id:existingToday?.id||crypto.randomUUID(),date,employeeId:employeeId.trim(),employeeName:employeeName.trim(),order:clean(order),ims:clean(ims),imsSourceEntryId:imsSource?.id,imsOrderSnapshot:imsSource?.order.map(x=>({...x})),status,createdAt:existingToday?.createdAt||now,updatedAt:now};
+  const now=new Date().toISOString();const entry:Entry={id:existingToday?.id||crypto.randomUUID(),date,employeeId:employeeId.trim(),employeeName:employeeName.trim(),dbCode:dbCode.trim().toUpperCase(),order:clean(order),ims:clean(ims),imsSourceEntryId:imsSource?.id,imsOrderSnapshot:imsSource?.order.map(x=>({...x})),status,createdAt:existingToday?.createdAt||now,updatedAt:now};
   const next=[entry,...entries];setEntries(next);localStorage.setItem(STORAGE_KEY,JSON.stringify(next));setNotice(status==='Draft'?'Draft saved on this device.':'Submitted for ASM approval.');setOrder([emptyLine()]);
  };
  const skuRows=(kind:'order'|'ims',lines:Line[])=>{
@@ -46,7 +66,7 @@ export default function DailySalesReport(){
    {orderedSkus.map((sku,index)=>{
     const line=lines.find(x=>x.skuCode===sku.code);
     const qty=Number(line?.cartons)||0;
-    const rate=Number(sku.tpRate??sku.price??sku.dpRate??0)||0;
+    const rate=qty?lineValue(sku.code,qty)/qty:Number(sku.tpRate??sku.price??sku.dpRate??0)||0;
     const serial=index+1;
     const showCategory=kind==='order'&&sku.category!==lastCategory;
     if(kind==='order')lastCategory=sku.category||'';
@@ -60,7 +80,7 @@ export default function DailySalesReport(){
       <span className="oe-sku-serial">{serial}.</span><b className="oe-full-sku-code">{sku.code}</b><span className="oe-full-sku-product">{sku.name}</span><small className="oe-full-sku-subcategory">{sku.subcategory||'—'}</small>
       <strong className="oe-rate">{fmt(rate)}</strong>
       <input aria-label={kind==='order'?'Order carton quantity':'IMS carton quantity'} type="number" min="0" step="0.01" value={qty||''} onChange={e=>setQty(Math.max(0,Number(e.target.value)||0))} placeholder="0"/>
-      <strong className="oe-value">{fmt(rate*qty)}</strong>
+      <strong className="oe-value">{fmt(lineValue(sku.code,qty))}</strong>
      </div>
     </div>;
    })}
@@ -71,12 +91,12 @@ export default function DailySalesReport(){
  return <main className="secondary-page oe-page">
   <section className="oe-titlebar"><div><div className="oe-title"><ClipboardList size={16}/><h2>Daily Sales Report · Order & IMS Entry</h2></div><p>SKU-wise Order and IMS carton entry with automatic value calculation</p></div><div className="oe-tabs"><button className={activeTab==='Entry'?'active':''} onClick={()=>setActiveTab('Entry')}>New Entry</button><button className={activeTab==='History'?'active':''} onClick={()=>setActiveTab('History')}>Entry History ({entries.length})</button><button className={activeTab==='Approval Inbox'?'active':''} onClick={()=>setActiveTab('Approval Inbox')}>Approval Inbox ({entries.filter(e=>e.status==='Pending ASM Approval'||e.status==='Pending RSM Approval').length})</button></div></section>
   {activeTab==='Entry'?<>
-   <section className="oe-meta"><label><span><CalendarDays size={11}/> Reporting Date</span><input type="date" value={date} onChange={e=>setDate(e.target.value)}/></label><label>Employee ID<input value={employeeId} onChange={e=>setEmployeeId(e.target.value)} placeholder="Enter Employee ID"/></label><label>Employee Name<input value={employeeName} onChange={e=>setEmployeeName(e.target.value)} placeholder="Enter Employee Name"/></label><div className="oe-master-count"><b>{master.length}</b><span>Active SKUs in Master</span></div></section>
+   <section className="oe-meta"><label><span><CalendarDays size={11}/> Reporting Date</span><input type="date" value={date} onChange={e=>setDate(e.target.value)}/></label><label>Employee ID<input value={employeeId} onChange={e=>setEmployeeId(e.target.value)} placeholder="Enter Employee ID"/></label><label>Employee Name<input value={employeeName} onChange={e=>setEmployeeName(e.target.value)} placeholder="Enter Employee Name"/></label><label>Distributor Point DB Code<input value={dbCode} onChange={e=>setDbCode(e.target.value.toUpperCase())} placeholder="Assigned DB Code"/></label><div className="oe-master-count"><b>{master.length}</b><span>Active SKUs in Master</span></div></section>
    <section className="oe-entry-grid"><article className="oe-card"><header><div><h3>ORDER ENTRY</h3><span>Planned order by SKU</span></div><b>{fmt(orderTotal.cartons)} Ctn</b></header>{skuRows('order',order)}<footer><span>ORDER TOTAL</span><strong>{fmt(orderTotal.cartons)} Ctn · BDT {fmt(orderTotal.value)}</strong></footer></article>
    <article className="oe-card ims"><header><div><h3>IMS ENTRY</h3><span>Previous day's ordered SKUs · Order quantity locked</span></div><b>{fmt(imsTotal.cartons)} Ctn</b></header>
     {imsSource?<div className="oe-lines">
      <div className="oe-line oe-line-head oe-ims-line"><span>SKU CODE</span><span>SKU NAME</span><span>ORDER (LOCKED)</span><span>IMS CARTON</span><span>IMS VALUE</span></div>
-     {ims.map((line,index)=>{const sku=skuByCode.get(line.skuCode);const rate=Number(sku?.tpRate??sku?.price??sku?.dpRate??0)||0;const ordered=imsSource.order.find(x=>x.skuCode===line.skuCode)?.cartons||0;return <div className="oe-line oe-ims-line" key={line.skuCode}><b className="oe-ims-code">{sku?.code}</b><div className="oe-ims-sku">{sku?.name}<small>{sku?.category} / {sku?.subcategory}</small></div><strong className="oe-rate">{fmt(ordered)} Ctn</strong><input aria-label="IMS carton quantity" type="number" min="0" step="0.01" value={line.cartons||''} onChange={e=>setIms(current=>current.map((x,i)=>i===index?{...x,cartons:Math.max(0,Number(e.target.value)||0)}:x))} placeholder="0"/><strong className="oe-value">{fmt(rate*(Number(line.cartons)||0))}</strong></div>})}
+     {ims.map((line,index)=>{const sku=skuByCode.get(line.skuCode);const rate=Number(sku?.tpRate??sku?.price??sku?.dpRate??0)||0;const ordered=imsSource.order.find(x=>x.skuCode===line.skuCode)?.cartons||0;return <div className="oe-line oe-ims-line" key={line.skuCode}><b className="oe-ims-code">{sku?.code}</b><div className="oe-ims-sku">{sku?.name}<small>{sku?.category} / {sku?.subcategory}</small></div><strong className="oe-rate">{fmt(ordered)} Ctn</strong><input aria-label="IMS carton quantity" type="number" min="0" step="0.01" value={line.cartons||''} onChange={e=>setIms(current=>current.map((x,i)=>i===index?{...x,cartons:Math.max(0,Number(e.target.value)||0)}:x))} placeholder="0"/><strong className="oe-value">{fmt(lineValue(line.skuCode,Number(line.cartons)||0))}</strong></div>})}
      <div className="oe-ims-source-note">Linked to Order Entry: {imsSource.date} · {imsSource.employeeName}</div>
     </div>:<p className="oe-sku-empty">No previous-day Order Entry found for this Employee ID and Reporting Date. IMS rows will appear automatically when the previous day's order is available.</p>}
     <footer><span>IMS TOTAL</span><strong>{fmt(imsTotal.cartons)} Ctn · BDT {fmt(imsTotal.value)}</strong></footer></article></section>
