@@ -26,11 +26,22 @@ export function reconcileDBStock<T extends ReconciledDBStock>(stocks:T[], entrie
    sold.set(key,current);
   }
  }
- return stocks.map(stock=>{
-  const key=stock.dbCode.trim().toUpperCase()+'::'+stock.skuCode;
+ const seen=new Set<string>();
+ const reconciled=stocks.map(stock=>{
+  const key=stock.dbCode.trim().toUpperCase()+'::'+stock.skuCode.trim();
+  seen.add(key);
   const sales=sold.get(key)||{quantity:0,value:0,unvaluedQuantity:0};
   const salesOutQty=sales.quantity;
   const base=Number(stock.openingQty||0)+Number(stock.liftingQty||0)+Number(stock.transferInQty||0)-Number(stock.transferOutQty||0);
-  return {...stock,salesOutQty,salesOutValue:sales.value,salesOutUnvaluedQty:sales.unvaluedQuantity,quantity:base-salesOutQty};
+  const quantity=base-salesOutQty;
+  return {...stock,salesOutQty,salesOutValue:sales.value,salesOutUnvaluedQty:sales.unvaluedQuantity,quantity,reconciliationStatus:quantity<0?'NEGATIVE BALANCE':'OK'};
  });
+ // Keep approved IMS-only DB/SKU pairs visible instead of silently dropping sales
+ // when an opening/lifting/transfer stock row has not yet been imported.
+ for(const [key,sales] of sold){
+  if(seen.has(key))continue;
+  const [dbCode,skuCode]=key.split('::');
+  reconciled.push({dbCode,skuCode,openingQty:0,liftingQty:0,transferInQty:0,transferOutQty:0,salesOutQty:sales.quantity,salesOutValue:sales.value,salesOutUnvaluedQty:sales.unvaluedQuantity,quantity:-sales.quantity,reconciliationStatus:'NEGATIVE BALANCE',updatedAt:'',source:'IMS without opening stock'} as unknown as T);
+ }
+ return reconciled;
 }
