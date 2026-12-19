@@ -25,7 +25,7 @@ export default function DailySalesReport(){
  const imsSource=useMemo(()=>entries.filter(e=>e.employeeId===employeeId.trim()&&e.date===previousDate&&e.order.length>0).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt))[0],[entries,employeeId,previousDate]);
  const existingToday=useMemo(()=>entries.find(e=>e.employeeId===employeeId.trim()&&e.date===date),[entries,employeeId,date]);
  useEffect(()=>{if(!imsSource){setIms([]);return;}const saved=existingToday?.ims||[];setIms(imsSource.order.map(line=>({skuCode:line.skuCode,cartons:saved.find(x=>x.skuCode===line.skuCode)?.cartons||0})))},[imsSource?.id,existingToday?.id]);
- const calc=(lines:Line[])=>lines.reduce((a,l)=>{const sku=skuByCode.get(l.skuCode);const qty=Math.max(0,Number(l.cartons)||0);return {cartons:a.cartons+qty,value:a.value+qty*(Number(sku?.price??sku?.dpRate??0)||0)}},{cartons:0,value:0});
+ const calc=(lines:Line[])=>lines.reduce((a,l)=>{const sku=skuByCode.get(l.skuCode);const qty=Math.max(0,Number(l.cartons)||0);return {cartons:a.cartons+qty,value:a.value+qty*(Number(sku?.tpRate??sku?.price??sku?.dpRate??0)||0)}},{cartons:0,value:0});
  const orderTotal=calc(order);const imsTotal=calc(ims);const nonExecution=Math.max(0,orderTotal.cartons-imsTotal.cartons);const nonExecutionPct=orderTotal.cartons?nonExecution/orderTotal.cartons*100:0;
  const updateLine=(kind:'order'|'ims',index:number,patch:Partial<Line>)=>{const setter=kind==='order'?setOrder:setIms;setter(current=>current.map((line,i)=>i===index?{...line,...patch}:line))};
  const addLine=(kind:'order'|'ims')=>(kind==='order'?setOrder:setIms)(current=>[...current,emptyLine()]);
@@ -47,14 +47,14 @@ export default function DailySalesReport(){
    .slice().sort((a,b)=>(a.category||'').localeCompare(b.category||'')||(a.subcategory||'').localeCompare(b.subcategory||'')||a.code.localeCompare(b.code));
   return <div className="oe-lines">
    <div className="oe-line oe-line-head"><span>SKU CODE / PRODUCT</span><span>RATE</span><span>CARTON</span><span>VALUE</span><span/></div>
-   {lines.map((line,index)=>{const sku=skuByCode.get(line.skuCode);const rate=Number(sku?.price??sku?.dpRate??0)||0;const selected=Boolean(line.skuCode);const pickerKey='__picker_'+kind+'_'+index;return <div className="oe-line oe-line-picker" key={kind+'-'+index}>
+   {lines.map((line,index)=>{const sku=skuByCode.get(line.skuCode);const rate=Number(sku?.tpRate??sku?.price??sku?.dpRate??0)||0;const selected=Boolean(line.skuCode);const pickerKey='__picker_'+kind+'_'+index;return <div className="oe-line oe-line-picker" key={kind+'-'+index}>
     <div className="oe-sku-picker">
      <button type="button" className="oe-sku-current" onClick={()=>{setOpenPicker(p=>({...p,[pickerKey]:!p[pickerKey]}));setSkuSearch('')}}>
       <span>{selected?sku?.code+' · '+sku?.name:'Select SKU from List'}</span><span>{openPicker[pickerKey]?'▴':'▾'}</span>
      </button>
      {openPicker[pickerKey]&&<div className="oe-sku-browser oe-sku-flat-list">
       <input className="oe-sku-search" value={skuSearch} onChange={e=>setSkuSearch(e.target.value)} placeholder="Search SKU, category or subcategory..." aria-label="Search SKU master"/>
-      <div className="oe-sku-list-heading"><span>SL</span><span>SKU CODE</span><span>SKU NAME</span><span>SUBCATEGORY</span><span>DP RATE</span></div>
+      <div className="oe-sku-list-heading"><span>SL</span><span>SKU CODE</span><span>SKU NAME</span><span>SUBCATEGORY</span><span>TP RATE</span></div>
       {(()=>{let lastCategory='';return filtered.map(s=>{const category=s.category||'Uncategorized';const serial=master.findIndex(x=>x.code===s.code)+1;const showCategory=category!==lastCategory;lastCategory=category;return <div key={s.code}>
        {showCategory&&<div className="oe-sku-category-heading">{category}</div>}
        <button type="button" className={'oe-sku-option oe-sku-flat-option'+(line.skuCode===s.code?' selected':'')} onClick={()=>choose(index,s.code)}>
@@ -79,7 +79,7 @@ export default function DailySalesReport(){
    <article className="oe-card ims"><header><div><h3>IMS ENTRY</h3><span>Previous day's ordered SKUs · Order quantity locked</span></div><b>{fmt(imsTotal.cartons)} Ctn</b></header>
     {imsSource?<div className="oe-lines">
      <div className="oe-line oe-line-head oe-ims-line"><span>SKU / PRODUCT</span><span>ORDER (LOCKED)</span><span>IMS CARTON</span><span>IMS VALUE</span></div>
-     {ims.map((line,index)=>{const sku=skuByCode.get(line.skuCode);const rate=Number(sku?.price??sku?.dpRate??0)||0;const ordered=imsSource.order.find(x=>x.skuCode===line.skuCode)?.cartons||0;return <div className="oe-line oe-ims-line" key={line.skuCode}><div className="oe-ims-sku"><b>{sku?.code}</b> · {sku?.name}<small>{sku?.category} / {sku?.subcategory}</small></div><strong className="oe-rate">{fmt(ordered)} Ctn</strong><input aria-label="IMS carton quantity" type="number" min="0" step="0.01" value={line.cartons||''} onChange={e=>setIms(current=>current.map((x,i)=>i===index?{...x,cartons:Math.max(0,Number(e.target.value)||0)}:x))} placeholder="0"/><strong className="oe-value">{fmt(rate*(Number(line.cartons)||0))}</strong></div>})}
+     {ims.map((line,index)=>{const sku=skuByCode.get(line.skuCode);const rate=Number(sku?.tpRate??sku?.price??sku?.dpRate??0)||0;const ordered=imsSource.order.find(x=>x.skuCode===line.skuCode)?.cartons||0;return <div className="oe-line oe-ims-line" key={line.skuCode}><div className="oe-ims-sku"><b>{sku?.code}</b> · {sku?.name}<small>{sku?.category} / {sku?.subcategory}</small></div><strong className="oe-rate">{fmt(ordered)} Ctn</strong><input aria-label="IMS carton quantity" type="number" min="0" step="0.01" value={line.cartons||''} onChange={e=>setIms(current=>current.map((x,i)=>i===index?{...x,cartons:Math.max(0,Number(e.target.value)||0)}:x))} placeholder="0"/><strong className="oe-value">{fmt(rate*(Number(line.cartons)||0))}</strong></div>})}
      <div className="oe-ims-source-note">Linked to Order Entry: {imsSource.date} · {imsSource.employeeName}</div>
     </div>:<p className="oe-sku-empty">No previous-day Order Entry found for this Employee ID and Reporting Date. IMS rows will appear automatically when the previous day's order is available.</p>}
     <footer><span>IMS TOTAL</span><strong>{fmt(imsTotal.cartons)} Ctn · BDT {fmt(imsTotal.value)}</strong></footer></article></section>
