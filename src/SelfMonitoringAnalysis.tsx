@@ -187,13 +187,38 @@ export default function SelfMonitoringAnalysis() {
   const categoryAssessmentCounts = groupedAssessmentCounts('category');
   const groupSkuSummary = useMemo(() => {
     const field = sheetView === 'SUB CATEGORY' ? 'subcategory' : 'category';
-    const groups = new Map<string, number>();
+    const groups = new Map<string, typeof assessedAnalysis>();
     for (const row of assessedAnalysis) {
       const name = (field === 'subcategory' ? row.sku.subcategory : row.sku.category) || 'Uncategorized';
-      groups.set(name, (groups.get(name) || 0) + 1);
+      const rows = groups.get(name) || [];
+      rows.push(row);
+      groups.set(name, rows);
     }
-    return Array.from(groups, ([name, totalSku]) => ({ name, totalSku })).sort((a, b) => sortText(a.name, b.name));
-  }, [assessedAnalysis, sheetView]);
+    return Array.from(groups, ([name, rows]) => {
+      const targetQty = rows.reduce((sum, row) => sum + row.targetQty, 0);
+      const totalSku = rows.length;
+      const values = days.map((day, index) => {
+        const todayQty = rows.reduce((sum, row) => sum + row.values[index].todayQty, 0);
+        const cumulative = rows.reduce((sum, row) => sum + row.values[index].cumulative, 0);
+        const remaining = Math.max(targetQty - cumulative, 0);
+        const elapsed = days.filter(d => d.working && d.date <= day.date).length;
+        const remainingDays = days.filter(d => d.working && d.date > day.date).length;
+        const rdt = calendarComplete && remainingDays > 0 ? remaining / remainingDays : null;
+        const achievement = targetQty > 0 ? cumulative / targetQty : null;
+        const landing = calendarComplete && targetQty > 0 && elapsed > 0
+          ? (cumulative / elapsed * totalWorking) / targetQty : null;
+        return { todayQty, cumulative, rdt, achievement, landing };
+      });
+      const current = values[Number(safeDate.slice(8, 10)) - 1] || values[values.length - 1];
+      const adt = calendarComplete && totalWorking > 0 ? targetQty / totalWorking : null;
+      const timePassPct = timePassRate === null ? null : Number((timePassRate * 100).toFixed(1));
+      const achievementPct = current.achievement === null ? null : Number((current.achievement * 100).toFixed(1));
+      const assessmentStatus = achievementPct === null || timePassPct === null ? 'RED' as const
+        : achievementPct === timePassPct ? 'GREEN' as const
+        : achievementPct > timePassPct ? 'ORANGE' as const : 'RED' as const;
+      return { name, totalSku, targetQty, adt, values, current, assessmentStatus };
+    }).sort((a, b) => sortText(a.name, b.name));
+  }, [assessedAnalysis, sheetView, days, safeDate, calendarComplete, totalWorking, timePassRate]);
   const ownerName = level === 'National' ? 'National Total' : ownerMember?.name || levelOptions.find(x => x.id === activeOwner)?.name || '—';
   const displayAnalysis = useMemo(() => assessedAnalysis.slice().sort((a, b) => {
     if (sheetView === 'SUB CATEGORY') return sortText(a.sku.subcategory || 'Uncategorized', b.sku.subcategory || 'Uncategorized') || sortText(a.sku.category || '', b.sku.category || '') || sortText(a.sku.code, b.sku.code);
@@ -205,8 +230,14 @@ export default function SelfMonitoringAnalysis() {
     const groupedView = sheetView !== 'REGISTER';
     const groupLabel = sheetView === 'SUB CATEGORY' ? 'Sub Category' : 'Category';
     const rows: (string | number)[][] = groupedView
-      ? [[groupLabel, 'Total SKU'], ...groupSkuSummary.map(group => [group.name, group.totalSku])]
+      ? [[groupLabel, 'Assessment Status', 'Total SKU', 'Target', 'ADT', 'Analysis', ...days.map(d => d.off ? dateLabel(d.date) + ' - NO WORKING DAY' : dateLabel(d.date))]]
       : [['Category', 'Sub Category', 'SKU Name', 'Assessment Status', 'Target', 'ADT', 'Analysis', ...days.map(d => d.off ? dateLabel(d.date) + ' - NO WORKING DAY' : dateLabel(d.date))]];
+    if (groupedView) for (const group of groupSkuSummary) METRICS.forEach(metric => rows.push([
+      group.name, group.assessmentStatus, group.totalSku, group.targetQty, group.adt ?? '', metric,
+      ...group.values.map(v => metric === 'Today Sales' ? v.todayQty : metric === 'Cumulative Sales' ? v.cumulative :
+        metric === 'RDT' ? (v.rdt ?? '') : metric === 'Ach in%' ? (v.achievement === null ? '' : v.achievement * 100) :
+        (v.landing === null ? '' : v.landing * 100))
+    ]));
     if (!groupedView) for (const row of displayAnalysis) METRICS.forEach(metric => rows.push([
       row.sku.category || '', row.sku.subcategory || '', row.sku.name, row.assessmentStatus, row.targetQty, row.adt ?? '', metric,
       ...row.values.map(v => metric === 'Today Sales' ? v.todayQty : metric === 'Cumulative Sales' ? v.cumulative :
@@ -256,7 +287,7 @@ export default function SelfMonitoringAnalysis() {
 
     <nav className="sma-sheet-tabs" aria-label="SKU analysis sheets" style={{display:'flex',gap:5,overflowX:'auto',padding:'7px 8px 0',borderBottom:'1px solid #d7dee8'}}>{(['REGISTER','SUB CATEGORY','CATEGORY'] as const).map(tab => <button key={tab} type="button" onClick={() => setSheetView(tab)} aria-pressed={sheetView===tab} style={{whiteSpace:'nowrap',fontSize:10,fontWeight:700,padding:'7px 12px',border:'1px solid '+(sheetView===tab?'#2563eb':'#cbd5e1'),borderBottom:sheetView===tab?'2px solid #2563eb':'1px solid #cbd5e1',borderRadius:'6px 6px 0 0',background:sheetView===tab?'linear-gradient(180deg,#eff6ff,#dbeafe)':'#f8fafc',color:sheetView===tab?'#1d4ed8':'#475569',boxShadow:sheetView===tab?'0 2px 4px rgba(37,99,235,.16)':'none'}}>{tab==='REGISTER'?'SKU-WISE DAILY ANALYSIS · 60 SKU REGISTER':tab}</button>)}</nav>
     <section className="sma-table-panel">
-      <header><strong>{sheetView==='REGISTER'?'SKU-WISE DAILY ANALYSIS · 60 SKU REGISTER':sheetView==='SUB CATEGORY'?'SUB CATEGORY SUMMARY':'CATEGORY SUMMARY'}</strong><span>{sheetView==='REGISTER' ? displayAnalysis.length + ' SKU · ' + daysInMonth + ' days · ' + safeDate : groupSkuSummary.length + ' groups · ' + assessedAnalysis.length + ' total SKU'}</span></header>
+      <header><strong>{sheetView==='REGISTER'?'SKU-WISE DAILY ANALYSIS · 60 SKU REGISTER':sheetView==='SUB CATEGORY'?'SUB CATEGORY SUMMARY':'CATEGORY SUMMARY'}</strong><span>{sheetView==='REGISTER' ? displayAnalysis.length + ' SKU · ' + daysInMonth + ' days · ' + safeDate : groupSkuSummary.length + ' groups · ' + assessedAnalysis.length + ' total SKU · ' + daysInMonth + ' days · ' + safeDate}</span></header>
       <div className="sma-table-scroll">
         {sheetView === 'REGISTER' ? <table className="sma-table">
           <thead><tr><th className="sma-fixed sma-category">Category</th><th className="sma-fixed sma-subcategory">Sub Category</th><th className="sma-fixed sma-sku">SKU Name</th><th className="sma-fixed sma-target">Target</th><th className="sma-fixed sma-adt">ADT</th><th className="sma-metric">Details</th>{days.map(d => <th key={d.date} className={d.off ? 'sma-off-day' : d.date === safeDate ? 'sma-current-day' : ''}>{dateLabel(d.date)}{d.off && <small>NO WORKING DAY</small>}</th>)}</tr></thead>
@@ -265,10 +296,14 @@ export default function SelfMonitoringAnalysis() {
             <td className="sma-metric">{metric}</td>
             {row.values.map((v, i) => { const value = metric === 'Today Sales' ? fmt(v.todayQty) : metric === 'Cumulative Sales' ? fmt(v.cumulative) : metric === 'RDT' ? (v.rdt === null ? '—' : fmt(v.rdt)) : metric === 'Ach in%' ? pct(v.achievement) : pct(v.landing); const achievementClass = metric === 'Ach in%' && v.achievement !== null ? (v.achievement < 0.8 ? 'sma-ach-red' : v.achievement < 1 ? 'sma-ach-orange' : 'sma-ach-green') : ''; return <td key={days[i].date} className={(days[i].off ? 'sma-off-day ' : days[i].date === safeDate ? 'sma-current-day ' : '') + (metricIndex === 0 ? 'sma-daily-value ' : '') + achievementClass}>{days[i].off ? 'NO WORKING DAY' : value}</td>; })}
           </tr>)}</React.Fragment>)}</tbody>
-        </table> : <table className="sma-table sma-group-summary">
-          <thead><tr><th>{sheetView === 'SUB CATEGORY' ? 'Sub Category' : 'Category'}</th><th>Total SKU</th></tr></thead>
-          <tbody>{groupSkuSummary.map(group => <tr key={group.name}><td>{group.name}</td><td>{group.totalSku}</td></tr>)}</tbody>
-          <tfoot><tr><th>Grand Total</th><th>{assessedAnalysis.length}</th></tr></tfoot>
+        </table> : <table className="sma-table">
+          <thead><tr><th className="sma-fixed sma-category">{sheetView === 'SUB CATEGORY' ? 'Sub Category' : 'Category'}</th><th className="sma-fixed sma-sku">Total SKU</th><th className="sma-fixed sma-target">Target</th><th className="sma-fixed sma-adt">ADT</th><th className="sma-metric">Details</th>{days.map(d => <th key={d.date} className={d.off ? 'sma-off-day' : d.date === safeDate ? 'sma-current-day' : ''}>{dateLabel(d.date)}{d.off && <small>NO WORKING DAY</small>}</th>)}</tr></thead>
+          <tbody>{groupSkuSummary.map(group => <React.Fragment key={group.name}>{METRICS.map((metric, metricIndex) => <tr key={group.name + '-' + metric}>
+            {metricIndex === 0 && <><td rowSpan={5} className="sma-fixed sma-category sma-merged"><b>{group.name}</b><span className={'sma-status-led ' + (group.assessmentStatus === 'GREEN' ? 'is-green' : group.assessmentStatus === 'ORANGE' ? 'is-orange' : 'is-red')} /><em className={'sma-assessment-pill ' + (group.assessmentStatus === 'GREEN' ? 'is-green' : group.assessmentStatus === 'ORANGE' ? 'is-orange' : 'is-red')}>{group.assessmentStatus}</em></td><td rowSpan={5} className="sma-fixed sma-sku sma-merged">{group.totalSku}</td><td rowSpan={5} className="sma-fixed sma-target sma-merged">{fmt(group.targetQty)}</td><td rowSpan={5} className="sma-fixed sma-adt sma-merged">{group.adt === null ? '—' : fmt(group.adt)}</td></>}
+            <td className="sma-metric">{metric}</td>
+            {group.values.map((v, i) => { const value = metric === 'Today Sales' ? fmt(v.todayQty) : metric === 'Cumulative Sales' ? fmt(v.cumulative) : metric === 'RDT' ? (v.rdt === null ? '—' : fmt(v.rdt)) : metric === 'Ach in%' ? pct(v.achievement) : pct(v.landing); return <td key={days[i].date} className={(days[i].off ? 'sma-off-day ' : days[i].date === safeDate ? 'sma-current-day ' : '') + (metricIndex === 0 ? 'sma-daily-value' : '')}>{days[i].off ? 'NO WORKING DAY' : value}</td>; })}
+          </tr>)}</React.Fragment>)}</tbody>
+          <tfoot><tr><th colSpan={2}>Grand Total · {assessedAnalysis.length} SKU</th><th>{fmt(totalTarget)}</th><th>{calendarComplete && totalWorking > 0 ? fmt(totalTarget / totalWorking) : '—'}</th><th></th>{days.map(d => <th key={d.date}></th>)}</tr></tfoot>
         </table>}
         {assessedAnalysis.length === 0 && <div className="sma-empty">No active SKUs found in the central SKU register.</div>}
       </div>
