@@ -798,3 +798,26 @@
 .sma-assessment-pill.is-green{background:#dff5e7;color:#13733a}.sma-assessment-pill.is-red{background:#ffe2e2;color:#b4232d}
 @media(max-width:650px){.sma-assessment-summary{padding:5px}.sma-assessment-counts>div{gap:3px;padding:4px 2px;font-size:6px}.sma-assessment-counts strong{font-size:11px}}
 @media print{.sma-assessment-summary{break-inside:avoid}}
+
+
+/* SKU assessment LED signal and achievement percentage thresholds */
+.sma-status-led{
+  display:inline-block;
+  width:7px;
+  height:7px;
+  margin:4px 4px 0 0;
+  border-radius:50%;
+  vertical-align:middle;
+  box-shadow:0 0 3px currentColor,0 0 7px currentColor;
+  animation:sma-led-blink 900ms ease-in-out infinite;
+}
+.sma-status-led.is-green{background:#16a34a;color:#16a34a}
+.sma-status-led.is-red{background:#dc2626;color:#dc2626}
+@keyframes sma-led-blink{
+  0%,100%{opacity:1;filter:brightness(1.2);box-shadow:0 0 3px currentColor,0 0 8px currentColor}
+  50%{opacity:.22;filter:brightness(.75);box-shadow:0 0 1px currentColor}
+}
+.sma-table td.sma-ach-orange{background:#fff0d6!important;color:#c56a08!important;font-weight:900!important}
+.sma-table td.sma-ach-red{background:#ffe5e5!important;color:#c5222d!important;font-weight:900!important}
+.sma-table td.sma-ach-green{background:#e4f6e9!important;color:#168044!important;font-weight:900!important}
+@media(prefers-reduced-motion:reduce){.sma-status-led{animation:none;opacity:1}}
