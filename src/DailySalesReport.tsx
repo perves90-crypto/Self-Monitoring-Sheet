@@ -38,7 +38,6 @@ export default function DailySalesReport(){
  const [openSubcategory,setOpenSubcategory]=useState<Record<string,boolean>>({});
  const [skuSearch,setSkuSearch]=useState('');
  const skuRows=(kind:'order'|'ims',lines:Line[])=>{
-  const categories=[...new Set(master.map(s=>s.category||'Uncategorized'))].sort((a,b)=>a.localeCompare(b));
   const choose=(index:number,code:string)=>{updateLine(kind,index,{skuCode:code});setSkuSearch('');};
   const normalized=(v:string)=>v.trim().toLowerCase();
   const filtered=skuSearch.trim()?master.filter(s=>[s.code,s.name,s.category,s.subcategory||''].some(v=>normalized(v).includes(normalized(skuSearch)))):master;
