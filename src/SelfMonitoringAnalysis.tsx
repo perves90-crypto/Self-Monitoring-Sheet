@@ -13,6 +13,7 @@ const TEAM_KEY = 'sms-team-directory-v1';
 const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
 const pct = (n: number | null) => n === null ? '—' : (n * 100).toFixed(1) + '%';
 const today = () => new Date().toLocaleDateString('en-CA');
+const dateLabel = (date: string) => new Date(date + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
 const DEFAULT_TEAM: TeamMember[] = [
   { id: '1', name: 'Atikul Alam Rahat', employeeId: '5206', role: 'SO', zone: 'South Zone', region: 'Jashore', area: 'Jashore Sadar', status: 'Active' },
   { id: '2', name: 'Shagor Ahmed', employeeId: '5207', role: 'SO', zone: 'South Zone', region: 'Jashore', area: 'Gangni', status: 'Active' },
@@ -150,7 +151,7 @@ export default function SelfMonitoringAnalysis() {
   const ownerName = level === 'National' ? 'National Total' : ownerMember?.name || levelOptions.find(x => x.id === activeOwner)?.name || '—';
 
   const exportExcel = () => {
-    const header = ['Category', 'Sub Category', 'SKU Name', 'Target', 'ADT', 'Analysis', ...days.map(d => d.off ? d.day + ' - NO WORKING DAY' : d.day)];
+    const header = ['Category', 'Sub Category', 'SKU Name', 'Target', 'ADT', 'Analysis', ...days.map(d => d.off ? dateLabel(d.date) + ' - NO WORKING DAY' : dateLabel(d.date))];
     const rows: (string | number)[][] = [header];
     for (const row of analysis) METRICS.forEach(metric => rows.push([
       row.sku.category || '', row.sku.subcategory || '', row.sku.name, row.targetQty, row.adt ?? '', metric,
@@ -197,7 +198,7 @@ export default function SelfMonitoringAnalysis() {
     <section className="sma-table-panel">
       <header><strong>SKU-WISE DAILY ANALYSIS · 60 SKU REGISTER</strong><span>{analysis.length} SKU · {daysInMonth} days · {safeDate}</span></header>
       <div className="sma-table-scroll"><table className="sma-table">
-        <thead><tr><th className="sma-fixed sma-category">Category</th><th className="sma-fixed sma-subcategory">Sub Category</th><th className="sma-fixed sma-sku">SKU Name</th><th className="sma-fixed sma-target">Target</th><th className="sma-fixed sma-adt">ADT</th><th className="sma-metric">Details</th>{days.map(d => <th key={d.date} className={d.off ? 'sma-off-day' : d.date === safeDate ? 'sma-current-day' : ''}>{d.day}{d.off && <small>NO WORKING DAY</small>}</th>)}</tr></thead>
+        <thead><tr><th className="sma-fixed sma-category">Category</th><th className="sma-fixed sma-subcategory">Sub Category</th><th className="sma-fixed sma-sku">SKU Name</th><th className="sma-fixed sma-target">Target</th><th className="sma-fixed sma-adt">ADT</th><th className="sma-metric">Details</th>{days.map(d => <th key={d.date} className={d.off ? 'sma-off-day' : d.date === safeDate ? 'sma-current-day' : ''}>{dateLabel(d.date)}{d.off && <small>NO WORKING DAY</small>}</th>)}</tr></thead>
         <tbody>{analysis.map(row => <React.Fragment key={row.sku.code}>{METRICS.map((metric, metricIndex) => <tr key={row.sku.code + '-' + metric}>
           {metricIndex === 0 && <><td rowSpan={5} className="sma-fixed sma-category sma-merged">{row.sku.category || '—'}</td><td rowSpan={5} className="sma-fixed sma-subcategory sma-merged">{row.sku.subcategory || '—'}</td><td rowSpan={5} className="sma-fixed sma-sku sma-merged"><b>{row.sku.name}</b><small>{row.sku.code}</small></td><td rowSpan={5} className="sma-fixed sma-target sma-merged">{fmt(row.targetQty)}</td><td rowSpan={5} className="sma-fixed sma-adt sma-merged">{row.adt === null ? '—' : fmt(row.adt)}</td></>}
           <td className="sma-metric">{metric}</td>
