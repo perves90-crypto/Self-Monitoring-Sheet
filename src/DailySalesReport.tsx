@@ -3,7 +3,7 @@ import { ClipboardList, CalendarDays, Save, Send, RefreshCw } from 'lucide-react
 import { getCentralSkuMaster, type CentralSkuRecord } from './domain/skuMaster';
 import { buildImsSkuRegister, buildOrderSkuRegister } from './domain/orderSkuRegister';
 
-type Line = { skuCode:string; cartons:number };
+type Line = { skuCode:string; cartons:number; rate?:number; value?:number };
 type Entry = { id:string; date:string; employeeId:string; employeeName:string; dbCode?:string; order:Line[]; ims:Line[]; imsSourceEntryId?:string; imsOrderSnapshot?:Line[]; status:'Draft'|'Pending ASM Approval'|'Pending RSM Approval'|'Approved'|'Returned to SO'; createdAt:string; updatedAt:string };
 const STORAGE_KEY='sms-order-ims-entries-v1';
 const today=()=>new Date().toLocaleDateString('en-CA');
@@ -62,7 +62,7 @@ export default function DailySalesReport(){
   if(!employeeId.trim()||!employeeName.trim()){setNotice('Enter Employee ID and Employee Name.');return}
   if(!dbCode.trim()){setNotice('Enter the assigned Distributor Point DB Code.');return}
   if(!order.some(x=>x.skuCode&&x.cartons>0)&&!ims.some(x=>x.skuCode&&x.cartons>0)){setNotice('Enter at least one SKU quantity in Order or IMS.');return}
-  const clean=(lines:Line[])=>lines.filter(x=>x.skuCode&&Number(x.cartons)>0);
+  const clean=(lines:Line[])=>lines.filter(x=>x.skuCode&&Number(x.cartons)>0).map(x=>{const cartons=Number(x.cartons);const value=lineValue(x.skuCode,cartons);return {...x,cartons,rate:cartons?value/cartons:0,value};});
   const now=new Date().toISOString();const entry:Entry={id:existingToday?.id||crypto.randomUUID(),date,employeeId:employeeId.trim(),employeeName:employeeName.trim(),dbCode:dbCode.trim().toUpperCase(),order:clean(order),ims:clean(ims),imsSourceEntryId:imsSource?.id,imsOrderSnapshot:imsSource?.order.map(x=>({...x})),status,createdAt:existingToday?.createdAt||now,updatedAt:now};
   const next=[entry,...entries];setEntries(next);localStorage.setItem(STORAGE_KEY,JSON.stringify(next));
   if(status!=='Draft'){
