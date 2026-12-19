@@ -1,5 +1,5 @@
 export type StockEntryLine = { skuCode:string; cartons:number; rate?:number; value?:number };
-export type StockEntry = { employeeId:string; dbCode?:string; status:string; ims:StockEntryLine[] };
+export type StockEntry = { employeeId:string; dbCode?:string; status:string; ims:StockEntryLine[]; imsOrderSnapshot?:StockEntryLine[] };
 export type ReconciledDBStock = { dbCode:string; skuCode:string; openingQty:number; liftingQty:number; transferInQty?:number; transferOutQty?:number; salesOutQty?:number; salesOutValue?:number; salesOutUnvaluedQty?:number; quantity:number; [key:string]:unknown };
 
 /** Rebuild DB stock sales-out from approved IMS quantities only. */
@@ -15,9 +15,13 @@ export function reconcileDBStock<T extends ReconciledDBStock>(stocks:T[], entrie
    const key=db+'::'+code;
    const current=sold.get(key)||{quantity:0,value:0,unvaluedQuantity:0};
    current.quantity+=qty;
+   const snapshot=entry.imsOrderSnapshot?.find(x=>x.skuCode===code);
    const lineValue=Number(line.value);const lineRate=Number(line.rate);
-   if(Number.isFinite(lineValue)&&line.value!==undefined)current.value+=lineValue;
-   else if(Number.isFinite(lineRate)&&line.rate!==undefined)current.value+=qty*lineRate;
+   const snapshotValue=Number(snapshot?.value);const snapshotRate=Number(snapshot?.rate);
+   if(line.value!==undefined&&Number.isFinite(lineValue))current.value+=lineValue;
+   else if(line.rate!==undefined&&Number.isFinite(lineRate))current.value+=qty*lineRate;
+   else if(snapshot?.value!==undefined&&Number.isFinite(snapshotValue))current.value+=snapshotValue;
+   else if(snapshot?.rate!==undefined&&Number.isFinite(snapshotRate))current.value+=qty*snapshotRate;
    else current.unvaluedQuantity+=qty;
    sold.set(key,current);
   }
