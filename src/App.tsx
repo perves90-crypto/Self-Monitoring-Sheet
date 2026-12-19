@@ -204,7 +204,37 @@ export default function App() {
   if (!authReady) return <main className="login-screen"><div className="login-card">Loading secure session…</div></main>;
   if (!authenticated) return <LoginScreen onLogin={login} />;
 
-  const [page, setPage] = useState<PageName>('Dashboard');
+  const [page, setPageState] = useState<PageName>('Dashboard');
+  const [pageStack, setPageStack] = useState<PageName[]>(['Dashboard']);
+  const [showExitConfirm, setShowExitConfirm] = useState(false);
+  const [exitNotice, setExitNotice] = useState(false);
+  const setPage = (next: PageName) => {
+    if (next === page) return;
+    setPageStack(current => [...current, next]);
+    setPageState(next);
+    window.history.pushState({ smsPage: next }, '', window.location.pathname + window.location.search + '#' + encodeURIComponent(next.toLowerCase().replace(/[^a-z0-9]+/g, '-')));
+  };
+  const goBackOnePage = () => {
+    if (pageStack.length > 1) window.history.back();
+    else if (page !== 'Dashboard') { setPageStack(['Dashboard']); setPageState('Dashboard'); }
+  };
+  useEffect(() => {
+    const onPopState = (event: PopStateEvent) => {
+      const target = event.state?.smsPage as PageName | undefined;
+      setPageState(target || 'Dashboard');
+      setPageStack(current => current.length > 1 ? current.slice(0, -1) : ['Dashboard']);
+      setMenuOpen(false);
+    };
+    window.history.replaceState({ smsPage: 'Dashboard' }, '', window.location.pathname + window.location.search);
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+  const requestExit = () => setShowExitConfirm(true);
+  const confirmExit = () => {
+    setShowExitConfirm(false);
+    setExitNotice(true);
+    try { window.close(); } catch { /* browser may block closing tabs not opened by script */ }
+  };
   const panelRoles = ['sales_officer','asm','rsm','zone_manager','national_admin','system_admin'];
   const panelNames: PageName[] = ['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','SKU & Stock','Lifting Entry','Team Management','Reports','Audit Trail','Settings'];
   const [panelAccess,setPanelAccess] = useState<Record<string,string[]>>(() => { try { return JSON.parse(localStorage.getItem('sms-panel-access-v1') || 'null') || {sales_officer:['Dashboard','Daily Sales Report','Work Calendar','Lifting Entry'],asm:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','SKU & Stock','Lifting Entry','Team Management','Reports'],rsm:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','SKU & Stock','Lifting Entry','Team Management','Reports'],zone_manager:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','SKU & Stock','Lifting Entry','Team Management','Reports'],national_admin:panelNames,system_admin:['Team Management','Audit Trail','Settings']}; } catch { return {}; } });
@@ -324,6 +354,10 @@ export default function App() {
           <div className="brand-copy"><h1>{page}</h1><span>{accountName} · {accountRole.replace(/_/g, " ")}{!supabase ? ' · LOCAL PREVIEW ONLY' : ''}</span></div>
         </div>
         <div className="header-right">
+          <div className="page-navigation">
+            <button type="button" className="page-back-button" onClick={goBackOnePage} disabled={pageStack.length <= 1 && page === 'Dashboard'} aria-label="Back to previous page">‹ Back</button>
+            <button type="button" className="page-exit-button" onClick={requestExit}>Exit</button>
+          </div>
           <div className="time-block">
             <span className="time-label">TODAY TIME</span>
             <strong>{formatTime(now)}</strong>
@@ -423,6 +457,8 @@ export default function App() {
       </main> : <main className="secondary-page">
         {page === 'Daily Sales Report' ? <DailySalesReport /> : page === 'Lifting Entry' ? <TradePromotion role={accountRole} accountName={accountName} /> : page === 'SKU & Stock' ? <SKUStock /> : page === 'Work Calendar' ? <WorkCalendar /> : page === 'Target & Achievement' ? <TargetAchievement /> : page === 'Team Management' ? <TeamManagement /> : page === 'Reports' ? <Reports /> : page === 'Settings' ? <SettingsPage fontSize={fontSize} onFontSizeChange={setFontSize} theme={theme} onThemeChange={setTheme} customColor={customColor} onCustomColorChange={setCustomColor} /> : <section className="coming-panel"><h2>{page}</h2><p>This section will be implemented in its development step.</p><button onClick={() => setPage('Dashboard')}>Back to Dashboard</button></section>}
       </main>}
+      {showExitConfirm && <div className="sms-exit-overlay" role="dialog" aria-modal="true" aria-labelledby="sms-exit-title"><section className="sms-exit-dialog"><h2 id="sms-exit-title">Exit Self Monitoring Sheet?</h2><p>Do you want to leave the app now?</p><div><button type="button" onClick={() => setShowExitConfirm(false)}>Cancel</button><button type="button" className="confirm-exit" onClick={confirmExit}>Exit App</button></div></section></div>}
+      {exitNotice && <div className="sms-exit-notice" role="status">The browser may block automatic closing. You can now close this app tab/window.</div>}
     </div>
   );
 }
