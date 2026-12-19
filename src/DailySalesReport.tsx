@@ -25,7 +25,7 @@ export default function DailySalesReport(){
  const previousDate=useMemo(()=>{const d=new Date(date+'T12:00:00');d.setDate(d.getDate()-1);return d.toLocaleDateString('en-CA')},[date]);
  const imsSource=useMemo(()=>entries.filter(e=>e.employeeId===employeeId.trim()&&e.date===previousDate&&e.order.length>0).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt))[0],[entries,employeeId,previousDate]);
  const existingToday=useMemo(()=>entries.find(e=>e.employeeId===employeeId.trim()&&e.date===date),[entries,employeeId,date]);
- useEffect(()=>{if(!imsSource){setIms([]);return;}const saved=existingToday?.ims||[];setIms(imsSource.order.map(line=>({skuCode:line.skuCode,cartons:saved.find(x=>x.skuCode===line.skuCode)?.cartons||0})))},[imsSource?.id,existingToday?.id]);
+ useEffect(()=>{if(!imsSource){setIms([]);return;}const saved=existingToday?.ims||[];setIms(buildImsSkuRegister(imsSource.order, master).map(sku=>({skuCode:sku.code,cartons:saved.find(x=>x.skuCode===sku.code)?.cartons||0})))},[imsSource?.id,existingToday?.id]);
  const calc=(lines:Line[])=>lines.reduce((a,l)=>{const sku=skuByCode.get(l.skuCode);const qty=Math.max(0,Number(l.cartons)||0);return {cartons:a.cartons+qty,value:a.value+qty*(Number(sku?.tpRate??sku?.price??sku?.dpRate??0)||0)}},{cartons:0,value:0});
  const orderTotal=calc(order);const imsTotal=calc(ims);const nonExecution=Math.max(0,orderTotal.cartons-imsTotal.cartons);const nonExecutionPct=orderTotal.cartons?nonExecution/orderTotal.cartons*100:0;
  const persist=(status:Entry['status'])=>{
@@ -42,7 +42,7 @@ export default function DailySalesReport(){
    : buildImsSkuRegister(lines, master);
   let lastCategory='';
   return <div className="oe-lines oe-full-sku-list">
-   <div className="oe-line oe-line-head"><span>SL · SKU CODE / PRODUCT</span><span>TP RATE</span><span>CARTON</span><span>VALUE</span></div>
+   <div className="oe-line oe-line-head oe-full-sku-row"><span>SL</span><span>SKU CODE</span><span>SKU NAME</span><span>SUBCATEGORY</span><span>TP RATE</span><span>CARTON</span><span>VALUE</span></div>
    {orderedSkus.map((sku,index)=>{
     const line=lines.find(x=>x.skuCode===sku.code);
     const qty=Number(line?.cartons)||0;
@@ -57,7 +57,7 @@ export default function DailySalesReport(){
     return <div key={kind+'-'+sku.code}>
      {showCategory&&<div className="oe-sku-category-heading">{sku.category||'Uncategorized'}</div>}
      <div className="oe-line oe-full-sku-row">
-      <div className="oe-full-sku-name"><span className="oe-sku-serial">{serial}.</span><b>{sku.code}</b><span>{sku.name}</span><small>{sku.subcategory||'—'}</small></div>
+      <span className="oe-sku-serial">{serial}.</span><b className="oe-full-sku-code">{sku.code}</b><span className="oe-full-sku-product">{sku.name}</span><small className="oe-full-sku-subcategory">{sku.subcategory||'—'}</small>
       <strong className="oe-rate">{fmt(rate)}</strong>
       <input aria-label={kind==='order'?'Order carton quantity':'IMS carton quantity'} type="number" min="0" step="0.01" value={qty||''} onChange={e=>setQty(Math.max(0,Number(e.target.value)||0))} placeholder="0"/>
       <strong className="oe-value">{fmt(rate*qty)}</strong>
