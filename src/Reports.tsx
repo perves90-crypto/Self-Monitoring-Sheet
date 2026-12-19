@@ -4,7 +4,7 @@ import { getCentralSkuMaster } from './domain/skuMaster';
 
 type Line = { skuCode:string; cartons:number };
 type Entry = { id:string; date:string; employeeId:string; employeeName:string; order:Line[]; ims:Line[]; status:string; createdAt?:string };
-type DetailRow = { id:string; date:string; region:string; area:string; employee:string; employeeId:string; sku:string; skuCode:string; order:number; ims:number };
+type DetailRow = { id:string; date:string; region:string; area:string; employee:string; employeeId:string; sku:string; skuCode:string; order:number; ims:number; orderValue:number; imsValue:number };
 type ReportType = 'Order & IMS'|'Non-Execution'|'SKU Performance'|'Employee Performance';
 type Menu = 'download'|'export'|null;
 const STORAGE_KEY='sms-order-ims-entries-v1';
@@ -26,18 +26,18 @@ export default function Reports(){
   const orderMap=new Map((e.order||[]).map(l=>[l.skuCode,(Number(l.cartons)||0)]));
   const imsMap=new Map((e.ims||[]).map(l=>[l.skuCode,(Number(l.cartons)||0)]));
   const codes=[...new Set([...orderMap.keys(),...imsMap.keys()])];
-  return codes.map(code=>({id:e.id,date:e.date,region:'Not assigned',area:'Not assigned',employee:e.employeeName||'Unknown',employeeId:e.employeeId||'',sku:skuNames.get(code)?.name||code,skuCode:code,order:orderMap.get(code)||0,ims:imsMap.get(code)||0}));
- }),[entries,skuNames]);
+  return codes.map(code=>{const sku=skuMaster.find(s=>s.code===code);const rate=Number(sku?.price??sku?.dpRate??0)||0;const orderQty=orderMap.get(code)||0;const imsQty=imsMap.get(code)||0;return {id:e.id,date:e.date,region:'Not assigned',area:'Not assigned',employee:e.employeeName||'Unknown',employeeId:e.employeeId||'',sku:skuNames.get(code)?.name||code,skuCode:code,order:orderQty,ims:imsQty,orderValue:orderQty*rate,imsValue:imsQty*rate}});
+ }),[entries,skuNames,skuMaster]);
  const regions=[...new Set(allRows.map(r=>r.region))];const areas=[...new Set(allRows.filter(r=>region==='All Regions'||r.region===region).map(r=>r.area))];
  const rows=useMemo(()=>allRows.filter(r=>r.date>=from&&r.date<=to&&(region==='All Regions'||r.region===region)&&(area==='All Areas'||r.area===area)&&[r.employee,r.employeeId,r.sku,r.skuCode,r.area].join(' ').toLowerCase().includes(query.toLowerCase())),[allRows,from,to,region,area,query]);
- const totals=useMemo(()=>rows.reduce((a,r)=>({order:a.order+r.order,ims:a.ims+r.ims}),{order:0,ims:0}),[rows]);
- const bounce=totals.order-totals.ims;const bouncePct=totals.order?bounce/totals.order*100:0;
+ const totals=useMemo(()=>rows.reduce((a,r)=>({order:a.order+r.order,ims:a.ims+r.ims,orderValue:a.orderValue+r.orderValue,imsValue:a.imsValue+r.imsValue}),{order:0,ims:0,orderValue:0,imsValue:0}),[rows]);
+ const bounce=totals.order-totals.ims;const bounceValue=totals.orderValue-totals.imsValue;const bouncePct=totals.order?bounce/totals.order*100:0;
  const reportRows=useMemo(()=>{
   if(reportType==='SKU Performance'){
-   const map=new Map<string,DetailRow>();rows.forEach(r=>{const k=r.skuCode;const x=map.get(k)||{...r,employee:'All Employees',employeeId:'',order:0,ims:0};x.order+=r.order;x.ims+=r.ims;map.set(k,x)});return [...map.values()].sort((a,b)=>b.ims-a.ims);
+   const map=new Map<string,DetailRow>();rows.forEach(r=>{const k=r.skuCode;const x=map.get(k)||{...r,employee:'All Employees',employeeId:'',order:0,ims:0,orderValue:0,imsValue:0};x.order+=r.order;x.ims+=r.ims;x.orderValue+=r.orderValue;x.imsValue+=r.imsValue;map.set(k,x)});return [...map.values()].sort((a,b)=>b.ims-a.ims);
   }
   if(reportType==='Employee Performance'){
-   const map=new Map<string,DetailRow>();rows.forEach(r=>{const k=r.employeeId||r.employee;const x=map.get(k)||{...r,sku:'All SKUs',skuCode:'',order:0,ims:0};x.order+=r.order;x.ims+=r.ims;map.set(k,x)});return [...map.values()].sort((a,b)=>b.ims-a.ims);
+   const map=new Map<string,DetailRow>();rows.forEach(r=>{const k=r.employeeId||r.employee;const x=map.get(k)||{...r,sku:'All SKUs',skuCode:'',order:0,ims:0,orderValue:0,imsValue:0};x.order+=r.order;x.ims+=r.ims;x.orderValue+=r.orderValue;x.imsValue+=r.imsValue;map.set(k,x)});return [...map.values()].sort((a,b)=>b.ims-a.ims);
   }
   if(reportType==='Non-Execution')return rows.filter(r=>r.order-r.ims!==0).sort((a,b)=>(b.order-b.ims)-(a.order-a.ims));
   return rows;
@@ -45,7 +45,7 @@ export default function Reports(){
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
  const exportCsv=()=>{
   const headers=reportType==='SKU Performance'?['SKU Code','SKU','Order Carton','IMS Carton','Non-Execution Carton','Non-Execution %']:reportType==='Employee Performance'?['Employee','Employee ID','Order Carton','IMS Carton','Non-Execution Carton','Non-Execution %']:['Date','Employee','Employee ID','SKU Code','SKU','Order Carton','IMS Carton','Non-Execution Carton','Non-Execution %'];
-  const data=[headers,...reportRows.map(r=>{const ne=r.order-r.ims;const pct=r.order?((ne/r.order)*100).toFixed(2)+'%':'0%';return reportType==='SKU Performance'?[r.skuCode,r.sku,r.order,r.ims,ne,pct]:reportType==='Employee Performance'?[r.employee,r.employeeId,r.order,r.ims,ne,pct]:[r.date,r.employee,r.employeeId,r.skuCode,r.sku,r.order,r.ims,ne,pct]})];
+  const data=[headers,...reportRows.map(r=>{const ne=r.order-r.ims;const neValue=r.orderValue-r.imsValue;const pct=r.order?((ne/r.order)*100).toFixed(2)+'%':'0%';return reportType==='SKU Performance'?[r.skuCode,r.sku,r.order,r.orderValue,r.ims,r.imsValue,ne,neValue,pct]:reportType==='Employee Performance'?[r.employee,r.employeeId,r.order,r.orderValue,r.ims,r.imsValue,ne,neValue,pct]:[r.date,r.employee,r.employeeId,r.skuCode,r.sku,r.order,r.orderValue,r.ims,r.imsValue,ne,neValue,pct]})];
   const csv=data.map(line=>line.map(csvCell).join(',')).join('\r\n');const url=URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='self-monitoring-'+reportType.toLowerCase().replaceAll(' ','-')+'.csv';a.click();URL.revokeObjectURL(url);setMenu(null);
  };
  const pdf=()=>{setMenu(null);window.print()};
@@ -65,13 +65,13 @@ export default function Reports(){
    <label className="reports-search"><span><Search size={11}/> Search</span><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Employee, ID or SKU"/></label>
   </section>
   <section className="reports-kpis">
-   <article><span>ORDER CARTON</span><strong>{money(totals.order)}</strong></article>
-   <article><span>IMS CARTON</span><strong>{money(totals.ims)}</strong></article>
-   <article className="bounce"><span>NON-EXECUTION</span><strong>{money(bounce)}</strong></article>
+   <article><span>ORDER CARTON</span><strong>{money(totals.order)}</strong><small>Order Value: BDT {money(totals.orderValue)}</small></article>
+   <article><span>DELIVERY CARTON (IMS)</span><strong>{money(totals.ims)}</strong><small>Delivery Value: BDT {money(totals.imsValue)}</small></article>
+   <article className="bounce"><span>NON-EXECUTION CARTON</span><strong>{money(bounce)}</strong><small>Non-Execution Value: BDT {money(bounceValue)}</small></article>
    <article className="bounce"><span>NON-EXECUTION %</span><strong>{bouncePct.toFixed(1)}%</strong></article>
   </section>
   <section className="reports-table-panel"><div className="reports-table-heading"><div><h3>{reportType} Report</h3><span>{reportRows.length} records · Filtered results</span></div><span className="reports-live">LOCAL RECORDS</span></div>
-   <div className="reports-table-scroll"><table className="reports-table"><thead><tr>{reportType==='SKU Performance'?<><th>SKU Code</th><th>SKU</th></>:reportType==='Employee Performance'?<><th>Employee</th><th>Employee ID</th></>:<><th>Date</th><th>Employee / ID</th><th>SKU</th></>}<th>Order</th><th>IMS</th><th>Non-Execution</th><th>NE %</th></tr></thead><tbody>{reportRows.map((r,i)=>{const ne=r.order-r.ims;return <tr key={r.id+'-'+r.skuCode+'-'+i}>{reportType==='SKU Performance'?<><td>{r.skuCode}</td><td>{r.sku}</td></>:reportType==='Employee Performance'?<><td><b>{r.employee}</b></td><td>{r.employeeId}</td></>:<><td>{r.date}</td><td><b>{r.employee}</b><small>{r.employeeId}</small></td><td>{r.sku}</td></>}<td className="numeric">{money(r.order)}</td><td className="numeric">{money(r.ims)}</td><td className="numeric ne-value">{money(ne)}</td><td className="numeric">{r.order?(ne/r.order*100).toFixed(1):'0.0'}%</td></tr>})}</tbody></table>{reportRows.length===0&&<div className="reports-empty">{empty?'No saved Order & IMS records are available on this device.':'No records found for the selected filters.'}</div>}</div>
+   <div className="reports-table-scroll"><table className="reports-table"><thead><tr>{reportType==='SKU Performance'?<><th>SKU Code</th><th>SKU</th></>:reportType==='Employee Performance'?<><th>Employee</th><th>Employee ID</th></>:<><th>Date</th><th>Employee / ID</th><th>SKU</th></>}<th>Order Ctn</th><th>Order Value</th><th>Delivery Ctn</th><th>Delivery Value</th><th>Non-Execution Ctn</th><th>Non-Execution Value</th><th>NE %</th></tr></thead><tbody>{reportRows.map((r,i)=>{const ne=r.order-r.ims;const neValue=r.orderValue-r.imsValue;return <tr key={r.id+'-'+r.skuCode+'-'+i}>{reportType==='SKU Performance'?<><td>{r.skuCode}</td><td>{r.sku}</td></>:reportType==='Employee Performance'?<><td><b>{r.employee}</b></td><td>{r.employeeId}</td></>:<><td>{r.date}</td><td><b>{r.employee}</b><small>{r.employeeId}</small></td><td>{r.sku}</td></>}<td className="numeric">{money(r.order)}</td><td className="numeric">BDT {money(r.orderValue)}</td><td className="numeric">{money(r.ims)}</td><td className="numeric">BDT {money(r.imsValue)}</td><td className="numeric ne-value">{money(ne)}</td><td className="numeric ne-value">BDT {money(neValue)}</td><td className="numeric">{r.order?(ne/r.order*100).toFixed(1):'0.0'}%</td></tr>})}</tbody></table>{reportRows.length===0&&<div className="reports-empty">{empty?'No saved Order & IMS records are available on this device.':'No records found for the selected filters.'}</div>}</div>
    <footer className="reports-table-footer"><span>Showing {reportRows.length} of {rows.length} filtered records</span><span>Order − IMS = Non-Execution (Bounce)</span></footer>
   </section>
   <p className="reports-disclaimer">Reports are generated from saved, non-draft Order & IMS records on this device. Region and Area will populate when hierarchy assignments are connected. Shared live data and server-side access scope are deferred to the database/security phase.</p>
