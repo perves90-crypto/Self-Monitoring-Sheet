@@ -784,3 +784,17 @@
     background:#e3edf6!important;
   }
 }
+
+
+/* SKU assessment status compares displayed one-decimal achievement with elapsed working-day percentage. */
+.sma-assessment-summary{background:#fff;border:1px solid #dfe8f0;border-radius:6px;padding:6px 8px;display:flex;flex-direction:column;gap:5px}
+.sma-assessment-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#315a7d;font-size:7px}
+.sma-assessment-heading span{color:#718397;font-size:7px}
+.sma-assessment-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.sma-assessment-counts>div{display:flex;align-items:center;justify-content:center;gap:6px;padding:5px;border-radius:4px;font-size:7px}
+.sma-assessment-counts strong{font-size:13px;font-variant-numeric:tabular-nums}
+.sma-assessment-green{background:#e9f8ef;color:#16733d}.sma-assessment-red{background:#fff0f0;color:#bd2834}.sma-assessment-total{background:#eef3f8;color:#385875}
+.sma-assessment-pill{display:inline-block;margin-top:3px;padding:2px 4px;border-radius:3px;font-size:5px;font-style:normal;font-weight:900;letter-spacing:.25px}
+.sma-assessment-pill.is-green{background:#dff5e7;color:#13733a}.sma-assessment-pill.is-red{background:#ffe2e2;color:#b4232d}
+@media(max-width:650px){.sma-assessment-summary{padding:5px}.sma-assessment-counts>div{gap:3px;padding:4px 2px;font-size:6px}.sma-assessment-counts strong{font-size:11px}}
+@media print{.sma-assessment-summary{break-inside:avoid}}
