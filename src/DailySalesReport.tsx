@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ClipboardList, CalendarDays, Plus, Save, Send, Trash2, RefreshCw } from 'lucide-react';
+import { ClipboardList, CalendarDays, Save, Send, RefreshCw } from 'lucide-react';
 import { getCentralSkuMaster, type CentralSkuRecord } from './domain/skuMaster';
 
 type Line = { skuCode:string; cartons:number };
@@ -38,36 +38,35 @@ export default function DailySalesReport(){
   const now=new Date().toISOString();const entry:Entry={id:existingToday?.id||crypto.randomUUID(),date,employeeId:employeeId.trim(),employeeName:employeeName.trim(),order:clean(order),ims:clean(ims),imsSourceEntryId:imsSource?.id,imsOrderSnapshot:imsSource?.order.map(x=>({...x})),status,createdAt:existingToday?.createdAt||now,updatedAt:now};
   const next=[entry,...entries];setEntries(next);localStorage.setItem(STORAGE_KEY,JSON.stringify(next));setNotice(status==='Draft'?'Draft saved on this device.':'Submitted for ASM approval.');setOrder([emptyLine()]);
  };
- const [openPicker,setOpenPicker]=useState<Record<string,boolean>>({});
- const [skuSearch,setSkuSearch]=useState('');
  const skuRows=(kind:'order'|'ims',lines:Line[])=>{
-  const choose=(index:number,code:string)=>{updateLine(kind,index,{skuCode:code});setSkuSearch('');setOpenPicker(p=>({...p,['__picker_'+kind+'_'+index]:false}));};
-  const normalized=(v:string)=>v.trim().toLowerCase();
-  const filtered=(skuSearch.trim()?master.filter(s=>[s.code,s.name,s.category,s.subcategory||''].some(v=>normalized(v).includes(normalized(skuSearch)))):master)
-   .slice().sort((a,b)=>(a.category||'').localeCompare(b.category||'')||(a.subcategory||'').localeCompare(b.subcategory||'')||a.code.localeCompare(b.code));
-  return <div className="oe-lines">
-   <div className="oe-line oe-line-head"><span>SKU CODE / PRODUCT</span><span>RATE</span><span>CARTON</span><span>VALUE</span><span/></div>
-   {lines.map((line,index)=>{const sku=skuByCode.get(line.skuCode);const rate=Number(sku?.tpRate??sku?.price??sku?.dpRate??0)||0;const selected=Boolean(line.skuCode);const pickerKey='__picker_'+kind+'_'+index;return <div className="oe-line oe-line-picker" key={kind+'-'+index}>
-    <div className="oe-sku-picker">
-     <button type="button" className="oe-sku-current" onClick={()=>{setOpenPicker(p=>({...p,[pickerKey]:!p[pickerKey]}));setSkuSearch('')}}>
-      <span>{selected?sku?.code+' · '+sku?.name:'Select SKU from List'}</span><span>{openPicker[pickerKey]?'▴':'▾'}</span>
-     </button>
-     {openPicker[pickerKey]&&<div className="oe-sku-browser oe-sku-flat-list">
-      <input className="oe-sku-search" value={skuSearch} onChange={e=>setSkuSearch(e.target.value)} placeholder="Search SKU, category or subcategory..." aria-label="Search SKU master"/>
-      <div className="oe-sku-list-heading"><span>SL</span><span>SKU CODE</span><span>SKU NAME</span><span>SUBCATEGORY</span><span>TP RATE</span></div>
-      {(()=>{let lastCategory='';return filtered.map(s=>{const category=s.category||'Uncategorized';const serial=master.findIndex(x=>x.code===s.code)+1;const showCategory=category!==lastCategory;lastCategory=category;return <div key={s.code}>
-       {showCategory&&<div className="oe-sku-category-heading">{category}</div>}
-       <button type="button" className={'oe-sku-option oe-sku-flat-option'+(line.skuCode===s.code?' selected':'')} onClick={()=>choose(index,s.code)}>
-        <span className="oe-sku-serial">{serial}</span><span className="oe-sku-code">{s.code}</span><span className="oe-sku-name">{s.name}</span><span className="oe-sku-group">{s.subcategory||'—'}</span><small>{fmt(Number(s.dpRate??s.price??0))}</small>
-       </button>
-      </div>})})()}
-      {filtered.length===0&&<p className="oe-sku-empty">No matching SKU found.</p>}
-      <div className="oe-sku-list-footer">{filtered.length} SKUs listed</div>
-     </div>}
-    </div>
-    <strong className="oe-rate">{fmt(rate)}</strong><input aria-label="Carton quantity" type="number" min="0" step="0.01" value={line.cartons||''} onChange={e=>updateLine(kind,index,{cartons:Math.max(0,Number(e.target.value)||0)})} placeholder="0"/><strong className="oe-value">{fmt(rate*(Number(line.cartons)||0))}</strong><button className="oe-icon-btn" aria-label="Remove SKU row" onClick={()=>removeLine(kind,index)}><Trash2 size={13}/></button>
-   </div>})}
-   <button className="oe-add-line" onClick={()=>addLine(kind)}><Plus size={12}/> Add SKU</button>
+  const orderedSkus=kind==='order'
+   ? master.slice().sort((a,b)=>(a.category||'').localeCompare(b.category||'')||(a.subcategory||'').localeCompare(b.subcategory||'')||a.code.localeCompare(b.code))
+   : lines.map(line=>skuByCode.get(line.skuCode)).filter((sku):sku is CentralSkuRecord=>Boolean(sku));
+  let lastCategory='';
+  return <div className="oe-lines oe-full-sku-list">
+   <div className="oe-line oe-line-head"><span>SL · SKU CODE / PRODUCT</span><span>TP RATE</span><span>CARTON</span><span>VALUE</span></div>
+   {orderedSkus.map(sku=>{
+    const line=lines.find(x=>x.skuCode===sku.code);
+    const qty=Number(line?.cartons)||0;
+    const rate=Number(sku.tpRate??sku.price??sku.dpRate??0)||0;
+    const serial=master.findIndex(x=>x.code===sku.code)+1;
+    const showCategory=kind==='order'&&sku.category!==lastCategory;
+    if(kind==='order')lastCategory=sku.category||'';
+    const setQty=(value:number)=>{
+     if(kind==='order')setOrder(current=>current.some(x=>x.skuCode===sku.code)?current.map(x=>x.skuCode===sku.code?{...x,cartons:value}:x):[...current,{skuCode:sku.code,cartons:value}]);
+     else setIms(current=>current.map(x=>x.skuCode===sku.code?{...x,cartons:value}:x));
+    };
+    return <div key={kind+'-'+sku.code}>
+     {showCategory&&<div className="oe-sku-category-heading">{sku.category||'Uncategorized'}</div>}
+     <div className="oe-line oe-full-sku-row">
+      <div className="oe-full-sku-name"><span className="oe-sku-serial">{serial}.</span><b>{sku.code}</b><span>{sku.name}</span><small>{sku.subcategory||'—'}</small></div>
+      <strong className="oe-rate">{fmt(rate)}</strong>
+      <input aria-label={kind==='order'?'Order carton quantity':'IMS carton quantity'} type="number" min="0" step="0.01" value={qty||''} onChange={e=>setQty(Math.max(0,Number(e.target.value)||0))} placeholder="0"/>
+      <strong className="oe-value">{fmt(rate*qty)}</strong>
+     </div>
+    </div>;
+   })}
+   <div className="oe-sku-list-footer">{orderedSkus.length} SKUs listed</div>
   </div>;
  };
 
