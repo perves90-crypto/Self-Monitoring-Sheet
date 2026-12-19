@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Boxes, Package, Plus, Search, Download, ArrowDownToLine, Layers, X, Save, FileSpreadsheet, UploadCloud, CheckCircle2, AlertCircle, ArrowLeftRight } from 'lucide-react';
 import * as XLSX from 'xlsx';
 
@@ -55,7 +55,6 @@ export default function SKUStock(){
   const [importHistory,setImportHistory]=useState<{id:string;file:string;date:string;rows:number;dbs:number;openingRows:number;liftingRows:number}[]>(()=>{try{return JSON.parse(localStorage.getItem(IMPORT_HISTORY_KEY)||'[]')}catch{return []}});
   const [openingLocked,setOpeningLocked]=useState<string[]>(()=>{try{const saved=JSON.parse(localStorage.getItem(OPENING_LOCK_KEY)||'null');if(Array.isArray(saved))return saved;const old=JSON.parse(localStorage.getItem(DB_STOCK_KEY)||'[]');return Array.from(new Set((Array.isArray(old)?old:[]).map((x:DBStock)=>x.dbCode)));}catch{return []}});
   const save=(next:{skus:SKU[];movements:Movement[]})=>{setData(next);localStorage.setItem(STORAGE_KEY,JSON.stringify(next));};
-  useMemo(()=>null,[]);
   useEffect(()=>{const refreshDbStocks=()=>{try{const value=JSON.parse(localStorage.getItem(DB_STOCK_KEY)||'[]');setDbStocks(Array.isArray(value)?value:[]);}catch{setDbStocks([]);}};window.addEventListener('storage',refreshDbStocks);window.addEventListener('focus',refreshDbStocks);return()=>{window.removeEventListener('storage',refreshDbStocks);window.removeEventListener('focus',refreshDbStocks);};},[]);
   const parseStockFile=async(file:File)=>{
     setImportBusy(true);setImportError('');setImportDone(false);setImportRows([]);setImportFile(file.name);
