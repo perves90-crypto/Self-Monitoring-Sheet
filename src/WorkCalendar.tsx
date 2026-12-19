@@ -28,7 +28,7 @@ export default function WorkCalendar() {
   const unsetCount = dates.length - workingCount - offCount;
   const updateStatus = (date: string, status: DayStatus) => setStatuses(previous => {
     const next = { ...previous }; if (status) next[date] = status; else delete next[date];
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch { /* storage may be unavailable */ }
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); window.dispatchEvent(new Event('sms-work-calendar-updated')); } catch { /* storage may be unavailable */ }
     return next;
   });
   return <section className="work-calendar">
