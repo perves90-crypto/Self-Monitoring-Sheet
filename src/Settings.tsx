@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { supabase } from './lib/supabase';
 import { RotateCcw, Type, Palette, Sun, Moon, Monitor, Check, Pipette, Sparkles, UserRound, Camera, ShieldCheck, LockKeyhole, Eye, EyeOff, Save, Trash2 } from 'lucide-react';
 
 type SettingsProps = {
@@ -8,6 +9,7 @@ type SettingsProps = {
   onThemeChange: (theme: string) => void;
   customColor: string;
   onCustomColorChange: (color: string) => void;
+  canManageTeam?: boolean;
 };
 
 const themes = [
@@ -23,13 +25,21 @@ const themes = [
   { id: 'rainbow', name: 'Rainbow Seven', color: 'rainbow', description: 'Seven-color spectrum theme' },
 ];
 
-export default function Settings({ fontSize, onFontSizeChange, theme, onThemeChange, customColor, onCustomColorChange }: SettingsProps) {
+export default function Settings({ fontSize, onFontSizeChange, theme, onThemeChange, customColor, onCustomColorChange, canManageTeam = false }: SettingsProps) {
   const [photo, setPhoto] = useState<string>(() => localStorage.getItem('sms-profile-photo') || '');
   const [profileName, setProfileName] = useState(() => localStorage.getItem('sms-profile-name') || '');
   const [designation, setDesignation] = useState(() => localStorage.getItem('sms-profile-designation') || '');
   const [contact, setContact] = useState(() => localStorage.getItem('sms-profile-contact') || '');
   const [showPassword, setShowPassword] = useState(false);
   const [profileSaved, setProfileSaved] = useState(false);
+  const [ownPassword, setOwnPassword] = useState('');
+  const [confirmOwnPassword, setConfirmOwnPassword] = useState('');
+  const [ownPasswordBusy, setOwnPasswordBusy] = useState(false);
+  const [ownPasswordMessage, setOwnPasswordMessage] = useState('');
+  const [commonPassword, setCommonPassword] = useState('');
+  const [confirmCommonPassword, setConfirmCommonPassword] = useState('');
+  const [commonPasswordBusy, setCommonPasswordBusy] = useState(false);
+  const [commonPasswordMessage, setCommonPasswordMessage] = useState('');
 
   const handlePhoto = (file?: File) => {
     if (!file) return;
@@ -84,14 +94,40 @@ export default function Settings({ fontSize, onFontSizeChange, theme, onThemeCha
       </article>
       <article className="settings-card security-settings-card">
         <div className="settings-card-title"><ShieldCheck size={15}/><h3>Account Security</h3><span className="theme-count">PASSWORD</span></div>
-        <div className="security-notice"><LockKeyhole size={17}/><div><strong>Change Password</strong><span>Password changes will be activated during the final Login & Authentication setup.</span></div></div>
+        <div className="security-notice"><LockKeyhole size={17}/><div><strong>Optional Personal Password</strong><span>You can keep using the Common Password or set your own password at any time. Changing it is not mandatory.</span></div></div>
         <div className="password-fields">
-          <label>Current Password<div className="password-input-wrap"><input type="password" disabled placeholder="Current password"/><LockKeyhole size={14}/></div></label>
-          <label>New Password<div className="password-input-wrap"><input type={showPassword ? 'text' : 'password'} disabled placeholder="New password"/><button type="button" aria-label="Toggle password visibility" onClick={() => setShowPassword(value => !value)}>{showPassword ? <EyeOff size={14}/> : <Eye size={14}/>}</button></div></label>
-          <label>Confirm New Password<div className="password-input-wrap"><input type={showPassword ? 'text' : 'password'} disabled placeholder="Confirm new password"/><LockKeyhole size={14}/></div></label>
+          <label>New Personal Password<div className="password-input-wrap"><input type={showPassword ? 'text' : 'password'} value={ownPassword} onChange={e=>setOwnPassword(e.target.value)} placeholder="At least 8 characters" autoComplete="new-password"/><button type="button" aria-label="Toggle password visibility" onClick={()=>setShowPassword(v=>!v)}>{showPassword ? <EyeOff size={14}/> : <Eye size={14}/>}</button></div></label>
+          <label>Confirm Personal Password<div className="password-input-wrap"><input type={showPassword ? 'text' : 'password'} value={confirmOwnPassword} onChange={e=>setConfirmOwnPassword(e.target.value)} placeholder="Re-enter new password" autoComplete="new-password"/><LockKeyhole size={14}/></div></label>
         </div>
-        <button type="button" className="password-save-button" disabled><LockKeyhole size={13}/> Save New Password · Coming in Final Security Setup</button>
+        <button type="button" className="password-save-button" disabled={ownPasswordBusy || !ownPassword || !confirmOwnPassword || !supabase} onClick={async()=>{
+          setOwnPasswordMessage('');
+          if(ownPassword.length<8){setOwnPasswordMessage('Use at least 8 characters.');return}
+          if(ownPassword!==confirmOwnPassword){setOwnPasswordMessage('Passwords do not match.');return}
+          setOwnPasswordBusy(true);
+          try{const {error}=await supabase!.auth.updateUser({password:ownPassword});if(error)throw error;setOwnPassword('');setConfirmOwnPassword('');setOwnPasswordMessage('Personal password updated successfully.')}
+          catch(error){setOwnPasswordMessage(error instanceof Error?error.message:'Unable to update password.')}
+          finally{setOwnPasswordBusy(false)}
+        }}>{ownPasswordBusy?'Updating…':'Save Personal Password'}</button>
+        {ownPasswordMessage && <p className="settings-help" role="status">{ownPasswordMessage}</p>}
       </article>
+      {canManageTeam && <article className="settings-card security-settings-card">
+        <div className="settings-card-title"><ShieldCheck size={15}/><h3>Team Common Password</h3><span className="theme-count">ADMIN ONLY</span></div>
+        <div className="security-notice"><LockKeyhole size={17}/><div><strong>Set or Rotate Common Password</strong><span>This password is used for first login and account recovery. It is stored as a server-side hash and is never displayed again.</span></div></div>
+        <div className="password-fields">
+          <label>New Common Password<div className="password-input-wrap"><input type={showPassword?'text':'password'} value={commonPassword} onChange={e=>setCommonPassword(e.target.value)} placeholder="At least 8 characters" autoComplete="new-password"/><button type="button" aria-label="Toggle password visibility" onClick={()=>setShowPassword(v=>!v)}>{showPassword?<EyeOff size={14}/>:<Eye size={14}/>}</button></div></label>
+          <label>Confirm Common Password<div className="password-input-wrap"><input type={showPassword?'text':'password'} value={confirmCommonPassword} onChange={e=>setConfirmCommonPassword(e.target.value)} placeholder="Re-enter common password" autoComplete="new-password"/><LockKeyhole size={14}/></div></label>
+        </div>
+        <button type="button" className="password-save-button" disabled={commonPasswordBusy || !commonPassword || !confirmCommonPassword || !supabase} onClick={async()=>{
+          setCommonPasswordMessage('');
+          if(commonPassword.length<8){setCommonPasswordMessage('Use at least 8 characters.');return}
+          if(commonPassword!==confirmCommonPassword){setCommonPasswordMessage('Passwords do not match.');return}
+          setCommonPasswordBusy(true);
+          try{const {data,error}=await supabase!.functions.invoke('team-auth-admin',{body:{password:commonPassword}});if(error)throw error;if(data?.error)throw new Error(data.error);setCommonPassword('');setConfirmCommonPassword('');setCommonPasswordMessage('Common Password updated successfully.')}
+          catch(error){setCommonPasswordMessage(error instanceof Error?error.message:'Unable to update Common Password.')}
+          finally{setCommonPasswordBusy(false)}
+        }}>{commonPasswordBusy?'Saving…':'Update Common Password'}</button>
+        {commonPasswordMessage && <p className="settings-help" role="status">{commonPasswordMessage}</p>}
+      </article>}
       <div className="settings-heading settings-display-heading">
         <div><h2>Display Settings</h2><p>Personalize the appearance of your application.</p></div>
       </div>
