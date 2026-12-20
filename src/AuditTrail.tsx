@@ -30,7 +30,7 @@ export default function AuditTrail() {
   const [module, setModule] = useState('All Modules');
   const [selected, setSelected] = useState<AuditEvent | null>(demoEvents[0]);
   const [scope,setScope]=useState<ExportScopeSelection>(emptyExportScope);
-  const scopeRows=useMemo(()=>demoEvents.map(row=>{const parts=row.scope.split(' · ');const region=parts[0]?.replace(/ Region$/,'').replace(/ Zone$/,'')||'';const area=parts.length>1?parts[1]:'';const employeeId=row.role.split('·').pop()?.trim()||'';return {...row,region,area,employeeId}}),[]);
+  const scopeRows=useMemo(()=>demoEvents.map(row=>{const parts=row.scope.split(' · ');const region=parts[0]?.endsWith(' Region')?parts[0].replace(/ Region$/,''):parts.length>1?parts[0]:'';const area=parts.length>1?parts[1]:'';const employeeId=row.role.split('·').pop()?.trim()||'';return {...row,region,area,employeeId}}),[]);
   const rows = useMemo(() => filterExportRows(scopeRows.filter(row=>
     (action === 'All Actions' || row.action === action) &&
     (module === 'All Modules' || row.module === module) &&
