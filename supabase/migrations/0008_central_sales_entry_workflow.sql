@@ -184,7 +184,10 @@ begin
   if not public.sales_entry_date_is_open(p_report_date,false) then
     raise exception 'This reporting date is locked or outside the submission window';
   end if;
-  if jsonb_typeof(p_lines) is distinct from 'array' or jsonb_array_length(p_lines)=0 then
+  if jsonb_typeof(p_lines) is distinct from 'array' then
+    raise exception 'SKU lines must be a JSON array';
+  end if;
+  if jsonb_array_length(p_lines)=0 then
     raise exception 'At least one SKU line is required';
   end if;
   select id into existing_id from public.sales_entry_reports where so_unit_id=p_so_unit_id and report_date=p_report_date;
@@ -223,7 +226,8 @@ begin
   select coalesce(jsonb_agg(to_jsonb(l) order by l.sku_id),'[]'::jsonb) into before_json
     from public.sales_entry_lines l where l.report_id=p_report_id;
   delete from public.sales_entry_lines where report_id=p_report_id;
-  if jsonb_typeof(p_lines) is distinct from 'array' or jsonb_array_length(p_lines)=0 then raise exception 'At least one SKU line is required'; end if;
+  if jsonb_typeof(p_lines) is distinct from 'array' then raise exception 'SKU lines must be a JSON array'; end if;
+  if jsonb_array_length(p_lines)=0 then raise exception 'At least one SKU line is required'; end if;
   for item in select value from jsonb_array_elements(p_lines) loop
     if not exists(select 1 from public.sku_items s where s.id=(item->>'sku_id')::uuid and s.is_active) then raise exception 'Invalid or inactive SKU'; end if;
     insert into public.sales_entry_lines(report_id,sku_id,order_qty,order_value,ims_qty,ims_value)
