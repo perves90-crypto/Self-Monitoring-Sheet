@@ -9,7 +9,6 @@ type UnlockRow = { new_entry_unlocked: boolean; edit_existing_unlocked: boolean;
 type StatusMap = Record<string, CalendarRow>;
 type UnlockMap = Record<string, UnlockRow>;
 const STORAGE_KEY = 'sms-work-calendar-v1';
-const DEFAULT_DAY: CalendarRow = { day_status: 'working_day', note: '' };
 const DEFAULT_UNLOCK: UnlockRow = { new_entry_unlocked: false, edit_existing_unlocked: false, reason: '' };
 
 function shiftMonth(value: string, amount: number): string {
