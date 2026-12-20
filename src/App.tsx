@@ -357,7 +357,7 @@ export default function App() {
     { label: 'TARGET', value: dashboardQty(convertTargetTotal('targetCartons')) + ' ' + dashboardUnit, tone: 'blue' },
     { label: 'SALES', value: dashboardQty(convertTargetTotal('achievedCartons')) + ' ' + dashboardUnit, tone: 'green' },
     { label: 'BALANCE', value: dashboardQty(convertTargetTotal('balanceCartons')) + ' ' + dashboardUnit, tone: 'slate' },
-    { label: 'ACH %', value: (dashboardTargetPerformance.achievementRate * 100).toFixed(1) + '%', tone: 'violet' },
+    { label: 'ACH %', value: (convertTargetTotal('targetCartons') ? convertTargetTotal('achievedCartons') / convertTargetTotal('targetCartons') * 100 : 0).toFixed(1) + '%', tone: 'violet' },
     { label: 'ADT', value: dashboardQty(displayUnit === 'Value' ? (dashboardTargetPerformance.adt ?? 0) * (dashboardTargetPerformance.targetCartons ? convertTargetTotal('targetCartons') / dashboardTargetPerformance.targetCartons : 0) : convertTargetTotal('targetCartons') / Math.max(1,dashboardTargetPerformance.totalWorkingDays)) + ' ' + dashboardUnit, tone: 'blue' },
     { label: 'ADS', value: dashboardQty(convertTargetTotal('achievedCartons') / Math.max(1,dashboardTargetPerformance.elapsedWorkingDays)) + ' ' + dashboardUnit, tone: 'green' },
     { label: 'RDT', value: dashboardQty(convertTargetTotal('balanceCartons') / Math.max(1,dashboardTargetPerformance.remainingWorkingDays)) + ' ' + dashboardUnit + '/Day', tone: 'slate' },
@@ -377,7 +377,7 @@ export default function App() {
             <button type="button" className="page-back-button" onClick={goBackOnePage} disabled={pageStack.length <= 1 && page === 'Dashboard'} aria-label="Back to previous page">‹ Back</button>
             <button type="button" className="page-exit-button" onClick={requestExit}>Exit</button>
           </div>
-          <label className="global-unit-control">DISPLAY UNIT <select aria-label="Global display unit" value={displayUnit} onChange={e => setDisplayUnit(e.target.value as 'Carton' | 'Piece' | 'Value')}><option value="Carton">Carton</option><option value="Piece">Piece</option><option value="Value">Value</option></select></label>
+          <label className="global-unit-control" style={{display:'flex',alignItems:'center',gap:4,fontSize:8,fontWeight:700,whiteSpace:'nowrap'}}>DISPLAY UNIT <select aria-label="Global display unit" style={{fontSize:9,padding:'4px',maxWidth:76}} value={displayUnit} onChange={e => setDisplayUnit(e.target.value as 'Carton' | 'Piece' | 'Value')}><option value="Carton">Carton</option><option value="Piece">Piece</option><option value="Value">Value</option></select></label>
           <div className="time-block">
             <span className="time-label">TODAY TIME</span>
             <strong>{formatTime(now)}</strong>
