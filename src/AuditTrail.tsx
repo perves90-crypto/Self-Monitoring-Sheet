@@ -35,7 +35,7 @@ export default function AuditTrail() {
     (action === 'All Actions' || row.action === action) &&
     (module === 'All Modules' || row.module === module) &&
     [row.id,row.user,row.role,row.record,row.scope,row.detail].join(' ').toLowerCase().includes(search.toLowerCase())
-  ), [search, action, module]),scope), [scopeRows,search,action,module,scope]);
+  ), scope), [scopeRows,search,action,module,scope]);
 
   const exportExcel = () => {
     const headers = ['Audit ID','Date & Time','User','Role','Region','Area','Action','Module','Scope','Record','Previous Value','New Value','Change Details','Device ID','IMEI','Phone Model','Status'];
