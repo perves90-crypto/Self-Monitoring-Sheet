@@ -825,3 +825,39 @@
 .sma-table td.sma-ach-red{background:#ffe5e5!important;color:#c5222d!important;font-weight:900!important}
 .sma-table td.sma-ach-green{background:#e4f6e9!important;color:#168044!important;font-weight:900!important}
 @media(prefers-reduced-motion:reduce){.sma-status-led{animation:none;opacity:1}}
+
+/* Header alignment: centered unit selector, right-side navigation and compact dashboard timer */
+.dashboard-header{position:relative;display:flex;align-items:center;justify-content:space-between}
+.header-unit-center{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:4px;white-space:nowrap;font-size:8px;font-weight:700;z-index:2}
+.header-unit-center select{font-size:9px;padding:4px 5px;max-width:76px;border-radius:5px;border:1px solid #d8e4ef;background:#fff;color:#173b5d}
+.header-right{display:flex;align-items:center;justify-content:flex-end;margin-left:auto;gap:8px;min-width:0;z-index:3}
+.header-right .time-block{display:grid;gap:1px;white-space:nowrap;text-align:right;padding-right:2px}
+.header-right .time-block strong{font-size:10px;line-height:1.1}
+.header-right .time-label,.header-right .usage-label{font-size:6px;line-height:1.1}
+.header-right .usage-label b{font-size:7px}
+@media(max-width:600px){
+ .dashboard-header{padding-left:8px;padding-right:8px;gap:4px}
+ .header-brand{flex:1 1 auto;min-width:0;max-width:34%}
+ .brand-copy h1{font-size:13px}
+ .brand-copy span{font-size:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+ .header-unit-center{font-size:6px;gap:2px}
+ .header-unit-center select{font-size:7px;padding:3px 2px;max-width:62px}
+ .header-right{gap:4px;flex:0 0 auto}
+ .header-right .time-block{display:grid;gap:0;padding-right:1px}
+ .header-right .time-block strong{font-size:8px}
+ .header-right .time-label,.header-right .usage-label{font-size:5px;letter-spacing:0}
+ .header-right .usage-label b{font-size:6px}
+ .page-navigation{gap:2px}
+ .page-navigation button{height:24px;padding:0 4px;font-size:7px}
+}
+@media(max-width:380px){
+ .dashboard-header{padding-left:5px;padding-right:5px}
+ .header-brand{max-width:29%}
+ .brand-copy h1{font-size:11px}
+ .header-right{gap:2px}
+ .header-right .time-block strong{font-size:7px}
+ .header-right .time-label,.header-right .usage-label{font-size:4.5px}
+ .header-unit-center{font-size:5.5px}
+ .header-unit-center select{max-width:55px;font-size:6.5px}
+ .page-navigation button{padding:0 3px;font-size:6px}
+}
