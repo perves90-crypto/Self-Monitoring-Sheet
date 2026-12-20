@@ -1040,3 +1040,13 @@
     background: #e3edf6 !important;
   }
 }
+
+
+/* Analysis table: wrap long category and sub-category names within their existing columns */
+.sma-table .sma-category.sma-merged,
+.sma-table .sma-subcategory.sma-merged {
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: break-word;
+  line-height: 1.2;
+}
