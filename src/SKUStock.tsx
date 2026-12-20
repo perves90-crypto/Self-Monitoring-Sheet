@@ -25,11 +25,6 @@ function readData():{skus:SKU[]; movements:Movement[]} {
 }
 const money=(n:number)=>n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 const number=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
-function csvDownload(name:string, rows:string[][]){
-  const csv=rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');
-  const url=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));
-  const a=document.createElement('a');a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);
-}
 export default function SKUStock(){
   const [displayUnit] = useDisplayUnit();
   const displayLabel = unitLabel(displayUnit);
