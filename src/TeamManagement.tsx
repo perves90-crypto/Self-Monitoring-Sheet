@@ -186,8 +186,16 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
  };
  const toggle=async(m:Member)=>{
    const updated={...m,status:m.status==='Active'?'Inactive':'Active' as Member['status']};
-   setBusy(true);
-   try{await persist([updated])}catch(e){setNotice(e instanceof Error?e.message:'Unable to update account status.')}
+   setBusy(true);setNotice('');
+   try{
+     if(m.status==='Active'&&supabase){
+       const {data,error}=await supabase.functions.invoke('team-create-account',{body:{employee_id:m.employeeId,action:'deactivate'}});
+       if(error)throw new Error(error.message);
+       if(data?.error)throw new Error(String(data.error));
+     }
+     await persist([updated]);
+     if(m.status==='Active')await runAccountPreflight();
+   }catch(e){setNotice(e instanceof Error?e.message:'Unable to update account status.')}
    finally{setBusy(false)}
  };
  const importWorkbook=async(file?:File)=>{
