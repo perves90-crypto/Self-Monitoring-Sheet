@@ -1,4 +1,4 @@
--- Add Division as the root of the organization hierarchy and provision
+-- Add Zone as the root of the organization hierarchy and provision
 -- the Jashore reporting path from the existing Central Team Directory.
 -- Safe to re-run: stable codes + ON CONFLICT keep this migration idempotent.
 
@@ -9,8 +9,8 @@ alter table public.org_units add constraint org_units_unit_type_check
 alter table public.org_units drop constraint if exists org_units_check;
 alter table public.org_units add constraint org_units_root_parent_check
   check (
-    (unit_type = 'division' and parent_id is null) or
-    (unit_type <> 'division' and parent_id is not null)
+    (unit_type = 'zone' and parent_id is null) or
+    (unit_type <> 'zone' and parent_id is not null)
   );
 
 create or replace function public.validate_org_parent()
@@ -18,8 +18,8 @@ returns trigger language plpgsql as $$
 declare parent_type text;
 begin
   if new.parent_id is null then
-    if new.unit_type <> 'division' then
-      raise exception 'Only Division may be a root unit';
+    if new.unit_type <> 'zone' then
+      raise exception 'Only Zone may be a root unit';
     end if;
     return new;
   end if;
@@ -31,8 +31,8 @@ begin
     raise exception 'Parent organization unit not found';
   end if;
 
-  if (new.unit_type = 'zone' and parent_type <> 'division')
-     or (new.unit_type = 'region' and parent_type <> 'zone')
+  if (new.unit_type = 'division' and parent_type <> 'zone')
+     or (new.unit_type = 'region' and parent_type <> 'division')
      or (new.unit_type = 'asm_area' and parent_type <> 'region')
      or (new.unit_type = 'db_point' and parent_type <> 'asm_area')
      or (new.unit_type = 'so' and parent_type <> 'db_point') then
@@ -61,24 +61,24 @@ begin
 end;
 $$;
 
--- Division and Zone values are the confirmed organizational values.
+-- Zone and Division values are the confirmed organizational values.
 insert into public.org_units(unit_type, code, name, parent_id, is_active)
-values ('division', 'KHULNA', 'Khulna', null, true)
+values ('zone', 'WEST', 'West', null, true)
 on conflict (unit_type, code) do update
 set name = excluded.name, is_active = true, updated_at = now();
 
 insert into public.org_units(unit_type, code, name, parent_id, is_active)
-select 'zone', 'WEST', 'West', d.id, true
-from public.org_units d
-where d.unit_type = 'division' and d.code = 'KHULNA'
+select 'division', 'KHULNA', 'Khulna', z.id, true
+from public.org_units z
+where z.unit_type = 'zone' and z.code = 'WEST'
 on conflict (unit_type, code) do update
 set name = excluded.name, parent_id = excluded.parent_id,
     is_active = true, updated_at = now();
 
 insert into public.org_units(unit_type, code, name, parent_id, is_active)
 select 'region', 'JASHORE', 'JASHORE', z.id, true
-from public.org_units z
-where z.unit_type = 'zone' and z.code = 'WEST'
+from public.org_units d
+where d.unit_type = 'division' and d.code = 'KHULNA'
 on conflict (unit_type, code) do update
 set name = excluded.name, parent_id = excluded.parent_id,
     is_active = true, updated_at = now();
@@ -148,4 +148,4 @@ set name = excluded.name, parent_id = excluded.parent_id,
     is_active = true, updated_at = now();
 
 comment on constraint org_units_root_parent_check on public.org_units is
-  'Division is the root; Zone → Region → ASM Area → DB Point → SO.';
+  'Zone is the root; Zone → Division → Region → ASM Area → DB Point → SO.';
