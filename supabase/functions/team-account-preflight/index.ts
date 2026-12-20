@@ -40,9 +40,12 @@ Deno.serve(async (req) => {
         .select("employee_id,full_name,designation,access_scope,zone,division,region,area,db_point,account_status")
         .order("employee_id", { ascending: true }),
       admin.from("user_profiles").select("user_id,employee_code,is_active"),
+      admin.from("user_scope_assignments").select("user_id,role,is_active,is_primary"),
     ]);
     if (directoryError) throw directoryError;
     if (profilesError) throw profilesError;
+    const { data: assignments, error: assignmentsError } = await admin.from("user_scope_assignments").select("user_id,role,is_active,is_primary");
+    if (assignmentsError) throw assignmentsError;
 
     const authUsers: Array<{ id: string; email?: string }> = [];
     for (let page = 1; page <= 20; page++) {
@@ -61,22 +64,29 @@ Deno.serve(async (req) => {
     }
     const authById = new Map(authUsers.map((user) => [user.id, user]));
     const authByEmail = new Map(authUsers.filter((user) => user.email).map((user) => [user.email!.toLowerCase(), user]));
+    const activeAssignmentByUser = new Map((assignments || []).filter(a => a.is_active && a.is_primary).map(a => [a.user_id, a]));
 
     const rows = (directory || []).map((member) => {
       const employeeId = String(member.employee_id || "").trim();
       const profile = profileByEmployee.get(employeeId.toLowerCase());
       const authUser = profile ? authById.get(profile.user_id) : authByEmail.get((employeeId + "@employee.self-monitoring-sheet.app").toLowerCase());
       const active = String(member.account_status || "").toLowerCase() === "active";
-      const designation = String(member.designation || "").trim().toUpperCase();
+      const designation = String(member.designation || "").trim().toUpperCase().replace(/[._-]+/g, " ").replace(/\\s+/g, " ");
       const missing: string[] = [];
       if (!employeeId) missing.push("Employee ID");
       if (!String(member.full_name || "").trim()) missing.push("Full Name");
       if (!designation) missing.push("Designation");
-      if (active && ["SO", "SALES OFFICER"].includes(designation)) {
-        if (!String(member.region || "").trim()) missing.push("Region");
-        if (!String(member.area || "").trim()) missing.push("Area");
-      }
+      const requiredByDesignation: Record<string, string[]> = {
+        "SO": ["zone","division","region","area","db_point"], "SALES OFFICER": ["zone","division","region","area","db_point"],
+        "ASI": ["zone","division","region","area"], "ASM": ["zone","division","region","area"],
+        "RSI": ["zone","division","region"], "RSM": ["zone","division","region"],
+        "SM": ["zone","division"], "SALES MANAGER": ["zone","division"], "DSM": ["zone","division"], "DIVISIONAL SALES MANAGER": ["zone","division"],
+        "AGM": ["zone"], "NSM": ["zone"], "ASSISTANT GENERAL MANAGER": ["zone"], "NATIONAL SALES MANAGER": ["zone"],
+      };
+      if (active) for (const field of requiredByDesignation[designation] || []) if (!String((member as Record<string, unknown>)[field] || "").trim()) missing.push(field.replace("_"," "));
+      const assignment = profile ? activeAssignmentByUser.get(profile.user_id) : undefined;
       const dbPointPending = active && ["SO", "SALES OFFICER"].includes(designation) && !String(member.db_point || "").trim();
+      const assignmentStatus = !active ? "Not Applicable" : assignment ? "Assigned" : "Missing Assignment";
       return {
         employee_id: employeeId,
         full_name: member.full_name,
@@ -85,7 +95,7 @@ Deno.serve(async (req) => {
         account_status: member.account_status,
         auth_status: authUser ? "Existing Auth Account" : "No Auth Account",
         profile_status: profile ? (profile.is_active ? "Active Profile" : "Inactive Profile") : "No Profile",
-        assignment_status: dbPointPending ? "Pending DB Point" : (active && ["SO", "SALES OFFICER"].includes(designation) ? "Assigned" : "Not Applicable"),
+        assignment_status: dbPointPending ? "Pending DB Point" : assignmentStatus,
         validation_status: missing.length ? "Needs Review" : (dbPointPending ? "Pending DB Point" : "Directory Ready"),
         validation_notes: missing.join(", "),
       };
