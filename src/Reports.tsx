@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useDisplayUnit, convertCartons, unitLabel } from './domain/displayUnit';
+import { useDisplayUnit, unitLabel } from './domain/displayUnit';
 import { getCentralSkuMaster } from './domain/skuMaster';
 import { BarChart3, CalendarDays, Download, FileDown, FileSpreadsheet, FileText, Search, ChevronDown, RefreshCw } from 'lucide-react';
 
@@ -17,7 +17,6 @@ export default function Reports(){
  const displayLabel = unitLabel(displayUnit);
   const [entries,setEntries]=useState<Entry[]>(readEntries);
  const [skuMaster,setSkuMaster]=useState(()=>getCentralSkuMaster());
- const qty = (cartons:number,skuCode:string) => convertCartons(cartons,skuMaster.find(s=>s.code===skuCode),displayUnit);
  const rowQty = (row:DetailRow,field:'order'|'ims') => displayUnit==='Value' ? (field==='order'?row.orderValue:row.imsValue) : displayUnit==='Piece' ? (field==='order'?row.orderPieces:row.imsPieces) : row[field];
  const [from,setFrom]=useState(()=>new Date().toLocaleDateString('en-CA').slice(0,8)+'01');
  const [to,setTo]=useState(()=>new Date().toLocaleDateString('en-CA'));
@@ -40,7 +39,7 @@ export default function Reports(){
  const bounce=totals.order-totals.ims;const bounceValue=totals.orderValue-totals.imsValue;const bouncePct=totals.order?bounce/totals.order*100:0;
  const reportRows=useMemo(()=>{
   if(reportType==='SKU Performance'){
-   const map=new Map<string,DetailRow>();rows.forEach(r=>{const k=r.skuCode;const x=map.get(k)||{...r,employee:'All Employees',employeeId:'',order:0,ims:0,orderValue:0,imsValue:0,orderPieces:0,imsPieces:0};x.order+=r.order;x.ims+=r.ims;x.orderValue+=r.orderValue;x.imsValue+=r.imsValue;x.orderPieces+=r.orderPieces;x.imsPieces+=r.imsPieces;x.orderPieces+=r.orderPieces;x.imsPieces+=r.imsPieces;map.set(k,x)});return [...map.values()].sort((a,b)=>b.ims-a.ims);
+   const map=new Map<string,DetailRow>();rows.forEach(r=>{const k=r.skuCode;const x=map.get(k)||{...r,employee:'All Employees',employeeId:'',order:0,ims:0,orderValue:0,imsValue:0,orderPieces:0,imsPieces:0};x.order+=r.order;x.ims+=r.ims;x.orderValue+=r.orderValue;x.imsValue+=r.imsValue;x.orderPieces+=r.orderPieces;x.imsPieces+=r.imsPieces;map.set(k,x)});return [...map.values()].sort((a,b)=>b.ims-a.ims);
   }
   if(reportType==='Employee Performance'){
    const map=new Map<string,DetailRow>();rows.forEach(r=>{const k=r.employeeId||r.employee;const x=map.get(k)||{...r,sku:'All SKUs',skuCode:'',order:0,ims:0,orderValue:0,imsValue:0,orderPieces:0,imsPieces:0};x.order+=r.order;x.ims+=r.ims;x.orderValue+=r.orderValue;x.imsValue+=r.imsValue;x.orderPieces+=r.orderPieces;x.imsPieces+=r.imsPieces;map.set(k,x)});return [...map.values()].sort((a,b)=>b.ims-a.ims);
