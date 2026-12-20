@@ -65,7 +65,7 @@ Deno.serve(async (req) => {
     const rows = (directory || []).map((member) => {
       const employeeId = String(member.employee_id || "").trim();
       const profile = profileByEmployee.get(employeeId.toLowerCase());
-      const authUser = profile ? authById.get(profile.user_id) : authByEmail.get(employeeId + "@employee.self-monitoring-sheet.app");
+      const authUser = profile ? authById.get(profile.user_id) : authByEmail.get((employeeId + "@employee.self-monitoring-sheet.app").toLowerCase());
       const active = String(member.account_status || "").toLowerCase() === "active";
       const designation = String(member.designation || "").trim().toUpperCase();
       const missing: string[] = [];
