@@ -8,6 +8,17 @@ create table if not exists public.sales_work_calendar (
   updated_at timestamptz not null default now()
 );
 
+create table if not exists public.sales_work_calendar_rules (
+  day_of_week integer primary key check(day_of_week between 0 and 6),
+  day_status text not null check(day_status in ('working_day','weekly_off')),
+  note text not null default '',
+  updated_by uuid references auth.users(id),
+  updated_at timestamptz not null default now()
+);
+-- Friday is the weekly off day by the confirmed operating example; admins can change the recurring rule.
+insert into public.sales_work_calendar_rules(day_of_week,day_status,note)
+values(5,'weekly_off','Weekly off') on conflict(day_of_week) do nothing;
+
 create table if not exists public.sales_entry_date_unlocks (
   id uuid primary key default gen_random_uuid(),
   report_date date not null,
@@ -135,7 +146,8 @@ returns date language sql stable security definer set search_path=public as $$
   select d::date
   from generate_series(p_report_date+1,p_report_date+31,interval '1 day') g(d)
   left join public.sales_work_calendar c on c.work_date=d::date
-  where coalesce(c.day_status,'working_day')='working_day'
+  left join public.sales_work_calendar_rules w on w.day_of_week=extract(dow from d)::integer
+  where coalesce(c.day_status,w.day_status,'working_day')='working_day'
   order by d limit 1;
 $$;
 
@@ -296,6 +308,21 @@ begin
     jsonb_build_object('day_status',p_status,'note',coalesce(p_note,'')));
 end $$;
 
+
+create or replace function public.sales_entry_admin_set_weekday_rule(p_day integer,p_status text,p_note text default '')
+returns void language plpgsql security definer set search_path=public as $
+begin
+  if not public.sales_entry_is_admin() then raise exception 'Admin permission required'; end if;
+  if p_day not between 0 and 6 then raise exception 'Weekday must be 0 (Sunday) through 6 (Saturday)'; end if;
+  if p_status not in ('working_day','weekly_off') then raise exception 'Invalid recurring weekday status'; end if;
+  insert into public.sales_work_calendar_rules(day_of_week,day_status,note,updated_by)
+  values(p_day,p_status,coalesce(p_note,''),auth.uid())
+  on conflict(day_of_week) do update set day_status=excluded.day_status,note=excluded.note,updated_by=auth.uid(),updated_at=now();
+  insert into public.audit_log(actor_user_id,entity_table,entity_id,action,new_data)
+  values(auth.uid(),'sales_work_calendar_rules',p_day::text,'weekly_rule_updated',
+    jsonb_build_object('day_status',p_status,'note',coalesce(p_note,'')));
+end $;
+
 create or replace function public.sales_entry_admin_set_date_unlock(
   p_date date,p_new_entry boolean,p_edit_existing boolean,p_reason text
 ) returns void language plpgsql security definer set search_path=public as $$
@@ -326,11 +353,14 @@ where r.status='approved';
 
 -- Read-only access through scoped policies; all writes must use the checked RPCs above.
 alter table public.sales_work_calendar enable row level security;
+alter table public.sales_work_calendar_rules enable row level security;
 alter table public.sales_entry_date_unlocks enable row level security;
 alter table public.sales_entry_reports enable row level security;
 alter table public.sales_entry_lines enable row level security;
 alter table public.sales_entry_workflow_events enable row level security;
 
+drop policy if exists "sales calendar rules readable to authenticated" on public.sales_work_calendar_rules;
+create policy "sales calendar rules readable to authenticated" on public.sales_work_calendar_rules for select to authenticated using (true);
 drop policy if exists "sales calendar readable to authenticated" on public.sales_work_calendar;
 create policy "sales calendar readable to authenticated" on public.sales_work_calendar for select to authenticated using (true);
 drop policy if exists "sales unlocks admin read" on public.sales_entry_date_unlocks;
@@ -347,9 +377,9 @@ create policy "sales events scoped read" on public.sales_entry_workflow_events f
 using (exists(select 1 from public.sales_entry_reports r where r.id=report_id and
   (public.sales_entry_can_act_for_so(r.so_unit_id) or public.sales_entry_is_admin())));
 
-revoke all on public.sales_work_calendar,public.sales_entry_date_unlocks,public.sales_entry_reports,
+revoke all on public.sales_work_calendar,public.sales_work_calendar_rules,public.sales_entry_date_unlocks,public.sales_entry_reports,
   public.sales_entry_lines,public.sales_entry_workflow_events from anon,authenticated;
-grant select on public.sales_work_calendar,public.sales_entry_reports,public.sales_entry_lines,
+grant select on public.sales_work_calendar,public.sales_work_calendar_rules,public.sales_entry_reports,public.sales_entry_lines,
   public.sales_entry_workflow_events to authenticated;
 grant select on public.sales_entry_date_unlocks to authenticated;
 
@@ -366,6 +396,7 @@ revoke all on function public.sales_entry_delete(uuid,text) from public,anon;
 revoke all on function public.sales_entry_admin_rollback(uuid,text) from public,anon;
 revoke all on function public.sales_entry_admin_set_calendar_day(date,text,text) from public,anon;
 revoke all on function public.sales_entry_admin_set_date_unlock(date,boolean,boolean,text) from public,anon;
+revoke all on function public.sales_entry_admin_set_weekday_rule(integer,text,text) from public,anon;
 grant execute on function public.sales_entry_can_act_for_so(uuid) to authenticated;
 grant execute on function public.sales_entry_is_admin() to authenticated;
 grant execute on function public.sales_entry_submit(uuid,date,jsonb,text) to authenticated;
@@ -375,6 +406,7 @@ grant execute on function public.sales_entry_delete(uuid,text) to authenticated;
 grant execute on function public.sales_entry_admin_rollback(uuid,text) to authenticated;
 grant execute on function public.sales_entry_admin_set_calendar_day(date,text,text) to authenticated;
 grant execute on function public.sales_entry_admin_set_date_unlock(date,boolean,boolean,text) to authenticated;
+grant execute on function public.sales_entry_admin_set_weekday_rule(integer,text,text) to authenticated;
 
 comment on view public.sales_entry_approved_report is 'National reporting source; exposes only approved Sales/Order/IMS report lines and obeys underlying row-level security.';\ncomment on table public.sales_entry_reports is 'One shared Sales/Order/IMS report per SO and reporting date. Only approved rows belong in National reporting.';
 comment on table public.sales_entry_workflow_events is 'Append-only workflow event history including actor identity, employee ID, role, timestamps and before/after snapshots.';
