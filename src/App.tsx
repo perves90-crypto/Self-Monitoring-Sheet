@@ -230,7 +230,21 @@ export default function App() {
       const { data: loginData, error } = await supabase.functions.invoke('employee-login', {
         body: { employeeId: value, password }
       });
-      if (error || !loginData?.session) throw new Error(loginData?.error || error?.message || 'Invalid Employee ID/Mobile Number or Password.');
+      if (error) {
+        let serverMessage = '';
+        const response = (error as { context?: unknown }).context;
+        if (response && typeof (response as Response).clone === 'function') {
+          try {
+            const payload = await (response as Response).clone().json();
+            if (typeof payload?.error === 'string') serverMessage = payload.error;
+            else if (typeof payload?.message === 'string') serverMessage = payload.message;
+          } catch { /* The response may not contain JSON. */ }
+        }
+        throw new Error(serverMessage || `Employee login request failed: ${error.message || 'Unknown server error'}`);
+      }
+      if (!loginData?.session) {
+        throw new Error(loginData?.error || 'The login service responded but did not return a session. Please check the employee-login function deployment and logs.');
+      }
       const { data: sessionData, error: sessionError } = await supabase.auth.setSession(loginData.session);
       if (sessionError || !sessionData.user) throw new Error('Could not establish a secure login session. Please try again.');
       data = { user: sessionData.user };
