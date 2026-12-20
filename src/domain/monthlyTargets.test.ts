@@ -46,7 +46,7 @@ describe('monthly target dashboard calculations',()=>{
     expect(result.elapsedWorkingDays).toBe(18);
     expect(result.remainingWorkingDays).toBe(12);
     expect(result.adt).toBeCloseTo(100/30);
-    expect(result.ads).toBeNull();
+    expect(result.ads).toBe(0);
     expect(result.rdt).toBe(9);
   });
 
