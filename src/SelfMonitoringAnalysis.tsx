@@ -4,6 +4,7 @@ import * as XLSX from 'xlsx';
 import { getCentralSkuMaster, type CentralSkuRecord } from './domain/skuMaster';
 import { readMonthlyTargets, readWorkCalendarStatuses, type MonthlyTargetRow } from './domain/monthlyTargets';
 import { readLocalOrderImsEntries, type LocalOrderImsEntry } from './domain/dashboardLocal';
+import { useDisplayUnit, convertCartons, unitLabel } from './domain/displayUnit';
 
 type Metric = 'Today Sales' | 'Cumulative Sales' | 'RDT' | 'Ach in%' | 'Landing in%';
 type Level = 'SO' | 'ASM' | 'RSM' | 'Zone Manager' | 'National';
@@ -41,7 +42,9 @@ export default function SelfMonitoringAnalysis() {
   const [reportDate, setReportDate] = useState(today());
   const [level, setLevel] = useState<Level>('SO');
   const [selectedOwner, setSelectedOwner] = useState('');
-  const [selectedUnit, setSelectedUnit] = useState('Carton');
+  const [selectedUnit] = useDisplayUnit();
+  const displayQty = (cartons:number, sku:CentralSkuRecord) => convertCartons(cartons, sku, selectedUnit);
+  const displayUnitLabel = unitLabel(selectedUnit);
   const [targets, setTargets] = useState<MonthlyTargetRow[]>(() => readMonthlyTargets());
   const [entries, setEntries] = useState<LocalOrderImsEntry[]>(() => readLocalOrderImsEntries());
   const [calendar, setCalendar] = useState(() => readWorkCalendarStatuses());
@@ -118,18 +121,20 @@ export default function SelfMonitoringAnalysis() {
   for (const entry of activeEntries) {
     const dateMap = dailySku.get(entry.date) || new Map<string, number>();
     for (const line of Array.isArray(entry.ims) ? entry.ims : []) {
-      dateMap.set(line.skuCode, (dateMap.get(line.skuCode) || 0) + Math.max(0, Number(line.cartons) || 0));
+      const sku = skus.find(item => item.code === line.skuCode);
+      const cartonEquivalent = Math.max(0, Number(line.cartons) || 0) + Math.max(0, Number((line as typeof line & {pieces?:number}).pieces) || 0) / Math.max(1, Number(sku?.piecesPerCarton) || 1);
+      dateMap.set(line.skuCode, (dateMap.get(line.skuCode) || 0) + cartonEquivalent);
     }
     dailySku.set(entry.date, dateMap);
   }
 
   const analysis = skuList.map(sku => {
-    const targetQty = targetBySku.get(sku.code) || 0;
+    const targetQty = displayQty(targetBySku.get(sku.code) || 0, sku);
     const adt = days.every(d => d.working || d.off) && days.some(d => d.working)
       ? targetQty / days.filter(d => d.working).length : null;
     let cumulative = 0;
     const values = days.map(d => {
-      const todayQty = d.date <= safeDate ? (dailySku.get(d.date)?.get(sku.code) || 0) : 0;
+      const todayQty = d.date <= safeDate ? displayQty(dailySku.get(d.date)?.get(sku.code) || 0, sku) : 0;
       cumulative += todayQty;
       const elapsedWorking = days.filter(x => x.working && x.date <= d.date).length;
       const remainingWorking = days.filter(x => x.working && x.date > d.date).length;
@@ -236,7 +241,7 @@ export default function SelfMonitoringAnalysis() {
     const groupedView = sheetView !== 'REGISTER';
     const groupLabel = sheetView === 'SUB CATEGORY' ? 'Sub Category' : 'Category';
     const rows: (string | number)[][] = groupedView
-      ? [[groupLabel, 'Assessment Status', 'Total SKU', 'Target', 'ADT', 'Analysis', ...days.map(d => d.off ? dateLabel(d.date) + ' - NO WORKING DAY' : dateLabel(d.date))]]
+      ? [[groupLabel, 'Assessment Status', 'Total SKU', ''Target (' + displayUnitLabel + ')', 'ADT (' + displayUnitLabel + ')', 'Analysis', ...days.map(d => d.off ? dateLabel(d.date) + ' - NO WORKING DAY' : dateLabel(d.date))]]
       : [['Category', 'Sub Category', 'SKU Name', 'Assessment Status', 'Target', 'ADT', 'Analysis', ...days.map(d => d.off ? dateLabel(d.date) + ' - NO WORKING DAY' : dateLabel(d.date))]];
     if (groupedView) for (const group of groupSkuSummary) METRICS.forEach(metric => rows.push([
       group.name, group.assessmentStatus, group.totalSku, group.targetQty, group.adt ?? '', metric,
@@ -266,7 +271,7 @@ export default function SelfMonitoringAnalysis() {
         <label>Report Date <input type="date" min={monthStart} max={monthEnd} value={safeDate} onChange={e => setReportDate(e.target.value)}/></label>
         <label>Level <select value={level} onChange={e => { setLevel(e.target.value as Level); setSelectedOwner(''); }}>{(['SO', 'ASM', 'RSM', 'Zone Manager', 'National'] as Level[]).map(x => <option key={x}>{x}</option>)}</select></label>
         <label>{level === 'National' ? 'Scope' : level + ' Name'} <select value={activeOwner} onChange={e => setSelectedOwner(e.target.value)}>{levelOptions.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
-        <label>Unit <select value={selectedUnit} onChange={e => setSelectedUnit(e.target.value)}><option>Carton</option><option>Piece</option></select></label>
+
         <div className="sma-menu"><button onClick={() => {setDownloadOpen(v => !v);setExportOpen(false)}}><Download size={11}/> Download</button>{downloadOpen && <div><button onClick={exportExcel}><FileSpreadsheet size={11}/> Excel File (.xlsx)</button><button onClick={() => {window.print();setDownloadOpen(false)}}><FileText size={11}/> PDF File</button></div>}</div>
         <div className="sma-menu"><button className="outline" onClick={() => {setExportOpen(v => !v);setDownloadOpen(false)}}>Export ▾</button>{exportOpen && <div><button onClick={exportExcel}><FileSpreadsheet size={11}/> Download Excel File (.xlsx)</button></div>}</div>
         <button className="sma-refresh" onClick={refresh}><RefreshCw size={11}/> Refresh</button>
@@ -281,9 +286,9 @@ export default function SelfMonitoringAnalysis() {
     </section>
 
     <section className="sma-kpis">
-      <article><span>TILL TOTAL ACH</span><strong>{fmt(totalSales)} Ctn</strong></article><article><span>ACHIEVEMENT %</span><strong>{pct(achievement)}</strong></article>
+      <article><span>TILL TOTAL ACH</span><strong>{fmt(totalSales)} {displayUnitLabel}</strong></article><article><span>ACHIEVEMENT %</span><strong>{pct(achievement)}</strong></article>
       <article><span>VARIANCE VS TIME %</span><strong>{pct(variance)}</strong></article><article><span>LANDING ACH %</span><strong>{calendarComplete ? pct(landingRate) : '—'}</strong></article>
-      <article><span>REMAINING TARGET</span><strong>{fmt(Math.max(totalTarget - totalSales, 0))} Ctn</strong></article>
+      <article><span>REMAINING TARGET</span><strong>{fmt(Math.max(totalTarget - totalSales, 0))} {displayUnitLabel}</strong></article>
     </section>
 
     <section className="sma-assessment-summary" aria-label="Assessment summary">
@@ -314,6 +319,6 @@ export default function SelfMonitoringAnalysis() {
         {assessedAnalysis.length === 0 && <div className="sma-empty">No active SKUs found in the central SKU register.</div>}
       </div>
     </section>
-    <p className="sma-note">The register displays up to 60 active SKUs. SO, ASM, RSM, Zone Manager and National views aggregate approved IMS and monthly SKU targets according to Team Management assignments. Off dates are highlighted red from the header through every SKU analysis row. ADT, RDT and Landing require a completed Work Calendar. Quantities are carton-based; Piece conversion will be enabled when pack conversion is configured.</p>
+    <p className="sma-note">The register displays up to 60 active SKUs. SO, ASM, RSM, Zone Manager and National views aggregate approved IMS and monthly SKU targets according to Team Management assignments. Off dates are highlighted red from the header through every SKU analysis row. ADT, RDT and Landing require a completed Work Calendar. Quantity display follows the global {selectedUnit} setting. Piece and Value conversions use each SKU's Pieces Per Carton and TP Rate.</p>
   </main>;
 }
