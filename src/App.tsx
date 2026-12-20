@@ -14,7 +14,7 @@ import { useDisplayUnit, convertCartons, unitLabel } from './domain/displayUnit'
 import { buildLocalDashboardSnapshot, readLocalOrderImsEntries } from './domain/dashboardLocal';
 import { getCentralSkuMaster } from './domain/skuMaster';
 import { buildMonthlyTargetPerformance, readMonthlyTargets, readWorkCalendarStatuses } from './domain/monthlyTargets';
-import { supabase, employeeLoginEmail, isPhoneIdentifier, normalizeBangladeshPhone } from './lib/supabase';
+import { supabase, isPhoneIdentifier, normalizeBangladeshPhone } from './lib/supabase';
 import {
   Activity, BarChart3, CalendarDays, ChevronDown, ClipboardList, ShieldCheck,
   Home, LogOut, MoreVertical, Package, Settings,
@@ -219,14 +219,27 @@ export default function App() {
   const login = async (identifier: string, password: string) => {
     if (!supabase) throw new Error('Authentication is not configured.');
     const value = identifier.trim();
-    const credentials = isPhoneIdentifier(value)
-      ? { phone: normalizeBangladeshPhone(value), password }
-      : { email: employeeLoginEmail(value), password };
-    const { data, error } = await supabase.auth.signInWithPassword(credentials);
-    if (error || !data.user) throw new Error('Invalid Employee ID/Mobile Number or Password.');
+    let data: { user: { id: string } | null };
+    if (isPhoneIdentifier(value)) {
+      const { data: signInData, error } = await supabase.auth.signInWithPassword({
+        phone: normalizeBangladeshPhone(value), password
+      });
+      if (error || !signInData.user) throw new Error('Invalid Employee ID/Mobile Number or Password.');
+      data = { user: signInData.user };
+    } else {
+      const { data: loginData, error } = await supabase.functions.invoke('employee-login', {
+        body: { employeeId: value, password }
+      });
+      if (error || !loginData?.session) throw new Error(loginData?.error || error?.message || 'Invalid Employee ID/Mobile Number or Password.');
+      const { data: sessionData, error: sessionError } = await supabase.auth.setSession(loginData.session);
+      if (sessionError || !sessionData.user) throw new Error('Could not establish a secure login session. Please try again.');
+      data = { user: sessionData.user };
+    }
+    const authenticatedUser = data.user;
+    if (!authenticatedUser) throw new Error('Invalid Employee ID/Mobile Number or Password.');
     const [{ data: profile, error: profileError }, { data: assignment, error: assignmentError }] = await Promise.all([
-      supabase.from('user_profiles').select('display_name,is_active').eq('user_id', data.user.id).maybeSingle(),
-      supabase.from('user_scope_assignments').select('role').eq('user_id', data.user.id).eq('is_active', true).eq('is_primary', true).maybeSingle()
+      supabase.from('user_profiles').select('display_name,is_active').eq('user_id', authenticatedUser.id).maybeSingle(),
+      supabase.from('user_scope_assignments').select('role').eq('user_id', authenticatedUser.id).eq('is_active', true).eq('is_primary', true).maybeSingle()
     ]);
     if (profileError || assignmentError || !profile || !profile.is_active || !assignment) {
       await supabase.auth.signOut();
