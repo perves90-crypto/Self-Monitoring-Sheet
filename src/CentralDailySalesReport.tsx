@@ -146,7 +146,13 @@ export default function CentralDailySalesReport() {
         setNotice('Report submitted to the shared Approval Inbox.');
       }
       cancelEdit(); await load();
-    } catch (e) { setError(e instanceof Error ? e.message : 'Could not save the Sales Entry.'); }
+    } catch (e) {
+      const failure = e as { message?: string; details?: string; hint?: string; code?: string };
+      const parts = [failure?.message, failure?.details, failure?.hint].filter((part): part is string => Boolean(part && part.trim()));
+      const diagnostic = parts.join(' — ');
+      setError(diagnostic || (failure?.code ? `Database error (${failure.code}).` : 'Could not save the Sales Entry. Please retry and contact Admin if the issue continues.'));
+      console.error('Sales Entry save failed:', e);
+    }
     finally { setSaving(false); }
   };
 
