@@ -108,3 +108,19 @@ describe('explicit work calendar', () => {
       .toThrow('Invalid calendar date');
   });
 });
+
+
+describe('reporting-cycle calendar boundaries', () => {
+  it('counts Working Days from the inclusive 25th cycle start and excludes marked Off Days', () => {
+    const start = new Date('2026-11-25T00:00:00.000Z');
+    const calendar: CalendarDay[] = Array.from({ length: 37 }, (_, index) => {
+      const date = new Date(start.getTime() + index * 86_400_000).toISOString().slice(0, 10);
+      return { date, status: date === '2026-11-28' || date === '2026-12-20' ? 'off' : 'working' };
+    });
+    expect(getReportingCycle('2026-12')).toEqual({
+      startDate: '2026-11-25',
+      endDate: '2026-12-31',
+    });
+    expect(countWorkingDays(calendar, '2026-11-25', '2026-12-31')).toBe(35);
+  });
+});
