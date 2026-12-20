@@ -235,9 +235,11 @@ export default function App() {
       if (sessionError || !sessionData.user) throw new Error('Could not establish a secure login session. Please try again.');
       data = { user: sessionData.user };
     }
+    const authenticatedUser = data.user;
+    if (!authenticatedUser) throw new Error('Invalid Employee ID/Mobile Number or Password.');
     const [{ data: profile, error: profileError }, { data: assignment, error: assignmentError }] = await Promise.all([
-      supabase.from('user_profiles').select('display_name,is_active').eq('user_id', data.user.id).maybeSingle(),
-      supabase.from('user_scope_assignments').select('role').eq('user_id', data.user.id).eq('is_active', true).eq('is_primary', true).maybeSingle()
+      supabase.from('user_profiles').select('display_name,is_active').eq('user_id', authenticatedUser.id).maybeSingle(),
+      supabase.from('user_scope_assignments').select('role').eq('user_id', authenticatedUser.id).eq('is_active', true).eq('is_primary', true).maybeSingle()
     ]);
     if (profileError || assignmentError || !profile || !profile.is_active || !assignment) {
       await supabase.auth.signOut();
