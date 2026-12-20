@@ -345,9 +345,9 @@ export default function App() {
       const day = index + 1;
       const date = periodMonth + '-' + String(day).padStart(2, '0');
       const row = byDate.get(date);
-      return { day, date, amount: row?.value ?? 0, cartons: row?.cartons ?? 0, status: statuses[date] };
+      return { day, date, amount: displayUnit === 'Value' ? (row?.value ?? 0) : displayUnit === 'Piece' ? (row?.pieces ?? 0) : (row?.cartons ?? 0), cartons: row?.cartons ?? 0, status: statuses[date] };
     }).filter(day => day.status === 'working');
-  }, [periodMonth, dashboardSnapshot, dashboardRevision]);
+  }, [periodMonth, dashboardSnapshot, dashboardRevision, displayUnit]);
   const chartMax = useMemo(() => Math.max(...chartDays.map(d => d.amount), 1), [chartDays]);
   const dashboardQty = (value:number|null) => value === null ? '—' : value.toLocaleString('en-US', { maximumFractionDigits: 2 });
   const dashboardSkus = getCentralSkuMaster();
@@ -449,7 +449,7 @@ export default function App() {
             <div className="section-title"><Activity size={17}/><h2>Daily Performance</h2></div>
             <span className="chart-period">{period}</span>
           </div>
-          <div className="chart-subtitle">Daily IMS Value (BDT) <span>· {dashboardSnapshot.recordCount} approved records</span></div>
+          <div className="chart-subtitle">Daily IMS {displayUnit === 'Value' ? 'Value (BDT)' : displayUnit === 'Piece' ? 'Pieces' : 'Cartons'} <span>· {dashboardSnapshot.recordCount} approved records</span></div>
           <div className="chart-area">
             <div className="y-axis"><span>25k</span><span>20k</span><span>15k</span><span>10k</span><span>5k</span><span>0</span></div>
             <div className="chart-scroll"><div className="bar-chart">
@@ -469,7 +469,7 @@ export default function App() {
           </article>
           <article className="sku-panel bottom-sku">
             <div className="sku-heading"><div><Trophy size={15}/><h2>BOTTOM 10 SKU</h2></div><button onClick={() => setPage('Reports')}>View All <span>→</span></button></div>
-            {dashboardSnapshot.bottomSku.map((item, i) => <div className="sku-row" key={item.code}><span className="sku-rank">{i + 1}</span><span className="sku-name">{item.name}</span><strong>{item.cartons.toLocaleString('en-US')} Ctn</strong></div>)}
+            {dashboardSnapshot.bottomSku.map((item, i) => <div className="sku-row" key={item.code}><span className="sku-rank">{i + 1}</span><span className="sku-name">{item.name}</span><strong>{(displayUnit === 'Value' ? item.value : displayUnit === 'Piece' ? item.pieces : item.cartons).toLocaleString('en-US')} {dashboardUnit}</strong></div>)}
           </article>
         </section>
         <footer className="dashboard-footer"><span>Self Monitoring Sheet</span><span>Dashboard Overview</span></footer>
