@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Download, FileSearch, Filter, LockKeyhole, ShieldCheck, SlidersHorizontal } from 'lucide-react';
+import ExportScopeFilters from './ExportScopeFilters';
+import { emptyExportScope, exportSingleSheetXlsx, filterExportRows, type ExportScopeSelection } from './domain/exportScope';
 
 type AuditEvent = {
   id: string; time: string; user: string; role: string; action: string;
@@ -27,22 +29,18 @@ export default function AuditTrail() {
   const [action, setAction] = useState('All Actions');
   const [module, setModule] = useState('All Modules');
   const [selected, setSelected] = useState<AuditEvent | null>(demoEvents[0]);
-  const rows = useMemo(() => demoEvents.filter(row =>
+  const [scope,setScope]=useState<ExportScopeSelection>(emptyExportScope);
+  const scopeRows=useMemo(()=>demoEvents.map(row=>{const parts=row.scope.split(' · ');const region=parts[0]?.replace(/ Region$/,'').replace(/ Zone$/,'')||'';const area=parts.length>1?parts[1]:'';const employeeId=row.role.split('·').pop()?.trim()||'';return {...row,region,area,employeeId}}),[]);
+  const rows = useMemo(() => filterExportRows(scopeRows.filter(row=>
     (action === 'All Actions' || row.action === action) &&
     (module === 'All Modules' || row.module === module) &&
     [row.id,row.user,row.role,row.record,row.scope,row.detail].join(' ').toLowerCase().includes(search.toLowerCase())
-  ), [search, action, module]);
+  ), [search, action, module]),scope), [scopeRows,search,action,module,scope]);
 
   const exportExcel = () => {
-    const headers = ['Audit ID','Date & Time','User','Role','Action','Module','Scope','Record','Previous Value','New Value','Change Details','Device ID','IMEI','Phone Model','Status'];
-    const values = rows.map(r => [r.id,r.time,r.user,r.role,r.action,r.module,r.scope,r.record,r.before,r.after,r.detail,r.deviceId ?? '',r.imei ?? '',r.phoneModel ?? '',r.status]);
-    const xmlEscape = (value: unknown) => String(value ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');
-    const rowXml = (cells: unknown[]) => '<Row>' + cells.map(cell => '<Cell><Data ss:Type="String">' + xmlEscape(cell) + '</Data></Cell>').join('') + '</Row>';
-    const workbook = '<?xml version="1.0"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Audit History"><Table>' + rowXml(headers) + values.map(rowXml).join('') + '</Table></Worksheet></Workbook>';
-    const blob = new Blob(['\\ufeff', workbook], { type: 'application/vnd.ms-excel;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a'); link.href = url; link.download = 'audit-history.xls'; link.click();
-    URL.revokeObjectURL(url);
+    const headers = ['Audit ID','Date & Time','User','Role','Region','Area','Action','Module','Scope','Record','Previous Value','New Value','Change Details','Device ID','IMEI','Phone Model','Status'];
+    const values = rows.map(r => [r.id,r.time,r.user,r.role,r.region,r.area,r.action,r.module,r.scope,r.record,r.before,r.after,r.detail,r.deviceId ?? '',r.imei ?? '',r.phoneModel ?? '',r.status]);
+    exportSingleSheetXlsx('audit-history.xlsx','Audit History',headers,values,{'Regions':scope.regions.join(', '),'Areas':scope.areas.join(', '),'SO / Employee IDs':scope.employees.join(', '),'Actions':action,'Modules':module});
   };
 
   return <main className="audit-page">
@@ -63,6 +61,7 @@ export default function AuditTrail() {
         <button className="audit-clear" onClick={()=>{setSearch('');setAction('All Actions');setModule('All Modules')}}><SlidersHorizontal size={13}/> Reset</button>
       </div>
     </section>
+    <ExportScopeFilters rows={scopeRows as any[]} value={scope} onChange={setScope} />
     <section className="audit-table-card">
       <div className="audit-table-top"><div><strong>Activity Records</strong><span>{rows.length} records shown · Sample preview data</span></div><span className="audit-readonly"><LockKeyhole size={11}/> READ ONLY</span></div>
       <div className="audit-table-wrap"><table className="audit-table"><thead><tr><th>Audit ID / Time</th><th>User</th><th>Action</th><th>Module</th><th>Record / Scope</th><th>Change Summary</th><th>Status</th></tr></thead><tbody>
