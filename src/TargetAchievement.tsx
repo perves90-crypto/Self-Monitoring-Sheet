@@ -87,7 +87,6 @@ export default function TargetAchievement(){
     const url=URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'}));
     const link=document.createElement('a');link.href=url;link.download='monthly-target-'+month+'.csv';link.click();URL.revokeObjectURL(url);setDownloadOpen(false);setExportOpen(false);
   };
-  const fmtRate=(value:number|null)=>value===null?'—':money(value);
 
   return <main className="secondary-page target-page mt-page">
     <section className="mt-toolbar">
