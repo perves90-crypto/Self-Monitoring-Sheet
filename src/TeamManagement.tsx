@@ -194,7 +194,7 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
        if(data?.error)throw new Error(String(data.error));
      }
      await persist([updated]);
-     if(m.status==='Active')await runAccountPreflight();
+     await runAccountPreflight();
    }catch(e){setNotice(e instanceof Error?e.message:'Unable to update account status.')}
    finally{setBusy(false)}
  };
