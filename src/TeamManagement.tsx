@@ -78,6 +78,7 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
  const [modal,setModal]=useState<'add'|'edit'|'view'|null>(null); const [draft,setDraft]=useState<Member>(empty); const [notice,setNotice]=useState('');
  const [importPreview,setImportPreview]=useState<Member[]|null>(null); const [skippedRows,setSkippedRows]=useState(0);
  const [preflight,setPreflight]=useState<PreflightResult|null>(null);
+ const [bulkProgress,setBulkProgress]=useState<{done:number;total:number}|null>(null);
  const fileRef=useRef<HTMLInputElement>(null);
  const accountIsReady=(employeeId:string)=>{
    const row=preflight?.rows.find(item=>item.employee_id.trim().toLowerCase()===employeeId.trim().toLowerCase());
@@ -140,6 +141,42 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
    }catch(e){
      setNotice(e instanceof Error?e.message:'Unable to create account.');
    }finally{setBusy(false)}
+ };
+ const runBulkAccountSetup=async()=>{
+   if(!supabase||!preflight)return;
+   const operational=/^(SO|SALES OFFICER|ASI|ASM|RSI|RSM|SM|SALES MANAGER|DSM|DIVISIONAL SALES MANAGER|AGM|NSM)$/i;
+   const candidates=preflight.rows.filter(row=>{
+     const member=members.find(m=>m.employeeId.trim().toLowerCase()===row.employee_id.trim().toLowerCase());
+     return !!member&&member.status==='Active'&&row.validation_status==='Directory Ready'&&
+       /^no auth account$/i.test(row.auth_status.trim())&&/^no profile$/i.test(row.profile_status.trim())&&
+       operational.test(row.designation.trim());
+   });
+   if(!candidates.length){setNotice('No eligible operational accounts found. Existing accounts, incomplete records and elevated system roles were skipped.');return}
+   if(!window.confirm('Create login accounts for '+candidates.length+' Directory Ready operational employees? Existing accounts and elevated Admin / MIS / IT / national roles will be skipped.'))return;
+   setBusy(true);setBulkProgress({done:0,total:candidates.length});setNotice('Bulk account setup started…');
+   let created=0;const failures:string[]=[];
+   try{
+     for(let i=0;i<candidates.length;i++){
+       const row=candidates[i];
+       try{
+         const {data,error}=await supabase.functions.invoke('team-create-account',{body:{employee_id:row.employee_id}});
+         if(error){
+           let detail=error.message;
+           const context=(error as {context?:Response}).context;
+           if(context&&typeof context.clone==='function'){
+             try{const raw=await context.clone().text();if(raw){const parsed=JSON.parse(raw) as {error?:string;message?:string};detail=parsed.error||parsed.message||raw}}catch{/* retain SDK message */}
+           }
+           throw new Error(detail);
+         }
+         if(data?.error)throw new Error(String(data.error));
+         created++;
+       }catch(e){failures.push(row.employee_id+' '+row.full_name+': '+(e instanceof Error?e.message:'Account creation failed'))}
+       setBulkProgress({done:i+1,total:candidates.length});
+       setNotice('Creating accounts… '+(i+1)+' / '+candidates.length+' checked.');
+     }
+     await runAccountPreflight();
+     setNotice('Bulk setup finished. Created: '+created+'. Failed: '+failures.length+'. Existing accounts, incomplete records and elevated roles were skipped.'+(failures.length?' Details: '+failures.slice(0,8).join(' | '):''));
+   }finally{setBulkProgress(null);setBusy(false)}
  };
  const refresh=async()=>{
    if(!supabase){setMembers(readLocalMembers());return}
@@ -237,13 +274,14 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
 
  if(!canManage)return <main className="secondary-page"><section className="team-panel"><h2>Team Management</h2><p>Admin access is required to view or modify the central employee directory.</p></section></main>;
  return <main className="secondary-page team-page">
-  <section className="team-head"><div><h2>Team Management</h2><p>Manage employee directory and organizational assignments</p></div><div className="team-row-actions"><input ref={fileRef} type="file" accept=".xlsx,.xls" hidden onChange={e=>void importWorkbook(e.target.files?.[0])}/><button className="team-export" disabled={busy} onClick={()=>fileRef.current?.click()}><Upload size={12}/> Import Excel</button><button className="team-export" disabled={busy} onClick={()=>void runAccountPreflight()}><ShieldCheck size={12}/> Account Preflight</button><button className="team-export" disabled={busy} onClick={()=>void refresh()}><RefreshCw size={12}/> Refresh</button><button className="team-primary" onClick={()=>open('add')}><Plus size={13}/> Add Member</button></div></section>
+  <section className="team-head"><div><h2>Team Management</h2><p>Manage employee directory and organizational assignments</p></div><div className="team-row-actions"><input ref={fileRef} type="file" accept=".xlsx,.xls" hidden onChange={e=>void importWorkbook(e.target.files?.[0])}/><button className="team-export" disabled={busy} onClick={()=>fileRef.current?.click()}><Upload size={12}/> Import Excel</button><button className="team-export" disabled={busy} onClick={()=>void runAccountPreflight()}><ShieldCheck size={12}/> Account Preflight</button>{preflight&&<button className="team-primary" disabled={busy||!!bulkProgress} onClick={()=>void runBulkAccountSetup()}><ShieldCheck size={12}/> {bulkProgress?`Creating ${bulkProgress.done}/${bulkProgress.total}`:"Bulk Account Setup"}</button>}<button className="team-export" disabled={busy} onClick={()=>void refresh()}><RefreshCw size={12}/> Refresh</button><button className="team-primary" onClick={()=>open('add')}><Plus size={13}/> Add Member</button></div></section>
   <section className="team-stats"><article><Users/><span>Total Members</span><strong>{members.length}</strong></article><article><UserCheck/><span>Active Members</span><strong>{active}</strong></article><article><UserX/><span>Inactive Members</span><strong>{members.length-active}</strong></article><article><Users/><span>Filtered Results</span><strong>{filtered.length}</strong></article><article><Users/><span>Pending DB Point</span><strong>{pendingDbPoint}</strong></article></section>
   <section className="team-panel"><div className="team-filters"><label className="team-search"><Search size={13}/><input placeholder="Search name, ID, area or DB point" value={query} onChange={e=>setQuery(e.target.value)}/></label><select value={role} onChange={e=>setRole(e.target.value)}><option>All Designations</option>{unique(members.map(m=>m.role)).map(x=><option key={x}>{x}</option>)}</select><select value={region} onChange={e=>setRegion(e.target.value)}><option>All Regions</option>{regions.map(x=><option key={x}>{x}</option>)}</select><select value={status} onChange={e=>setStatus(e.target.value)}><option>All Status</option><option>Active</option><option>Inactive</option></select><button className="team-export" onClick={exportCsv}><Download size={12}/> Export</button></div>
    <ExportScopeFilters rows={baseFiltered as any[]} value={scope} onChange={setScope}/>
    <div className="team-table-wrap"><table className="team-table"><thead><tr><th>Employee</th><th>Designation</th><th>Zone / Division</th><th>Region / Area</th><th>DB Point</th><th>Employee Status</th><th>Login Account</th><th>Actions</th></tr></thead><tbody>{filtered.map(m=><tr key={m.id||m.employeeId}><td><b>{m.name||m.employeeId}</b><small>ID: {m.employeeId}</small></td><td>{m.role||'—'}</td><td>{m.zone||'—'} / {m.division||'—'}</td><td>{m.region||'—'} / {m.area||'—'}</td><td>{m.dbPoint|| (m.status==='Active'&&m.role.trim().toUpperCase()==='SO'?<span className="team-status pending">Pending Assignment</span>:'—')}</td><td><span className={'team-status '+m.status.toLowerCase()}>{m.status}</span></td><td><span className={'team-status '+(accountIsReady(m.employeeId)?'active':'pending')} title={accountStatusLabel(m)}>{accountStatusLabel(m)}</span></td><td><div className="team-row-actions"><button title="View" onClick={()=>open('view',m)}><Eye size={13}/></button><button title="Edit assignment" onClick={()=>open('edit',m)}><Pencil size={13}/></button>{m.status==='Active'&&<button className="team-export" disabled={busy} title={accountIsReady(m.employeeId)?"Login account verified":"Login account not yet verified"} onClick={()=>void createEmployeeAccount(m)} style={{background:accountIsReady(m.employeeId)?"#15803d":"#b91c1c",borderColor:accountIsReady(m.employeeId)?"#15803d":"#b91c1c",color:"#fff"}}><ShieldCheck size={13}/> Create Login Account</button>}<button disabled={busy} title={m.status==='Active'?'Deactivate':'Activate'} onClick={()=>void toggle(m)}>{m.status==='Active'?<UserX size={13}/>:<UserCheck size={13}/>}</button></div></td></tr>)}</tbody></table>{loading&&<div className="team-empty">Loading central employee directory…</div>}{!loading&&filtered.length===0&&<div className="team-empty">No team members match the selected filters.</div>}</div>
    <div className="team-foot">Showing {filtered.length} of {members.length} members · {localPreview?'Local development preview':'Supabase Central Database'}</div>
   </section>
+  {bulkProgress&&<p className="team-foot" role="status">Bulk account setup: {bulkProgress.done} of {bulkProgress.total} processed. Keep this page open until it finishes.</p>}
   {notice&&<p className="team-foot" role="status">{notice}</p>}
   {preflight&&<div className="team-modal-backdrop" role="presentation" onClick={()=>setPreflight(null)}><section className="team-modal" role="dialog" aria-modal="true" aria-label="Account Preflight Results" onClick={e=>e.stopPropagation()} style={{width:'min(1100px,96vw)',maxWidth:'1100px'}}><header><h3>Account Preflight — Read Only</h3><button onClick={()=>setPreflight(null)}><X size={15}/></button></header><p>This report only checks existing Auth accounts and directory completeness. It does not create, change or delete any account.</p><div className="team-stats"><article><span>Directory Members</span><strong>{preflight.summary.directory_members??0}</strong></article><article><span>Existing Auth</span><strong>{preflight.summary.existing_auth_accounts??0}</strong></article><article><span>Missing Auth</span><strong>{preflight.summary.missing_auth_accounts??0}</strong></article><article><span>Pending DB Point</span><strong>{preflight.summary.pending_db_point??0}</strong></article><article><span>Needs Review</span><strong>{preflight.summary.needs_review??0}</strong></article><article><span>Directory Ready</span><strong>{preflight.summary.directory_ready??0}</strong></article></div><div className="team-table-wrap" style={{maxHeight:'55vh',overflow:'auto'}}><table className="team-table"><thead><tr><th>Employee ID</th><th>Full Name</th><th>Designation</th><th>Auth Account</th><th>Profile</th><th>Validation</th><th>Notes</th></tr></thead><tbody>{preflight.rows.map(row=><tr key={row.employee_id}><td>{row.employee_id}</td><td>{row.full_name}</td><td>{row.designation}</td><td>{row.auth_status}</td><td>{row.profile_status}</td><td>{row.validation_status}</td><td>{row.validation_notes||row.assignment_status}</td></tr>)}</tbody></table></div><footer><button className="team-primary" onClick={()=>setPreflight(null)}>Close Report</button></footer></section></div>}
   {importPreview&&<div className="team-modal-backdrop" role="presentation" onClick={()=>!busy&&setImportPreview(null)}><section className="team-modal" role="dialog" aria-modal="true" aria-label="Import preview" onClick={e=>e.stopPropagation()}><header><h3>Review Excel Import</h3><button onClick={()=>setImportPreview(null)}><X size={15}/></button></header><div className="team-stats"><article><span>Valid Records</span><strong>{importPreview.length}</strong></article><article><span>Skipped Rows</span><strong>{skippedRows}</strong></article><article><span>Missing Names</span><strong>{importPreview.filter(m=>!m.name).length}</strong></article></div><p>Existing Employee IDs will be updated. New Employee IDs will be added. Rows without Employee ID will be skipped. No existing directory records will be deleted.</p><footer><button className="team-cancel" disabled={busy} onClick={()=>setImportPreview(null)}>Cancel</button><button className="team-primary" disabled={busy} onClick={()=>void confirmImport()}>{busy?'Importing…':'Confirm Import'}</button></footer></section></div>}
