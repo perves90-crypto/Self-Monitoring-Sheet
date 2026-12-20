@@ -62,3 +62,35 @@ describe('monthly target dashboard calculations',()=>{
     expect(result.achievedCartons).toBe(20);
   });
 });
+
+
+describe('monthly target boundary cases', () => {
+  it('does not transfer historical IMS to a different SO after an SO reassignment', () => {
+    const result = buildMonthlyTargetPerformance(
+      [target('SO2', 'A', 100)],
+      [entry('Approved', '2026-12-10', 'SO1', [{ skuCode: 'A', cartons: 75 }])],
+      fullCalendar(),
+      '2026-12',
+      '2026-12-18',
+    );
+    expect(result.byTarget[0].soId).toBe('SO2');
+    expect(result.byTarget[0].achievedCartons).toBe(0);
+    expect(result.achievedCartons).toBe(0);
+    expect(result.balanceCartons).toBe(100);
+  });
+
+  it('returns null RDT when no Working Days remain and handles a zero target safely', () => {
+    const result = buildMonthlyTargetPerformance(
+      [target('SO1', 'A', 100), target('SO1', 'B', 0)],
+      [entry('Approved', '2026-12-31', 'SO1', [{ skuCode: 'A', cartons: 40 }, { skuCode: 'B', cartons: 10 }])],
+      fullCalendar(),
+      '2026-12',
+      '2026-12-31',
+    );
+    expect(result.remainingWorkingDays).toBe(0);
+    expect(result.rdt).toBeNull();
+    expect(result.byTarget.find(row => row.skuCode === 'B')?.achievementRate).toBe(0);
+    expect(result.byTarget.find(row => row.skuCode === 'B')?.rdt).toBeNull();
+    expect(result.balanceCartons).toBe(50);
+  });
+});
