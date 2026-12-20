@@ -314,6 +314,16 @@ begin
     to_jsonb(old_row),jsonb_build_object('new_entry_unlocked',p_new_entry,'edit_existing_unlocked',p_edit_existing,'reason',p_reason));
 end $$;
 
+-- National report source: approved records only. security_invoker preserves underlying RLS scope.
+create or replace view public.sales_entry_approved_report
+with (security_invoker = true) as
+select r.id as report_id,r.report_date,r.so_unit_id,r.entered_by,r.entered_at,r.entry_reason,
+       r.approved_by,r.approved_at,r.zone_unit_id,r.region_unit_id,r.area_unit_id,r.db_point_unit_id,
+       l.sku_id,l.order_qty,l.order_value,l.ims_qty,l.ims_value
+from public.sales_entry_reports r
+join public.sales_entry_lines l on l.report_id=r.id
+where r.status='approved';
+
 -- Read-only access through scoped policies; all writes must use the checked RPCs above.
 alter table public.sales_work_calendar enable row level security;
 alter table public.sales_entry_date_unlocks enable row level security;
@@ -366,7 +376,7 @@ grant execute on function public.sales_entry_admin_rollback(uuid,text) to authen
 grant execute on function public.sales_entry_admin_set_calendar_day(date,text,text) to authenticated;
 grant execute on function public.sales_entry_admin_set_date_unlock(date,boolean,boolean,text) to authenticated;
 
-comment on table public.sales_entry_reports is 'One shared Sales/Order/IMS report per SO and reporting date. Only approved rows belong in National reporting.';
+comment on view public.sales_entry_approved_report is 'National reporting source; exposes only approved Sales/Order/IMS report lines and obeys underlying row-level security.';\ncomment on table public.sales_entry_reports is 'One shared Sales/Order/IMS report per SO and reporting date. Only approved rows belong in National reporting.';
 comment on table public.sales_entry_workflow_events is 'Append-only workflow event history including actor identity, employee ID, role, timestamps and before/after snapshots.';
 comment on function public.sales_entry_approve(uuid,text) is 'Atomic single approval by either the assigned ASM or RSM; row lock prevents duplicate approvals.';
 comment on function public.sales_entry_admin_rollback(uuid,text) is 'Admin-only rollback from Approved to Pending Correction; preserves history and removes report from approved-only reporting.';
