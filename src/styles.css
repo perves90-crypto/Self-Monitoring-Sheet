@@ -1089,3 +1089,11 @@
   hyphens: none !important;
   line-height: 1.25;
 }
+
+
+/* Central IMS register: prior Order quantities are carried forward as locked fields. */
+.oe-ims-register{overflow-x:auto}
+.oe-ims-register .oe-line{min-width:680px;grid-template-columns:60px minmax(120px,1.5fr) repeat(4,minmax(68px,.7fr)) minmax(88px,.85fr);gap:5px}
+.oe-ims-register .oe-line-head{white-space:nowrap}
+.oe-locked-qty{display:block;min-width:0;padding:6px 5px;border:1px solid #d9e0e7;border-radius:4px;background:#f0f3f6;color:#596779;text-align:right;font:inherit;font-weight:600}
+@media(max-width:760px){.oe-ims-register{max-width:100%;overflow-x:auto}.oe-ims-register .oe-line{min-width:680px}.oe-locked-qty{padding:5px 4px}}
