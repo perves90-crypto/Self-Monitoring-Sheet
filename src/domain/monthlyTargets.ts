@@ -106,11 +106,8 @@ export function buildMonthlyTargetPerformance(
   let calendarComplete = true;
   for (let day = 1; day <= daysInMonth; day++) {
     const date = isoDate(year, monthNumber, day);
-    const status = calendar[date];
-    if (status !== 'working' && status !== 'off') {
-      calendarComplete = false;
-      continue;
-    }
+    // Unlisted dates are working days by policy; only explicitly marked off dates are skipped.
+    const status = calendar[date] || 'working';
     if (status === 'working') {
       totalWorkingDays += 1;
       if (date <= reportDate) elapsedWorkingDays += 1;
