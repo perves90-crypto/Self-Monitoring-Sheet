@@ -1,6 +1,6 @@
 import type { CentralSkuRecord } from './skuMaster';
 
-export interface LocalOrderImsLine { skuCode: string; cartons: number }
+export interface LocalOrderImsLine { skuCode: string; cartons: number; pieces?: number }
 export interface LocalOrderImsEntry {
   id: string; date: string; employeeId: string; employeeName: string;
   order: LocalOrderImsLine[]; ims: LocalOrderImsLine[];
@@ -27,7 +27,7 @@ export const ORDER_IMS_STORAGE_KEY = 'sms-order-ims-entries-v1';
 function safeLines(lines: LocalOrderImsLine[] | undefined): LocalOrderImsLine[] {
   if (!Array.isArray(lines)) return [];
   return lines.filter(line => line && typeof line.skuCode === 'string')
-    .map(line => ({ skuCode: line.skuCode, cartons: Number.isFinite(Number(line.cartons)) ? Math.max(0, Number(line.cartons)) : 0 }));
+    .map(line => ({ skuCode: line.skuCode, cartons: Number.isFinite(Number(line.cartons)) ? Math.max(0, Number(line.cartons)) : 0, pieces: Number.isFinite(Number(line.pieces)) ? Math.max(0, Number(line.pieces)) : 0 }));
 }
 
 /** Aggregate only approved local entries for the selected calendar month. */
@@ -46,6 +46,7 @@ export function buildLocalDashboardSnapshot(
   const daily = new Map<string, number>();
   const dailyValues = new Map<string, number>();
   const skuTotals = new Map<string, number>();
+  const skuPieceTotals = new Map<string, number>();
   let orderCartons = 0;
   let imsCartons = 0;
   let orderValue = 0;
@@ -60,18 +61,25 @@ export function buildLocalDashboardSnapshot(
   ]));
   for (const entry of relevant) {
     for (const line of safeLines(entry.order)) {
-      orderCartons += line.cartons;
-      orderPieces += line.cartons * (pieceByCode.get(line.skuCode) ?? 0);
-      orderValue += line.cartons * (priceByCode.get(line.skuCode) ?? 0);
+      const ppc = pieceByCode.get(line.skuCode) ?? 0;
+      const pieces = line.cartons * ppc + (line.pieces ?? 0);
+      const cartonEquivalent = ppc > 0 ? pieces / ppc : line.cartons;
+      orderCartons += cartonEquivalent;
+      orderPieces += pieces;
+      orderValue += cartonEquivalent * (priceByCode.get(line.skuCode) ?? 0);
     }
     for (const line of safeLines(entry.ims)) {
-      imsCartons += line.cartons;
-      imsPieces += line.cartons * (pieceByCode.get(line.skuCode) ?? 0);
-      const lineValue = line.cartons * (priceByCode.get(line.skuCode) ?? 0);
+      const ppc = pieceByCode.get(line.skuCode) ?? 0;
+      const pieces = line.cartons * ppc + (line.pieces ?? 0);
+      const cartonEquivalent = ppc > 0 ? pieces / ppc : line.cartons;
+      imsCartons += cartonEquivalent;
+      imsPieces += pieces;
+      const lineValue = cartonEquivalent * (priceByCode.get(line.skuCode) ?? 0);
       imsValue += lineValue;
       dailyValues.set(entry.date, (dailyValues.get(entry.date) ?? 0) + lineValue);
-      daily.set(entry.date, (daily.get(entry.date) ?? 0) + line.cartons);
-      skuTotals.set(line.skuCode, (skuTotals.get(line.skuCode) ?? 0) + line.cartons);
+      daily.set(entry.date, (daily.get(entry.date) ?? 0) + cartonEquivalent);
+      skuTotals.set(line.skuCode, (skuTotals.get(line.skuCode) ?? 0) + cartonEquivalent);
+      skuPieceTotals.set(line.skuCode, (skuPieceTotals.get(line.skuCode) ?? 0) + pieces);
     }
   }
   const activeSkus = skuMaster.filter(sku => sku.active);
@@ -84,7 +92,7 @@ export function buildLocalDashboardSnapshot(
     code: sku.code,
     name: sku.name,
     cartons: skuTotals.get(sku.code) ?? 0,
-    pieces: (skuTotals.get(sku.code) ?? 0) * (pieceByCode.get(sku.code) ?? 0),
+    pieces: skuPieceTotals.get(sku.code) ?? 0,
     value: (skuTotals.get(sku.code) ?? 0) * (priceByCode.get(sku.code) ?? 0),
   })).sort((a, b) => b.cartons - a.cartons || a.name.localeCompare(b.name));
   const nonExecutionCartons = Math.max(0, orderCartons - imsCartons);
