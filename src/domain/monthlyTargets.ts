@@ -1,5 +1,6 @@
 import type { LocalOrderImsEntry } from './dashboardLocal';
 import type { CalendarStatus } from './calculations';
+import { getCentralSkuMaster } from './skuMaster';
 
 export interface MonthlyTargetRow {
   id: string;
@@ -72,12 +73,17 @@ export function buildMonthlyTargetPerformance(
 
   const monthTargets = targets.filter(row => row.month === month);
   const achievedBySoSku = new Map<string, number>();
+  const piecesPerCarton = new Map(getCentralSkuMaster().map(sku => [sku.code, Number(sku.piecesPerCarton) || 0]));
   for (const entry of entries) {
     if (entry.date < monthStart || entry.date > reportDate) continue;
     if (!['Approved', 'Approved by RSM', 'Approved by ASM'].includes(entry.status)) continue;
     for (const line of Array.isArray(entry.ims) ? entry.ims : []) {
       const key = entry.employeeId.trim() + '|' + line.skuCode;
-      achievedBySoSku.set(key, (achievedBySoSku.get(key) ?? 0) + Math.max(0, Number(line.cartons) || 0));
+      const ppc = piecesPerCarton.get(line.skuCode) || 0;
+      const cartons = Math.max(0, Number(line.cartons) || 0);
+      const pieces = Math.max(0, Number((line as typeof line & { pieces?: number }).pieces) || 0);
+      const quantity = ppc > 0 ? cartons + pieces / ppc : cartons;
+      achievedBySoSku.set(key, (achievedBySoSku.get(key) ?? 0) + quantity);
     }
   }
 
