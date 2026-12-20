@@ -241,7 +241,7 @@ export default function SelfMonitoringAnalysis() {
     const groupedView = sheetView !== 'REGISTER';
     const groupLabel = sheetView === 'SUB CATEGORY' ? 'Sub Category' : 'Category';
     const rows: (string | number)[][] = groupedView
-      ? [[groupLabel, 'Assessment Status', 'Total SKU', ''Target (' + displayUnitLabel + ')', 'ADT (' + displayUnitLabel + ')', 'Analysis', ...days.map(d => d.off ? dateLabel(d.date) + ' - NO WORKING DAY' : dateLabel(d.date))]]
+      ? [[groupLabel, 'Assessment Status', 'Total SKU', 'Target (' + displayUnitLabel + ')', 'ADT (' + displayUnitLabel + ')', 'Analysis', ...days.map(d => d.off ? dateLabel(d.date) + ' - NO WORKING DAY' : dateLabel(d.date))]]
       : [['Category', 'Sub Category', 'SKU Name', 'Assessment Status', 'Target', 'ADT', 'Analysis', ...days.map(d => d.off ? dateLabel(d.date) + ' - NO WORKING DAY' : dateLabel(d.date))]];
     if (groupedView) for (const group of groupSkuSummary) METRICS.forEach(metric => rows.push([
       group.name, group.assessmentStatus, group.totalSku, group.targetQty, group.adt ?? '', metric,
