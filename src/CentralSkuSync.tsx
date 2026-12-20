@@ -32,11 +32,16 @@ export default function CentralSkuSync() {
         }
         return;
       }
-      const { data, error: rpcError } = await supabase.rpc('sales_entry_is_admin');
-      if (!alive) return;
-      if (rpcError) setError(rpcError.message);
-      setIsAdmin(data === true);
-      setChecking(false);
+      try {
+        const { data, error: rpcError } = await supabase.rpc('sales_entry_is_admin');
+        if (!alive) return;
+        if (rpcError) setError(rpcError.message);
+        setIsAdmin(data === true);
+      } catch (err) {
+        if (alive) setError(err instanceof Error ? err.message : 'Unable to verify Admin access.');
+      } finally {
+        if (alive) setChecking(false);
+      }
     };
     void checkAdmin();
     return () => { alive = false; };
@@ -76,10 +81,15 @@ export default function CentralSkuSync() {
 
       const syncedCount = Number(data) || payload.length;
       const activeCount = payload.filter(sku => sku.is_active).length;
+      const { count, error: verifyError } = await supabase
+        .from('sku_items')
+        .select('id', { count: 'exact', head: true })
+        .eq('is_active', true);
+      if (verifyError) throw verifyError;
       const timestamp = new Date().toISOString();
       localStorage.setItem(LAST_SYNC_KEY, timestamp);
       setLastSynced(timestamp);
-      setMessage(`Successfully synced ${syncedCount} SKU records. ${activeCount} active SKUs are now available to Order & IMS Entry. Stock balances were not changed.`);
+      setMessage(`Synced ${syncedCount} SKU records. Supabase now confirms ${count ?? activeCount} active SKUs for Order & IMS Entry. Stock balances were not changed.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'SKU Master sync failed.');
     } finally {
@@ -87,7 +97,7 @@ export default function CentralSkuSync() {
     }
   };
 
-  if (checking || !isAdmin) return null;
+  if (checking || (!isAdmin && !error)) return null;
 
   return (
     <section style={{display:'flex',flexWrap:'wrap',alignItems:'center',gap:10,marginBottom:12,padding:'10px 12px',border:'1px solid #cbd5e1',borderRadius:8,background:'#f8fafc'}}>
