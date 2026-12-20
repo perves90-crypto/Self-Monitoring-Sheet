@@ -372,16 +372,16 @@ export default function App() {
           <div className="brand-symbol"><TrendingUp size={22} strokeWidth={2.4} /></div>
           <div className="brand-copy"><h1>{page}</h1><span>{accountName} · {accountRole.replace(/_/g, " ")}{!supabase ? ' · LOCAL PREVIEW ONLY' : ''}</span></div>
         </div>
+        <label className="global-unit-control header-unit-center">DISPLAY UNIT <select aria-label="Global display unit" value={displayUnit} onChange={e => setDisplayUnit(e.target.value as 'Carton' | 'Piece' | 'Value')}><option value="Carton">Carton</option><option value="Piece">Piece</option><option value="Value">Value</option></select></label>
         <div className="header-right">
-          <div className="page-navigation">
-            <button type="button" className="page-back-button" onClick={goBackOnePage} disabled={pageStack.length <= 1 && page === 'Dashboard'} aria-label="Back to previous page">‹ Back</button>
-            <button type="button" className="page-exit-button" onClick={requestExit}>Exit</button>
-          </div>
-          <label className="global-unit-control" style={{display:'flex',alignItems:'center',gap:4,fontSize:8,fontWeight:700,whiteSpace:'nowrap'}}>DISPLAY UNIT <select aria-label="Global display unit" style={{fontSize:9,padding:'4px',maxWidth:76}} value={displayUnit} onChange={e => setDisplayUnit(e.target.value as 'Carton' | 'Piece' | 'Value')}><option value="Carton">Carton</option><option value="Piece">Piece</option><option value="Value">Value</option></select></label>
-          <div className="time-block">
+          {isDashboard && <div className="time-block" aria-label="Daily timer">
             <span className="time-label">TODAY TIME</span>
             <strong>{formatTime(now)}</strong>
             <span className="usage-label">TODAY USAGE <b>{formatDuration(usage)}</b></span>
+          </div>}
+          <div className="page-navigation">
+            <button type="button" className="page-back-button" onClick={goBackOnePage} disabled={pageStack.length <= 1 && page === 'Dashboard'} aria-label="Back to previous page">‹ Back</button>
+            <button type="button" className="page-exit-button" onClick={requestExit}>Exit</button>
           </div>
           <div className="menu-anchor">
             <button className="menu-trigger" aria-label="Open main menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(v => !v)}><MoreVertical size={19}/></button>
