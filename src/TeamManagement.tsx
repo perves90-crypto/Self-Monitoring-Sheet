@@ -103,7 +103,36 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
    }catch(e){setNotice(e instanceof Error?e.message:'Unable to run Account Preflight.')}
    finally{setBusy(false)}
  };
- const createEmployeeAccount=async(member:Member)=>{if(!supabase)return;if(!window.confirm('Create account for '+member.employeeId+'?'))return;setBusy(true);setNotice('');try{const {data,error}=await supabase.functions.invoke('team-create-account',{body:{employee_id:member.employeeId}});if(error)throw new Error(error.message);if(data?.error)throw new Error(String(data.error));setNotice(data?.message||'Account created.');await runAccountPreflight()}catch(e){setNotice(e instanceof Error?e.message:'Unable to create account.')}finally{setBusy(false)}};
+ const createEmployeeAccount=async(member:Member)=>{
+   if(!supabase)return;
+   if(!window.confirm('Create account for '+member.employeeId+'?'))return;
+   setBusy(true);setNotice('');
+   try{
+     const {data,error}=await supabase.functions.invoke('team-create-account',{body:{employee_id:member.employeeId}});
+     if(error){
+       let detail='';
+       const context=(error as {context?:Response}).context;
+       if(context&&typeof context.clone==='function'){
+         try{
+           const raw=await context.clone().text();
+           if(raw){
+             try{
+               const parsed=JSON.parse(raw) as {error?:string;message?:string;details?:string};
+               detail=parsed.error||parsed.message||parsed.details||raw;
+             }catch{detail=raw}
+           }
+         }catch{/* Keep the SDK error when the response body is unavailable. */}
+       }
+       const status=context?.status? ' (HTTP '+context.status+')':'';
+       throw new Error((detail||error.message||'Account creation failed')+status);
+     }
+     if(data?.error)throw new Error(String(data.error));
+     setNotice(data?.message||'Account created.');
+     await runAccountPreflight();
+   }catch(e){
+     setNotice(e instanceof Error?e.message:'Unable to create account.');
+   }finally{setBusy(false)}
+ };
  const refresh=async()=>{
    if(!supabase){setMembers(readLocalMembers());return}
    setLoading(true);
