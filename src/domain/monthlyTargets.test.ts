@@ -37,14 +37,17 @@ describe('monthly target dashboard calculations',()=>{
     expect(result.rdt).toBe(20);
   });
 
-  it('keeps daily-rate KPIs unavailable when any calendar date is unset',()=>{
+  it('treats unlisted calendar dates as working days',()=>{
     const calendar=fullCalendar();
     delete calendar['2026-12-31'];
     const result=buildMonthlyTargetPerformance([target('SO1','A',100)],[],calendar,'2026-12','2026-12-18');
-    expect(result.calendarComplete).toBe(false);
-    expect(result.adt).toBeNull();
-    expect(result.ads).toBeNull();
-    expect(result.rdt).toBeNull();
+    expect(result.calendarComplete).toBe(true);
+    expect(result.totalWorkingDays).toBe(30);
+    expect(result.elapsedWorkingDays).toBe(18);
+    expect(result.remainingWorkingDays).toBe(12);
+    expect(result.adt).toBeCloseTo(100/30);
+    expect(result.ads).toBe(0);
+    expect(result.rdt).toBe(9);
   });
 
   it('counts only approved IMS through the selected report date',()=>{
