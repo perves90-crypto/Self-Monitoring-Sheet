@@ -40,7 +40,6 @@ Deno.serve(async (req) => {
         .select("employee_id,full_name,designation,access_scope,zone,division,region,area,db_point,account_status")
         .order("employee_id", { ascending: true }),
       admin.from("user_profiles").select("user_id,employee_code,is_active"),
-      admin.from("user_scope_assignments").select("user_id,role,is_active,is_primary"),
     ]);
     if (directoryError) throw directoryError;
     if (profilesError) throw profilesError;
