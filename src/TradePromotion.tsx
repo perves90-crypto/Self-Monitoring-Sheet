@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Plus, Save } from 'lucide-react';
 import { getCentralSkuMaster } from './domain/skuMaster';
+import { useDisplayUnit, convertCartons, unitLabel } from './domain/displayUnit';
 
 type Offer={id:string;skuCode:string;buyQty:number;freeQty:number;startDate:string;endDate:string;scopeSoId:string;active:boolean;createdAt:string};
 type Activation={id:string;offerId:string;soId:string;dbCode:string;active:boolean;activatedAt:string;deactivatedAt?:string};
@@ -12,6 +13,9 @@ const money=(n:number)=>n.toLocaleString('en-US',{minimumFractionDigits:2,maximu
 const today=()=>new Date().toLocaleDateString('en-CA');
 
 export default function TradePromotion({role,accountName}:{role:string;accountName:string}){
+ const [displayUnit] = useDisplayUnit();
+ const displayLabel = unitLabel(displayUnit);
+ const showQty = (quantity:number,skuCode:string) => convertCartons(quantity,skus.find(s=>s.code===skuCode),displayUnit);
  const admin=role.toLowerCase().includes('admin');
  const skus=useMemo(()=>getCentralSkuMaster().filter(s=>s.active),[]);
  const [offers,setOffers]=useState<Offer[]>(()=>read(OFFER_KEY,[]));
@@ -94,7 +98,7 @@ export default function TradePromotion({role,accountName}:{role:string;accountNa
     <div className="tp-head"><b>Total Lifting Value: ৳{money(filteredSkus.reduce((n,s)=>{const q=Number(qty[s.code]||0),o=activeFor(s.code),r=fmtRate(s),free=o?Math.floor(q/(o.buyQty+o.freeQty))*o.freeQty:0;return n+(q-free)*r},0))}</b><button className="tp-btn primary" onClick={saveLifting}><Save size={11}/> Save Lifting</button></div>
    </section>}
    {message&&<div className="tp-message" role="status" style={{background:message.startsWith('Successfully!')?'#dcfce7':'#fff1f2',color:message.startsWith('Successfully!')?'#166534':'#9f1239',border:'1px solid '+(message.startsWith('Successfully!')?'#86efac':'#fecdd3'),padding:'10px 12px',fontWeight:700,display:'flex',alignItems:'center',gap:8}}>{message.startsWith('Successfully!')&&<span aria-hidden="true" style={{display:'inline-flex',alignItems:'center',justifyContent:'center',width:22,height:22,borderRadius:'50%',background:'#16a34a',color:'#fff',fontSize:15,fontWeight:900}}>✓</span>}{message}</div>}
-   {tab==='Promotion History'&&<section className="tp-panel"><b>Promotion & Lifting History</b><div className="tp-table-wrap"><table className="tp-table"><thead><tr><th>Date</th><th>DB Point</th><th>SO ID</th><th>SKU</th><th>Total Ctn</th><th>Paid</th><th>Free</th><th>Effective Rate</th><th>Value</th></tr></thead><tbody>{liftings.map(r=><tr key={r.id}><td>{r.date}</td><td>{r.dbCode}</td><td>{r.soId}</td><td>{r.skuCode}</td><td>{r.quantity}</td><td>{r.paidQty}</td><td>{r.freeQty}</td><td>{money(r.effectiveRate)}</td><td>{money(r.totalValue)}</td></tr>)}</tbody></table>{liftings.length===0&&<div className="tp-muted">No lifting records saved on this device.</div>}</div><b>DB Point Lifting Value History</b><div className="tp-table-wrap"><table className="tp-table"><thead><tr><th>DB Point</th><th>SKU</th><th>Stock Ctn</th><th>IMS Sales Value (BDT)</th><th>Lifting Value (Historical BDT)</th></tr></thead><tbody>{stocks.map(r=><tr key={r.dbCode+'-'+r.skuCode}><td>{r.dbCode}</td><td>{r.skuCode}</td><td>{r.quantity}</td><td>{money(Number(r.salesOutValue||0))}</td><td>{money(Number(r.stockValue||0))}</td></tr>)}</tbody></table></div></section>}
+   {tab==='Promotion History'&&<section className="tp-panel"><b>Promotion & Lifting History</b><div className="tp-table-wrap"><table className="tp-table"><thead><tr><th>Date</th><th>DB Point</th><th>SO ID</th><th>SKU</th><th>Total {displayLabel}</th><th>Paid {displayLabel}</th><th>Free {displayLabel}</th><th>Effective Rate</th><th>Value</th></tr></thead><tbody>{liftings.map(r=><tr key={r.id}><td>{r.date}</td><td>{r.dbCode}</td><td>{r.soId}</td><td>{r.skuCode}</td><td>{showQty(r.quantity,r.skuCode)}</td><td>{showQty(r.paidQty,r.skuCode)}</td><td>{showQty(r.freeQty,r.skuCode)}</td><td>{money(r.effectiveRate)}</td><td>{money(r.totalValue)}</td></tr>)}</tbody></table>{liftings.length===0&&<div className="tp-muted">No lifting records saved on this device.</div>}</div><b>DB Point Lifting Value History</b><div className="tp-table-wrap"><table className="tp-table"><thead><tr><th>DB Point</th><th>SKU</th><th>Stock {displayLabel}</th><th>IMS Sales Value (BDT)</th><th>Lifting Value (Historical BDT)</th></tr></thead><tbody>{stocks.map(r=><tr key={r.dbCode+'-'+r.skuCode}><td>{r.dbCode}</td><td>{r.skuCode}</td><td>{showQty(r.quantity,r.skuCode)}</td><td>{money(Number(r.salesOutValue||0))}</td><td>{money(Number(r.stockValue||0))}</td></tr>)}</tbody></table></div></section>}
   </div>
  </main>
 }
