@@ -99,7 +99,7 @@ directory_areas as (
 ),
 area_rows as (
   select
-    'JASHORE-' || upper(regexp_replace(area_name, '[^A-Za-z0-9]+', '-', 'g')) as area_code,
+    'JASHORE-' || upper(coalesce(nullif(regexp_replace(area_name, '[^A-Za-z0-9]+', '-', 'g'), ''), 'AREA')) || '-' || upper(substr(md5(lower(trim(area_name))), 1, 8)) as area_code,
     area_name
   from directory_areas
 )
@@ -137,7 +137,7 @@ area_lookup as (
 insert into public.org_units(unit_type, code, name, parent_id, is_active)
 select
   'db_point',
-  a.area_code || '-' || upper(regexp_replace(d.db_point_name, '[^A-Za-z0-9]+', '-', 'g')),
+  a.area_code || '-' || upper(coalesce(nullif(regexp_replace(d.db_point_name, '[^A-Za-z0-9]+', '-', 'g'), ''), 'DB')) || '-' || upper(substr(md5(lower(trim(d.db_point_name))), 1, 8)),
   d.db_point_name,
   a.area_id,
   true
