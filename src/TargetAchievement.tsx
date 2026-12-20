@@ -3,6 +3,7 @@ import { Download, FileSpreadsheet, FileText, Pencil, Plus, Save, Search, Target
 import { getCentralSkuMaster } from './domain/skuMaster';
 import { buildMonthlyTargetPerformance, MONTHLY_TARGET_STORAGE_KEY, readMonthlyTargets, readWorkCalendarStatuses, type MonthlyTargetRow } from './domain/monthlyTargets';
 import { readLocalOrderImsEntries } from './domain/dashboardLocal';
+import { useDisplayUnit, convertCartons, unitLabel } from './domain/displayUnit';
 
 const money=(value:number)=>value.toLocaleString('en-US',{maximumFractionDigits:2});
 const percent=(value:number)=>(value*100).toFixed(1)+'%';
@@ -10,6 +11,8 @@ const currentMonth=()=>new Date().toLocaleDateString('en-CA').slice(0,7);
 const currentDate=()=>new Date().toLocaleDateString('en-CA');
 
 export default function TargetAchievement(){
+  const [displayUnit] = useDisplayUnit();
+  const displayLabel = unitLabel(displayUnit);
   const [month,setMonth]=useState(currentMonth);
   const [reportDate,setReportDate]=useState(currentDate);
   const [targets,setTargets]=useState<MonthlyTargetRow[]>(()=>readMonthlyTargets());
@@ -42,6 +45,8 @@ export default function TargetAchievement(){
   },[]);
 
   const performance=useMemo(()=>buildMonthlyTargetPerformance(targets,entries,calendar,month,safeReportDate),[targets,entries,calendar,month,safeReportDate]);
+  const displayQuantity=(cartons:number,skuCode:string)=>convertCartons(cartons,skus.find(s=>s.code===skuCode),displayUnit);
+  const displayTotal=(field:'targetCartons'|'achievedCartons'|'balanceCartons')=>performance.byTarget.reduce((sum,row)=>sum+displayQuantity(Number(row[field])||0,row.skuCode),0);
   const rows=performance.byTarget.filter(row=>[row.soId,row.soName,row.skuCode,row.skuName,(row as MonthlyTargetRow & {dbPointName?:string}).dbPointName||''].join(' ').toLowerCase().includes(query.toLowerCase()));
   const openNew=()=>{setDbPoint('');setSoId('');setSoName('');setQuantities({});setEditingId('');setFormOpen(true);setNotice('')};
   const openEdit=(row:MonthlyTargetRow)=>{
@@ -96,7 +101,7 @@ export default function TargetAchievement(){
       </div>
     </section>
     <section className="mt-kpis">
-      <article><span>MONTHLY TARGET</span><strong>{money(performance.targetCartons)} Ctn</strong></article><article><span>TILL NOW SALES</span><strong>{money(performance.achievedCartons)} Ctn</strong></article><article><span>BALANCE</span><strong>{money(performance.balanceCartons)} Ctn</strong></article><article><span>ACHIEVEMENT</span><strong>{percent(performance.achievementRate)}</strong></article><article><span>ADT</span><strong>{fmtRate(performance.adt)} Ctn</strong></article><article><span>ADS</span><strong>{fmtRate(performance.ads)} Ctn</strong></article><article><span>RDT</span><strong>{fmtRate(performance.rdt)} Ctn/Day</strong></article>
+      <article><span>MONTHLY TARGET</span><strong>{money(displayTotal('targetCartons'))} {displayLabel}</strong></article><article><span>TILL NOW SALES</span><strong>{money(displayTotal('achievedCartons'))} {displayLabel}</strong></article><article><span>BALANCE</span><strong>{money(displayTotal('balanceCartons'))} {displayLabel}</strong></article><article><span>ACHIEVEMENT</span><strong>{percent(performance.achievementRate)}</strong></article><article><span>ADT</span><strong>{money(displayTotal('targetCartons')/Math.max(1,performance.totalWorkingDays))} {displayLabel}</strong></article><article><span>ADS</span><strong>{money(displayTotal('achievedCartons')/Math.max(1,performance.elapsedWorkingDays))} {displayLabel}</strong></article><article><span>RDT</span><strong>{money(displayTotal('balanceCartons')/Math.max(1,performance.remainingWorkingDays))} {displayLabel}/Day</strong></article>
     </section>
     {formOpen&&<section className="mt-form-panel">
       <header><strong>{editingId?'Edit SKU Target':'Add Monthly Targets'}</strong><button onClick={()=>{setFormOpen(false);setEditingId('')}} aria-label="Close"><X size={13}/></button></header>
@@ -111,7 +116,7 @@ export default function TargetAchievement(){
     </section>}
     <section className="mt-table-panel">
       <header><div><strong>Monthly Target Register</strong><small>{rows.length} target rows · Approved IMS through {safeReportDate}</small></div><label className="mt-search"><Search size={12}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search DB Point / SO / SKU"/></label></header>
-      <div className="mt-table-wrap"><table className="mt-table"><thead><tr><th>DB Point</th><th>Owner Type</th><th>SO ID</th><th>SO Name</th><th>SKU Code</th><th>SKU Name</th><th>Target Ctn</th><th>Till Now Ctn</th><th>Ach %</th><th>Balance Ctn</th><th>RDT / Day</th><th>Action</th></tr></thead><tbody>{rows.map(row=><tr key={row.id}><td>{(row as MonthlyTargetRow & {dbPointName?:string}).dbPointName||'—'}</td><td>{row.soId.startsWith('DBPOINT:')?'DB Point Target':'SO Target'}</td><td><b>{row.soId.startsWith('DBPOINT:')?'—':row.soId}</b></td><td>{row.soName.startsWith('DB Point:')?'—':row.soName}</td><td>{row.skuCode}</td><td>{row.skuName}</td><td>{money(row.targetCartons)}</td><td>{money(row.achievedCartons)}</td><td>{percent(row.achievementRate)}</td><td>{money(row.balanceCartons)}</td><td>{row.rdt===null?'—':money(row.rdt)}</td><td><div className="mt-row-actions"><button title="Edit" onClick={()=>openEdit(row)}><Pencil size={12}/></button><button title="Delete" onClick={()=>remove(row.id)}><Trash2 size={12}/></button></div></td></tr>)}</tbody></table>{rows.length===0&&<div className="mt-empty">No monthly targets found. Add targets using the SKU register above.</div>}</div>
+      <div className="mt-table-wrap"><table className="mt-table"><thead><tr><th>DB Point</th><th>Owner Type</th><th>SO ID</th><th>SO Name</th><th>SKU Code</th><th>SKU Name</th><th>Target {displayLabel}</th><th>Till Now {displayLabel}</th><th>Ach %</th><th>Balance {displayLabel}</th><th>RDT / Day</th><th>Action</th></tr></thead><tbody>{rows.map(row=><tr key={row.id}><td>{(row as MonthlyTargetRow & {dbPointName?:string}).dbPointName||'—'}</td><td>{row.soId.startsWith('DBPOINT:')?'DB Point Target':'SO Target'}</td><td><b>{row.soId.startsWith('DBPOINT:')?'—':row.soId}</b></td><td>{row.soName.startsWith('DB Point:')?'—':row.soName}</td><td>{row.skuCode}</td><td>{row.skuName}</td><td>{money(displayQuantity(row.targetCartons,row.skuCode))}</td><td>{money(displayQuantity(row.achievedCartons,row.skuCode))}</td><td>{percent(row.achievementRate)}</td><td>{money(displayQuantity(row.balanceCartons,row.skuCode))}</td><td>{row.rdt===null?'—':money(displayQuantity(row.rdt,row.skuCode))}</td><td><div className="mt-row-actions"><button title="Edit" onClick={()=>openEdit(row)}><Pencil size={12}/></button><button title="Delete" onClick={()=>remove(row.id)}><Trash2 size={12}/></button></div></td></tr>)}</tbody></table>{rows.length===0&&<div className="mt-empty">No monthly targets found. Add targets using the SKU register above.</div>}</div>
     </section>
     {notice&&<p className={'mt-notice '+(notice.includes('Enter')||notice.includes('Target Cartons')?'error':'')}>{notice}</p>}
     <p className="mt-note">SO targets are matched to approved IMS by SO ID + SKU. DB Point-only targets are stored separately; DB Point-level achievement requires DB Point IDs on Order/IMS entries and will be connected with the hierarchy/database phase. Data is currently saved on this device.</p>
