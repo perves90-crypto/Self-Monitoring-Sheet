@@ -211,7 +211,7 @@ function readPermissionMatrix():PermissionMatrix {
 }
 
 export default function App() {
-  const [authReady, setAuthReady] = useState(true);
+  const [authReady, setAuthReady] = useState(!supabase);
   const [authenticated, setAuthenticated] = useState(!supabase);
   const [passwordRecovery, setPasswordRecovery] = useState(false);
   const [accountName, setAccountName] = useState(supabase ? '' : 'Development Preview');
@@ -277,6 +277,10 @@ export default function App() {
         else await client.auth.signOut();
       }
       setAuthReady(true);
+    }).catch(() => {
+      if (alive) setAuthenticated(false);
+    }).finally(() => {
+      if (alive) setAuthReady(true);
     });
     const { data: listener } = client.auth.onAuthStateChange((event, session) => {
       if (event === 'PASSWORD_RECOVERY') { setPasswordRecovery(true); setAuthenticated(false); return; }
