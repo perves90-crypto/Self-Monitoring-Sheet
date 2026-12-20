@@ -346,6 +346,8 @@ export default function App() {
       ? (panelAccess.system_admin || ['Team Management','Audit Trail','Settings']).filter(panel => ['Team Management','Audit Trail','Settings'].includes(panel))
       : roleKey === 'national_admin'
         ? (panelAccess.national_admin || panelNames)
+        : roleKey === 'sales_officer'
+        ? [...new Set([...(panelAccess.sales_officer || ['Dashboard','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry']), 'Daily Sales Report'])]
         : (panelAccess[roleKey] || ['Dashboard']);
   const canManageTeam = roleKey === 'admin' || roleKey === 'development_admin_preview';
   const savePanelAccess = (role:string,panel:string,enabled:boolean) => { const next={...panelAccess,[role]:enabled?[...new Set([...(panelAccess[role]||[]),panel])]: (panelAccess[role]||[]).filter(x=>x!==panel)}; setPanelAccess(next); localStorage.setItem('sms-panel-access-v1',JSON.stringify(next)); };
