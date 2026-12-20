@@ -51,7 +51,7 @@ export default function TargetAchievement(){
   const performance=useMemo(()=>buildMonthlyTargetPerformance(targets,entries,calendar,month,safeReportDate),[targets,entries,calendar,month,safeReportDate]);
   const displayQuantity=(cartons:number,skuCode:string)=>convertCartons(cartons,skus.find(s=>s.code===skuCode),displayUnit);
   const scopedRows=useMemo(()=>filterExportRows(performance.byTarget.map(row=>{const extra=row as MonthlyTargetRow & {dbPointName?:string};const member=teamDirectory.find(m=>String(m.employeeId)===String(row.soId));const sku=skus.find(item=>item.code===row.skuCode);return {...row,region:member?.region||'Not assigned',area:member?.area||'Not assigned',employeeId:row.soId,category:sku?.category||'',subcategory:sku?.subcategory||'',dbPointName:extra.dbPointName||''}}).filter(row=>[row.soId,row.soName,row.skuCode,row.skuName,row.dbPointName].join(' ').toLowerCase().includes(query.toLowerCase())),scope),[performance.byTarget,teamDirectory,query,scope]);
-  const rows=scopedRows as (MonthlyTargetRow & {dbPointName?:string;region?:string;area?:string})[];
+  const rows=scopedRows;
   const displayTotal=(field:'targetCartons'|'achievedCartons'|'balanceCartons')=>rows.reduce((sum,row)=>sum+displayQuantity(Number(row[field])||0,row.skuCode),0);
   const openNew=()=>{setDbPoint('');setSoId('');setSoName('');setQuantities({});setEditingId('');setFormOpen(true);setNotice('')};
   const openEdit=(row:MonthlyTargetRow)=>{
