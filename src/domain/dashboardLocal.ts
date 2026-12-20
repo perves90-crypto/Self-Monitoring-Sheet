@@ -16,7 +16,7 @@ export interface DashboardLocalSnapshot {
   nonExecutionPieces: number;
   nonExecutionCartons: number;
   nonExecutionRate: number;
-  dailySales: { date: string; cartons: number; value: number }[];
+  dailySales: { date: string; cartons: number; pieces: number; value: number }[];
   topSku: { code: string; name: string; cartons: number; pieces: number; value: number }[];
   bottomSku: { code: string; name: string; cartons: number; pieces: number; value: number }[];
   recordCount: number;
@@ -45,6 +45,7 @@ export function buildLocalDashboardSnapshot(
   );
   const daily = new Map<string, number>();
   const dailyValues = new Map<string, number>();
+  const dailyPieces = new Map<string, number>();
   const skuTotals = new Map<string, number>();
   const skuPieceTotals = new Map<string, number>();
   let orderCartons = 0;
@@ -77,6 +78,7 @@ export function buildLocalDashboardSnapshot(
       const lineValue = cartonEquivalent * (priceByCode.get(line.skuCode) ?? 0);
       imsValue += lineValue;
       dailyValues.set(entry.date, (dailyValues.get(entry.date) ?? 0) + lineValue);
+      dailyPieces.set(entry.date, (dailyPieces.get(entry.date) ?? 0) + pieces);
       daily.set(entry.date, (daily.get(entry.date) ?? 0) + cartonEquivalent);
       skuTotals.set(line.skuCode, (skuTotals.get(line.skuCode) ?? 0) + cartonEquivalent);
       skuPieceTotals.set(line.skuCode, (skuPieceTotals.get(line.skuCode) ?? 0) + pieces);
@@ -100,7 +102,7 @@ export function buildLocalDashboardSnapshot(
     orderCartons, imsCartons, orderValue, imsValue, orderPieces, imsPieces, nonExecutionPieces: Math.max(0, orderPieces - imsPieces), nonExecutionCartons,
     nonExecutionRate: orderCartons ? nonExecutionCartons / orderCartons * 100 : 0,
     dailySales: [...daily.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, cartons]) => ({
-      date, cartons, value: dailyValues.get(date) ?? 0,
+      date, cartons, pieces: dailyPieces.get(date) ?? 0, value: dailyValues.get(date) ?? 0,
     })),
     topSku: ranked.slice(0, 10),
     bottomSku: [...ranked].sort((a, b) => a.cartons - b.cartons || a.name.localeCompare(b.name)).slice(0, 10),
