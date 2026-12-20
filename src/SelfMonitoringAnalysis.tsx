@@ -7,6 +7,7 @@ import { readLocalOrderImsEntries, type LocalOrderImsEntry } from './domain/dash
 import { useDisplayUnit, convertCartons, unitLabel } from './domain/displayUnit';
 import ExportScopeFilters from './ExportScopeFilters';
 import { emptyExportScope, type ExportScopeSelection } from './domain/exportScope';
+import { getReportingCycle } from './domain/calculations';
 
 type Metric = 'Today Sales' | 'Cumulative Sales' | 'RDT' | 'Ach in%' | 'Landing in%';
 type Level = 'SO' | 'ASM' | 'RSM' | 'Zone Manager' | 'National';
@@ -17,6 +18,16 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 
 const pct = (n: number | null) => n === null ? '—' : (n * 100).toFixed(1) + '%';
 const today = () => new Date().toLocaleDateString('en-CA');
 const dateLabel = (date: string) => new Date(date + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+const dateRange = (start: string, end: string) => {
+  const dates: string[] = [];
+  const cursor = new Date(start + 'T12:00:00');
+  const last = new Date(end + 'T12:00:00');
+  while (cursor <= last) {
+    dates.push(cursor.getFullYear() + '-' + String(cursor.getMonth() + 1).padStart(2, '0') + '-' + String(cursor.getDate()).padStart(2, '0'));
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  return dates;
+};
 const DEFAULT_TEAM: TeamMember[] = [
   { id: '1', name: 'Atikul Alam Rahat', employeeId: '5206', role: 'SO', zone: 'South Zone', region: 'Jashore', area: 'Jashore Sadar', status: 'Active' },
   { id: '2', name: 'Shagor Ahmed', employeeId: '5207', role: 'SO', zone: 'South Zone', region: 'Jashore', area: 'Gangni', status: 'Active' },
@@ -63,14 +74,14 @@ export default function SelfMonitoringAnalysis() {
     return next;
   });
 
-  const daysInMonth = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate();
-  const monthStart = month + '-01';
-  const monthEnd = month + '-' + String(daysInMonth).padStart(2, '0');
+  const cycle = useMemo(() => getReportingCycle(month), [month]);
+  const monthStart = cycle.startDate;
+  const monthEnd = cycle.endDate;
   const safeDate = reportDate < monthStart ? monthStart : reportDate > monthEnd ? monthEnd : reportDate;
-  const days = useMemo(() => Array.from({ length: daysInMonth }, (_, i) => {
-    const date = month + '-' + String(i + 1).padStart(2, '0');
-    return { day: i + 1, date, off: calendar[date] === 'off', working: calendar[date] === 'working' };
-  }), [month, daysInMonth, calendar]);
+  const days = useMemo(() => dateRange(cycle.startDate, cycle.endDate).map(date => ({
+    date, off: calendar[date] === 'off', working: calendar[date] === 'working'
+  })), [cycle.startDate, cycle.endDate, calendar]);
+  const currentDayIndex = days.findIndex(day => day.date === safeDate);
 
   const refresh = () => {
     setTargets(readMonthlyTargets());
@@ -117,7 +128,7 @@ export default function SelfMonitoringAnalysis() {
   const scopedIds = new Set(filteredScopedMembers.map(m => m.employeeId.trim()));
   const monthTargets = targets.filter(row => row.month === month && !row.soId.startsWith('DBPOINT:') &&
     ((level === 'National' && !scope.regions.length && !scope.areas.length && !scope.employees.length) || scopedIds.has(row.soId.trim())));
-  const activeEntries = entries.filter(entry => entry.date >= monthStart && entry.date <= safeDate &&
+  const activeEntries = entries.filter(entry => entry.date >= cycle.startDate && entry.date <= safeDate &&
     ['Approved', 'Approved by RSM', 'Approved by ASM'].includes(entry.status) &&
     ((level === 'National' && !scope.regions.length && !scope.areas.length && !scope.employees.length) || scopedIds.has(entry.employeeId.trim())));
   const skuList = useMemo(() => skus.slice().sort((a, b) =>
@@ -154,7 +165,7 @@ export default function SelfMonitoringAnalysis() {
         ? (cumulative / elapsedWorking * days.filter(x => x.working).length) / targetQty : null;
       return { todayQty, cumulative, rdt, achievement, landing };
     });
-    const current = values[Number(safeDate.slice(8, 10)) - 1] || values[values.length - 1];
+    const current = values[currentDayIndex] || values[values.length - 1];
     return { sku, targetQty, adt, values, current };
   });
 
@@ -228,7 +239,7 @@ export default function SelfMonitoringAnalysis() {
           ? (cumulative / elapsed * totalWorking) / targetQty : null;
         return { todayQty, cumulative, rdt, achievement, landing };
       });
-      const current = values[Number(safeDate.slice(8, 10)) - 1] || values[values.length - 1];
+      const current = values[currentDayIndex] || values[values.length - 1];
       const adt = calendarComplete && totalWorking > 0 ? targetQty / totalWorking : null;
       const timePassPct = timePassRate === null ? null : Number((timePassRate * 100).toFixed(1));
       const achievementPct = current.achievement === null ? null : Number((current.achievement * 100).toFixed(1));
@@ -276,7 +287,7 @@ export default function SelfMonitoringAnalysis() {
     <section className="sma-toolbar">
       <div><div className="sma-eyebrow"><CalendarDays size={12}/> SKU-WISE DAILY TRACKER · 60 SKU</div><h2>Self Monitoring Analysis</h2><p>Daily and cumulative SKU performance against monthly target.</p></div>
       <div className="sma-actions">
-        <label>Month <input type="month" value={month} onChange={e => { setMonth(e.target.value); setReportDate(e.target.value + '-01'); setSelectedOwner(''); }}/></label>
+        <label>Month <input type="month" value={month} onChange={e => { const nextMonth=e.target.value; setMonth(nextMonth); setReportDate(getReportingCycle(nextMonth).startDate); setSelectedOwner(''); }}/></label>
         <label>Report Date <input type="date" min={monthStart} max={monthEnd} value={safeDate} onChange={e => setReportDate(e.target.value)}/></label>
         <label>Level <select value={level} onChange={e => { setLevel(e.target.value as Level); setSelectedOwner(''); }}>{(['SO', 'ASM', 'RSM', 'Zone Manager', 'National'] as Level[]).map(x => <option key={x}>{x}</option>)}</select></label>
         <label>{level === 'National' ? 'Scope' : level + ' Name'} <select value={activeOwner} onChange={e => setSelectedOwner(e.target.value)}>{levelOptions.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
@@ -308,7 +319,7 @@ export default function SelfMonitoringAnalysis() {
 
     <nav className="sma-sheet-tabs" aria-label="SKU analysis sheets" style={{display:'flex',gap:5,overflowX:'auto',padding:'7px 8px 0',borderBottom:'1px solid #d7dee8'}}>{(['REGISTER','SUB CATEGORY','CATEGORY'] as const).map(tab => <button key={tab} type="button" onClick={() => setSheetView(tab)} aria-pressed={sheetView===tab} style={{whiteSpace:'nowrap',fontSize:10,fontWeight:700,padding:'7px 12px',border:'1px solid '+(sheetView===tab?'#2563eb':'#cbd5e1'),borderBottom:sheetView===tab?'2px solid #2563eb':'1px solid #cbd5e1',borderRadius:'6px 6px 0 0',background:sheetView===tab?'linear-gradient(180deg,#eff6ff,#dbeafe)':'#f8fafc',color:sheetView===tab?'#1d4ed8':'#475569',boxShadow:sheetView===tab?'0 2px 4px rgba(37,99,235,.16)':'none'}}>{tab==='REGISTER'?'SKU-WISE DAILY ANALYSIS · 60 SKU REGISTER':tab}</button>)}</nav>
     <section className="sma-table-panel">
-      <header><strong>{sheetView==='REGISTER'?'SKU-WISE DAILY ANALYSIS · 60 SKU REGISTER':sheetView==='SUB CATEGORY'?'SUB CATEGORY SUMMARY':'CATEGORY SUMMARY'}</strong><span>{sheetView==='REGISTER' ? displayAnalysis.length + ' SKU · ' + daysInMonth + ' days · ' + safeDate : groupSkuSummary.length + ' groups · ' + assessedAnalysis.length + ' total SKU · ' + daysInMonth + ' days · ' + safeDate}</span></header>
+      <header><strong>{sheetView==='REGISTER'?'SKU-WISE DAILY ANALYSIS · 60 SKU REGISTER':sheetView==='SUB CATEGORY'?'SUB CATEGORY SUMMARY':'CATEGORY SUMMARY'}</strong><span>{sheetView==='REGISTER' ? displayAnalysis.length + ' SKU · ' + days.length + ' days · ' + safeDate : groupSkuSummary.length + ' groups · ' + assessedAnalysis.length + ' total SKU · ' + days.length + ' days · ' + safeDate}</span></header>
       <div className="sma-table-scroll">
         {sheetView === 'REGISTER' ? <table className="sma-table">
           <thead><tr><th className="sma-fixed sma-category">Category</th><th className="sma-fixed sma-subcategory">Sub Category</th><th className="sma-fixed sma-sku">SKU Name</th><th className="sma-fixed sma-target">Target ({displayUnitLabel})</th><th className="sma-fixed sma-adt">ADT ({displayUnitLabel})</th><th className="sma-metric">Details</th>{days.map(d => <th key={d.date} className={d.off ? 'sma-off-day' : d.date === safeDate ? 'sma-current-day' : ''}>{dateLabel(d.date)}{d.off && <small>NO WORKING DAY</small>}</th>)}</tr></thead>
