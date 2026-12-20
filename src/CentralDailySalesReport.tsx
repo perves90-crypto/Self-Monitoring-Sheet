@@ -173,7 +173,7 @@ export default function CentralDailySalesReport() {
   if (error && !actorName) return <section className="oe-history"><h3>Central Sales Entry unavailable</h3><p role="alert">{error}</p><button onClick={() => void load()}>Retry</button></section>;
 
   return <main className="secondary-page oe-page central-sales-entry">
-    <section className="oe-titlebar"><div><div className="oe-title"><ClipboardList size={16}/><h2>Daily Sales Report · Order & IMS Entry</h2></div><p>Central Supabase workflow · {actorName} {actorEmployeeCode ? '· ' + actorEmployeeCode : ''}</p></div>
+    <section className="oe-titlebar"><div><div className="oe-title"><ClipboardList size={16}/><h2>Order & IMS Entry SKU Wise</h2></div><p>Central Supabase workflow · {actorName} {actorEmployeeCode ? '· ' + actorEmployeeCode : ''}</p></div>
       <div className="oe-tabs"><button className={tab === 'Entry' ? 'active' : ''} onClick={() => setTab('Entry')}>New Entry</button><button className={tab === 'History' ? 'active' : ''} onClick={() => setTab('History')}>Entry History ({history.length})</button><button className={tab === 'Approval Inbox' ? 'active' : ''} onClick={() => setTab('Approval Inbox')}>Approval Inbox ({pending.length})</button></div>
     </section>
     {error && <p className="oe-notice" role="alert">{error}</p>}
