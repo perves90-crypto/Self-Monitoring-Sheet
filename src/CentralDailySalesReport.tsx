@@ -53,18 +53,19 @@ export default function CentralDailySalesReport() {
   const valueFor = useCallback((sku: Sku, qty: number) => qty * number(skuMaster.get(sku.sku_code)?.tpRate ?? skuMaster.get(sku.sku_code)?.price), [skuMaster]);
 
   const load = useCallback(async () => {
-    if (!supabase) { setError('Supabase is not configured.'); setLoading(false); return; }
+    const client = supabase;
+    if (!client) { setError('Supabase is not configured.'); setLoading(false); return; }
     setLoading(true); setError('');
     try {
-      const { data: userData, error: userError } = await supabase.auth.getUser();
+      const { data: userData, error: userError } = await client.auth.getUser();
       if (userError || !userData.user) throw new Error('Please sign in again to access Sales Entry.');
       const userId = userData.user.id;
       const [{ data: profile, error: profileError }, { data: assignment, error: assignmentError }, { data: units, error: unitsError }, { data: skuRows, error: skuError }, { data: adminValue, error: adminError }] = await Promise.all([
-        supabase.from('user_profiles').select('display_name,employee_code,is_active').eq('user_id', userId).maybeSingle(),
-        supabase.from('user_scope_assignments').select('role,org_unit_id').eq('user_id', userId).eq('is_active', true).eq('is_primary', true).maybeSingle(),
-        supabase.from('org_units').select('id,code,name,unit_type').eq('unit_type', 'so').eq('is_active', true).order('name'),
-        supabase.from('sku_items').select('id,sku_code,sku_name,category,is_active').eq('is_active', true).order('sku_code'),
-        supabase.rpc('sales_entry_is_admin')
+        client.from('user_profiles').select('display_name,employee_code,is_active').eq('user_id', userId).maybeSingle(),
+        client.from('user_scope_assignments').select('role,org_unit_id').eq('user_id', userId).eq('is_active', true).eq('is_primary', true).maybeSingle(),
+        client.from('org_units').select('id,code,name,unit_type').eq('unit_type', 'so').eq('is_active', true).order('name'),
+        client.from('sku_items').select('id,sku_code,sku_name,category,is_active').eq('is_active', true).order('sku_code'),
+        client.rpc('sales_entry_is_admin')
       ]);
       if (profileError) throw profileError;
       if (assignmentError) throw assignmentError;
@@ -81,7 +82,7 @@ export default function CentralDailySalesReport() {
       if (normalizedRole === 'so') allowedUnits = allUnits.filter(u => u.id === assignment.org_unit_id);
       else if (normalizedRole === 'asm' || normalizedRole === 'rsm') {
         const checks = await Promise.all(allUnits.map(async unit => {
-          const { data, error: scopeError } = await supabase.rpc('sales_entry_can_act_for_so', { p_so_unit_id: unit.id });
+          const { data, error: scopeError } = await client.rpc('sales_entry_can_act_for_so', { p_so_unit_id: unit.id });
           if (scopeError) throw scopeError;
           return data === true ? unit : null;
         }));
@@ -90,7 +91,7 @@ export default function CentralDailySalesReport() {
       setSoUnits(allowedUnits);
       setSoUnitId(current => allowedUnits.some(u => u.id === current) ? current : normalizedRole === 'so' ? (allowedUnits[0]?.id || '') : '');
       setSkus((skuRows || []) as Sku[]);
-      const { data: reportRows, error: reportError } = await supabase.from('sales_entry_reports').select('id,so_unit_id,report_date,status,entered_by,entered_at,entry_reason,approved_at,rollback_reason,sales_entry_lines(id,sku_id,order_qty,order_value,ims_qty,ims_value)').order('report_date', { ascending: false });
+      const { data: reportRows, error: reportError } = await client.from('sales_entry_reports').select('id,so_unit_id,report_date,status,entered_by,entered_at,entry_reason,approved_at,rollback_reason,sales_entry_lines(id,sku_id,order_qty,order_value,ims_qty,ims_value)').order('report_date', { ascending: false });
       if (reportError) throw reportError;
       setReports((reportRows || []) as unknown as Report[]);
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not load central Sales Entry data.'); }
