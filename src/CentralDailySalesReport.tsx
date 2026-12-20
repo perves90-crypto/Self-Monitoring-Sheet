@@ -35,6 +35,7 @@ export default function CentralDailySalesReport() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [date, setDate] = useState(today());
   const [soUnitId, setSoUnitId] = useState('');
+  const [soSearch, setSoSearch] = useState('');
   const [quantities, setQuantities] = useState<Record<string, Quantity>>({});
   const [entryReason, setEntryReason] = useState('');
   const [editReason, setEditReason] = useState('');
@@ -166,6 +167,7 @@ export default function CentralDailySalesReport() {
   const pending = reports.filter(r => r.status === 'pending_approval' || r.status === 'pending_correction');
   const history = reports.filter(r => r.status !== 'deleted');
   const selectedSo = soById.get(soUnitId);
+  const filteredSoUnits = useMemo(() => { const q = soSearch.trim().toLocaleLowerCase(); return q ? soUnits.filter(so => `${so.name} ${so.code}`.toLocaleLowerCase().includes(q)) : soUnits; }, [soUnits, soSearch]);
 
   if (loading) return <section className="oe-history"><p>Loading central Sales Entry…</p></section>;
   if (error && !actorName) return <section className="oe-history"><h3>Central Sales Entry unavailable</h3><p role="alert">{error}</p><button onClick={() => void load()}>Retry</button></section>;
@@ -180,7 +182,7 @@ export default function CentralDailySalesReport() {
       <section className="oe-meta">
         <label>Reporting Date<input type="date" value={date} disabled={!!editingReportId} onChange={e => setDate(e.target.value)}/></label>
         {actorRole === 'so' ? <label>Sales Officer<input value={selectedSo ? selectedSo.name + ' (' + selectedSo.code + ')' : actorName} readOnly/></label> :
-          <label>Sales Officer<select value={soUnitId} disabled={!!editingReportId} onChange={e => { setSoUnitId(e.target.value); setQuantities({}); }}><option value="">Select SO</option>{soUnits.map(so => <option key={so.id} value={so.id}>{so.name} ({so.code})</option>)}</select></label>}
+          <label>Search Sales Officer<input type="search" value={soSearch} disabled={!!editingReportId} onChange={e => setSoSearch(e.target.value)} placeholder="Search by SO name or employee code" /></label><label>Sales Officer<select value={soUnitId} disabled={!!editingReportId} onChange={e => { setSoUnitId(e.target.value); setQuantities({}); }}><option value="">Select SO</option>{filteredSoUnits.map(so => <option key={so.id} value={so.id}>{so.name} ({so.code})</option>)}</select></label>}
         <div className="oe-master-count"><b>{skus.length}</b><span>Active Central SKUs</span></div>
       </section>
       {actorRole !== 'so' && !editingReportId && <section className="oe-meta"><label>Delegated Entry Reason<input value={entryReason} onChange={e => setEntryReason(e.target.value)} placeholder="Required when entering for an SO"/></label></section>}
