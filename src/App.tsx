@@ -258,9 +258,6 @@ export default function App() {
     return () => { alive = false; listener.subscription.unsubscribe(); };
   }, []);
   const logout = async () => { if (!supabase) { setAuthenticated(true); return; } await supabase.auth.signOut(); setAuthenticated(false); };
-  if (!authReady) return <main className="login-screen"><div className="login-card">Loading secure session…</div></main>;
-  if (passwordRecovery || !authenticated) return <LoginScreen recoveryMode={passwordRecovery} onPasswordUpdate={async password => { if (!supabase) throw new Error('Authentication is not configured.'); const { error } = await supabase.auth.updateUser({ password }); if (error) throw error; setPasswordRecovery(false); await supabase.auth.signOut(); }} onLogin={login} />;
-
   const [page, setPageState] = useState<PageName>(() => readPageFromHash());
   const [pageStack, setPageStack] = useState<PageName[]>(() => [readPageFromHash()]);
   const [showExitConfirm, setShowExitConfirm] = useState(false);
@@ -409,6 +406,9 @@ export default function App() {
     { label: 'LANDING', value: '—', tone: 'violet' }
   ];
   const isDashboard = page === 'Dashboard';
+
+  if (!authReady) return <main className="login-screen"><div className="login-card">Loading secure session…</div></main>;
+  if (passwordRecovery || !authenticated) return <LoginScreen recoveryMode={passwordRecovery} onPasswordUpdate={async password => { if (!supabase) throw new Error('Authentication is not configured.'); const { error } = await supabase.auth.updateUser({ password }); if (error) throw error; setPasswordRecovery(false); await supabase.auth.signOut(); }} onLogin={login} />;
 
   return (
     <div className="app-shell" data-theme={theme} style={{ '--app-font': fontSize + 'px', '--accent-color': theme === 'custom' ? customColor : undefined, '--accent-contrast': getReadableTextColor(theme === 'custom' ? customColor : theme === 'rainbow' ? '#7952c7' : ({ ruby:'#d83b4b', emerald:'#159568', sunshine:'#d69b12', violet:'#7952c7', sunset:'#e87532', rose:'#d94f91', teal:'#078b91', midnight:'#344b70' } as Record<string,string>)[theme] || '#1769aa') } as React.CSSProperties}>
