@@ -14,7 +14,18 @@ type Report = {
   rollback_reason: string | null; sales_entry_lines: Line[];
 };
 type Quantity = { orderCartons: number; orderPieces: number; imsCartons: number; imsPieces: number };
-const today = () => new Date().toLocaleDateString('en-CA');
+const previousDhakaDate = () => {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Dhaka',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  const dhakaToday = new Date(Date.UTC(Number(values.year), Number(values.month) - 1, Number(values.day)));
+  dhakaToday.setUTCDate(dhakaToday.getUTCDate() - 1);
+  return dhakaToday.toISOString().slice(0, 10);
+};
 const number = (value: unknown) => Number(value || 0);
 const money = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: 2 });
 const emptyQuantity = (): Quantity => ({ orderCartons: 0, orderPieces: 0, imsCartons: 0, imsPieces: 0 });
@@ -33,7 +44,7 @@ export default function CentralDailySalesReport() {
   const [skus, setSkus] = useState<Sku[]>([]);
   const [reports, setReports] = useState<Report[]>([]);
   const [isAdmin, setIsAdmin] = useState(false);
-  const [date, setDate] = useState(today());
+  const [date, setDate] = useState(previousDhakaDate());
   const [soUnitId, setSoUnitId] = useState('');
   const [soSearch, setSoSearch] = useState('');
   const [quantities, setQuantities] = useState<Record<string, Quantity>>({});
