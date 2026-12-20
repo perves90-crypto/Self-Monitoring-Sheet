@@ -310,7 +310,7 @@ end $$;
 
 
 create or replace function public.sales_entry_admin_set_weekday_rule(p_day integer,p_status text,p_note text default '')
-returns void language plpgsql security definer set search_path=public as $
+returns void language plpgsql security definer set search_path=public as $$
 begin
   if not public.sales_entry_is_admin() then raise exception 'Admin permission required'; end if;
   if p_day not between 0 and 6 then raise exception 'Weekday must be 0 (Sunday) through 6 (Saturday)'; end if;
@@ -321,8 +321,7 @@ begin
   insert into public.audit_log(actor_user_id,entity_table,entity_id,action,new_data)
   values(auth.uid(),'sales_work_calendar_rules',p_day::text,'weekly_rule_updated',
     jsonb_build_object('day_status',p_status,'note',coalesce(p_note,'')));
-end $;
-
+end $$;
 create or replace function public.sales_entry_admin_set_date_unlock(
   p_date date,p_new_entry boolean,p_edit_existing boolean,p_reason text
 ) returns void language plpgsql security definer set search_path=public as $$
@@ -408,7 +407,8 @@ grant execute on function public.sales_entry_admin_set_calendar_day(date,text,te
 grant execute on function public.sales_entry_admin_set_date_unlock(date,boolean,boolean,text) to authenticated;
 grant execute on function public.sales_entry_admin_set_weekday_rule(integer,text,text) to authenticated;
 
-comment on view public.sales_entry_approved_report is 'National reporting source; exposes only approved Sales/Order/IMS report lines and obeys underlying row-level security.';\ncomment on table public.sales_entry_reports is 'One shared Sales/Order/IMS report per SO and reporting date. Only approved rows belong in National reporting.';
+comment on view public.sales_entry_approved_report is 'National reporting source; exposes only approved Sales/Order/IMS report lines and obeys underlying row-level security.';
+comment on table public.sales_entry_reports is 'One shared Sales/Order/IMS report per SO and reporting date. Only approved rows belong in National reporting.';
 comment on table public.sales_entry_workflow_events is 'Append-only workflow event history including actor identity, employee ID, role, timestamps and before/after snapshots.';
 comment on function public.sales_entry_approve(uuid,text) is 'Atomic single approval by either the assigned ASM or RSM; row lock prevents duplicate approvals.';
 comment on function public.sales_entry_admin_rollback(uuid,text) is 'Admin-only rollback from Approved to Pending Correction; preserves history and removes report from approved-only reporting.';
