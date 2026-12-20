@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Users, Search, Plus, Pencil, Eye, UserX, UserCheck, X, Download, Upload, RefreshCw } from 'lucide-react';
+import { Users, Search, Plus, Pencil, Eye, UserX, UserCheck, X, Download, Upload, RefreshCw, ShieldCheck } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import ExportScopeFilters from './ExportScopeFilters';
 import { emptyExportScope, exportSingleSheetXlsx, filterExportRows, type ExportScopeSelection } from './domain/exportScope';
@@ -12,6 +12,8 @@ type Member = {
   joiningDate: string; serviceDuration: string; reportingParentType: string; reportingParentName: string; remarks: string;
 };
 type DbMember = Record<string, unknown>;
+type PreflightRow = { employee_id:string; full_name:string; designation:string; auth_status:string; profile_status:string; assignment_status:string; validation_status:string; validation_notes:string };
+type PreflightResult = { summary:Record<string,number>; rows:PreflightRow[] };
 const STORAGE_KEY='sms-team-directory-v3';
 const empty: Member = {id:'',name:'',employeeId:'',role:'SO',accessScope:'',zone:'',division:'',region:'',area:'',dbPoint:'',status:'Active',loginId:'',mobile:'',email:'',joiningDate:'',serviceDuration:'',reportingParentType:'',reportingParentName:'',remarks:''};
 const cleanText=(v:unknown):string=>{
@@ -75,8 +77,20 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
  const [scope,setScope]=useState<ExportScopeSelection>(emptyExportScope);
  const [modal,setModal]=useState<'add'|'edit'|'view'|null>(null); const [draft,setDraft]=useState<Member>(empty); const [notice,setNotice]=useState('');
  const [importPreview,setImportPreview]=useState<Member[]|null>(null); const [skippedRows,setSkippedRows]=useState(0);
+ const [preflight,setPreflight]=useState<PreflightResult|null>(null);
  const fileRef=useRef<HTMLInputElement>(null);
 
+ const runAccountPreflight=async()=>{
+   if(!supabase){setNotice('Account Preflight requires the connected Supabase database.');return}
+   setBusy(true);setNotice('');
+   try{
+     const {data,error}=await supabase.functions.invoke('team-account-preflight',{body:{}});
+     if(error)throw new Error(error.message);
+     if(!data||!Array.isArray(data.rows)||!data.summary)throw new Error('The preflight function returned an unexpected response.');
+     setPreflight(data as PreflightResult);
+   }catch(e){setNotice(e instanceof Error?e.message:'Unable to run Account Preflight.')}
+   finally{setBusy(false)}
+ };
  const refresh=async()=>{
    if(!supabase){setMembers(readLocalMembers());return}
    setLoading(true);
@@ -165,7 +179,7 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
 
  if(!canManage)return <main className="secondary-page"><section className="team-panel"><h2>Team Management</h2><p>Admin access is required to view or modify the central employee directory.</p></section></main>;
  return <main className="secondary-page team-page">
-  <section className="team-head"><div><h2>Team Management</h2><p>Manage employee directory and organizational assignments</p></div><div className="team-row-actions"><input ref={fileRef} type="file" accept=".xlsx,.xls" hidden onChange={e=>void importWorkbook(e.target.files?.[0])}/><button className="team-export" disabled={busy} onClick={()=>fileRef.current?.click()}><Upload size={12}/> Import Excel</button><button className="team-export" disabled={busy} onClick={()=>void refresh()}><RefreshCw size={12}/> Refresh</button><button className="team-primary" onClick={()=>open('add')}><Plus size={13}/> Add Member</button></div></section>
+  <section className="team-head"><div><h2>Team Management</h2><p>Manage employee directory and organizational assignments</p></div><div className="team-row-actions"><input ref={fileRef} type="file" accept=".xlsx,.xls" hidden onChange={e=>void importWorkbook(e.target.files?.[0])}/><button className="team-export" disabled={busy} onClick={()=>fileRef.current?.click()}><Upload size={12}/> Import Excel</button><button className="team-export" disabled={busy} onClick={()=>void runAccountPreflight()}><ShieldCheck size={12}/> Account Preflight</button><button className="team-export" disabled={busy} onClick={()=>void refresh()}><RefreshCw size={12}/> Refresh</button><button className="team-primary" onClick={()=>open('add')}><Plus size={13}/> Add Member</button></div></section>
   <section className="team-stats"><article><Users/><span>Total Members</span><strong>{members.length}</strong></article><article><UserCheck/><span>Active Members</span><strong>{active}</strong></article><article><UserX/><span>Inactive Members</span><strong>{members.length-active}</strong></article><article><Users/><span>Filtered Results</span><strong>{filtered.length}</strong></article><article><Users/><span>Pending DB Point</span><strong>{pendingDbPoint}</strong></article></section>
   <section className="team-panel"><div className="team-filters"><label className="team-search"><Search size={13}/><input placeholder="Search name, ID, area or DB point" value={query} onChange={e=>setQuery(e.target.value)}/></label><select value={role} onChange={e=>setRole(e.target.value)}><option>All Designations</option>{unique(members.map(m=>m.role)).map(x=><option key={x}>{x}</option>)}</select><select value={region} onChange={e=>setRegion(e.target.value)}><option>All Regions</option>{regions.map(x=><option key={x}>{x}</option>)}</select><select value={status} onChange={e=>setStatus(e.target.value)}><option>All Status</option><option>Active</option><option>Inactive</option></select><button className="team-export" onClick={exportCsv}><Download size={12}/> Export</button></div>
    <ExportScopeFilters rows={baseFiltered as any[]} value={scope} onChange={setScope}/>
