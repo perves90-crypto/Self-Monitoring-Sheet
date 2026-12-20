@@ -82,7 +82,7 @@ export default function TargetAchievement(){
     setTargets(next);window.dispatchEvent(new Event('sms-monthly-targets-updated'));setNotice('Target deleted.');
   };
   const exportCsv=()=>{
-    const csvRows=[['Month','DB Point','Owner Type','SO ID','SO Name','SKU Code','SKU Name','Target Cartons','Till Now Cartons','Achievement %','Balance Cartons','RDT Cartons/Day'],...rows.map(row=>[(row as MonthlyTargetRow & {dbPointName?:string}).dbPointName||'',month,row.soId.startsWith('DBPOINT:')?'DB Point Target':'SO Target',row.soId,row.soName,row.skuCode,row.skuName,row.targetCartons,row.achievedCartons,(row.achievementRate*100).toFixed(2),row.balanceCartons,row.rdt??''])];
+    const csvRows=[['Month','DB Point','Owner Type','SO ID','SO Name','SKU Code','SKU Name','Target '+displayLabel,'Till Now '+displayLabel,'Achievement %','Balance '+displayLabel,'RDT '+displayLabel+'/Day'],...rows.map(row=>[(row as MonthlyTargetRow & {dbPointName?:string}).dbPointName||'',month,row.soId.startsWith('DBPOINT:')?'DB Point Target':'SO Target',row.soId,row.soName,row.skuCode,row.skuName,displayQuantity(row.targetCartons,row.skuCode),displayQuantity(row.achievedCartons,row.skuCode),(row.achievementRate*100).toFixed(2),displayQuantity(row.balanceCartons,row.skuCode),row.rdt===null?'':displayQuantity(row.rdt,row.skuCode)])];
     const csv=csvRows.map(line=>line.map(value=>'"'+String(value).replaceAll('"','""')+'"').join(',')).join('\r\n');
     const url=URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'}));
     const link=document.createElement('a');link.href=url;link.download='monthly-target-'+month+'.csv';link.click();URL.revokeObjectURL(url);setDownloadOpen(false);setExportOpen(false);
