@@ -116,10 +116,10 @@ export default function SelfMonitoringAnalysis() {
   );
   const scopedIds = new Set(filteredScopedMembers.map(m => m.employeeId.trim()));
   const monthTargets = targets.filter(row => row.month === month && !row.soId.startsWith('DBPOINT:') &&
-    (level === 'National' || scopedIds.has(row.soId.trim())));
+    ((level === 'National' && !scope.regions.length && !scope.areas.length && !scope.employees.length) || scopedIds.has(row.soId.trim())));
   const activeEntries = entries.filter(entry => entry.date >= monthStart && entry.date <= safeDate &&
     ['Approved', 'Approved by RSM', 'Approved by ASM'].includes(entry.status) &&
-    (level === 'National' || scopedIds.has(entry.employeeId.trim())));
+    ((level === 'National' && !scope.regions.length && !scope.areas.length && !scope.employees.length) || scopedIds.has(entry.employeeId.trim())));
   const skuList = useMemo(() => skus.slice().sort((a, b) =>
     sortText(a.category || '', b.category || '') || sortText(a.subcategory || '', b.subcategory || '') || sortText(a.code, b.code)
   ).filter(sku => (!scope.categories.length || scope.categories.includes(sku.category || '')) && (!scope.subcategories.length || scope.subcategories.includes(sku.subcategory || '')) && (!scope.skus.length || scope.skus.includes(sku.code))).slice(0, 60), [skus, scope.categories, scope.subcategories, scope.skus]);
