@@ -83,24 +83,11 @@ function LoginScreen({ onLogin, recoveryMode, onPasswordUpdate }: { onLogin: (id
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [resetEmail, setResetEmail] = useState('perves0608@gmail.com');
-  const [resetSent, setResetSent] = useState(false);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [recoveryBusy, setRecoveryBusy] = useState(false);
   const [recoveryMessage, setRecoveryMessage] = useState('');
   const [showRecovery, setShowRecovery] = useState(false);
-  const sendRecovery = async (event: FormEvent) => {
-    event.preventDefault(); setError(''); setRecoveryMessage(''); setRecoveryBusy(true);
-    try {
-      if (!supabase) throw new Error('Authentication is not configured.');
-      const { error: recoveryError } = await supabase.auth.resetPasswordForEmail(resetEmail.trim(), { redirectTo: window.location.origin + window.location.pathname });
-      if (recoveryError) throw recoveryError;
-      setResetSent(true);
-      setRecoveryMessage('Password reset link sent. Check your email inbox and spam folder.');
-    } catch (err) { setRecoveryMessage(err instanceof Error ? err.message : 'Could not send password reset email.'); }
-    finally { setRecoveryBusy(false); }
-  };
   const updatePassword = async (event: FormEvent) => {
     event.preventDefault(); setError(''); setRecoveryMessage('');
     if (newPassword.length < 8) { setRecoveryMessage('Use at least 8 characters for the new password.'); return; }
@@ -123,12 +110,14 @@ function LoginScreen({ onLogin, recoveryMode, onPasswordUpdate }: { onLogin: (id
     {recoveryMessage && <div className="login-error" role="status">{recoveryMessage}</div>}
     <button className="login-submit" type="submit" disabled={recoveryBusy}>{recoveryBusy ? 'Updating…' : 'Update Password'}</button>
   </form></main>;
-  if (showRecovery) return <main className="login-screen"><form className="login-card" onSubmit={sendRecovery}>
-    <div className="login-mark"><TrendingUp size={25}/></div><h1>Reset Password</h1><p>We will email you a secure password reset link.</p>
-    <label htmlFor="reset-email">Registered Email Address</label><input id="reset-email" type="email" autoComplete="email" value={resetEmail} onChange={e=>{setResetEmail(e.target.value);setResetSent(false);}} required placeholder="Enter registered email"/>
-    {recoveryMessage && <div className="login-error" role="status">{recoveryMessage}</div>}
-    <button className="login-submit" type="submit" disabled={recoveryBusy || resetSent}>{recoveryBusy ? 'Sending…' : resetSent ? 'Email Sent' : 'Send Reset Link'}</button>
-    <button type="button" onClick={()=>{setShowRecovery(false);setRecoveryMessage('');}}>Back to Login</button>
+  if (showRecovery) return <main className="login-screen"><form className="login-card" onSubmit={submit}>
+    <div className="login-mark"><TrendingUp size={25}/></div><h1>Forgot Password?</h1><p>Enter your Employee ID and the Admin-provided Common Password to regain access. You may set a personal password later in Settings.</p>
+    <label htmlFor="recovery-identifier">Employee ID</label><input id="recovery-identifier" autoComplete="username" value={identifier} onChange={e=>setIdentifier(e.target.value)} required placeholder="Enter Employee ID"/>
+    <label htmlFor="recovery-password">Common Password</label><input id="recovery-password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required placeholder="Enter Common Password"/>
+    <label className="show-password"><input type="checkbox" checked={showPassword} onChange={e=>setShowPassword(e.target.checked)}/> Show password</label>
+    {error && <div className="login-error" role="alert">{error}</div>}
+    <button className="login-submit" type="submit" disabled={busy || !supabase}>{busy ? 'Signing in…' : 'Login with Common Password'}</button>
+    <button type="button" onClick={()=>{setShowRecovery(false);setError('');}}>Back to Login</button>
   </form></main>;
   return <main className="login-screen"><form className="login-card" onSubmit={submit}>
     <div className="login-mark"><TrendingUp size={25}/></div>
@@ -141,7 +130,7 @@ function LoginScreen({ onLogin, recoveryMode, onPasswordUpdate }: { onLogin: (id
     {error && <div className="login-error" role="alert">{error}</div>}
     {!supabase && <div className="login-error" role="status">Authentication is not configured. Add the Supabase project URL and anonymous key.</div>}
     <button className="login-submit" type="submit" disabled={busy || !supabase}>{busy ? 'Signing in…' : 'Login'}</button>
-    <button type="button" className="login-recovery-link" onClick={()=>{setShowRecovery(true);setRecoveryMessage('');}}>Forgot Password?</button>
+    <button type="button" className="login-recovery-link" onClick={()=>{setShowRecovery(true);setError('');}}>Forgot Password?</button>
     <small>Use your registered Employee ID or Mobile Number.</small>
   </form></main>;
 }
@@ -551,7 +540,7 @@ export default function App() {
         <footer className="dashboard-footer"><span>Self Monitoring Sheet</span><span>Dashboard Overview</span></footer>
         <p className="demo-note">Local preview data only. Quantity cards and trends follow the selected global display unit; target input remains carton-based. ADT, ADS and RDT require every date in the selected month to be marked Working Day or Off Day. Landing remains blank until its formula is confirmed. {dashboardTargetPerformance.byTarget.length===0?'No monthly SO + SKU targets have been entered for this month.':''} {!dashboardTargetPerformance.calendarComplete?'Work Calendar is incomplete for this month.':''} {dashboardSnapshot.recordCount === 0 ? 'No approved entries are available for this month yet.' : 'Pending drafts and unapproved submissions are excluded.'}</p>
       </main> : <main className="secondary-page">
-        {page === 'Daily Sales Report' ? <DailySalesReport /> : page === 'Lifting Entry' ? <TradePromotion role={accountRole} accountName={accountName} /> : page === 'SKU & Stock' ? <SKUStock /> : page === 'Work Calendar' ? <WorkCalendar /> : page === 'Target & Achievement' ? <TargetAchievement /> : page === 'Self Monitoring Analysis' ? <SelfMonitoringAnalysis /> : page === 'Team Management' ? <TeamManagement canManage={canManageTeam} /> : page === 'Reports' ? <Reports /> : page === 'Settings' ? <SettingsPage fontSize={fontSize} onFontSizeChange={setFontSize} theme={theme} onThemeChange={setTheme} customColor={customColor} onCustomColorChange={setCustomColor} /> : <section className="coming-panel"><h2>{page}</h2><p>This section will be implemented in its development step.</p><button onClick={() => setPage('Dashboard')}>Back to Dashboard</button></section>}
+        {page === 'Daily Sales Report' ? <DailySalesReport /> : page === 'Lifting Entry' ? <TradePromotion role={accountRole} accountName={accountName} /> : page === 'SKU & Stock' ? <SKUStock /> : page === 'Work Calendar' ? <WorkCalendar /> : page === 'Target & Achievement' ? <TargetAchievement /> : page === 'Self Monitoring Analysis' ? <SelfMonitoringAnalysis /> : page === 'Team Management' ? <TeamManagement canManage={canManageTeam} /> : page === 'Reports' ? <Reports /> : page === 'Settings' ? <SettingsPage fontSize={fontSize} onFontSizeChange={setFontSize} theme={theme} onThemeChange={setTheme} customColor={customColor} onCustomColorChange={setCustomColor} canManageTeam={canManageTeam} /> : <section className="coming-panel"><h2>{page}</h2><p>This section will be implemented in its development step.</p><button onClick={() => setPage('Dashboard')}>Back to Dashboard</button></section>}
       </main>}
       {showExitConfirm && <div className="sms-exit-overlay" role="dialog" aria-modal="true" aria-labelledby="sms-exit-title"><section className="sms-exit-dialog"><h2 id="sms-exit-title">Exit Self Monitoring Sheet?</h2><p>Do you want to leave the app now?</p><div><button type="button" onClick={() => setShowExitConfirm(false)}>Cancel</button><button type="button" className="confirm-exit" onClick={confirmExit}>Exit App</button></div></section></div>}
       {exitNotice && <div className="sms-exit-notice" role="status">The browser may block automatic closing. You can now close this app tab/window.</div>}

@@ -5,28 +5,39 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
+const encoder = new TextEncoder();
+const fromBase64 = (value: string) => Uint8Array.from(atob(value), c => c.charCodeAt(0));
+
+async function verifyCommonPassword(password: string, saltText: string, expected: string, iterations: number) {
+  const salt = fromBase64(saltText);
+  const key = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations }, key, 256);
+  const actual = fromBase64(btoa(String.fromCharCode(...new Uint8Array(bits))));
+  const target = fromBase64(expected);
+  if (actual.length !== target.length) return false;
+  let diff = 0;
+  for (let i = 0; i < actual.length; i++) diff |= actual[i] ^ target[i];
+  return diff === 0;
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return Response.json({ error: "Method not allowed" }, { status: 405, headers: corsHeaders });
-
   try {
     const { employeeId, password } = await req.json();
     const code = String(employeeId ?? "").trim();
     if (!/^[A-Za-z0-9_-]{3,32}$/.test(code) || typeof password !== "string" || password.length < 1 || password.length > 256) {
       return Response.json({ error: "Invalid Employee ID/Mobile Number or Password." }, { status: 400, headers: corsHeaders });
     }
-
     const url = Deno.env.get("SUPABASE_URL")!;
     const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-    const { data: profile, error: profileError } = await admin
-      .from("user_profiles").select("user_id,is_active").eq("employee_code", code).maybeSingle();
+    const { data: profile, error: profileError } = await admin.from("user_profiles")
+      .select("user_id,is_active").eq("employee_code", code).maybeSingle();
     if (profileError || !profile?.user_id || !profile.is_active) {
       return Response.json({ error: "Invalid Employee ID/Mobile Number or Password." }, { status: 401, headers: corsHeaders });
     }
-
     const { data: authUser, error: authUserError } = await admin.auth.admin.getUserById(profile.user_id);
     const email = authUser.user?.email;
     if (authUserError || !email) {
@@ -34,11 +45,23 @@ Deno.serve(async (req) => {
     }
 
     const publicClient = createClient(url, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
-    const { data: signedIn, error: signInError } = await publicClient.auth.signInWithPassword({ email, password });
-    if (signInError || !signedIn.session) {
-      return Response.json({ error: "Invalid Employee ID/Mobile Number or Password." }, { status: 401, headers: corsHeaders });
+    let signedIn = await publicClient.auth.signInWithPassword({ email, password });
+    if (signedIn.error || !signedIn.data.session) {
+      const { data: common, error: commonError } = await admin.from("team_login_security")
+        .select("password_salt,password_hash,iterations").eq("id", 1).maybeSingle();
+      if (commonError || !common || !await verifyCommonPassword(password, common.password_salt, common.password_hash, common.iterations)) {
+        return Response.json({ error: "Invalid Employee ID/Mobile Number or Password." }, { status: 401, headers: corsHeaders });
+      }
+      // A successful Common Password recovery resets this account's Auth password to the shared
+      // credential. The user may optionally replace it later from Settings; no forced-change gate.
+      const { error: resetError } = await admin.auth.admin.updateUserById(profile.user_id, { password });
+      if (resetError) throw resetError;
+      signedIn = await publicClient.auth.signInWithPassword({ email, password });
     }
-    return Response.json({ session: signedIn.session }, { headers: corsHeaders });
+    if (signedIn.error || !signedIn.data.session) {
+      return Response.json({ error: "Login could not be completed. Please try again." }, { status: 401, headers: corsHeaders });
+    }
+    return Response.json({ session: signedIn.data.session }, { headers: corsHeaders });
   } catch {
     return Response.json({ error: "Unable to complete login. Please try again." }, { status: 400, headers: corsHeaders });
   }
