@@ -100,7 +100,7 @@ export default function Settings({ fontSize, onFontSizeChange, theme, onThemeCha
         <div className="font-scale-labels"><span>4 px · Small</span><strong>{fontSize}px</strong><span>36 px · Large</span></div>
         <input className="font-size-slider" aria-label="Font size" type="range" min="4" max="36" step="1" value={fontSize} onChange={event => onFontSizeChange(Number(event.target.value))}/>
         <div className="font-size-ticks"><span>4</span><span>12</span><span>20</span><span>28</span><span>36</span></div>
-        <button className="settings-reset" type="button" onClick={() => onFontSizeChange(8)}><RotateCcw size={12}/> Reset to Default (8px)</button>
+        <button className="settings-reset" type="button" onClick={() => onFontSizeChange(12)}><RotateCcw size={12}/> Reset to Default (12px)</button>
       </article>
       <article className="settings-card theme-settings-card">
         <div className="settings-card-title"><Palette size={15}/><h3>Theme Studio</h3><span className="theme-count">10 READY THEMES</span></div>
@@ -139,7 +139,7 @@ export default function Settings({ fontSize, onFontSizeChange, theme, onThemeCha
         </div>
         <p className="settings-help">Theme and display changes apply immediately and are saved on this device.</p>
       </article>
-      <div className="settings-footnote">Profile & display preferences · Font range: 4–36 px · Default: 8 px</div>
+      <div className="settings-footnote">Profile & display preferences · Font range: 4–36 px · Default: 12 px</div>
     </section>
   );
 }
