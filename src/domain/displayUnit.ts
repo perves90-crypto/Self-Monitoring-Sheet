@@ -38,7 +38,3 @@ export function convertCartons(cartons: number, sku: { piecesPerCarton?: number;
 export function unitLabel(unit: DisplayUnit): string {
   return unit === 'Carton' ? 'Ctn' : unit === 'Piece' ? 'Pcs' : 'BDT';
 }
-
-export function formatUnit(value: number | null, unit: DisplayUnit): string {
-  return value === null ? '—' : value.toLocaleString('en-US', { maximumFractionDigits: 2 });
-}
