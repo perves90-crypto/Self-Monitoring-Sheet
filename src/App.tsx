@@ -355,7 +355,7 @@ export default function App() {
     localStorage.setItem('sms-role-permissions-v1',JSON.stringify(next));
   };
   const [menuOpen, setMenuOpen] = useState(false);
-  const [fontSize, setFontSize] = useState(() => Math.max(12, Number(localStorage.getItem('sms-font-size') || 12)));
+  const [fontSize, setFontSize] = useState(() => { const saved = Number(localStorage.getItem('sms-font-size')); return !Number.isFinite(saved) || saved === 12 ? 8 : Math.min(36, Math.max(4, saved)); });
   const [theme, setTheme] = useState(() => localStorage.getItem('sms-theme') || 'ocean');
   const [customColor, setCustomColor] = useState(() => localStorage.getItem('sms-custom-color') || '#1769aa');
   const [displayUnit, setDisplayUnit] = useDisplayUnit();
