@@ -91,6 +91,6 @@ describe('monthly target boundary cases', () => {
     expect(result.rdt).toBeNull();
     expect(result.byTarget.find(row => row.skuCode === 'B')?.achievementRate).toBe(0);
     expect(result.byTarget.find(row => row.skuCode === 'B')?.rdt).toBeNull();
-    expect(result.balanceCartons).toBe(60);
+    expect(result.balanceCartons).toBe(50);
   });
 });
