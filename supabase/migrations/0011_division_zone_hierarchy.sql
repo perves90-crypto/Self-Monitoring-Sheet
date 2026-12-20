@@ -76,7 +76,7 @@ set name = excluded.name, parent_id = excluded.parent_id,
     is_active = true, updated_at = now();
 
 insert into public.org_units(unit_type, code, name, parent_id, is_active)
-select 'region', 'JASHORE', 'JASHORE', z.id, true
+select 'region', 'JASHORE', 'JASHORE', d.id, true
 from public.org_units d
 where d.unit_type = 'division' and d.code = 'KHULNA'
 on conflict (unit_type, code) do update
