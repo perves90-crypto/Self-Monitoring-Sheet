@@ -77,18 +77,59 @@ function formatTime(date: Date) {
 }
 
 
-function LoginScreen({ onLogin }: { onLogin: (identifier: string, password: string) => Promise<void> }) {
+function LoginScreen({ onLogin, recoveryMode, onPasswordUpdate }: { onLogin: (identifier: string, password: string) => Promise<void>; recoveryMode: boolean; onPasswordUpdate: (password: string) => Promise<void> }) {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [resetEmail, setResetEmail] = useState('perves0608@gmail.com');
+  const [resetSent, setResetSent] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [recoveryBusy, setRecoveryBusy] = useState(false);
+  const [recoveryMessage, setRecoveryMessage] = useState('');
+  const [showRecovery, setShowRecovery] = useState(false);
+  const sendRecovery = async (event: FormEvent) => {
+    event.preventDefault(); setError(''); setRecoveryMessage(''); setRecoveryBusy(true);
+    try {
+      if (!supabase) throw new Error('Authentication is not configured.');
+      const { error: recoveryError } = await supabase.auth.resetPasswordForEmail(resetEmail.trim(), { redirectTo: window.location.origin + window.location.pathname });
+      if (recoveryError) throw recoveryError;
+      setResetSent(true);
+      setRecoveryMessage('Password reset link sent. Check your email inbox and spam folder.');
+    } catch (err) { setRecoveryMessage(err instanceof Error ? err.message : 'Could not send password reset email.'); }
+    finally { setRecoveryBusy(false); }
+  };
+  const updatePassword = async (event: FormEvent) => {
+    event.preventDefault(); setError(''); setRecoveryMessage('');
+    if (newPassword.length < 8) { setRecoveryMessage('Use at least 8 characters for the new password.'); return; }
+    if (newPassword !== confirmPassword) { setRecoveryMessage('Passwords do not match.'); return; }
+    setRecoveryBusy(true);
+    try { await onPasswordUpdate(newPassword); setRecoveryMessage('Password updated successfully. You can now log in.'); }
+    catch (err) { setRecoveryMessage(err instanceof Error ? err.message : 'Could not update password.'); }
+    finally { setRecoveryBusy(false); }
+  };
   const submit = async (event: FormEvent) => {
     event.preventDefault(); setError(''); setBusy(true);
     try { await onLogin(identifier, password); }
     catch (err) { setError(err instanceof Error ? err.message : 'Login failed. Check your credentials.'); }
     finally { setBusy(false); }
   };
+  if (recoveryMode) return <main className="login-screen"><form className="login-card" onSubmit={updatePassword}>
+    <div className="login-mark"><TrendingUp size={25}/></div><h1>Set New Password</h1><p>Choose a secure password for your account.</p>
+    <label htmlFor="new-password">New Password</label><input id="new-password" type="password" autoComplete="new-password" value={newPassword} onChange={e=>setNewPassword(e.target.value)} minLength={8} required placeholder="At least 8 characters"/>
+    <label htmlFor="confirm-password">Confirm Password</label><input id="confirm-password" type="password" autoComplete="new-password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} required placeholder="Re-enter new password"/>
+    {recoveryMessage && <div className="login-error" role="status">{recoveryMessage}</div>}
+    <button className="login-submit" type="submit" disabled={recoveryBusy}>{recoveryBusy ? 'Updating…' : 'Update Password'}</button>
+  </form></main>;
+  if (showRecovery) return <main className="login-screen"><form className="login-card" onSubmit={sendRecovery}>
+    <div className="login-mark"><TrendingUp size={25}/></div><h1>Reset Password</h1><p>We will email you a secure password reset link.</p>
+    <label htmlFor="reset-email">Registered Email Address</label><input id="reset-email" type="email" autoComplete="email" value={resetEmail} onChange={e=>{setResetEmail(e.target.value);setResetSent(false);}} required placeholder="Enter registered email"/>
+    {recoveryMessage && <div className="login-error" role="status">{recoveryMessage}</div>}
+    <button className="login-submit" type="submit" disabled={recoveryBusy || resetSent}>{recoveryBusy ? 'Sending…' : resetSent ? 'Email Sent' : 'Send Reset Link'}</button>
+    <button type="button" onClick={()=>{setShowRecovery(false);setRecoveryMessage('');}}>Back to Login</button>
+  </form></main>;
   return <main className="login-screen"><form className="login-card" onSubmit={submit}>
     <div className="login-mark"><TrendingUp size={25}/></div>
     <h1>Self Monitoring Sheet</h1><p>Secure Account Login</p>
@@ -100,6 +141,7 @@ function LoginScreen({ onLogin }: { onLogin: (identifier: string, password: stri
     {error && <div className="login-error" role="alert">{error}</div>}
     {!supabase && <div className="login-error" role="status">Authentication is not configured. Add the Supabase project URL and anonymous key.</div>}
     <button className="login-submit" type="submit" disabled={busy || !supabase}>{busy ? 'Signing in…' : 'Login'}</button>
+    <button type="button" className="login-recovery-link" onClick={()=>{setShowRecovery(true);setRecoveryMessage('');}}>Forgot Password?</button>
     <small>Use your registered Employee ID or Mobile Number.</small>
   </form></main>;
 }
@@ -171,6 +213,7 @@ function readPermissionMatrix():PermissionMatrix {
 export default function App() {
   const [authReady, setAuthReady] = useState(true);
   const [authenticated, setAuthenticated] = useState(!supabase);
+  const [passwordRecovery, setPasswordRecovery] = useState(false);
   const [accountName, setAccountName] = useState(supabase ? '' : 'Development Preview');
   const [accountRole, setAccountRole] = useState(supabase ? '' : 'development_admin_preview');
   const login = async (identifier: string, password: string) => {
@@ -208,14 +251,15 @@ export default function App() {
       }
       setAuthReady(true);
     });
-    const { data: listener } = client.auth.onAuthStateChange((_event, session) => {
+    const { data: listener } = client.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') { setPasswordRecovery(true); setAuthenticated(false); return; }
       if (!session) { setAuthenticated(false); setAccountName(''); setAccountRole(''); }
     });
     return () => { alive = false; listener.subscription.unsubscribe(); };
   }, []);
   const logout = async () => { if (!supabase) { setAuthenticated(true); return; } await supabase.auth.signOut(); setAuthenticated(false); };
   if (!authReady) return <main className="login-screen"><div className="login-card">Loading secure session…</div></main>;
-  if (!authenticated) return <LoginScreen onLogin={login} />;
+  if (passwordRecovery || !authenticated) return <LoginScreen recoveryMode={passwordRecovery} onPasswordUpdate={async password => { if (!supabase) throw new Error('Authentication is not configured.'); const { error } = await supabase.auth.updateUser({ password }); if (error) throw error; setPasswordRecovery(false); await supabase.auth.signOut(); }} onLogin={login} />;
 
   const [page, setPageState] = useState<PageName>(() => readPageFromHash());
   const [pageStack, setPageStack] = useState<PageName[]>(() => [readPageFromHash()]);
