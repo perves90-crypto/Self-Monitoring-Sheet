@@ -200,7 +200,7 @@ export default function CentralDailySalesReport() {
     {notice && <p className="oe-notice" role="status">{notice}</p>}
     {tab === 'Entry' ? <>
       <section className="oe-meta">
-        <label>Reporting Date<input type="date" value={date} disabled={!!editingReportId} onChange={e => { setDate(e.target.value); setQuantities({}); }}/></label>
+        <label>Reporting Date<input type="date" value={date} disabled readOnly aria-label="Reporting Date (automatically set to previous day)"/></label>
         {actorRole === 'so' ? <label>Sales Officer<input value={selectedSo ? selectedSo.name + ' (' + selectedSo.code + ')' : actorName} readOnly/></label> :
           <>
           <label>Search Sales Officer<input type="search" value={soSearch} disabled={!!editingReportId} onChange={e => setSoSearch(e.target.value)} placeholder="Search by SO name or employee code" /></label><label>Sales Officer<select value={soUnitId} disabled={!!editingReportId} onChange={e => { setSoUnitId(e.target.value); setQuantities({}); }}><option value="">Select SO</option>{filteredSoUnits.map(so => <option key={so.id} value={so.id}>{so.name} ({so.code})</option>)}</select></label>
