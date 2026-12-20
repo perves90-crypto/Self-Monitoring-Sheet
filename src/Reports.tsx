@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import { getCentralSkuMaster } from './domain/skuMaster';
+import { useDisplayUnit, convertCartons, unitLabel } from './domain/displayUnit';
 import { BarChart3, CalendarDays, Download, FileDown, FileSpreadsheet, FileText, Search, ChevronDown, RefreshCw } from 'lucide-react';
 import { getCentralSkuMaster } from './domain/skuMaster';
 
@@ -12,6 +14,10 @@ const readEntries=():Entry[]=>{try{const v=JSON.parse(localStorage.getItem(STORA
 const csvCell=(v:unknown)=>'"'+String(v??'').replaceAll('"','""')+'"';
 
 export default function Reports(){
+ const [displayUnit] = useDisplayUnit();
+ const displayLabel = unitLabel(displayUnit);
+ const skuMaster = getCentralSkuMaster();
+ const qty = (cartons:number,skuCode:string) => convertCartons(cartons,skuMaster.find(s=>s.code===skuCode),displayUnit);
  const [entries,setEntries]=useState<Entry[]>(readEntries);
  const [skuMaster,setSkuMaster]=useState(()=>getCentralSkuMaster());
  const [from,setFrom]=useState(()=>new Date().toLocaleDateString('en-CA').slice(0,8)+'01');
@@ -66,13 +72,13 @@ export default function Reports(){
    <label className="reports-search"><span><Search size={11}/> Search</span><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Employee, ID or SKU"/></label>
   </section>
   <section className="reports-kpis">
-   <article><span>ORDER CARTON</span><strong>{money(totals.order)}</strong><small>Order Value: BDT {money(totals.orderValue)}</small></article>
-   <article><span>DELIVERY CARTON (IMS)</span><strong>{money(totals.ims)}</strong><small>Delivery Value: BDT {money(totals.imsValue)}</small></article>
-   <article className="bounce"><span>NON-EXECUTION CARTON</span><strong>{money(bounce)}</strong><small>Non-Execution Value: BDT {money(bounceValue)}</small></article>
+   <article><span>ORDER {displayLabel.toUpperCase()}</span><strong>{money(rows.reduce((n,r)=>n+qty(r.order,r.skuCode),0))}</strong><small>Order Value: BDT {money(totals.orderValue)}</small></article>
+   <article><span>DELIVERY {displayLabel.toUpperCase()} (IMS)</span><strong>{money(rows.reduce((n,r)=>n+qty(r.ims,r.skuCode),0))}</strong><small>Delivery Value: BDT {money(totals.imsValue)}</small></article>
+   <article className="bounce"><span>NON-EXECUTION {displayLabel.toUpperCase()}</span><strong>{money(rows.reduce((n,r)=>n+qty(Math.max(0,r.order-r.ims),r.skuCode),0))}</strong><small>Non-Execution Value: BDT {money(bounceValue)}</small></article>
    <article className="bounce"><span>NON-EXECUTION %</span><strong>{bouncePct.toFixed(1)}%</strong></article>
   </section>
   <section className="reports-table-panel"><div className="reports-table-heading"><div><h3>{reportType} Report</h3><span>{reportRows.length} records · Filtered results</span></div><span className="reports-live">LOCAL RECORDS</span></div>
-   <div className="reports-table-scroll"><table className="reports-table"><thead><tr>{reportType==='SKU Performance'?<><th>SKU Code</th><th>SKU Name</th><th>Category</th><th>Subcategory</th></>:reportType==='Employee Performance'?<><th>Employee</th><th>Employee ID</th></>:<><th>Date</th><th>Employee / ID</th><th>SKU Code</th><th>SKU Name</th><th>Category</th><th>Subcategory</th></>}<th>Order Ctn</th><th>Order Value</th><th>Delivery Ctn</th><th>Delivery Value</th><th>Non-Execution Ctn</th><th>Non-Execution Value</th><th>NE %</th></tr></thead><tbody>{reportRows.map((r,i)=>{const ne=r.order-r.ims;const neValue=r.orderValue-r.imsValue;return <tr key={r.id+'-'+r.skuCode+'-'+i}>{reportType==='SKU Performance'?<><td>{r.skuCode}</td><td>{r.sku}</td><td>{r.category}</td><td>{r.subcategory}</td></>:reportType==='Employee Performance'?<><td><b>{r.employee}</b></td><td>{r.employeeId}</td></>:<><td>{r.date}</td><td><b>{r.employee}</b><small>{r.employeeId}</small></td><td>{r.skuCode}</td><td>{r.sku}</td><td>{r.category}</td><td>{r.subcategory}</td></>}<td className="numeric">{money(r.order)}</td><td className="numeric">BDT {money(r.orderValue)}</td><td className="numeric">{money(r.ims)}</td><td className="numeric">BDT {money(r.imsValue)}</td><td className="numeric ne-value">{money(ne)}</td><td className="numeric ne-value">BDT {money(neValue)}</td><td className="numeric">{r.order?(ne/r.order*100).toFixed(1):'0.0'}%</td></tr>})}</tbody></table>{reportRows.length===0&&<div className="reports-empty">{empty?'No saved Order & IMS records are available on this device.':'No records found for the selected filters.'}</div>}</div>
+   <div className="reports-table-scroll"><table className="reports-table"><thead><tr>{reportType==='SKU Performance'?<><th>SKU Code</th><th>SKU Name</th><th>Category</th><th>Subcategory</th></>:reportType==='Employee Performance'?<><th>Employee</th><th>Employee ID</th></>:<><th>Date</th><th>Employee / ID</th><th>SKU Code</th><th>SKU Name</th><th>Category</th><th>Subcategory</th></>}<th>Order {displayLabel}</th><th>Order Value</th><th>Delivery {displayLabel}</th><th>Delivery Value</th><th>Non-Execution {displayLabel}</th><th>Non-Execution Value</th><th>NE %</th></tr></thead><tbody>{reportRows.map((r,i)=>{const ne=r.order-r.ims;const neValue=r.orderValue-r.imsValue;return <tr key={r.id+'-'+r.skuCode+'-'+i}>{reportType==='SKU Performance'?<><td>{r.skuCode}</td><td>{r.sku}</td><td>{r.category}</td><td>{r.subcategory}</td></>:reportType==='Employee Performance'?<><td><b>{r.employee}</b></td><td>{r.employeeId}</td></>:<><td>{r.date}</td><td><b>{r.employee}</b><small>{r.employeeId}</small></td><td>{r.skuCode}</td><td>{r.sku}</td><td>{r.category}</td><td>{r.subcategory}</td></>}<td className="numeric">{money(qty(r.order,r.skuCode))}</td><td className="numeric">BDT {money(r.orderValue)}</td><td className="numeric">{money(qty(r.ims,r.skuCode))}</td><td className="numeric">BDT {money(r.imsValue)}</td><td className="numeric ne-value">{money(qty(ne,r.skuCode))}</td><td className="numeric ne-value">BDT {money(neValue)}</td><td className="numeric">{r.order?(ne/r.order*100).toFixed(1):'0.0'}%</td></tr>})}</tbody></table>{reportRows.length===0&&<div className="reports-empty">{empty?'No saved Order & IMS records are available on this device.':'No records found for the selected filters.'}</div>}</div>
    <footer className="reports-table-footer"><span>Showing {reportRows.length} of {rows.length} filtered records</span><span>Order − IMS = Non-Execution (Bounce)</span></footer>
   </section>
   <p className="reports-disclaimer">Reports are generated from saved, non-draft Order & IMS records on this device. Region and Area will populate when hierarchy assignments are connected. Shared live data and server-side access scope are deferred to the database/security phase.</p>
