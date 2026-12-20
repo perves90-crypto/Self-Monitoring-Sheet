@@ -13,7 +13,6 @@ type Menu = 'download'|'export'|null;
 const STORAGE_KEY='sms-order-ims-entries-v1';
 const TEAM_KEY='sms-team-directory-v1';
 const readEntries=():Entry[]=>{try{const v=JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]');return Array.isArray(v)?v:[]}catch{return []}};
-const csvCell=(v:unknown)=>'"'+String(v??'').replaceAll('"','""')+'"';
 
 export default function Reports(){
  const [displayUnit] = useDisplayUnit();
