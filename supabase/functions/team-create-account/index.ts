@@ -42,9 +42,24 @@ Deno.serve(async (req) => {
     const body = await req.json();
     const employeeId = String(body?.employee_id ?? "").trim();
     if (!/^[A-Za-z0-9_-]{3,32}$/.test(employeeId)) return Response.json({ error: "A valid Employee ID is required." }, { status: 400, headers: corsHeaders });
+    const action = String(body?.action ?? "activate").toLowerCase();
     const { data: member, error: memberError } = await admin.from("team_directory").select("*").eq("employee_id", employeeId).maybeSingle();
     if (memberError) throw memberError;
     if (!member) throw new Error("Employee was not found in the Central Team Directory.");
+    if (action === "deactivate") {
+      const { data: profiles, error: profileError } = await admin.from("user_profiles").select("user_id").ilike("employee_code", employeeId);
+      if (profileError) throw profileError;
+      for (const profile of profiles || []) {
+        const { error: disableProfileError } = await admin.from("user_profiles").update({ is_active: false }).eq("user_id", profile.user_id);
+        if (disableProfileError) throw disableProfileError;
+        const { error: disableAssignmentError } = await admin.from("user_scope_assignments").update({ is_active: false, is_primary: false }).eq("user_id", profile.user_id).eq("is_active", true);
+        if (disableAssignmentError) throw disableAssignmentError;
+        const { error: auditError } = await admin.from("audit_log").insert({ actor_user_id: authData.user.id, entity_table: "user_profiles", entity_id: profile.user_id, action: "admin_deactivated_employee_login", new_data: { employee_id: employeeId } });
+        if (auditError) throw auditError;
+      }
+      return Response.json({ success: true, message: profiles?.length ? "Login access deactivated for " + employeeId + "." : "No login account exists for " + employeeId + ".", employee_id: employeeId }, { headers: corsHeaders });
+    }
+    if (action !== "activate") throw new Error("Unsupported account action.");
     if (String(member.account_status).toLowerCase() !== "active") throw new Error("Inactive employees cannot receive login accounts.");
     if (!String(member.full_name || "").trim()) throw new Error("Full Name is required.");
     const mapped = designationRole(member.designation);
