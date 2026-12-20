@@ -998,3 +998,45 @@
     max-width: none;
   }
 }
+
+
+/* Desktop analysis: mirror the mobile freeze behavior.
+   Keep only SKU Name and Details fixed; let Category, Sub Category,
+   Target, ADT, and daily columns scroll horizontally. */
+@media (min-width: 651px) {
+  .sma-table .sma-category,
+  .sma-table .sma-subcategory,
+  .sma-table .sma-target,
+  .sma-table .sma-adt {
+    position: static !important;
+    left: auto !important;
+    right: auto !important;
+    z-index: auto !important;
+    box-shadow: none !important;
+  }
+  .sma-table .sma-sku {
+    position: sticky !important;
+    left: 0 !important;
+    right: auto !important;
+    z-index: 6 !important;
+    background: #fff !important;
+    box-shadow: 2px 0 3px #183b6012;
+  }
+  .sma-table thead .sma-sku {
+    z-index: 14 !important;
+    background: #eaf1f8 !important;
+  }
+  .sma-table .sma-metric {
+    position: sticky !important;
+    left: 145px !important;
+    right: auto !important;
+    z-index: 7 !important;
+    background: #f5f8fb !important;
+    box-shadow: 2px 0 3px #183b6012;
+  }
+  .sma-table thead .sma-metric {
+    left: 145px !important;
+    z-index: 15 !important;
+    background: #e3edf6 !important;
+  }
+}
