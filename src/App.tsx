@@ -32,10 +32,10 @@ function readPageFromHash(): PageName {
   return routablePages.find(name => name.toLowerCase().replace(/[^a-z0-9]+/g, '-') === slug) || 'Dashboard';
 }
 
-const menuItems: { label: PageName | 'Logout'; icon: typeof Home }[] = [
+const menuItems: { label: PageName | 'Logout'; displayLabel?: string; icon: typeof Home }[] = [
   { label: 'My Profile', icon: UserRound },
   { label: 'Dashboard', icon: Home },
-  { label: 'Daily Sales Report', icon: ClipboardList },
+  { label: 'Daily Sales Report', displayLabel: 'Order & IMS Entry SKU Wise', icon: ClipboardList },
   { label: 'Work Calendar', icon: CalendarDays },
   { label: 'Target & Achievement', icon: Target },
   { label: 'Self Monitoring Analysis', icon: BarChart3 },
@@ -478,7 +478,7 @@ export default function App() {
                 return <button key={item.label} className={item.label === 'Logout' ? 'logout-item' : ''} onClick={() => {
                   setMenuOpen(false);
                   if (item.label === 'Logout') { void logout(); } else setPage(item.label);
-                }}><Icon size={14}/><span>{item.label}</span></button>;
+                }}><Icon size={14}/><span>{item.displayLabel || item.label}</span></button>;
               })}
             </div></>}
           </div>
