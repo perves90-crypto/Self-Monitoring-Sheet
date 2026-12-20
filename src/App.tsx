@@ -10,6 +10,7 @@ import TradePromotion from './TradePromotion';
 import DailySalesReport from './DailySalesReport';
 import AuditTrail from './AuditTrail';
 import SelfMonitoringAnalysis from './SelfMonitoringAnalysis';
+import { useDisplayUnit, convertCartons, unitLabel } from './domain/displayUnit';
 import { buildLocalDashboardSnapshot, readLocalOrderImsEntries } from './domain/dashboardLocal';
 import { getCentralSkuMaster } from './domain/skuMaster';
 import { buildMonthlyTargetPerformance, readMonthlyTargets, readWorkCalendarStatuses } from './domain/monthlyTargets';
@@ -275,6 +276,7 @@ export default function App() {
   const [fontSize, setFontSize] = useState(() => Number(localStorage.getItem('sms-font-size') || 8));
   const [theme, setTheme] = useState(() => localStorage.getItem('sms-theme') || 'ocean');
   const [customColor, setCustomColor] = useState(() => localStorage.getItem('sms-custom-color') || '#1769aa');
+  const [displayUnit, setDisplayUnit] = useDisplayUnit();
   const [now, setNow] = useState(() => new Date());
   const [usage, setUsage] = useState(() => readUsage(new Date().toLocaleDateString('en-CA')));
   const [period, setPeriod] = useState(() => new Date().toLocaleDateString('en-US', { month: 'short', year: 'numeric' }));
@@ -343,19 +345,22 @@ export default function App() {
       const day = index + 1;
       const date = periodMonth + '-' + String(day).padStart(2, '0');
       const row = byDate.get(date);
-      return { day, date, amount: row?.value ?? 0, cartons: row?.cartons ?? 0, status: statuses[date] };
+      return { day, date, amount: displayUnit === 'Value' ? (row?.value ?? 0) : displayUnit === 'Piece' ? (row?.pieces ?? 0) : (row?.cartons ?? 0), cartons: row?.cartons ?? 0, status: statuses[date] };
     }).filter(day => day.status === 'working');
-  }, [periodMonth, dashboardSnapshot, dashboardRevision]);
+  }, [periodMonth, dashboardSnapshot, dashboardRevision, displayUnit]);
   const chartMax = useMemo(() => Math.max(...chartDays.map(d => d.amount), 1), [chartDays]);
   const dashboardQty = (value:number|null) => value === null ? '—' : value.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  const dashboardSkus = getCentralSkuMaster();
+  const convertTargetTotal = (field: 'targetCartons' | 'achievedCartons' | 'balanceCartons') => dashboardTargetPerformance.byTarget.reduce((sum, row) => sum + convertCartons(Number(row[field]) || 0, dashboardSkus.find(s => s.code === row.skuCode), displayUnit), 0);
+  const dashboardUnit = unitLabel(displayUnit);
   const dashboardKpis = [
-    { label: 'TARGET', value: dashboardQty(dashboardTargetPerformance.targetCartons) + ' Ctn', tone: 'blue' },
-    { label: 'SALES', value: dashboardQty(dashboardTargetPerformance.achievedCartons) + ' Ctn', tone: 'green' },
-    { label: 'BALANCE', value: dashboardQty(dashboardTargetPerformance.balanceCartons) + ' Ctn', tone: 'slate' },
-    { label: 'ACH %', value: (dashboardTargetPerformance.achievementRate * 100).toFixed(1) + '%', tone: 'violet' },
-    { label: 'ADT', value: dashboardQty(dashboardTargetPerformance.adt) + ' Ctn', tone: 'blue' },
-    { label: 'ADS', value: dashboardQty(dashboardTargetPerformance.ads) + ' Ctn', tone: 'green' },
-    { label: 'RDT', value: dashboardQty(dashboardTargetPerformance.rdt) + ' Ctn/Day', tone: 'slate' },
+    { label: 'TARGET', value: dashboardQty(convertTargetTotal('targetCartons')) + ' ' + dashboardUnit, tone: 'blue' },
+    { label: 'SALES', value: dashboardQty(convertTargetTotal('achievedCartons')) + ' ' + dashboardUnit, tone: 'green' },
+    { label: 'BALANCE', value: dashboardQty(convertTargetTotal('balanceCartons')) + ' ' + dashboardUnit, tone: 'slate' },
+    { label: 'ACH %', value: (convertTargetTotal('targetCartons') ? convertTargetTotal('achievedCartons') / convertTargetTotal('targetCartons') * 100 : 0).toFixed(1) + '%', tone: 'violet' },
+    { label: 'ADT', value: dashboardQty(displayUnit === 'Value' ? (dashboardTargetPerformance.adt ?? 0) * (dashboardTargetPerformance.targetCartons ? convertTargetTotal('targetCartons') / dashboardTargetPerformance.targetCartons : 0) : convertTargetTotal('targetCartons') / Math.max(1,dashboardTargetPerformance.totalWorkingDays)) + ' ' + dashboardUnit, tone: 'blue' },
+    { label: 'ADS', value: dashboardQty(convertTargetTotal('achievedCartons') / Math.max(1,dashboardTargetPerformance.elapsedWorkingDays)) + ' ' + dashboardUnit, tone: 'green' },
+    { label: 'RDT', value: dashboardQty(convertTargetTotal('balanceCartons') / Math.max(1,dashboardTargetPerformance.remainingWorkingDays)) + ' ' + dashboardUnit + '/Day', tone: 'slate' },
     { label: 'LANDING', value: '—', tone: 'violet' }
   ];
   const isDashboard = page === 'Dashboard';
@@ -372,6 +377,7 @@ export default function App() {
             <button type="button" className="page-back-button" onClick={goBackOnePage} disabled={pageStack.length <= 1 && page === 'Dashboard'} aria-label="Back to previous page">‹ Back</button>
             <button type="button" className="page-exit-button" onClick={requestExit}>Exit</button>
           </div>
+          <label className="global-unit-control" style={{display:'flex',alignItems:'center',gap:4,fontSize:8,fontWeight:700,whiteSpace:'nowrap'}}>DISPLAY UNIT <select aria-label="Global display unit" style={{fontSize:9,padding:'4px',maxWidth:76}} value={displayUnit} onChange={e => setDisplayUnit(e.target.value as 'Carton' | 'Piece' | 'Value')}><option value="Carton">Carton</option><option value="Piece">Piece</option><option value="Value">Value</option></select></label>
           <div className="time-block">
             <span className="time-label">TODAY TIME</span>
             <strong>{formatTime(now)}</strong>
@@ -432,10 +438,10 @@ export default function App() {
         </section>
 
         <section className="dashboard-activity-strip" aria-label="Approved Order and IMS summary">
-          <article><span>ORDER CARTONS</span><strong>{dashboardSnapshot.orderCartons.toLocaleString('en-US',{maximumFractionDigits:2})}</strong><small>Approved Order quantity</small></article>
+          <article><span>ORDER {dashboardUnit.toUpperCase()}</span><strong>{(displayUnit === 'Value' ? dashboardSnapshot.orderValue : displayUnit === 'Piece' ? dashboardSnapshot.orderPieces : dashboardSnapshot.orderCartons).toLocaleString('en-US',{maximumFractionDigits:2})}</strong><small>Approved Order quantity · {dashboardUnit}</small></article>
           <article><span>ORDER VALUE</span><strong>৳ {dashboardSnapshot.orderValue.toLocaleString('en-US',{maximumFractionDigits:2})}</strong><small>TP Rate priority</small></article>
-          <article><span>IMS CARTONS</span><strong>{dashboardSnapshot.imsCartons.toLocaleString('en-US',{maximumFractionDigits:2})}</strong><small>Approved IMS quantity</small></article>
-          <article><span>NON-EXECUTION</span><strong>{dashboardSnapshot.nonExecutionCartons.toLocaleString('en-US',{maximumFractionDigits:2})} Ctn</strong><small>{dashboardSnapshot.nonExecutionRate.toFixed(2)}% of Order</small></article>
+          <article><span>IMS {dashboardUnit.toUpperCase()}</span><strong>{(displayUnit === 'Value' ? dashboardSnapshot.imsValue : displayUnit === 'Piece' ? dashboardSnapshot.imsPieces : dashboardSnapshot.imsCartons).toLocaleString('en-US',{maximumFractionDigits:2})}</strong><small>Approved IMS quantity · {dashboardUnit}</small></article>
+          <article><span>NON-EXECUTION</span><strong>{(displayUnit === 'Value' ? Math.max(0,dashboardSnapshot.orderValue-dashboardSnapshot.imsValue) : displayUnit === 'Piece' ? dashboardSnapshot.nonExecutionPieces : dashboardSnapshot.nonExecutionCartons).toLocaleString('en-US',{maximumFractionDigits:2})} {dashboardUnit}</strong><small>{dashboardSnapshot.nonExecutionRate.toFixed(2)}% of Order</small></article>
         </section>
 
         <section className="performance-section">
@@ -443,7 +449,7 @@ export default function App() {
             <div className="section-title"><Activity size={17}/><h2>Daily Performance</h2></div>
             <span className="chart-period">{period}</span>
           </div>
-          <div className="chart-subtitle">Daily IMS Value (BDT) <span>· {dashboardSnapshot.recordCount} approved records</span></div>
+          <div className="chart-subtitle">Daily IMS {displayUnit === 'Value' ? 'Value (BDT)' : displayUnit === 'Piece' ? 'Pieces' : 'Cartons'} <span>· {dashboardSnapshot.recordCount} approved records</span></div>
           <div className="chart-area">
             <div className="y-axis"><span>25k</span><span>20k</span><span>15k</span><span>10k</span><span>5k</span><span>0</span></div>
             <div className="chart-scroll"><div className="bar-chart">
@@ -459,15 +465,15 @@ export default function App() {
         <section className="sku-grid">
           <article className="sku-panel top-sku">
             <div className="sku-heading"><div><Trophy size={15}/><h2>TOP 10 SKU</h2></div><button onClick={() => setPage('Reports')}>View All <span>→</span></button></div>
-            {dashboardSnapshot.topSku.map((item, i) => <div className="sku-row" key={item.code}><span className="sku-rank">{i + 1}</span><span className="sku-name">{item.name}</span><strong>{item.cartons.toLocaleString('en-US')} Ctn</strong></div>)}
+            {dashboardSnapshot.topSku.map((item, i) => <div className="sku-row" key={item.code}><span className="sku-rank">{i + 1}</span><span className="sku-name">{item.name}</span><strong>{(displayUnit === 'Value' ? item.value : displayUnit === 'Piece' ? item.pieces : item.cartons).toLocaleString('en-US')} {dashboardUnit}</strong></div>)}
           </article>
           <article className="sku-panel bottom-sku">
             <div className="sku-heading"><div><Trophy size={15}/><h2>BOTTOM 10 SKU</h2></div><button onClick={() => setPage('Reports')}>View All <span>→</span></button></div>
-            {dashboardSnapshot.bottomSku.map((item, i) => <div className="sku-row" key={item.code}><span className="sku-rank">{i + 1}</span><span className="sku-name">{item.name}</span><strong>{item.cartons.toLocaleString('en-US')} Ctn</strong></div>)}
+            {dashboardSnapshot.bottomSku.map((item, i) => <div className="sku-row" key={item.code}><span className="sku-rank">{i + 1}</span><span className="sku-name">{item.name}</span><strong>{(displayUnit === 'Value' ? item.value : displayUnit === 'Piece' ? item.pieces : item.cartons).toLocaleString('en-US')} {dashboardUnit}</strong></div>)}
           </article>
         </section>
         <footer className="dashboard-footer"><span>Self Monitoring Sheet</span><span>Dashboard Overview</span></footer>
-        <p className="demo-note">Local preview data only. Target and achieved quantities are carton-based and use approved IMS through Report Date. ADT, ADS and RDT require every date in the selected month to be marked Working Day or Off Day. Landing remains blank until its formula is confirmed. {dashboardTargetPerformance.byTarget.length===0?'No monthly SO + SKU targets have been entered for this month.':''} {!dashboardTargetPerformance.calendarComplete?'Work Calendar is incomplete for this month.':''} {dashboardSnapshot.recordCount === 0 ? 'No approved entries are available for this month yet.' : 'Pending drafts and unapproved submissions are excluded.'}</p>
+        <p className="demo-note">Local preview data only. Quantity cards and trends follow the selected global display unit; target input remains carton-based. ADT, ADS and RDT require every date in the selected month to be marked Working Day or Off Day. Landing remains blank until its formula is confirmed. {dashboardTargetPerformance.byTarget.length===0?'No monthly SO + SKU targets have been entered for this month.':''} {!dashboardTargetPerformance.calendarComplete?'Work Calendar is incomplete for this month.':''} {dashboardSnapshot.recordCount === 0 ? 'No approved entries are available for this month yet.' : 'Pending drafts and unapproved submissions are excluded.'}</p>
       </main> : <main className="secondary-page">
         {page === 'Daily Sales Report' ? <DailySalesReport /> : page === 'Lifting Entry' ? <TradePromotion role={accountRole} accountName={accountName} /> : page === 'SKU & Stock' ? <SKUStock /> : page === 'Work Calendar' ? <WorkCalendar /> : page === 'Target & Achievement' ? <TargetAchievement /> : page === 'Self Monitoring Analysis' ? <SelfMonitoringAnalysis /> : page === 'Team Management' ? <TeamManagement /> : page === 'Reports' ? <Reports /> : page === 'Settings' ? <SettingsPage fontSize={fontSize} onFontSizeChange={setFontSize} theme={theme} onThemeChange={setTheme} customColor={customColor} onCustomColorChange={setCustomColor} /> : <section className="coming-panel"><h2>{page}</h2><p>This section will be implemented in its development step.</p><button onClick={() => setPage('Dashboard')}>Back to Dashboard</button></section>}
       </main>}

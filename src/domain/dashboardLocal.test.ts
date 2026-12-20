@@ -23,7 +23,7 @@ describe('local dashboard data connection',()=>{
     expect(result.orderValue).toBe(1000);
     expect(result.imsValue).toBe(800);
     expect(result.recordCount).toBe(1);
-    expect(result.dailySales).toEqual([{date:'2026-12-01',cartons:8,value:800}]);
+    expect(result.dailySales).toEqual([{date:'2026-12-01',cartons:8,pieces:0,value:800}]);
   });
 
   it('ranks all active SKUs so zero-sales SKUs appear in Bottom 10',()=>{
