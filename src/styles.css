@@ -986,3 +986,15 @@
 .export-scope-note{display:block;margin-top:6px}
 @media(max-width:560px){.export-scope-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:360px){.export-scope-grid{grid-template-columns:1fr}}
+
+
+/* Desktop workspace: use the full available viewport while preserving the existing mobile layout. */
+@media (min-width: 761px) {
+  .dashboard-content,
+  .secondary-page,
+  .secondary-page > *,
+  .settings-page {
+    width: 100%;
+    max-width: none;
+  }
+}
