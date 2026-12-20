@@ -74,7 +74,6 @@ export default function SelfMonitoringAnalysis() {
     return next;
   });
 
-  const daysInMonth = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate();
   const cycle = useMemo(() => getReportingCycle(month), [month]);
   const monthStart = cycle.startDate;
   const monthEnd = cycle.endDate;
