@@ -182,7 +182,10 @@ export default function CentralDailySalesReport() {
       <section className="oe-meta">
         <label>Reporting Date<input type="date" value={date} disabled={!!editingReportId} onChange={e => setDate(e.target.value)}/></label>
         {actorRole === 'so' ? <label>Sales Officer<input value={selectedSo ? selectedSo.name + ' (' + selectedSo.code + ')' : actorName} readOnly/></label> :
-          <label>Search Sales Officer<input type="search" value={soSearch} disabled={!!editingReportId} onChange={e => setSoSearch(e.target.value)} placeholder="Search by SO name or employee code" /></label><label>Sales Officer<select value={soUnitId} disabled={!!editingReportId} onChange={e => { setSoUnitId(e.target.value); setQuantities({}); }}><option value="">Select SO</option>{filteredSoUnits.map(so => <option key={so.id} value={so.id}>{so.name} ({so.code})</option>)}</select></label>}
+          <>
+          <label>Search Sales Officer<input type="search" value={soSearch} disabled={!!editingReportId} onChange={e => setSoSearch(e.target.value)} placeholder="Search by SO name or employee code" /></label><label>Sales Officer<select value={soUnitId} disabled={!!editingReportId} onChange={e => { setSoUnitId(e.target.value); setQuantities({}); }}><option value="">Select SO</option>{filteredSoUnits.map(so => <option key={so.id} value={so.id}>{so.name} ({so.code})</option>)}</select></label>
+        </>}
+
         <div className="oe-master-count"><b>{skus.length}</b><span>Active Central SKUs</span></div>
       </section>
       {actorRole !== 'so' && !editingReportId && <section className="oe-meta"><label>Delegated Entry Reason<input value={entryReason} onChange={e => setEntryReason(e.target.value)} placeholder="Required when entering for an SO"/></label></section>}
