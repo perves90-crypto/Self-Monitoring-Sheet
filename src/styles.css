@@ -933,3 +933,36 @@
  .dashboard-header>.header-unit-center{font-size:6px!important}
  .header-unit-center select{font-size:7px!important}
 }
+
+
+/* Display unit: left-aligned rainbow 3D control */
+.dashboard-header{
+  grid-template-columns:auto auto minmax(0,1fr)!important;
+  grid-template-areas:"brand unit actions"!important;
+  justify-content:stretch;
+  column-gap:12px;
+}
+.dashboard-header>.header-unit-center{
+  justify-self:start!important;
+  background:linear-gradient(110deg,#ff3b30 0%,#ff8c00 16%,#ffe600 32%,#36c95b 48%,#00b9e8 64%,#4169e1 80%,#a13be8 100%)!important;
+  border:1px solid #fff2a8!important;
+  color:#fff!important;
+  box-shadow:inset 0 2px 3px #ffffffb8,inset 0 -3px 5px #32105b55,0 4px 0 #5730a0,0 7px 13px #17284c55!important;
+  text-shadow:0 1px 2px #35205d,0 0 5px #32105b!important;
+}
+.dashboard-header>.header-unit-center select{
+  border:1px solid #fff!important;
+  color:#38215e!important;
+  background:linear-gradient(180deg,#fff 0%,#fff0fb 48%,#e6ddff 100%)!important;
+  box-shadow:inset 0 2px 2px #fff,0 2px 0 #6c48ad,0 3px 5px #24104766!important;
+}
+@media(max-width:600px){
+  .dashboard-header{
+    grid-template-columns:minmax(0,1fr) auto!important;
+    grid-template-areas:"brand actions" "unit unit"!important;
+  }
+  .dashboard-header>.header-unit-center{
+    justify-self:start!important;
+    margin-left:2px;
+  }
+}
