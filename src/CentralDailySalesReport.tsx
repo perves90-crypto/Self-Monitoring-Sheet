@@ -46,7 +46,6 @@ export default function CentralDailySalesReport() {
 
   const skuMaster = useMemo(() => new Map(getCentralSkuMaster().map(s => [s.code, s])), []);
   const soById = useMemo(() => new Map(soUnits.map(s => [s.id, s])), [soUnits]);
-  const selectedReport = useMemo(() => reports.find(r => r.id === editingReportId), [reports, editingReportId]);
   const previousReport = useMemo(() => reports.find(r => r.so_unit_id === soUnitId && r.report_date === previousDate(date) && r.status !== 'deleted'), [reports, soUnitId, date]);
   const previousSkuIds = useMemo(() => new Set((previousReport?.sales_entry_lines || []).filter(l => number(l.order_qty) > 0).map(l => l.sku_id)), [previousReport]);
   const orderTotal = useMemo(() => skus.reduce((sum, sku) => sum + number(quantities[sku.id]?.orderCartons) + number(quantities[sku.id]?.orderPieces) / Math.max(1, number(skuMaster.get(sku.sku_code)?.piecesPerCarton)), 0), [skus, quantities, skuMaster]);
@@ -60,22 +59,20 @@ export default function CentralDailySalesReport() {
       const { data: userData, error: userError } = await supabase.auth.getUser();
       if (userError || !userData.user) throw new Error('Please sign in again to access Sales Entry.');
       const userId = userData.user.id;
-      const [{ data: profile, error: profileError }, { data: assignment, error: assignmentError }, { data: units, error: unitsError }, { data: skuRows, error: skuError }, { data: adminValue, error: adminError }, { data: roleValue, error: roleError }] = await Promise.all([
+      const [{ data: profile, error: profileError }, { data: assignment, error: assignmentError }, { data: units, error: unitsError }, { data: skuRows, error: skuError }, { data: adminValue, error: adminError }] = await Promise.all([
         supabase.from('user_profiles').select('display_name,employee_code,is_active').eq('user_id', userId).maybeSingle(),
         supabase.from('user_scope_assignments').select('role,org_unit_id').eq('user_id', userId).eq('is_active', true).eq('is_primary', true).maybeSingle(),
         supabase.from('org_units').select('id,code,name,unit_type').eq('unit_type', 'so').eq('is_active', true).order('name'),
         supabase.from('sku_items').select('id,sku_code,sku_name,category,is_active').eq('is_active', true).order('sku_code'),
-        supabase.rpc('sales_entry_is_admin'),
-        supabase.rpc('sales_entry_actor_role')
+        supabase.rpc('sales_entry_is_admin')
       ]);
       if (profileError) throw profileError;
       if (assignmentError) throw assignmentError;
       if (unitsError) throw unitsError;
       if (skuError) throw skuError;
       if (adminError) throw adminError;
-      if (roleError) throw roleError;
       if (!profile?.is_active || !assignment) throw new Error('Active employee profile and primary role assignment are required.');
-      const role = String(roleValue || assignment.role || 'other');
+      const role = String(assignment.role || 'other');
       const normalizedRole: Role = adminValue === true || role === 'admin' ? 'admin' : role === 'so' ? 'so' : role === 'asm' ? 'asm' : role === 'rsm' || role === 'region_manager' ? 'rsm' : 'other';
       setActorRole(normalizedRole); setActorName(profile.display_name || ''); setActorEmployeeCode(profile.employee_code || '');
       setIsAdmin(adminValue === true);
