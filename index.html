@@ -6,6 +6,55 @@
     <meta name="theme-color" content="#173b70" />
     <meta name="description" content="Self Monitoring Sheet sales management application" />
     <title>Self Monitoring Sheet</title>
+    <script>
+      (function () {
+        var reported = false;
+        function showStartupError(message) {
+          if (reported) return;
+          reported = true;
+          var root = document.getElementById('root');
+          if (!root) {
+            root = document.createElement('div');
+            root.id = 'root';
+            document.body.appendChild(root);
+          }
+          root.innerHTML = '';
+          var panel = document.createElement('main');
+          panel.style.cssText = 'min-height:100vh;padding:24px;box-sizing:border-box;background:#f4f7fb;color:#17212b;font:14px Arial,sans-serif';
+          var card = document.createElement('section');
+          card.style.cssText = 'max-width:640px;margin:48px auto;padding:24px;background:#fff;border-radius:12px;box-shadow:0 4px 24px rgba(0,0,0,.08)';
+          var heading = document.createElement('h1');
+          heading.textContent = 'App startup error';
+          heading.style.fontSize = '20px';
+          var intro = document.createElement('p');
+          intro.textContent = 'The browser loaded the app files, but the application could not finish starting. Please send this error message to support.';
+          var details = document.createElement('pre');
+          details.style.cssText = 'white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;background:#f1f3f5;border-radius:8px';
+          details.textContent = message;
+          var reload = document.createElement('button');
+          reload.textContent = 'Reload App';
+          reload.style.cssText = 'padding:10px 16px;border:0;border-radius:8px;background:#1769aa;color:#fff';
+          reload.onclick = function () { window.location.reload(); };
+          card.append(heading, intro, details, reload);
+          panel.appendChild(card);
+          root.appendChild(panel);
+        }
+        window.addEventListener('error', function (event) {
+          var message = event.message || (event.target && event.target.src ? 'Failed to load script: ' + event.target.src : 'Unknown browser error');
+          showStartupError(message + (event.filename ? '\\nFile: ' + event.filename : '') + (event.lineno ? '\\nLine: ' + event.lineno : ''));
+        }, true);
+        window.addEventListener('unhandledrejection', function (event) {
+          var reason = event.reason;
+          showStartupError('Unhandled promise rejection: ' + (reason && reason.stack ? reason.stack : String(reason)));
+        });
+        window.setTimeout(function () {
+          var root = document.getElementById('root');
+          if (!reported && (!root || !root.hasChildNodes())) {
+            showStartupError('The app did not render anything within 12 seconds. The JavaScript bundle loaded, but React startup did not complete.');
+          }
+        }, 12000);
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
