@@ -8,13 +8,6 @@ create table if not exists public.sales_work_calendar (
   updated_at timestamptz not null default now()
 );
 
-create table if not exists public.sales_work_calendar_rules (
-  day_of_week integer primary key check(day_of_week between 0 and 6),
-  day_status text not null check(day_status in ('working_day','weekly_off')),
-  note text not null default '',
-  updated_by uuid references auth.users(id),
-  updated_at timestamptz not null default now()
-);
 create table if not exists public.sales_entry_date_unlocks (
   id uuid primary key default gen_random_uuid(),
   report_date date not null,
@@ -151,11 +144,12 @@ returns boolean language plpgsql stable security definer set search_path=public 
 declare local_now timestamp; deadline_date date; unlock_row public.sales_entry_date_unlocks%rowtype;
 begin
   local_now:=now() at time zone 'Asia/Dhaka';
+  -- Future reporting dates are never opened, even by an Admin unlock.
+  if p_report_date>local_now::date then return false; end if;
   select * into unlock_row from public.sales_entry_date_unlocks where report_date=p_report_date;
   if p_edit and coalesce(unlock_row.edit_existing_unlocked,false) then return true; end if;
   if not p_edit and coalesce(unlock_row.new_entry_unlocked,false) then return true; end if;
   if p_edit then return false; end if;
-  if p_report_date>local_now::date then return false; end if;
   if local_now < (p_report_date::timestamp + interval '13 hours') then return false; end if;
   deadline_date:=public.sales_entry_next_workday(p_report_date);
   return deadline_date is not null and local_now <= (deadline_date::timestamp + interval '9 hours');
@@ -360,6 +354,7 @@ revoke all on public.sales_work_calendar,public.sales_entry_date_unlocks,public.
 grant select on public.sales_work_calendar,public.sales_entry_reports,public.sales_entry_lines,
   public.sales_entry_workflow_events to authenticated;
 grant select on public.sales_entry_date_unlocks to authenticated;
+grant select on public.sales_entry_approved_report to authenticated;
 
 revoke all on function public.sales_entry_actor_role() from public,anon,authenticated;
 revoke all on function public.sales_entry_can_act_for_so(uuid) from public,anon;
