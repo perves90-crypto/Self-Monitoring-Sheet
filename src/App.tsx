@@ -346,7 +346,7 @@ export default function App() {
     localStorage.setItem('sms-role-permissions-v1',JSON.stringify(next));
   };
   const [menuOpen, setMenuOpen] = useState(false);
-  const [fontSize, setFontSize] = useState(() => Number(localStorage.getItem('sms-font-size') || 8));
+  const [fontSize, setFontSize] = useState(() => Math.max(12, Number(localStorage.getItem('sms-font-size') || 12)));
   const [theme, setTheme] = useState(() => localStorage.getItem('sms-theme') || 'ocean');
   const [customColor, setCustomColor] = useState(() => localStorage.getItem('sms-custom-color') || '#1769aa');
   const [displayUnit, setDisplayUnit] = useDisplayUnit();
@@ -442,7 +442,7 @@ export default function App() {
   if (passwordRecovery || !authenticated) return <LoginScreen recoveryMode={passwordRecovery} onPasswordUpdate={async password => { if (!supabase) throw new Error('Authentication is not configured.'); const { error } = await supabase.auth.updateUser({ password }); if (error) throw error; setPasswordRecovery(false); await supabase.auth.signOut(); }} onLogin={login} />;
 
   return (
-    <div className="app-shell" data-theme={theme} style={{ '--app-font': fontSize + 'px', '--accent-color': theme === 'custom' ? customColor : undefined, '--accent-contrast': getReadableTextColor(theme === 'custom' ? customColor : theme === 'rainbow' ? '#7952c7' : ({ ruby:'#d83b4b', emerald:'#159568', sunshine:'#d69b12', violet:'#7952c7', sunset:'#e87532', rose:'#d94f91', teal:'#078b91', midnight:'#344b70' } as Record<string,string>)[theme] || '#1769aa') } as React.CSSProperties}>
+    <div className="app-shell" data-theme={theme} style={{ '--app-font': fontSize + 'px', '--font-scale': String(fontSize / 8), '--accent-color': theme === 'custom' ? customColor : undefined, '--accent-contrast': getReadableTextColor(theme === 'custom' ? customColor : theme === 'rainbow' ? '#7952c7' : ({ ruby:'#d83b4b', emerald:'#159568', sunshine:'#d69b12', violet:'#7952c7', sunset:'#e87532', rose:'#d94f91', teal:'#078b91', midnight:'#344b70' } as Record<string,string>)[theme] || '#1769aa') } as React.CSSProperties}>
       <header className="dashboard-header">
         <div className="header-brand">
           <div className="brand-symbol"><TrendingUp size={22} strokeWidth={2.4} /></div>
