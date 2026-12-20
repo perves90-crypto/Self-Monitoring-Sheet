@@ -43,7 +43,7 @@ export default function Reports(){
  const bounceValue=totals.orderValue-totals.imsValue;const displayedOrder=rows.reduce((n,r)=>n+rowQty(r,'order'),0);const displayedIms=rows.reduce((n,r)=>n+rowQty(r,'ims'),0);const bouncePct=displayedOrder?(displayedOrder-displayedIms)/displayedOrder*100:0;
  const reportRows=useMemo(()=>{
   if(reportType==='SKU Performance'){
-   const map=new Map<string,DetailRow>();rows.forEach(r=>{const k=r.skuCode;const x=map.get(k)||{...r,employee:'All Employees',employeeId:'',order:0,ims:0,orderValue:0,imsValue:0,orderPieces:0,imsPieces:0};x.order+=r.order;x.ims+=r.ims;x.orderValue+=r.orderValue;x.imsValue+=r.imsValue;x.orderPieces+=r.orderPieces;x.imsPieces+=r.imsPieces;map.set(k,x)});return [...map.values()].sort((a,b)=>b.ims-a.ims);
+   const map=new Map<string,DetailRow>();rows.forEach(r=>{const k=[r.region,r.area,r.skuCode].join('|');const x=map.get(k)||{...r,employee:'All Employees',employeeId:'',order:0,ims:0,orderValue:0,imsValue:0,orderPieces:0,imsPieces:0};x.order+=r.order;x.ims+=r.ims;x.orderValue+=r.orderValue;x.imsValue+=r.imsValue;x.orderPieces+=r.orderPieces;x.imsPieces+=r.imsPieces;map.set(k,x)});return [...map.values()].sort((a,b)=>b.ims-a.ims);
   }
   if(reportType==='Employee Performance'){
    const map=new Map<string,DetailRow>();rows.forEach(r=>{const k=r.employeeId||r.employee;const x=map.get(k)||{...r,sku:'All SKUs',skuCode:'',order:0,ims:0,orderValue:0,imsValue:0,orderPieces:0,imsPieces:0};x.order+=r.order;x.ims+=r.ims;x.orderValue+=r.orderValue;x.imsValue+=r.imsValue;x.orderPieces+=r.orderPieces;x.imsPieces+=r.imsPieces;map.set(k,x)});return [...map.values()].sort((a,b)=>b.ims-a.ims);
