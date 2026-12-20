@@ -148,7 +148,7 @@ const roleScopes:Record<string,string>={
   system_admin:'Technical & Access Management Only',
 };
 function defaultPermissionMatrix():PermissionMatrix {
-  const roles=['sales_officer','asm','rsm','zone_manager','national_admin','system_admin'];
+  const roles=['sales_officer','asm','rsm','zone_manager','division_manager','national_admin','system_admin','mis'];
   const modules=['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports','Audit Trail','Settings'];
   const matrix:PermissionMatrix={};
   for(const role of roles){
@@ -163,7 +163,7 @@ function defaultPermissionMatrix():PermissionMatrix {
   grant('sales_officer','Reports',report);
   grant('sales_officer','Self Monitoring Analysis',report);
   grant('sales_officer','Settings',['edit']);
-  for(const role of ['asm','rsm','zone_manager']){
+  for(const role of ['asm','rsm','zone_manager','division_manager']){
     grant(role,'Daily Sales Report',[...readWrite,'approve','return',...report]);
     grant(role,'Work Calendar',['edit']);
     grant(role,'Target & Achievement',readWrite);
@@ -174,9 +174,10 @@ function defaultPermissionMatrix():PermissionMatrix {
     grant(role,'Self Monitoring Analysis',report);
     grant(role,'Settings',['edit']);
   }
-  for(const module of modules){
-    grant('national_admin',module,['create','edit','delete','approve','return','export','download']);
-  }
+  grant('national_admin','Reports',['export','download']);
+  grant('national_admin','Self Monitoring Analysis',['export','download']);
+  grant('mis','Reports',['export','download']);
+  grant('mis','Self Monitoring Analysis',['export','download']);
   grant('system_admin','Team Management',['create','edit','delete']);
   grant('system_admin','Audit Trail',report);
   grant('system_admin','Settings',['edit']);
@@ -332,21 +333,21 @@ export default function App() {
     setExitNotice(true);
     try { window.close(); } catch { /* browser may block closing tabs not opened by script */ }
   };
-  const panelRoles = ['sales_officer','asm','rsm','zone_manager','national_admin','system_admin'];
+  const panelRoles = ['sales_officer','asm','rsm','zone_manager','division_manager','national_admin','mis','system_admin'];
   const panelNames: PageName[] = ['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports','Audit Trail','Settings'];
-  const [panelAccess,setPanelAccess] = useState<Record<string,string[]>>(() => { try { return JSON.parse(localStorage.getItem('sms-panel-access-v1') || 'null') || {sales_officer:['Dashboard','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry'],asm:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],rsm:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],zone_manager:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],national_admin:panelNames,system_admin:['Team Management','Audit Trail','Settings']}; } catch { return {}; } });
+  const [panelAccess,setPanelAccess] = useState<Record<string,string[]>>(() => { try { return JSON.parse(localStorage.getItem('sms-panel-access-v1') || 'null') || {sales_officer:['Dashboard','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry'],asm:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],rsm:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],zone_manager:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],national_admin:panelNames,division_manager:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Reports'],national_admin:['Dashboard','Reports','Self Monitoring Analysis'],mis:['Dashboard','Reports','Self Monitoring Analysis'],system_admin:['Team Management','Audit Trail','Settings']}; } catch { return {}; } });
   const [permissionMatrix,setPermissionMatrix] = useState<PermissionMatrix>(readPermissionMatrix);
   const [selectedPermissionRole,setSelectedPermissionRole] = useState('asm');
   const rawRoleKey = accountRole.toLowerCase().replace(/ /g,'_');
-  const roleKey = rawRoleKey === 'so' ? 'sales_officer' : rawRoleKey;
-  const isAdminRole = roleKey.includes('admin') || roleKey === 'development_admin_preview';
-  const canManagePermissions = roleKey === 'system_admin' || roleKey === 'development_admin_preview';
+  const roleKey = rawRoleKey === 'so' ? 'sales_officer' : rawRoleKey === 'it' ? 'system_admin' : rawRoleKey;
+  const isAdminRole = roleKey === 'admin' || roleKey === 'system_admin' || roleKey === 'development_admin_preview';
+  const canManagePermissions = roleKey === 'admin' || roleKey === 'development_admin_preview';
   const allowedPanels = roleKey === 'admin' || roleKey === 'development_admin_preview'
     ? panelNames
     : roleKey === 'system_admin'
       ? (panelAccess.system_admin || ['Team Management','Audit Trail','Settings']).filter(panel => ['Team Management','Audit Trail','Settings'].includes(panel))
       : roleKey === 'national_admin'
-        ? (panelAccess.national_admin || panelNames)
+        ? (panelAccess.national_admin || ['Dashboard','Reports','Self Monitoring Analysis'])
         : roleKey === 'sales_officer'
         ? [...new Set([...(panelAccess.sales_officer || ['Dashboard','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry']), 'Daily Sales Report'])]
         : (panelAccess[roleKey] || ['Dashboard']);
