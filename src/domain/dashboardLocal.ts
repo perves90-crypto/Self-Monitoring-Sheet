@@ -11,11 +11,14 @@ export interface DashboardLocalSnapshot {
   imsCartons: number;
   orderValue: number;
   imsValue: number;
+  orderPieces: number;
+  imsPieces: number;
+  nonExecutionPieces: number;
   nonExecutionCartons: number;
   nonExecutionRate: number;
   dailySales: { date: string; cartons: number; value: number }[];
-  topSku: { code: string; name: string; cartons: number }[];
-  bottomSku: { code: string; name: string; cartons: number }[];
+  topSku: { code: string; name: string; cartons: number; pieces: number; value: number }[];
+  bottomSku: { code: string; name: string; cartons: number; pieces: number; value: number }[];
   recordCount: number;
 }
 
@@ -47,6 +50,9 @@ export function buildLocalDashboardSnapshot(
   let imsCartons = 0;
   let orderValue = 0;
   let imsValue = 0;
+  let orderPieces = 0;
+  let imsPieces = 0;
+  const pieceByCode = new Map(skuMaster.map(sku => [sku.code, Number(sku.piecesPerCarton) || 0]));
   // Order and IMS valuation follow the same TP-first rate priority as the entry screen.
   const priceByCode = new Map(skuMaster.map(sku => [
     sku.code,
@@ -55,10 +61,12 @@ export function buildLocalDashboardSnapshot(
   for (const entry of relevant) {
     for (const line of safeLines(entry.order)) {
       orderCartons += line.cartons;
+      orderPieces += line.cartons * (pieceByCode.get(line.skuCode) ?? 0);
       orderValue += line.cartons * (priceByCode.get(line.skuCode) ?? 0);
     }
     for (const line of safeLines(entry.ims)) {
       imsCartons += line.cartons;
+      imsPieces += line.cartons * (pieceByCode.get(line.skuCode) ?? 0);
       const lineValue = line.cartons * (priceByCode.get(line.skuCode) ?? 0);
       imsValue += lineValue;
       dailyValues.set(entry.date, (dailyValues.get(entry.date) ?? 0) + lineValue);
@@ -76,10 +84,12 @@ export function buildLocalDashboardSnapshot(
     code: sku.code,
     name: sku.name,
     cartons: skuTotals.get(sku.code) ?? 0,
+    pieces: (skuTotals.get(sku.code) ?? 0) * (pieceByCode.get(sku.code) ?? 0),
+    value: (skuTotals.get(sku.code) ?? 0) * (priceByCode.get(sku.code) ?? 0),
   })).sort((a, b) => b.cartons - a.cartons || a.name.localeCompare(b.name));
   const nonExecutionCartons = Math.max(0, orderCartons - imsCartons);
   return {
-    orderCartons, imsCartons, orderValue, imsValue, nonExecutionCartons,
+    orderCartons, imsCartons, orderValue, imsValue, orderPieces, imsPieces, nonExecutionPieces: Math.max(0, orderPieces - imsPieces), nonExecutionCartons,
     nonExecutionRate: orderCartons ? nonExecutionCartons / orderCartons * 100 : 0,
     dailySales: [...daily.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, cartons]) => ({
       date, cartons, value: dailyValues.get(date) ?? 0,
