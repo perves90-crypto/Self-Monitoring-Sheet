@@ -85,8 +85,15 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
    setBusy(true);setNotice('');
    try{
      const {data,error}=await supabase.functions.invoke('team-account-preflight',{body:{}});
-     if(error)throw new Error(error.message);
-     if(!data||!Array.isArray(data.rows)||!data.summary)throw new Error('The preflight function returned an unexpected response.');
+     if(error){
+       const context=(error as {context?:Response}).context;
+       if(context&&typeof context.json==='function'){
+         try{const body=await context.json() as {error?:string};if(body?.error)throw new Error(body.error)}catch(parseError){if(parseError instanceof Error&&parseError.message!=='Unexpected end of JSON input')throw parseError}
+       }
+       throw new Error(error.message);
+     }
+     if(data?.error)throw new Error(String(data.error));
+     if(!data||!Array.isArray(data.rows)||!data.summary)throw new Error('Account Preflight received an invalid response. Please refresh and try again. If the issue continues, check the deployed Supabase Edge Function version.');
      setPreflight(data as PreflightResult);
    }catch(e){setNotice(e instanceof Error?e.message:'Unable to run Account Preflight.')}
    finally{setBusy(false)}

@@ -11,7 +11,7 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return Response.json({ error: "Method not allowed" }, { status: 405, headers: corsHeaders });
 
   try {
-    const token = (req.headers.get("Authorization") || "").replace(/^Bearer\\s+/i, "");
+    const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
     if (!token) return Response.json({ error: "Admin authentication required." }, { status: 401, headers: corsHeaders });
 
     const url = Deno.env.get("SUPABASE_URL");
@@ -85,7 +85,7 @@ Deno.serve(async (req) => {
         account_status: member.account_status,
         auth_status: authUser ? "Existing Auth Account" : "No Auth Account",
         profile_status: profile ? (profile.is_active ? "Active Profile" : "Inactive Profile") : "No Profile",
-        assignment_status: dbPointPending ? "Pending DB Point" : "Not Checked",
+        assignment_status: dbPointPending ? "Pending DB Point" : (active && ["SO", "SALES OFFICER"].includes(designation) ? "Assigned" : "Not Applicable"),
         validation_status: missing.length ? "Needs Review" : (dbPointPending ? "Pending DB Point" : "Directory Ready"),
         validation_notes: missing.join(", "),
       };
