@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useDisplayUnit, unitLabel } from './domain/displayUnit';
 import { getCentralSkuMaster } from './domain/skuMaster';
+import ExportScopeFilters from './ExportScopeFilters';
+import { emptyExportScope, exportSingleSheetXlsx, filterExportRows, type ExportScopeSelection } from './domain/exportScope';
 import { BarChart3, CalendarDays, Download, FileDown, FileSpreadsheet, FileText, Search, ChevronDown, RefreshCw } from 'lucide-react';
 
 type Line = { skuCode:string; cartons:number; pieces?:number };
@@ -9,6 +11,7 @@ type DetailRow = { id:string; date:string; region:string; area:string; employee:
 type ReportType = 'Order & IMS'|'Non-Execution'|'SKU Performance'|'Employee Performance';
 type Menu = 'download'|'export'|null;
 const STORAGE_KEY='sms-order-ims-entries-v1';
+const TEAM_KEY='sms-team-directory-v1';
 const readEntries=():Entry[]=>{try{const v=JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]');return Array.isArray(v)?v:[]}catch{return []}};
 const csvCell=(v:unknown)=>'"'+String(v??'').replaceAll('"','""')+'"';
 
@@ -20,10 +23,11 @@ export default function Reports(){
  const rowQty = (row:DetailRow,field:'order'|'ims') => displayUnit==='Value' ? (field==='order'?row.orderValue:row.imsValue) : displayUnit==='Piece' ? (field==='order'?row.orderPieces:row.imsPieces) : row[field];
  const [from,setFrom]=useState(()=>new Date().toLocaleDateString('en-CA').slice(0,8)+'01');
  const [to,setTo]=useState(()=>new Date().toLocaleDateString('en-CA'));
- const [region,setRegion]=useState('All Regions'); const [area,setArea]=useState('All Areas');
+ const [scope,setScope]=useState<ExportScopeSelection>(emptyExportScope);
+ const [teamDirectory,setTeamDirectory]=useState<any[]>(()=>{try{return JSON.parse(localStorage.getItem(TEAM_KEY)||'[]')}catch{return []}});
  const [reportType,setReportType]=useState<ReportType>('Order & IMS'); const [query,setQuery]=useState('');
  const [menu,setMenu]=useState<Menu>(null);
- const refresh=()=>{setEntries(readEntries());setSkuMaster(getCentralSkuMaster())};
+ const refresh=()=>{setEntries(readEntries());setSkuMaster(getCentralSkuMaster());try{setTeamDirectory(JSON.parse(localStorage.getItem(TEAM_KEY)||'[]'))}catch{setTeamDirectory([])}};
  useEffect(()=>{window.addEventListener('storage',refresh);window.addEventListener('focus',refresh);return()=>{window.removeEventListener('storage',refresh);window.removeEventListener('focus',refresh)}},[]);
  const skuNames=useMemo(()=>new Map(skuMaster.map(s=>[s.code,{name:s.name,category:s.category,subcategory:s.subcategory||''}])),[skuMaster]);
  const allRows=useMemo<DetailRow[]>(()=>entries.filter(e=>e.status!=='Draft'&&e.status!=='Cancelled'&&(e.order||[]).length>0).flatMap(e=>{
@@ -31,10 +35,10 @@ export default function Reports(){
   const orderMap=new Map((e.order||[]).map(l=>{const ppc=Number(skuMaster.find(s=>s.code===l.skuCode)?.piecesPerCarton)||0;return [l.skuCode,ppc>0?((Number(l.cartons)||0)*ppc+(Number(l.pieces)||0))/ppc:(Number(l.cartons)||0)] as const;}));
   const imsMap=new Map((nextDayIms?.ims||[]).map(l=>{const ppc=Number(skuMaster.find(s=>s.code===l.skuCode)?.piecesPerCarton)||0;return [l.skuCode,ppc>0?((Number(l.cartons)||0)*ppc+(Number(l.pieces)||0))/ppc:(Number(l.cartons)||0)] as const;}));
   const codes=[...new Set([...orderMap.keys(),...imsMap.keys()])];
-  return codes.map(code=>{const sku=skuMaster.find(s=>s.code===code);const rate=Number(sku?.tpRate??sku?.price??sku?.dpRate??0)||0;const orderQty=orderMap.get(code)||0;const imsQty=imsMap.get(code)||0;return {id:e.id,date:e.date,region:'Not assigned',area:'Not assigned',employee:e.employeeName||'Unknown',employeeId:e.employeeId||'',sku:skuNames.get(code)?.name||code,skuCode:code,category:skuNames.get(code)?.category||'',subcategory:skuNames.get(code)?.subcategory||'',order:orderQty,ims:imsQty,orderValue:orderQty*rate,imsValue:imsQty*rate,orderPieces:orderQty*(Number(sku?.piecesPerCarton)||0),imsPieces:imsQty*(Number(sku?.piecesPerCarton)||0)}});
- }),[entries,skuNames,skuMaster]);
- const regions=[...new Set(allRows.map(r=>r.region))];const areas=[...new Set(allRows.filter(r=>region==='All Regions'||r.region===region).map(r=>r.area))];
- const rows=useMemo(()=>allRows.filter(r=>r.date>=from&&r.date<=to&&(region==='All Regions'||r.region===region)&&(area==='All Areas'||r.area===area)&&[r.employee,r.employeeId,r.sku,r.skuCode,r.area].join(' ').toLowerCase().includes(query.toLowerCase())),[allRows,from,to,region,area,query]);
+  return codes.map(code=>{const sku=skuMaster.find(s=>s.code===code);const rate=Number(sku?.tpRate??sku?.price??sku?.dpRate??0)||0;const orderQty=orderMap.get(code)||0;const imsQty=imsMap.get(code)||0;const member=teamDirectory.find(m=>String(m.employeeId)===String(e.employeeId));return {id:e.id,date:e.date,region:member?.region||'Not assigned',area:member?.area||'Not assigned',employee:e.employeeName||'Unknown',employeeId:e.employeeId||'',sku:skuNames.get(code)?.name||code,skuCode:code,category:skuNames.get(code)?.category||'',subcategory:skuNames.get(code)?.subcategory||'',order:orderQty,ims:imsQty,orderValue:orderQty*rate,imsValue:imsQty*rate,orderPieces:orderQty*(Number(sku?.piecesPerCarton)||0),imsPieces:imsQty*(Number(sku?.piecesPerCarton)||0)}});
+ }),[entries,skuNames,skuMaster,teamDirectory]);
+ const dateSearchRows=useMemo(()=>allRows.filter(r=>r.date>=from&&r.date<=to&&[r.employee,r.employeeId,r.sku,r.skuCode,r.area,r.region].join(' ').toLowerCase().includes(query.toLowerCase())),[allRows,from,to,query]);
+ const rows=useMemo(()=>filterExportRows(dateSearchRows,scope),[dateSearchRows,scope]);
  const totals=useMemo(()=>rows.reduce((a,r)=>({order:a.order+r.order,ims:a.ims+r.ims,orderValue:a.orderValue+r.orderValue,imsValue:a.imsValue+r.imsValue}),{order:0,ims:0,orderValue:0,imsValue:0}),[rows]);
  const bounceValue=totals.orderValue-totals.imsValue;const displayedOrder=rows.reduce((n,r)=>n+rowQty(r,'order'),0);const displayedIms=rows.reduce((n,r)=>n+rowQty(r,'ims'),0);const bouncePct=displayedOrder?(displayedOrder-displayedIms)/displayedOrder*100:0;
  const reportRows=useMemo(()=>{
@@ -49,9 +53,10 @@ export default function Reports(){
  },[rows,reportType]);
  const money=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
  const exportCsv=()=>{
-  const headers=reportType==='SKU Performance'?['SKU Code','SKU Name','Category','Subcategory','Order '+displayLabel,'Order Value','IMS '+displayLabel,'IMS Value','Non-Execution '+displayLabel,'Non-Execution Value','Non-Execution %']:reportType==='Employee Performance'?['Employee','Employee ID','Order '+displayLabel,'Order Value','IMS '+displayLabel,'IMS Value','Non-Execution '+displayLabel,'Non-Execution Value','Non-Execution %']:['Date','Employee','Employee ID','SKU Code','SKU Name','Category','Subcategory','Order '+displayLabel,'Order Value','IMS '+displayLabel,'IMS Value','Non-Execution '+displayLabel,'Non-Execution Value','Non-Execution %'];
-  const data=[headers,...reportRows.map(r=>{const neValue=r.orderValue-r.imsValue;const displayedOrder=rowQty(r,'order'),displayedIms=rowQty(r,'ims');const pct=displayedOrder?(((displayedOrder-displayedIms)/displayedOrder)*100).toFixed(2)+'%':'0%';return reportType==='SKU Performance'?[r.skuCode,r.sku,r.category,r.subcategory,rowQty(r,'order'),r.orderValue,rowQty(r,'ims'),r.imsValue,rowQty(r,'order')-rowQty(r,'ims'),neValue,pct]:reportType==='Employee Performance'?[r.employee,r.employeeId,rowQty(r,'order'),r.orderValue,rowQty(r,'ims'),r.imsValue,rowQty(r,'order')-rowQty(r,'ims'),neValue,pct]:[r.date,r.employee,r.employeeId,r.skuCode,r.sku,r.category,r.subcategory,rowQty(r,'order'),r.orderValue,rowQty(r,'ims'),r.imsValue,rowQty(r,'order')-rowQty(r,'ims'),neValue,pct]})];
-  const csv=data.map(line=>line.map(csvCell).join(',')).join('\r\n');const url=URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='self-monitoring-'+reportType.toLowerCase().replaceAll(' ','-')+'.csv';a.click();URL.revokeObjectURL(url);setMenu(null);
+  const headers=reportType==='SKU Performance'?['Region','Area','SKU Code','SKU Name','Category','Subcategory','Order '+displayLabel,'Order Value','IMS '+displayLabel,'IMS Value','Non-Execution '+displayLabel,'Non-Execution Value','Non-Execution %']:reportType==='Employee Performance'?['Region','Area','Employee','Employee ID','Order '+displayLabel,'Order Value','IMS '+displayLabel,'IMS Value','Non-Execution '+displayLabel,'Non-Execution Value','Non-Execution %']:['Date','Region','Area','Employee','Employee ID','SKU Code','SKU Name','Category','Subcategory','Order '+displayLabel,'Order Value','IMS '+displayLabel,'IMS Value','Non-Execution '+displayLabel,'Non-Execution Value','Non-Execution %'];
+  const data=reportRows.map(r=>{const neValue=r.orderValue-r.imsValue;const displayedOrder=rowQty(r,'order'),displayedIms=rowQty(r,'ims');const pct=displayedOrder?(((displayedOrder-displayedIms)/displayedOrder)*100).toFixed(2)+'%':'0%';return reportType==='SKU Performance'?[r.region,r.area,r.skuCode,r.sku,r.category,r.subcategory,rowQty(r,'order'),r.orderValue,rowQty(r,'ims'),r.imsValue,rowQty(r,'order')-rowQty(r,'ims'),neValue,pct]:reportType==='Employee Performance'?[r.region,r.area,r.employee,r.employeeId,rowQty(r,'order'),r.orderValue,rowQty(r,'ims'),r.imsValue,rowQty(r,'order')-rowQty(r,'ims'),neValue,pct]:[r.date,r.region,r.area,r.employee,r.employeeId,r.skuCode,r.sku,r.category,r.subcategory,rowQty(r,'order'),r.orderValue,rowQty(r,'ims'),r.imsValue,rowQty(r,'order')-rowQty(r,'ims'),neValue,pct]});
+  exportSingleSheetXlsx('self-monitoring-'+reportType.toLowerCase().replaceAll(' ','-')+'.xlsx','Report',headers,data,{ 'Report Type':reportType,'From Date':from,'To Date':to,'Regions':scope.regions.join(', '),'Areas':scope.areas.join(', '),'SO / Employee IDs':scope.employees.join(', '),'Categories':scope.categories.join(', '),'Sub Categories':scope.subcategories.join(', '),'SKUs':scope.skus.join(', '),'Display Unit':displayUnit});
+  setMenu(null);
  };
  const pdf=()=>{setMenu(null);window.print()};
  const empty=allRows.length===0;
@@ -65,10 +70,9 @@ export default function Reports(){
    <label>Report Type<select value={reportType} onChange={e=>setReportType(e.target.value as ReportType)}><option>Order & IMS</option><option>Non-Execution</option><option>SKU Performance</option><option>Employee Performance</option></select></label>
    <label><span><CalendarDays size={11}/> From Date</span><input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label>
    <label><span><CalendarDays size={11}/> To Date</span><input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label>
-   <label>Region<select value={region} onChange={e=>{setRegion(e.target.value);setArea('All Areas')}}><option>All Regions</option>{regions.map(x=><option key={x}>{x}</option>)}</select></label>
-   <label>Area<select value={area} onChange={e=>setArea(e.target.value)}><option>All Areas</option>{areas.map(x=><option key={x}>{x}</option>)}</select></label>
    <label className="reports-search"><span><Search size={11}/> Search</span><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Employee, ID or SKU"/></label>
   </section>
+  <ExportScopeFilters rows={dateSearchRows} value={scope} onChange={setScope} />
   <section className="reports-kpis">
    <article><span>ORDER {displayLabel.toUpperCase()}</span><strong>{money(rows.reduce((n,r)=>n+rowQty(r,'order'),0))}</strong><small>Order Value: BDT {money(totals.orderValue)}</small></article>
    <article><span>DELIVERY {displayLabel.toUpperCase()} (IMS)</span><strong>{money(rows.reduce((n,r)=>n+rowQty(r,'ims'),0))}</strong><small>Delivery Value: BDT {money(totals.imsValue)}</small></article>
@@ -76,9 +80,9 @@ export default function Reports(){
    <article className="bounce"><span>NON-EXECUTION %</span><strong>{bouncePct.toFixed(1)}%</strong></article>
   </section>
   <section className="reports-table-panel"><div className="reports-table-heading"><div><h3>{reportType} Report</h3><span>{reportRows.length} records · Filtered results</span></div><span className="reports-live">LOCAL RECORDS</span></div>
-   <div className="reports-table-scroll"><table className="reports-table"><thead><tr>{reportType==='SKU Performance'?<><th>SKU Code</th><th>SKU Name</th><th>Category</th><th>Subcategory</th></>:reportType==='Employee Performance'?<><th>Employee</th><th>Employee ID</th></>:<><th>Date</th><th>Employee / ID</th><th>SKU Code</th><th>SKU Name</th><th>Category</th><th>Subcategory</th></>}<th>Order {displayLabel}</th><th>Order Value</th><th>Delivery {displayLabel}</th><th>Delivery Value</th><th>Non-Execution {displayLabel}</th><th>Non-Execution Value</th><th>NE %</th></tr></thead><tbody>{reportRows.map((r,i)=>{const neValue=r.orderValue-r.imsValue;return <tr key={r.id+'-'+r.skuCode+'-'+i}>{reportType==='SKU Performance'?<><td>{r.skuCode}</td><td>{r.sku}</td><td>{r.category}</td><td>{r.subcategory}</td></>:reportType==='Employee Performance'?<><td><b>{r.employee}</b></td><td>{r.employeeId}</td></>:<><td>{r.date}</td><td><b>{r.employee}</b><small>{r.employeeId}</small></td><td>{r.skuCode}</td><td>{r.sku}</td><td>{r.category}</td><td>{r.subcategory}</td></>}<td className="numeric">{money(rowQty(r,'order'))}</td><td className="numeric">BDT {money(r.orderValue)}</td><td className="numeric">{money(rowQty(r,'ims'))}</td><td className="numeric">BDT {money(r.imsValue)}</td><td className="numeric ne-value">{money(Math.max(0,rowQty(r,'order')-rowQty(r,'ims')))}</td><td className="numeric ne-value">BDT {money(neValue)}</td><td className="numeric">{rowQty(r,'order')?((rowQty(r,'order')-rowQty(r,'ims'))/rowQty(r,'order')*100).toFixed(1):'0.0'}%</td></tr>})}</tbody></table>{reportRows.length===0&&<div className="reports-empty">{empty?'No saved Order & IMS records are available on this device.':'No records found for the selected filters.'}</div>}</div>
+   <div className="reports-table-scroll"><table className="reports-table"><thead><tr>{reportType==='SKU Performance'?<><th>SKU Code</th><th>SKU Name</th><th>Category</th><th>Subcategory</th></>:reportType==='Employee Performance'?<><th>Employee</th><th>Employee ID</th></>:<><th>Date</th><th>Region</th><th>Area</th><th>Employee / ID</th><th>SKU Code</th><th>SKU Name</th><th>Category</th><th>Subcategory</th></>}<th>Order {displayLabel}</th><th>Order Value</th><th>Delivery {displayLabel}</th><th>Delivery Value</th><th>Non-Execution {displayLabel}</th><th>Non-Execution Value</th><th>NE %</th></tr></thead><tbody>{reportRows.map((r,i)=>{const neValue=r.orderValue-r.imsValue;return <tr key={r.id+'-'+r.skuCode+'-'+i}>{reportType==='SKU Performance'?<><td>{r.skuCode}</td><td>{r.sku}</td><td>{r.category}</td><td>{r.subcategory}</td></>:reportType==='Employee Performance'?<><td><b>{r.employee}</b></td><td>{r.employeeId}</td></>:<><td>{r.date}</td><td>{r.region}</td><td>{r.area}</td><td><b>{r.employee}</b><small>{r.employeeId}</small></td><td>{r.skuCode}</td><td>{r.sku}</td><td>{r.category}</td><td>{r.subcategory}</td></>}<td className="numeric">{money(rowQty(r,'order'))}</td><td className="numeric">BDT {money(r.orderValue)}</td><td className="numeric">{money(rowQty(r,'ims'))}</td><td className="numeric">BDT {money(r.imsValue)}</td><td className="numeric ne-value">{money(Math.max(0,rowQty(r,'order')-rowQty(r,'ims')))}</td><td className="numeric ne-value">BDT {money(neValue)}</td><td className="numeric">{rowQty(r,'order')?((rowQty(r,'order')-rowQty(r,'ims'))/rowQty(r,'order')*100).toFixed(1):'0.0'}%</td></tr>})}</tbody></table>{reportRows.length===0&&<div className="reports-empty">{empty?'No saved Order & IMS records are available on this device.':'No records found for the selected filters.'}</div>}</div>
    <footer className="reports-table-footer"><span>Showing {reportRows.length} of {rows.length} filtered records</span><span>Order − IMS = Non-Execution (Bounce)</span></footer>
   </section>
-  <p className="reports-disclaimer">Reports are generated from saved, non-draft Order & IMS records on this device. Region and Area will populate when hierarchy assignments are connected. Shared live data and server-side access scope are deferred to the database/security phase.</p>
+  <p className="reports-disclaimer">Reports are generated from saved, non-draft Order & IMS records on this device. Region and Area are resolved from the locally saved team directory when employee assignments are available. Shared live data and server-side access scope are deferred to the database/security phase.</p>
  </main>
 }
