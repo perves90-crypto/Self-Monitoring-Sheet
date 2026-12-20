@@ -30,7 +30,7 @@ export default function DailySalesReport(){
  const imsSource=useMemo(()=>entries.filter(e=>e.employeeId===employeeId.trim()&&e.date===previousDate&&e.order.length>0).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt))[0],[entries,employeeId,previousDate]);
  const existingToday=useMemo(()=>entries.find(e=>e.employeeId===employeeId.trim()&&e.date===date),[entries,employeeId,date]);
  useEffect(()=>{if(existingToday?.dbCode)setDbCode(existingToday.dbCode)},[existingToday?.id]);
- useEffect(()=>{if(!imsSource){setIms([]);return;}const saved=existingToday?.ims||[];setIms(buildImsSkuRegister(imsSource.order, master).map(sku=>({skuCode:sku.code,cartons:saved.find(x=>x.skuCode===sku.code)?.cartons||0})))},[imsSource?.id,existingToday?.id]);
+ useEffect(()=>{if(!imsSource){setIms([]);return;}const saved=existingToday?.ims||[];setIms(buildImsSkuRegister(imsSource.order, master).map(sku=>({skuCode:sku.code,cartons:saved.find(x=>x.skuCode===sku.code)?.cartons||0,pieces:saved.find(x=>x.skuCode===sku.code)?.pieces||0})))},[imsSource?.id,existingToday?.id]);
  const lineValue=(skuCode:string,quantity:number)=>{
   const sku=skuByCode.get(skuCode);const regular=Number(sku?.tpRate??sku?.price??sku?.dpRate??0)||0;
   if(quantity<=0||!dbCode.trim())return quantity*regular;
