@@ -9,15 +9,14 @@ Migration `0008_central_sales_entry_workflow.sql` adds the shared server-side Sa
 - `sales_entry_reports`: one report batch per SO and reporting date; stores the original SO owner, actual entering user/time, delegation reason, status, hierarchy snapshot, approval, edit, delete and rollback metadata.
 - `sales_entry_lines`: SKU-level Order and IMS quantities and values.
 - `sales_entry_workflow_events`: append-only actor/employee/role/time history with before/after snapshots.
-- `sales_work_calendar_rules`: recurring weekday status. Friday (PostgreSQL DOW 5) is initialized as weekly off, based on the confirmed weekly-off example.
-- `sales_work_calendar`: date-specific working/off/holiday overrides. A date override takes precedence over the recurring weekday rule.
+- `sales_work_calendar`: the sole source of holiday/weekly-off dates. Only dates explicitly marked `weekly_off` or `holiday` are skipped; all dates not listed are treated as working days. No weekday (including Friday) is automatically treated as a holiday.
 - `sales_entry_date_unlocks`: independent Admin switches for new-entry unlock and existing-entry edit unlock.
 
 ## Server-side rules
 
 - One report per SO per reporting date; unique constraint prevents duplicate batches.
 - Only the SO, the SO's assigned ASM, or the SO's assigned RSM can create a report for that SO. Delegated ASM/RSM entry requires a reason and records the authenticated actor separately from the SO owner.
-- Normal submission opens at 1:00 PM Bangladesh time on the report date and closes at 9:00 AM on the next working day. The next working day is calculated using recurring weekday rules plus date-specific overrides. Friday is weekly off by default; Admin can change recurring rules.
+- Normal submission opens at 1:00 PM Bangladesh time on the report date and closes at 9:00 AM on the next working day. The next working day is calculated only from explicit date entries in the Admin Work Calendar; no weekday is automatically assumed to be off.
 - Admin can independently unlock new entries or editing existing entries for a selected date. Unlocking does not widen organizational scope or grant a role new capabilities.
 - ASM or RSM in the assigned SO scope can edit/delete a pending report when the existing-entry edit unlock is enabled. Edit/delete require a reason and are audited. Delete is soft-delete.
 - Either assigned ASM or RSM can approve. The row lock and status check make approval single-use; the other approver sees a closed item after approval.
