@@ -5,6 +5,8 @@ import { getCentralSkuMaster, type CentralSkuRecord } from './domain/skuMaster';
 import { readMonthlyTargets, readWorkCalendarStatuses, type MonthlyTargetRow } from './domain/monthlyTargets';
 import { readLocalOrderImsEntries, type LocalOrderImsEntry } from './domain/dashboardLocal';
 import { useDisplayUnit, convertCartons, unitLabel } from './domain/displayUnit';
+import ExportScopeFilters from './ExportScopeFilters';
+import { emptyExportScope, type ExportScopeSelection } from './domain/exportScope';
 
 type Metric = 'Today Sales' | 'Cumulative Sales' | 'RDT' | 'Ach in%' | 'Landing in%';
 type Level = 'SO' | 'ASM' | 'RSM' | 'Zone Manager' | 'National';
@@ -52,6 +54,7 @@ export default function SelfMonitoringAnalysis() {
   const [team, setTeam] = useState<TeamMember[]>(readTeam);
   const [downloadOpen, setDownloadOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [scope,setScope]=useState<ExportScopeSelection>(emptyExportScope);
   const [sheetView, setSheetView] = useState<'REGISTER' | 'SUB CATEGORY' | 'CATEGORY'>('REGISTER');
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => new Set());
   const toggleGroup = (name: string) => setExpandedGroups(current => {
@@ -106,7 +109,12 @@ export default function SelfMonitoringAnalysis() {
     if (level === 'Zone Manager') return activeTeam.filter(m => normalizeRole(m.role) === 'SO' && m.zone === ownerMember?.zone);
     return activeTeam.filter(m => normalizeRole(m.role) === 'SO');
   }, [team, level, activeOwner, ownerMember]);
-  const scopedIds = new Set(scopedMembers.map(m => m.employeeId.trim()));
+  const filteredScopedMembers = scopedMembers.filter(member =>
+    (!scope.regions.length || scope.regions.includes(member.region)) &&
+    (!scope.areas.length || scope.areas.includes(member.area)) &&
+    (!scope.employees.length || scope.employees.includes(member.employeeId))
+  );
+  const scopedIds = new Set(filteredScopedMembers.map(m => m.employeeId.trim()));
   const monthTargets = targets.filter(row => row.month === month && !row.soId.startsWith('DBPOINT:') &&
     (level === 'National' || scopedIds.has(row.soId.trim())));
   const activeEntries = entries.filter(entry => entry.date >= monthStart && entry.date <= safeDate &&
@@ -114,7 +122,7 @@ export default function SelfMonitoringAnalysis() {
     (level === 'National' || scopedIds.has(entry.employeeId.trim())));
   const skuList = useMemo(() => skus.slice().sort((a, b) =>
     sortText(a.category || '', b.category || '') || sortText(a.subcategory || '', b.subcategory || '') || sortText(a.code, b.code)
-  ).slice(0, 60), [skus]);
+  ).filter(sku => (!scope.categories.length || scope.categories.includes(sku.category || '')) && (!scope.subcategories.length || scope.subcategories.includes(sku.subcategory || '')) && (!scope.skus.length || scope.skus.includes(sku.code))).slice(0, 60), [skus, scope.categories, scope.subcategories, scope.skus]);
   const targetBySku = new Map<string, number>();
   for (const target of monthTargets) targetBySku.set(target.skuCode, (targetBySku.get(target.skuCode) || 0) + (Number(target.targetCartons) || 0));
   const dailySku = new Map<string, Map<string, number>>();
@@ -255,6 +263,7 @@ export default function SelfMonitoringAnalysis() {
         metric === 'RDT' ? (v.rdt ?? '') : metric === 'Ach in%' ? (v.achievement === null ? '' : v.achievement * 100) :
         (v.landing === null ? '' : v.landing * 100))
     ]));
+    rows.unshift(['REPORT FILTERS','SELECTED VALUE'],['Level',level],['Selected Owner',ownerName],['Regions',scope.regions.join(', ')],['Areas',scope.areas.join(', ')],['SO / Employee IDs',scope.employees.join(', ')],['Categories',scope.categories.join(', ')],['Sub Categories',scope.subcategories.join(', ')],['SKUs',scope.skus.join(', ')],['Display Unit',selectedUnit],[]);
     const worksheet = XLSX.utils.aoa_to_sheet(rows);
     worksheet['!cols'] = groupedView ? [{ wch: 28 }, { wch: 14 }] : [{ wch: 16 }, { wch: 18 }, { wch: 28 }, { wch: 18 }, { wch: 11 }, { wch: 10 }, { wch: 19 }, ...days.map(() => ({ wch: 13 }))];
     const workbook = XLSX.utils.book_new();
@@ -278,6 +287,7 @@ export default function SelfMonitoringAnalysis() {
       </div>
     </section>
 
+    <ExportScopeFilters rows={[...team.map(member=>({region:member.region,area:member.area,employeeId:member.employeeId})),...skus.map(sku=>({category:sku.category,subcategory:sku.subcategory,skuCode:sku.code}))] as any[]} value={scope} onChange={setScope} />
     <section className="sma-summary">
       <div><span>REPORT MONTH</span><strong>{month}</strong></div><div><span>REPORT DATE</span><strong>{safeDate}</strong></div>
       <div><span>SELECTED LEVEL</span><strong>{level}</strong></div><div><span>SELECTED NAME</span><strong>{ownerName}</strong></div>
