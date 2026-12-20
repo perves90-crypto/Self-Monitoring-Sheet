@@ -18,7 +18,7 @@ export default function Reports(){
   const [entries,setEntries]=useState<Entry[]>(readEntries);
  const [skuMaster,setSkuMaster]=useState(()=>getCentralSkuMaster());
  const qty = (cartons:number,skuCode:string) => convertCartons(cartons,skuMaster.find(s=>s.code===skuCode),displayUnit);
- const rowQty = (row:DetailRow,field:'order'|'ims') => displayUnit==='Value' ? row[field+'Value'] : displayUnit==='Piece' ? row[field+'Pieces'] : row[field];
+ const rowQty = (row:DetailRow,field:'order'|'ims') => displayUnit==='Value' ? (field==='order'?row.orderValue:row.imsValue) : displayUnit==='Piece' ? (field==='order'?row.orderPieces:row.imsPieces) : row[field];
  const [from,setFrom]=useState(()=>new Date().toLocaleDateString('en-CA').slice(0,8)+'01');
  const [to,setTo]=useState(()=>new Date().toLocaleDateString('en-CA'));
  const [region,setRegion]=useState('All Regions'); const [area,setArea]=useState('All Areas');
