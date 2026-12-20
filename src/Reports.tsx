@@ -1,10 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { getCentralSkuMaster } from './domain/skuMaster';
 import { useDisplayUnit, convertCartons, unitLabel } from './domain/displayUnit';
 import { BarChart3, CalendarDays, Download, FileDown, FileSpreadsheet, FileText, Search, ChevronDown, RefreshCw } from 'lucide-react';
-import { getCentralSkuMaster } from './domain/skuMaster';
 
-type Line = { skuCode:string; cartons:number };
+type Line = { skuCode:string; cartons:number; pieces?:number };
 type Entry = { id:string; date:string; employeeId:string; employeeName:string; order:Line[]; ims:Line[]; imsSourceEntryId?:string; imsOrderSnapshot?:Line[]; status:string; createdAt?:string };
 type DetailRow = { id:string; date:string; region:string; area:string; employee:string; employeeId:string; sku:string; skuCode:string; category:string; subcategory:string; order:number; ims:number; orderValue:number; imsValue:number };
 type ReportType = 'Order & IMS'|'Non-Execution'|'SKU Performance'|'Employee Performance';
@@ -16,10 +14,9 @@ const csvCell=(v:unknown)=>'"'+String(v??'').replaceAll('"','""')+'"';
 export default function Reports(){
  const [displayUnit] = useDisplayUnit();
  const displayLabel = unitLabel(displayUnit);
- const skuMaster = getCentralSkuMaster();
- const qty = (cartons:number,skuCode:string) => convertCartons(cartons,skuMaster.find(s=>s.code===skuCode),displayUnit);
- const [entries,setEntries]=useState<Entry[]>(readEntries);
+  const [entries,setEntries]=useState<Entry[]>(readEntries);
  const [skuMaster,setSkuMaster]=useState(()=>getCentralSkuMaster());
+ const qty = (cartons:number,skuCode:string) => convertCartons(cartons,skuMaster.find(s=>s.code===skuCode),displayUnit);
  const [from,setFrom]=useState(()=>new Date().toLocaleDateString('en-CA').slice(0,8)+'01');
  const [to,setTo]=useState(()=>new Date().toLocaleDateString('en-CA'));
  const [region,setRegion]=useState('All Regions'); const [area,setArea]=useState('All Areas');
@@ -30,8 +27,8 @@ export default function Reports(){
  const skuNames=useMemo(()=>new Map(skuMaster.map(s=>[s.code,{name:s.name,category:s.category,subcategory:s.subcategory||''}])),[skuMaster]);
  const allRows=useMemo<DetailRow[]>(()=>entries.filter(e=>e.status!=='Draft'&&e.status!=='Cancelled'&&(e.order||[]).length>0).flatMap(e=>{
   const nextDayIms=entries.find(x=>x.imsSourceEntryId===e.id&&x.status!=='Draft'&&x.status!=='Cancelled');
-  const orderMap=new Map((e.order||[]).map(l=>[l.skuCode,(Number(l.cartons)||0)]));
-  const imsMap=new Map((nextDayIms?.ims||[]).map(l=>[l.skuCode,(Number(l.cartons)||0)]));
+  const orderMap=new Map((e.order||[]).map(l=>{const ppc=Number(skuMaster.find(s=>s.code===l.skuCode)?.piecesPerCarton)||0;return [l.skuCode,ppc>0?((Number(l.cartons)||0)*ppc+(Number(l.pieces)||0))/ppc:(Number(l.cartons)||0)] as const;}));
+  const imsMap=new Map((nextDayIms?.ims||[]).map(l=>{const ppc=Number(skuMaster.find(s=>s.code===l.skuCode)?.piecesPerCarton)||0;return [l.skuCode,ppc>0?((Number(l.cartons)||0)*ppc+(Number(l.pieces)||0))/ppc:(Number(l.cartons)||0)] as const;}));
   const codes=[...new Set([...orderMap.keys(),...imsMap.keys()])];
   return codes.map(code=>{const sku=skuMaster.find(s=>s.code===code);const rate=Number(sku?.tpRate??sku?.price??sku?.dpRate??0)||0;const orderQty=orderMap.get(code)||0;const imsQty=imsMap.get(code)||0;return {id:e.id,date:e.date,region:'Not assigned',area:'Not assigned',employee:e.employeeName||'Unknown',employeeId:e.employeeId||'',sku:skuNames.get(code)?.name||code,skuCode:code,category:skuNames.get(code)?.category||'',subcategory:skuNames.get(code)?.subcategory||'',order:orderQty,ims:imsQty,orderValue:orderQty*rate,imsValue:imsQty*rate}});
  }),[entries,skuNames,skuMaster]);
