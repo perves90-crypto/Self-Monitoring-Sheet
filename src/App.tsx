@@ -203,6 +203,7 @@ export default function App() {
   const [authReady, setAuthReady] = useState(!supabase);
   const [authenticated, setAuthenticated] = useState(!supabase);
   const [passwordRecovery, setPasswordRecovery] = useState(false);
+  const [pendingAssignment, setPendingAssignment] = useState(false);
   const [accountName, setAccountName] = useState(supabase ? '' : 'Development Preview');
   const [accountRole, setAccountRole] = useState(supabase ? '' : 'development_admin_preview');
   const login = async (identifier: string, password: string) => {
@@ -244,10 +245,23 @@ export default function App() {
       supabase.from('user_profiles').select('display_name,is_active').eq('user_id', authenticatedUser.id).maybeSingle(),
       supabase.from('user_scope_assignments').select('role').eq('user_id', authenticatedUser.id).eq('is_active', true).eq('is_primary', true).maybeSingle()
     ]);
-    if (profileError || assignmentError || !profile || !profile.is_active || !assignment) {
+    if (profileError || assignmentError || !profile || !profile.is_active) {
       await supabase.auth.signOut();
       throw new Error('Account inactive or primary role missing. Contact the administrator.');
     }
+    if (!assignment) {
+      const { data: canWait, error: pendingError } = await supabase.rpc('is_my_pending_db_point_assignment');
+      if (pendingError || canWait !== true) {
+        await supabase.auth.signOut();
+        throw new Error('Account inactive or primary role missing. Contact the administrator.');
+      }
+      setAccountName(profile.display_name);
+      setAccountRole('so');
+      setPendingAssignment(true);
+      setAuthenticated(true);
+      return;
+    }
+    setPendingAssignment(false);
     setAccountName(profile.display_name); setAccountRole(assignment.role); setAuthenticated(true);
   };
   useEffect(() => {
@@ -262,8 +276,14 @@ export default function App() {
           client.from('user_profiles').select('display_name,is_active').eq('user_id', user.id).maybeSingle(),
           client.from('user_scope_assignments').select('role').eq('user_id', user.id).eq('is_active', true).eq('is_primary', true).maybeSingle()
         ]);
-        if (profile?.is_active && assignment) { setAccountName(profile.display_name); setAccountRole(assignment.role); setAuthenticated(true); }
-        else await client.auth.signOut();
+        if (profile?.is_active && assignment) {
+          setPendingAssignment(false);
+          setAccountName(profile.display_name); setAccountRole(assignment.role); setAuthenticated(true);
+        } else if (profile?.is_active && !assignment) {
+          const { data: canWait, error: pendingError } = await client.rpc('is_my_pending_db_point_assignment');
+          if (pendingError || canWait !== true) await client.auth.signOut();
+          else { setPendingAssignment(true); setAccountName(profile.display_name); setAccountRole('so'); setAuthenticated(true); }
+        } else await client.auth.signOut();
       }
       setAuthReady(true);
     }).catch(() => {
@@ -273,7 +293,7 @@ export default function App() {
     });
     const { data: listener } = client.auth.onAuthStateChange((event, session) => {
       if (event === 'PASSWORD_RECOVERY') { setPasswordRecovery(true); setAuthenticated(false); return; }
-      if (!session) { setAuthenticated(false); setAccountName(''); setAccountRole(''); }
+      if (!session) { setAuthenticated(false); setPendingAssignment(false); setAccountName(''); setAccountRole(''); }
     });
     return () => { alive = false; listener.subscription.unsubscribe(); };
   }, []);
@@ -428,6 +448,7 @@ export default function App() {
   const isDashboard = page === 'Dashboard';
 
   if (!authReady) return <main className="login-screen"><div className="login-card">Loading secure session…</div></main>;
+  if (pendingAssignment && authenticated) return <main className="login-screen"><section className="login-card"><div className="login-mark"><Users size={25}/></div><h1>Account Pending Assignment</h1><p>Your login is active, but your DB Point has not been assigned yet.</p><p>Please contact your administrator. Once your DB Point and access scope are assigned, sign in again to access the dashboard.</p><button className="login-submit" type="button" onClick={() => void logout()}>Logout</button></section></main>;
   if (passwordRecovery || !authenticated) return <LoginScreen recoveryMode={passwordRecovery} onPasswordUpdate={async password => { if (!supabase) throw new Error('Authentication is not configured.'); const { error } = await supabase.auth.updateUser({ password }); if (error) throw error; setPasswordRecovery(false); await supabase.auth.signOut(); }} onLogin={login} />;
 
   return (
