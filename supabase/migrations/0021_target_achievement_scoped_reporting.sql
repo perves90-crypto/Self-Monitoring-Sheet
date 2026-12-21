@@ -68,7 +68,7 @@ returns table (
   area_name text
 )
 language plpgsql
-stable
+volatile
 security definer
 set search_path = public
 as $$
@@ -76,7 +76,7 @@ declare
   cycle_row public.reporting_cycles%rowtype;
 begin
   if auth.uid() is null then raise exception 'Authentication required'; end if;
-  if not public.has_role_permission('Target & Achievement','view') then
+  if not public.has_role_panel_access('Target & Achievement') then
     raise exception 'Permission denied: Target & Achievement / View';
   end if;
   if p_target_month <> date_trunc('month',p_target_month)::date then
