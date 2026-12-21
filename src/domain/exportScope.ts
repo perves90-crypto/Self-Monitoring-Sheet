@@ -1,3 +1,4 @@
+import { exportFileName } from './exportFileName';
 import * as XLSX from 'xlsx';
 
 export type ExportScopeSelection = {
@@ -29,7 +30,7 @@ export function exportSingleSheetXlsx(filename: string, sheetName: string, heade
   const worksheet = XLSX.utils.aoa_to_sheet([...(filterRows.length ? [['REPORT FILTERS', 'SELECTED VALUE'], ...filterRows, []] : []), headers, ...rows]);
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, sheetName.slice(0, 31) || 'Report');
-  XLSX.writeFile(workbook, filename.endsWith('.xlsx') ? filename : filename + '.xlsx');
+  XLSX.writeFile(workbook, exportFileName(filename.endsWith('.xlsx') ? filename : filename + '.xlsx', sheetName));
 }
 export function uniqueScopeOptions<T extends ExportScopeRow>(rows: T[], field: keyof ExportScopeRow): string[] {
   const byNormalizedValue = new Map<string, string>();
