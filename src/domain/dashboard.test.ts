@@ -73,6 +73,26 @@ describe('SKU rankings', () => {
 });
 
 describe('daily sales chart aggregation', () => {
+  it('rejects invalid and duplicate calendar dates and invalid statuses', () => {
+    const valid = [{ date: '2026-12-01', status: 'working' as const }];
+    expect(() => aggregateDailySalesAmounts([], [{ date: '2026-02-30', status: 'working' }], '2026-12-01', '2026-12-01'))
+      .toThrow('Invalid calendar date');
+    expect(() => aggregateDailySalesAmounts([], [...valid, ...valid], '2026-12-01', '2026-12-01'))
+      .toThrow('Duplicate calendar date');
+    expect(() => aggregateDailySalesAmounts([], [{ date: '2026-12-01', status: 'holiday' as any }], '2026-12-01', '2026-12-01'))
+      .toThrow('Invalid calendar status');
+  });
+
+  it('rejects invalid sales-entry dates and invalid visible date ranges', () => {
+    const calendar = [{ date: '2026-12-01', status: 'working' as const }];
+    expect(() => aggregateDailySalesAmounts([{ date: '2026-02-30', amount: 5 }], calendar, '2026-12-01', '2026-12-01'))
+      .toThrow('Invalid sales entry date');
+    expect(() => aggregateDailySalesAmounts([], calendar, '2026-02-30', '2026-12-01'))
+      .toThrow('Invalid visible date range');
+    expect(() => aggregateDailySalesAmounts([], calendar, '2026-12-02', '2026-12-01'))
+      .toThrow('Invalid visible date range');
+  });
+
   it('returns one amount per working day, includes zero sales and omits explicit off days', () => {
     expect(aggregateDailySalesAmounts(
       [{ date: '2026-12-01', amount: 100 }, { date: '2026-12-03', amount: 50 }],
