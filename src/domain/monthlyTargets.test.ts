@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildMonthlyTargetPerformance, type MonthlyTargetRow } from './monthlyTargets';
+import { buildMonthlyTargetPerformance, calculateTargetKpis, type MonthlyTargetRow } from './monthlyTargets';
 import type { LocalOrderImsEntry } from './dashboardLocal';
 import type { CalendarStatus } from './calculations';
 
@@ -92,5 +92,48 @@ describe('monthly target boundary cases', () => {
     expect(result.byTarget.find(row => row.skuCode === 'B')?.achievementRate).toBe(0);
     expect(result.byTarget.find(row => row.skuCode === 'B')?.rdt).toBeNull();
     expect(result.balanceCartons).toBe(50);
+  });
+});
+
+
+describe('filtered Target Achievement KPI calculations', () => {
+  it('uses the filtered totals and rounds RDT up to whole display units', () => {
+    expect(calculateTargetKpis({
+      target: 350,
+      achieved: 115,
+      totalWorkingDays: 30,
+      elapsedWorkingDays: 18,
+      remainingWorkingDays: 12,
+    })).toEqual({ adt: 350 / 30, ads: 115 / 18, rdt: 20 });
+  });
+
+  it('returns blank KPI values when their day denominator is zero', () => {
+    expect(calculateTargetKpis({
+      target: 100,
+      achieved: 40,
+      totalWorkingDays: 0,
+      elapsedWorkingDays: 0,
+      remainingWorkingDays: 0,
+    })).toEqual({ adt: null, ads: null, rdt: null });
+  });
+
+  it('does not produce a negative RDT when achievement exceeds target', () => {
+    expect(calculateTargetKpis({
+      target: 100,
+      achieved: 125,
+      totalWorkingDays: 20,
+      elapsedWorkingDays: 10,
+      remainingWorkingDays: 10,
+    }).rdt).toBe(0);
+  });
+
+  it('rejects invalid KPI inputs', () => {
+    expect(() => calculateTargetKpis({
+      target: -1,
+      achieved: 0,
+      totalWorkingDays: 1,
+      elapsedWorkingDays: 1,
+      remainingWorkingDays: 1,
+    })).toThrow('finite non-negative numbers');
   });
 });

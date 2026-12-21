@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Download, FileSpreadsheet, FileText, Pencil, Plus, Save, Search, Target, Trash2, X } from 'lucide-react';
 import { getCentralSkuMaster } from './domain/skuMaster';
-import { buildMonthlyTargetPerformance, MONTHLY_TARGET_STORAGE_KEY, readMonthlyTargets, readWorkCalendarStatuses, type MonthlyTargetRow } from './domain/monthlyTargets';
+import { buildMonthlyTargetPerformance, calculateTargetKpis, MONTHLY_TARGET_STORAGE_KEY, readMonthlyTargets, readWorkCalendarStatuses, type MonthlyTargetRow } from './domain/monthlyTargets';
 import { readLocalOrderImsEntries } from './domain/dashboardLocal';
 import { useDisplayUnit, convertCartons, unitLabel } from './domain/displayUnit';
 import ExportScopeFilters from './ExportScopeFilters';
@@ -53,6 +53,7 @@ export default function TargetAchievement(){
   const scopedRows=useMemo(()=>filterExportRows(performance.byTarget.map(row=>{const extra=row as MonthlyTargetRow & {dbPointName?:string};const member=teamDirectory.find(m=>String(m.employeeId)===String(row.soId));const sku=skus.find(item=>item.code===row.skuCode);return {...row,region:member?.region||'Not assigned',area:member?.area||'Not assigned',employeeId:row.soId,category:sku?.category||'',subcategory:sku?.subcategory||'',dbPointName:extra.dbPointName||''}}).filter(row=>[row.soId,row.soName,row.skuCode,row.skuName,row.dbPointName].join(' ').toLowerCase().includes(query.toLowerCase())),scope),[performance.byTarget,teamDirectory,query,scope]);
   const rows=scopedRows;
   const displayTotal=(field:'targetCartons'|'achievedCartons'|'balanceCartons')=>rows.reduce((sum,row)=>sum+displayQuantity(Number(row[field])||0,row.skuCode),0);
+  const kpis=calculateTargetKpis({target:displayTotal('targetCartons'),achieved:displayTotal('achievedCartons'),totalWorkingDays:performance.totalWorkingDays,elapsedWorkingDays:performance.elapsedWorkingDays,remainingWorkingDays:performance.remainingWorkingDays});
   const openNew=()=>{setDbPoint('');setSoId('');setSoName('');setQuantities({});setEditingId('');setFormOpen(true);setNotice('')};
   const openEdit=(row:MonthlyTargetRow)=>{
     const extra=row as MonthlyTargetRow & {dbPointName?:string};
@@ -106,7 +107,7 @@ export default function TargetAchievement(){
     </section>
     <ExportScopeFilters rows={performance.byTarget.map(row=>{const member=teamDirectory.find(m=>String(m.employeeId)===String(row.soId));return {...row,region:member?.region||'Not assigned',area:member?.area||'Not assigned',employeeId:row.soId,category:skus.find(s=>s.code===row.skuCode)?.category||'',subcategory:skus.find(s=>s.code===row.skuCode)?.subcategory||''}}) as any[]} value={scope} onChange={setScope} />
     <section className="mt-kpis">
-      <article><span>MONTHLY TARGET</span><strong>{money(displayTotal('targetCartons'))} {displayLabel}</strong></article><article><span>TILL NOW SALES</span><strong>{money(displayTotal('achievedCartons'))} {displayLabel}</strong></article><article><span>BALANCE</span><strong>{money(displayTotal('balanceCartons'))} {displayLabel}</strong></article><article><span>ACHIEVEMENT</span><strong>{percent(displayTotal('targetCartons')?displayTotal('achievedCartons')/displayTotal('targetCartons'):0)}</strong></article><article><span>ADT</span><strong>{money(displayTotal('targetCartons')/Math.max(1,performance.totalWorkingDays))} {displayLabel}</strong></article><article><span>ADS</span><strong>{money(displayTotal('achievedCartons')/Math.max(1,performance.elapsedWorkingDays))} {displayLabel}</strong></article><article><span>RDT</span><strong>{money(displayTotal('balanceCartons')/Math.max(1,performance.remainingWorkingDays))} {displayLabel}/Day</strong></article>
+      <article><span>MONTHLY TARGET</span><strong>{money(displayTotal('targetCartons'))} {displayLabel}</strong></article><article><span>TILL NOW SALES</span><strong>{money(displayTotal('achievedCartons'))} {displayLabel}</strong></article><article><span>BALANCE</span><strong>{money(displayTotal('balanceCartons'))} {displayLabel}</strong></article><article><span>ACHIEVEMENT</span><strong>{percent(displayTotal('targetCartons')?displayTotal('achievedCartons')/displayTotal('targetCartons'):0)}</strong></article><article><span>ADT</span><strong>{kpis.adt===null?'—':money(kpis.adt)+' '+displayLabel}</strong></article><article><span>ADS</span><strong>{kpis.ads===null?'—':money(kpis.ads)+' '+displayLabel}</strong></article><article><span>RDT</span><strong>{kpis.rdt===null?'—':money(kpis.rdt)+' '+displayLabel+'/Day'}</strong></article>
     </section>
     {formOpen&&<section className="mt-form-panel">
       <header><strong>{editingId?'Edit SKU Target':'Add Monthly Targets'}</strong><button onClick={()=>{setFormOpen(false);setEditingId('')}} aria-label="Close"><X size={13}/></button></header>
