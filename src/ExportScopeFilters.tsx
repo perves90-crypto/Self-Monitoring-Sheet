@@ -7,6 +7,8 @@ type Props = {
   value: ExportScopeSelection;
   onChange: (next: ExportScopeSelection) => void;
   className?: string;
+  onShow: () => void;
+  loading?: boolean;
 };
 
 const fields: { key: keyof ExportScopeSelection; label: string; source: keyof ExportScopeRow }[] = [
@@ -18,7 +20,7 @@ const fields: { key: keyof ExportScopeSelection; label: string; source: keyof Ex
   { key: 'skus', label: 'SKUs', source: 'skuCode' },
 ];
 
-export default function ExportScopeFilters({ rows, value, onChange, className = '' }: Props) {
+export default function ExportScopeFilters({ rows, value, onChange, className = '', onShow, loading = false }: Props) {
   const options = useMemo(() => {
     const result = Object.fromEntries(fields.map(field => [field.key, uniqueScopeOptions(rows, field.source)])) as Record<keyof ExportScopeSelection, string[]>;
     if (value.regions.length) {
@@ -46,6 +48,10 @@ export default function ExportScopeFilters({ rows, value, onChange, className = 
         </div>
       </details>)}
     </div>
-    <small className="export-scope-note">Leave a filter unselected to include all available records in that field.</small>
+    <div className="export-scope-footer">
+      <small className="export-scope-note">Leave a filter unselected to include all available records in that field.</small>
+      <button type="button" className="export-show-report" onClick={onShow} disabled={loading}>{loading ? 'LOADING...' : 'SHOW REPORT'}</button>
+    </div>
+    <style>{`.export-scope-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px}.export-show-report{flex:0 0 auto;border:1px solid #38bdf8;border-radius:4px;background:#38bdf8;color:#082f49;font-size:8px;font-weight:800;line-height:1;padding:5px 9px;min-height:22px;letter-spacing:.2px;cursor:pointer}.export-show-report:disabled{opacity:.8;cursor:wait}@media(max-width:520px){.export-scope-footer{align-items:flex-start}.export-show-report{font-size:7px;padding:5px 7px}}`}</style>
   </section>;
 }
