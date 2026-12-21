@@ -26,17 +26,6 @@ async function upsertDocument(document_type: DocumentType, document_key: string,
   if (error) throw error;
 }
 
-function groupByDb<T extends { dbCode?: string }>(rows: T[]) {
-  const groups = new Map<string, T[]>();
-  for (const row of rows) {
-    const code = String(row.dbCode || '').trim().toUpperCase();
-    if (!code) throw new Error('A DB Code is missing. The central stock update was not saved.');
-    groups.set(code, [...(groups.get(code) || []), row]);
-  }
-  return groups;
-}
-
-
 export async function commitSkuStockTransfer(
   transfer: Record<string, unknown>,
   sourceRows: Array<Record<string, unknown>>,
@@ -94,10 +83,10 @@ export async function persistSkuStockStorageValue(storageKey: string, serialized
       await upsertDocument('sku_fields', 'fields', '', value);
       break;
     case SKU_STOCK_STORAGE_KEYS.dbStock: {
-      const groups = groupByDb(Array.isArray(value) ? value as Array<{dbCode?:string}> : []);
-      for (const [dbCode, rows] of groups) {
-        await upsertDocument('db_stock', dbCode, dbCode, rows);
-      }
+      const rows = Array.isArray(value) ? value as Array<Record<string, unknown>> : [];
+      if (!rows.length) throw new Error('DB stock snapshot is empty. No central stock data was changed.');
+      const { error } = await supabase.rpc('sku_stock_save_db_stock', { p_rows: rows });
+      if (error) throw error;
       break;
     }
     case SKU_STOCK_STORAGE_KEYS.openingLocks: {
