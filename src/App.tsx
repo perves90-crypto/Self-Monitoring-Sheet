@@ -185,6 +185,7 @@ function defaultPermissionMatrix():PermissionMatrix {
 }
 function readPermissionMatrix():PermissionMatrix {
   const defaults=defaultPermissionMatrix();
+  if(supabase) return defaults;
   try{
     const saved=JSON.parse(localStorage.getItem('sms-role-permissions-v1')||'{}');
     for(const role of Object.keys(defaults)){
@@ -335,7 +336,7 @@ export default function App() {
   };
   const panelRoles = ['sales_officer','asm','rsm','zone_manager','division_manager','national_admin','mis','system_admin'];
   const panelNames: PageName[] = ['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports','Audit Trail','Settings'];
-  const [panelAccess,setPanelAccess] = useState<Record<string,string[]>>(() => { try { return JSON.parse(localStorage.getItem('sms-panel-access-v1') || 'null') || {sales_officer:['Dashboard','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry'],asm:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],rsm:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],zone_manager:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],division_manager:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Reports'],national_admin:['Dashboard','Reports','Self Monitoring Analysis'],mis:['Dashboard','Reports','Self Monitoring Analysis'],system_admin:['Team Management','Audit Trail','Settings']}; } catch { return {}; } });
+  const [panelAccess,setPanelAccess] = useState<Record<string,string[]>>(() => { const defaults={sales_officer:['Dashboard','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry'],asm:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],rsm:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],zone_manager:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],division_manager:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Reports'],national_admin:['Dashboard','Reports','Self Monitoring Analysis'],mis:['Dashboard','Reports','Self Monitoring Analysis'],system_admin:['Team Management','Audit Trail','Settings']}; if(supabase) return defaults; try { return JSON.parse(localStorage.getItem('sms-panel-access-v1') || 'null') || defaults; } catch { return defaults; } });
   const [permissionMatrix,setPermissionMatrix] = useState<PermissionMatrix>(readPermissionMatrix);
   const [selectedPermissionRole,setSelectedPermissionRole] = useState('asm');
   const rawRoleKey = accountRole.toLowerCase().replace(/ /g,'_');
@@ -352,12 +353,45 @@ export default function App() {
         ? [...new Set([...(panelAccess.sales_officer || ['Dashboard','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry']), 'Daily Sales Report'])]
         : (panelAccess[roleKey] || ['Dashboard']);
   const canManageTeam = roleKey === 'admin' || roleKey === 'development_admin_preview';
-  const savePanelAccess = (role:string,panel:string,enabled:boolean) => { const next={...panelAccess,[role]:enabled?[...new Set([...(panelAccess[role]||[]),panel])]: (panelAccess[role]||[]).filter(x=>x!==panel)}; setPanelAccess(next); localStorage.setItem('sms-panel-access-v1',JSON.stringify(next)); };
+  const persistRolePermission = async (role:string, panels:string[], actions:PermissionMatrix) => {
+    if (!supabase) {
+      localStorage.setItem('sms-panel-access-v1',JSON.stringify({...panelAccess,[role]:panels}));
+      localStorage.setItem('sms-role-permissions-v1',JSON.stringify(actions));
+      return;
+    }
+    const { data: userData } = await supabase.auth.getUser();
+    if (!userData.user) throw new Error('Admin session is required to save permissions.');
+    const { error } = await supabase.from('role_permissions').upsert({
+      role_key: role,
+      panel_access: panels,
+      action_permissions: actions[role] || {},
+      updated_by: userData.user.id,
+      updated_at: new Date().toISOString()
+    }, { onConflict: 'role_key' });
+    if (error) throw new Error('Could not save role permissions: ' + error.message);
+  };
+  const savePanelAccess = (role:string,panel:string,enabled:boolean) => {
+    const next={...panelAccess,[role]:enabled?[...new Set([...(panelAccess[role]||[]),panel])]: (panelAccess[role]||[]).filter(x=>x!==panel)};
+    setPanelAccess(next);
+    void persistRolePermission(role,next[role],permissionMatrix).catch(error=>window.alert(error instanceof Error?error.message:'Permission save failed.'));
+  };
   const saveActionPermission = (role:string,module:string,action:PermissionAction,enabled:boolean) => {
     const next={...permissionMatrix,[role]:{...permissionMatrix[role],[module]:{...permissionMatrix[role]?.[module],[action]:enabled}}};
     setPermissionMatrix(next);
-    localStorage.setItem('sms-role-permissions-v1',JSON.stringify(next));
+    void persistRolePermission(role,panelAccess[role]||[],next).catch(error=>window.alert(error instanceof Error?error.message:'Permission save failed.'));
   };
+  useEffect(() => {
+    if (!supabase || !authenticated || !canManagePermissions) return;
+    let alive = true;
+    void supabase.from('role_permissions').select('role_key,panel_access,action_permissions').then(({data,error}) => {
+      if (!alive) return;
+      if (error) { window.alert('Could not load central permissions. Apply migration 0017 first. ' + error.message); return; }
+      if (!data?.length) return;
+      setPanelAccess(current => { const next={...current}; for(const row of data) next[row.role_key]=row.panel_access||[]; return next; });
+      setPermissionMatrix(current => { const next={...current}; for(const row of data) { const role=row.role_key; next[role]={...next[role]}; for(const module of Object.keys(next[role]||{})) { const stored=row.action_permissions?.[module]; if(stored&&typeof stored==='object') next[role][module]={...next[role][module],...stored}; } } return next; });
+    });
+    return () => { alive=false; };
+  }, [authenticated,canManagePermissions]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [fontSize, setFontSize] = useState(() => { const saved = Number(localStorage.getItem('sms-font-size')); return !Number.isFinite(saved) || saved === 12 ? 8 : Math.min(36, Math.max(4, saved)); });
   const [theme, setTheme] = useState(() => localStorage.getItem('sms-theme') || 'ocean');
@@ -490,7 +524,7 @@ export default function App() {
       </header>
 
       {page === 'Panel Access' && canManagePermissions ? <main className="secondary-page permission-page">
-        <section className="permission-head"><div><h2>Role Permission Management</h2><p>Configure panel access and permitted actions for each role. Changes are saved automatically on this device in preview mode.</p></div><span className="permission-local-tag">LOCAL PREVIEW CONFIGURATION</span></section>
+        <section className="permission-head"><div><h2>Role Permission Management</h2><p>Configure panel access and permitted actions for each role. Changes are saved centrally for all users when connected to Supabase.</p></div><span className="permission-local-tag">{supabase ? "CENTRAL DATABASE CONFIGURATION" : "LOCAL PREVIEW CONFIGURATION"}</span></section>
         <section className="permission-role-bar">
           <label>SELECT ROLE<select value={selectedPermissionRole} onChange={e=>setSelectedPermissionRole(e.target.value)}>{panelRoles.map(role=><option key={role} value={role}>{role==='sales_officer'?'SO':role.replace(/_/g,' ').toUpperCase()}</option>)}</select></label>
           <div className="permission-scope"><span>MAXIMUM DATA SCOPE</span><strong>{roleScopes[selectedPermissionRole]}</strong></div>
@@ -513,7 +547,7 @@ export default function App() {
           <li>SO: own records only.</li><li>ASM: assigned Area and its subordinate SOs only.</li><li>RSM: assigned Region and its Areas only.</li><li>Zone Manager: assigned Zone and its Regions only.</li><li>National Admin: Bangladesh business data; System Admin: technical and access management only.</li>
           <li>ASM may create or edit SO directory records only when those actions are enabled, and only inside the assigned Area. They cannot change role assignments, expand their scope or grant permissions to others.</li>
         </ul></section>
-        <p className="permission-security-note">Important: This screen stores a local preview configuration. Actual create/edit/delete/approval and data-scope enforcement must be applied through the final authentication, server authorization and database RLS phase. UI settings alone are not a security boundary.</p>
+        <p className="permission-security-note">Permission settings are centrally stored. Action-level enforcement across every module and server-side data operation is a separate security phase; this screen alone is not a security boundary.</p>
       </main> : page === 'Audit Trail' ? (isAdminRole ? <AuditTrail /> : <main className="dashboard-content"><section className="empty-state">Administrator access is required to view Audit Trail.</section></main>) : isDashboard ? <main className="dashboard-content">
         <section className="overview-section">
           <div className="section-heading">
