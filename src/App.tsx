@@ -426,9 +426,9 @@ export default function App() {
       setDashboardDataError('');
       try {
         const [reportsResult, unitsResult, skusResult] = await Promise.all([
-          client.from('sales_entry_reports').select('id,so_unit_id,report_date,status,approved_at,entered_at,sales_entry_lines(sku_id,order_qty,ims_qty)').eq('status','approved').order('report_date',{ascending:true}),
+          client.from('sales_entry_reports').select('id,so_unit_id,report_date,status,approved_at,entered_at,sales_entry_lines(sku_id,order_qty,order_value,ims_qty,ims_value)').eq('status','approved').order('report_date',{ascending:true}),
           client.from('org_units').select('id,code,name').eq('unit_type','so').eq('is_active',true),
-          client.from('sku_items').select('id,sku_code').eq('is_active',true)
+          client.from('sku_items').select('id,sku_code')
         ]);
         if (reportsResult.error) throw reportsResult.error;
         if (unitsResult.error) throw unitsResult.error;
@@ -439,8 +439,8 @@ export default function App() {
         const entries: LocalOrderImsEntry[] = (reportsResult.data || []).flatMap((report: any) => {
           const unit: any = unitById.get(report.so_unit_id);
           if (!unit) return [];
-          const order: {skuCode:string;cartons:number;pieces:number}[] = [];
-          const ims: {skuCode:string;cartons:number;pieces:number}[] = [];
+          const order: {skuCode:string;cartons:number;pieces:number;value:number}[] = [];
+          const ims: {skuCode:string;cartons:number;pieces:number;value:number}[] = [];
           for (const line of report.sales_entry_lines || []) {
             const skuCode = skuById.get(line.sku_id);
             if (!skuCode) continue;
@@ -452,8 +452,8 @@ export default function App() {
             };
             const orderQty = split(line.order_qty);
             const imsQty = split(line.ims_qty);
-            if (orderQty.cartons || orderQty.pieces) order.push({skuCode, ...orderQty});
-            if (imsQty.cartons || imsQty.pieces) ims.push({skuCode, ...imsQty});
+            if (orderQty.cartons || orderQty.pieces) order.push({skuCode, ...orderQty, value: Math.max(0, Number(line.order_value) || 0)});
+            if (imsQty.cartons || imsQty.pieces) ims.push({skuCode, ...imsQty, value: Math.max(0, Number(line.ims_value) || 0)});
           }
           return [{ id: report.id, date: report.report_date, employeeId: unit.code || unit.id, employeeName: unit.name || unit.code || 'Sales Officer', order, ims, status: 'Approved', createdAt: report.approved_at || report.entered_at || report.report_date, updatedAt: report.approved_at || report.entered_at || report.report_date }];
         });
