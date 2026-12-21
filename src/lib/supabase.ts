@@ -16,7 +16,8 @@ export function normalizeBangladeshPhone(value: string): string {
 }
 
 export function isPhoneIdentifier(value: string): boolean {
-  return /^[+()\d\s-]{10,20}$/.test(value.trim());
+  const digits = value.replace(/\D/g, '');
+  return /^01\d{9}$/.test(digits) || /^8801\d{9}$/.test(digits);
 }
 
 export function employeeLoginEmail(employeeId: string): string {
