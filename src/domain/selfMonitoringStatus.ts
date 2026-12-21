@@ -4,7 +4,7 @@ export type MonitoringTarget = { soId?: string; skuCode: string; targetCartons: 
 export type MonitoringEntry = { date: string; employeeId: string; status: string; ims?: { skuCode: string; cartons?: number; pieces?: number }[] };
 export type MonitoringCounts = { RED: number; ORANGE: number; GREEN: number; TOTAL: number };
 export type MonitoringGroup = { name: string; status: MonitoringStatus; totalSku: number; targetCartons: number; achievedCartons: number };
-export type SelfMonitoringSkuItem = { code: string; name: string; category: string; subcategory: string; status: MonitoringStatus; targetCartons: number; achievedCartons: number };
+export type SelfMonitoringSkuItem = { code: string; name: string; category: string; subcategory: string; status: MonitoringStatus; targetCartons: number; achievedCartons: number; targetTillImsCartons: number | null; achievementPct: number | null; landingPct: number | null };
 export type SelfMonitoringStatusSnapshot = { sku: MonitoringCounts; category: MonitoringCounts; subcategory: MonitoringCounts; categoryGroups: MonitoringGroup[]; subcategoryGroups: MonitoringGroup[]; skuItems: SelfMonitoringSkuItem[]; timePassPct: number | null };
 const emptyCounts = (): MonitoringCounts => ({ RED: 0, ORANGE: 0, GREEN: 0, TOTAL: 0 });
 const statusFor = (achievement: number | null, timePass: number | null): MonitoringStatus =>
@@ -50,7 +50,11 @@ export function buildSelfMonitoringStatusSnapshot(input: {
     const target = targetBySku.get(sku.code) || 0;
     const achieved = salesBySku.get(sku.code) || 0;
     const achievement = target > 0 && complete && timePassPct !== null ? Number((achieved / target * 100).toFixed(1)) : null;
-    return { sku, target, achieved, status: statusFor(achievement, timePassPct) };
+    const targetTillIms = target > 0 && complete && totalWorkingDays > 0 ? target * workingDates.length / totalWorkingDays : null;
+    const achievementPct = target > 0 ? Number((achieved / target * 100).toFixed(1)) : null;
+    const landingPct = target > 0 && complete && workingDates.length > 0 && totalWorkingDays > 0
+      ? Number(((achieved / workingDates.length * totalWorkingDays) / target * 100).toFixed(1)) : null;
+    return { sku, target, achieved, targetTillIms, achievementPct, landingPct, status: statusFor(achievement, timePassPct) };
   });
   const countRows = (statuses: MonitoringStatus[]): MonitoringCounts => {
     const counts = emptyCounts();
@@ -80,7 +84,7 @@ export function buildSelfMonitoringStatusSnapshot(input: {
     category: countRows(categoryGroups.map(row => row.status)),
     subcategory: countRows(subcategoryGroups.map(row => row.status)),
     categoryGroups, subcategoryGroups,
-    skuItems: skuRows.map(row => ({ code: row.sku.code, name: row.sku.name, category: (row.sku.category || '').trim() || 'Uncategorized', subcategory: (row.sku.subcategory || '').trim() || 'Uncategorized', status: row.status, targetCartons: row.target, achievedCartons: row.achieved })).sort((a, b) => a.name.localeCompare(b.name)),
+    skuItems: skuRows.map(row => ({ code: row.sku.code, name: row.sku.name, category: (row.sku.category || '').trim() || 'Uncategorized', subcategory: (row.sku.subcategory || '').trim() || 'Uncategorized', status: row.status, targetCartons: row.target, achievedCartons: row.achieved, targetTillImsCartons: row.targetTillIms, achievementPct: row.achievementPct, landingPct: row.landingPct })).sort((a, b) => a.name.localeCompare(b.name)),
     timePassPct,
   };
 }
