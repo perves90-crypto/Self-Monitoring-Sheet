@@ -64,13 +64,15 @@ export default function SelfMonitoringAnalysis() {
   const [calendar, setCalendar] = useState(() => readWorkCalendarStatuses());
   const [skus, setSkus] = useState<CentralSkuRecord[]>(() => getCentralSkuMaster().filter(s => s.active));
   const [team, setTeam] = useState<TeamMember[]>(readTeam);
+  const [teamLoading, setTeamLoading] = useState(Boolean(supabase));
+  const [teamError, setTeamError] = useState('');
   const [selectedZone, setSelectedZone] = useState('');
   const [selectedDivision, setSelectedDivision] = useState('');
   const [selectedRegion, setSelectedRegion] = useState('');
   const [selectedArea, setSelectedArea] = useState('');
   const [downloadOpen, setDownloadOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
-  const [scope,setScope]=useState<ExportScopeSelection>(emptyExportScope); const [reportReady,setReportReady]=useState(false); const [reportLoading,setReportLoading]=useState(false); const showReport=()=>{setReportLoading(true);setReportReady(false);window.setTimeout(()=>{setReportReady(true);setReportLoading(false)},250)};
+  const [scope,setScope]=useState<ExportScopeSelection>(emptyExportScope); const [reportReady,setReportReady]=useState(false); const [reportLoading,setReportLoading]=useState(false); const showReport=()=>{if(teamLoading||teamError){setReportReady(false);return;}setReportLoading(true);setReportReady(false);window.setTimeout(()=>{setReportReady(true);setReportLoading(false)},250)};
   const [sheetView, setSheetView] = useState<'REGISTER' | 'SUB CATEGORY' | 'CATEGORY'>('REGISTER');
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => new Set());
   const toggleGroup = (name: string) => setExpandedGroups(current => {
@@ -97,17 +99,32 @@ export default function SelfMonitoringAnalysis() {
   const currentDayIndex = days.findIndex(day => day.date === safeDate);
 
   const refresh = async () => {
+    setReportReady(false);
     setTargets(readMonthlyTargets());
     setEntries(readLocalOrderImsEntries());
     setCalendar(readWorkCalendarStatuses());
     setSkus(getCentralSkuMaster().filter(s => s.active));
     if (supabase) {
+      setTeamLoading(true);
+      setTeamError('');
       const { data, error } = await supabase.from('team_directory').select('id,full_name,employee_id,designation,zone,division,region,area,account_status').order('employee_id');
-      if (!error && data) setTeam(data.map((row: any) => ({ id: String(row.id), name: String(row.full_name || ''), employeeId: String(row.employee_id || ''), role: String(row.designation || ''), zone: String(row.zone || '').trim().toUpperCase(), division: String(row.division || '').trim().toUpperCase(), region: String(row.region || '').trim().toUpperCase(), area: String(row.area || '').trim().toUpperCase(), status: String(row.account_status || 'Active') })));
-      else setTeam(readTeam());
-    } else setTeam(readTeam());
+      if (error) {
+        setTeam([]);
+        setTeamError(error.message || 'Central Team Directory could not be loaded.');
+      } else {
+        const rows = (data || []).map((row: any) => ({ id: String(row.id), name: String(row.full_name || ''), employeeId: String(row.employee_id || ''), role: String(row.designation || ''), zone: String(row.zone || '').trim().toUpperCase(), division: String(row.division || '').trim().toUpperCase(), region: String(row.region || '').trim().toUpperCase(), area: String(row.area || '').trim().toUpperCase(), status: String(row.account_status || 'Active') }));
+        setTeam(rows);
+        if (!rows.length) setTeamError('No Central Team Directory records are visible in your assigned scope.');
+      }
+      setTeamLoading(false);
+    } else {
+      setTeam(readTeam());
+      setTeamError('');
+      setTeamLoading(false);
+    }
   };
   useEffect(() => {
+    void refresh();
     const onRefresh = () => refresh();
     window.addEventListener('focus', onRefresh);
     window.addEventListener('storage', onRefresh);
@@ -331,7 +348,9 @@ export default function SelfMonitoringAnalysis() {
       <label style={{fontSize:8,fontWeight:700}}>REGION<select value={selectedRegion} onChange={e=>{setSelectedRegion(e.target.value);setSelectedArea('');setReportReady(false)}} style={{display:'block',width:'100%',fontSize:9}}><option value="">ALL REGIONS</option>{regions.map(x=><option key={x}>{x}</option>)}</select></label>
       <label style={{fontSize:8,fontWeight:700}}>AREA<select value={selectedArea} onChange={e=>{setSelectedArea(e.target.value);setReportReady(false)}} style={{display:'block',width:'100%',fontSize:9}}><option value="">ALL AREAS</option>{areas.map(x=><option key={x}>{x}</option>)}</select></label>
     </section>
-    <ExportScopeFilters rows={[...team.map(member=>({region:member.region,area:member.area,employeeId:member.employeeId})),...skus.map(sku=>({category:sku.category,subcategory:sku.subcategory,skuCode:sku.code}))] as any[]} value={scope} onChange={next=>{setScope(next);setReportReady(false)}} onShow={showReport} loading={reportLoading} />
+    {teamLoading && <div role="status" style={{padding:'6px 8px',fontSize:8,color:'#475569'}}>Loading Central Team Directory and assigned hierarchy…</div>}
+    {teamError && <div role="alert" style={{padding:'7px 8px',fontSize:8,color:'#b91c1c',background:'#fef2f2',border:'1px solid #fecaca',borderRadius:5}}>Central hierarchy unavailable: {teamError} Refresh after the administrator checks the Central Directory and your assigned scope.</div>}
+    <ExportScopeFilters rows={[...team.map(member=>({region:member.region,area:member.area,employeeId:member.employeeId})),...skus.map(sku=>({category:sku.category,subcategory:sku.subcategory,skuCode:sku.code}))] as any[]} value={scope} onChange={next=>{setScope(next);setReportReady(false)}} onShow={showReport} loading={reportLoading || teamLoading || !!teamError} />
     {!reportReady && <div className="sma-report-placeholder" style={{padding:"7px 9px",fontSize:8,color:"#64748b",textAlign:"center"}}>{reportLoading ? "LOADING..." : "Select filters and click SHOW REPORT."}</div>}
     <section className="sma-summary" style={{display:reportReady?"":"none"}}>
       <div><span>REPORT MONTH</span><strong>{month}</strong></div><div><span>REPORT DATE</span><strong>{safeDate}</strong></div>
