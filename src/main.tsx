@@ -14,7 +14,7 @@ class AppErrorBoundary extends React.Component<React.PropsWithChildren, { error:
     const element = node instanceof Element ? node : node instanceof Node ? node.parentElement : null;
     if (!element) return false;
     if (element.closest('[data-copy-allowed], .team-page')) return true;
-    const cell = element.closest('td, th');
+    const cell = element.closest('td, th') as HTMLTableCellElement | null;
     if (cell) {
       const table = cell.closest('table');
       const header = table?.querySelectorAll('thead th')?.[cell.cellIndex]?.textContent?.trim() || '';
@@ -73,7 +73,6 @@ class AppErrorBoundary extends React.Component<React.PropsWithChildren, { error:
 
   private guardShortcut = (event: KeyboardEvent) => {
     if (!(event.ctrlKey || event.metaKey) || !['c', 'x'].includes(event.key.toLowerCase())) return;
-    const selection = window.getSelection();
     const target = event.target;
     if (this.isCopyAllowed(target) || this.selectionIsCopyAllowed()) return;
     if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA)$/.test(target.tagName))) return;
