@@ -86,7 +86,7 @@ language plpgsql
 stable
 security definer
 set search_path = public
-as $
+as $target$
 declare
   actor_role text;
   v_role_key text;
@@ -111,7 +111,7 @@ begin
     else false
   end;
 end;
-$;
+$target$;
 
 revoke all on function public.has_role_panel_access(text) from public,anon;
 grant execute on function public.has_role_panel_access(text) to authenticated;
