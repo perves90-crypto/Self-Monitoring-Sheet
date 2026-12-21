@@ -43,7 +43,7 @@ export async function commitSkuStockTransfer(
   if (error) throw error;
 }
 
-export async function persistSkuStockStorageValue(storageKey: string, serializedValue: string) {
+async function persistSkuStockStorageValueNow(storageKey: string, serializedValue: string) {
   if (!supabase) return;
   const { data: canEdit, error: permissionError } = await supabase.rpc('sku_stock_can_edit');
   if (permissionError) throw permissionError;
@@ -122,6 +122,24 @@ export async function persistSkuStockStorageValue(storageKey: string, serialized
       break;
     }
   }
+}
+
+const storageWriteQueues = new Map<string, Promise<void>>();
+
+// Keep writes for each storage document in invocation order. Rapid imports,
+// lifting and edits must not let an older request finish after a newer snapshot.
+export function persistSkuStockStorageValue(storageKey: string, serializedValue: string): Promise<void> {
+  const previous = storageWriteQueues.get(storageKey) || Promise.resolve();
+  const current = previous.catch(() => undefined).then(() =>
+    persistSkuStockStorageValueNow(storageKey, serializedValue)
+  );
+  storageWriteQueues.set(storageKey, current);
+  void current.finally(() => {
+    if (storageWriteQueues.get(storageKey) === current) {
+      storageWriteQueues.delete(storageKey);
+    }
+  }).catch(() => undefined);
+  return current;
 }
 
 export async function loadCentralSkuStockSnapshot() {
