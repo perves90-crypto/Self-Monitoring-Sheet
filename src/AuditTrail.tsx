@@ -63,7 +63,7 @@ export default function AuditTrail() {
         <button className="audit-clear" onClick={()=>{setSearch('');setAction('All Actions');setModule('All Modules')}}><SlidersHorizontal size={13}/> Reset</button>
       </div>
     </section>
-    <ExportScopeFilters rows={scopeRows as any[]} value={scope} onChange={next=>{setScope(next);setReportReady(false)}} onShow={()=>setReportReady(true)} />
+    <ExportScopeFilters rows={scopeRows as any[]} value={scope} onChange={next=>{setScope(next);setReportReady(false)}} onShow={()=>setReportReady(true)} summaryText={action + ' · ' + module} />
     {reportReady && <section className="audit-table-card">
       <div className="audit-table-top"><div><strong>Activity Records</strong><span>{rows.length} records shown · Sample preview data</span></div><div style={{display:'flex',alignItems:'center',gap:8}}><span className="audit-readonly"><LockKeyhole size={11}/> READ ONLY</span><ReportExportActions onExcel={exportExcel} onPdf={()=>window.print()}/></div></div>
       <div className="audit-table-wrap"><table className="audit-table"><thead><tr><th>Audit ID / Time</th><th>User</th><th>Action</th><th>Module</th><th>Record / Scope</th><th>Change Summary</th><th>Status</th></tr></thead><tbody>
