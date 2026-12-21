@@ -142,7 +142,9 @@ export default function SelfMonitoringAnalysis() {
     if (level === 'Zone Manager') return activeTeam.filter(m => normalizeRole(m.role) === 'SO' && m.zone === ownerMember?.zone);
     return activeTeam.filter(m => normalizeRole(m.role) === 'SO');
   }, [team, level, activeOwner, ownerMember]);
-  const filteredScopedMembers = scopedMembers.filter(member =>
+  const hierarchySelected = !!(selectedZone || selectedDivision || selectedRegion || selectedArea);
+  const hierarchyBaseMembers = hierarchySelected ? activeTeam.filter(member => normalizeRole(member.role) === 'SO') : scopedMembers;
+  const filteredScopedMembers = hierarchyBaseMembers.filter(member =>
     (!selectedZone || member.zone === selectedZone) &&
     (!selectedDivision || member.division === selectedDivision) &&
     (!selectedRegion || member.region === selectedRegion) &&
@@ -151,10 +153,10 @@ export default function SelfMonitoringAnalysis() {
   );
   const scopedIds = new Set(filteredScopedMembers.map(m => m.employeeId.trim()));
   const monthTargets = targets.filter(row => row.month === month && !row.soId.startsWith('DBPOINT:') &&
-    ((level === 'National' && !scope.regions.length && !scope.areas.length && !scope.employees.length) || scopedIds.has(row.soId.trim())));
+    scopedIds.has(row.soId.trim()));
   const activeEntries = entries.filter(entry => entry.date >= cycle.startDate && entry.date <= safeDate &&
     ['Approved', 'Approved by RSM', 'Approved by ASM'].includes(entry.status) &&
-    ((level === 'National' && !scope.regions.length && !scope.areas.length && !scope.employees.length) || scopedIds.has(entry.employeeId.trim())));
+    scopedIds.has(entry.employeeId.trim()));
   const skuList = useMemo(() => skus.slice().sort((a, b) =>
     sortText(a.category || '', b.category || '') || sortText(a.subcategory || '', b.subcategory || '') || sortText(a.code, b.code)
   ).filter(sku => (!scope.categories.length || scope.categories.includes(sku.category || '')) && (!scope.subcategories.length || scope.subcategories.includes(sku.subcategory || '')) && (!scope.skus.length || scope.skus.includes(sku.code))).slice(0, 60), [skus, scope.categories, scope.subcategories, scope.skus]);
