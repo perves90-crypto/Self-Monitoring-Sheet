@@ -188,7 +188,10 @@ begin
   from public.sales_entry_lines l
   where l.report_id = p_report_id;
 
-  if jsonb_typeof(p_lines) is distinct from 'array' or jsonb_array_length(p_lines) = 0 then
+  if jsonb_typeof(p_lines) is distinct from 'array' then
+    raise exception 'SKU lines must be a JSON array';
+  end if;
+  if jsonb_array_length(p_lines) = 0 then
     raise exception 'At least one SKU line is required';
   end if;
 
