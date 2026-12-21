@@ -32,7 +32,7 @@ export default function TargetAchievement(){
   const [notice,setNotice]=useState('');
   const [downloadOpen,setDownloadOpen]=useState(false);
   const [exportOpen,setExportOpen]=useState(false);
-  const [scope,setScope]=useState<ExportScopeSelection>(emptyExportScope);
+  const [scope,setScope]=useState<ExportScopeSelection>(emptyExportScope); const [reportReady,setReportReady]=useState(false); const [reportLoading,setReportLoading]=useState(false); const showReport=()=>{setReportLoading(true);setReportReady(false);window.setTimeout(()=>{setReportReady(true);setReportLoading(false)},250)};
   const [teamDirectory,setTeamDirectory]=useState<any[]>(()=>{try{return JSON.parse(localStorage.getItem('sms-team-directory-v1')||'[]')}catch{return []}});
 
   const {startDate:cycleStart,endDate:cycleEnd}=getReportingCycle(month);
@@ -98,17 +98,17 @@ export default function TargetAchievement(){
     <section className="mt-toolbar">
       <div><div className="mt-eyebrow"><Target size={13}/> MONTHLY CONTROL</div><h2>Target &amp; Achievement</h2><p>Enter monthly carton targets directly beside the SKU register.</p></div>
       <div className="mt-toolbar-actions">
-        <label>Month <input type="month" value={month} onChange={e=>{const next=e.target.value;setMonth(next);const {startDate:start,endDate:end}=getReportingCycle(next);setReportDate(currentDate()<start?start:currentDate()>end?end:currentDate())}}/></label>
-        <label>Report Date <input type="date" min={cycleStart} max={cycleEnd} value={safeReportDate} onChange={e=>setReportDate(e.target.value)}/></label>
+        <label>Month <input type="month" value={month} onChange={e=>{const next=e.target.value;setMonth(next);setReportReady(false);const {startDate:start,endDate:end}=getReportingCycle(next);setReportDate(currentDate()<start?start:currentDate()>end?end:currentDate())}}/></label>
+        <label>Report Date <input type="date" min={cycleStart} max={cycleEnd} value={safeReportDate} onChange={e=>{setReportDate(e.target.value);setReportReady(false)}}/></label>
         <div className="mt-menu-wrap"><button className="mt-tool-btn" onClick={()=>{setDownloadOpen(v=>!v);setExportOpen(false)}}><Download size={12}/> Download</button>{downloadOpen&&<div className="mt-menu"><button onClick={exportCsv}><FileSpreadsheet size={12}/> Excel File (CSV)</button><button onClick={()=>{window.print();setDownloadOpen(false)}}><FileText size={12}/> PDF File</button></div>}</div>
         <div className="mt-menu-wrap"><button className="mt-tool-btn outline" onClick={()=>{setExportOpen(v=>!v);setDownloadOpen(false)}}>Export ▾</button>{exportOpen&&<div className="mt-menu"><button onClick={exportCsv}><FileSpreadsheet size={12}/> Download Excel File (CSV)</button></div>}</div>
         <button className="mt-add-btn" onClick={openNew}><Plus size={12}/> Add Target</button>
       </div>
     </section>
-    <ExportScopeFilters rows={performance.byTarget.map(row=>{const member=teamDirectory.find(m=>String(m.employeeId)===String(row.soId));return {...row,region:member?.region||'Not assigned',area:member?.area||'Not assigned',employeeId:row.soId,category:skus.find(s=>s.code===row.skuCode)?.category||'',subcategory:skus.find(s=>s.code===row.skuCode)?.subcategory||''}}) as any[]} value={scope} onChange={setScope} />
-    <section className="mt-kpis">
+    <ExportScopeFilters rows={performance.byTarget.map(row=>{const member=teamDirectory.find(m=>String(m.employeeId)===String(row.soId));return {...row,region:member?.region||'Not assigned',area:member?.area||'Not assigned',employeeId:row.soId,category:skus.find(s=>s.code===row.skuCode)?.category||'',subcategory:skus.find(s=>s.code===row.skuCode)?.subcategory||''}}) as any[]} value={scope} onChange={next=>{setScope(next);setReportReady(false)}} onShow={showReport} loading={reportLoading} />
+    {reportReady && <section className="mt-kpis">
       <article><span>MONTHLY TARGET</span><strong>{money(displayTotal('targetCartons'))} {displayLabel}</strong></article><article><span>TILL NOW SALES</span><strong>{money(displayTotal('achievedCartons'))} {displayLabel}</strong></article><article><span>BALANCE</span><strong>{money(displayTotal('balanceCartons'))} {displayLabel}</strong></article><article><span>ACHIEVEMENT</span><strong>{percent(displayTotal('targetCartons')?displayTotal('achievedCartons')/displayTotal('targetCartons'):0)}</strong></article><article><span>ADT</span><strong>{kpis.adt===null?'—':money(kpis.adt)+' '+displayLabel}</strong></article><article><span>ADS</span><strong>{kpis.ads===null?'—':money(kpis.ads)+' '+displayLabel}</strong></article><article><span>RDT</span><strong>{kpis.rdt===null?'—':money(kpis.rdt)+' '+displayLabel+'/Day'}</strong></article>
-    </section>
+    </section>}
     {formOpen&&<section className="mt-form-panel">
       <header><strong>{editingId?'Edit SKU Target':'Add Monthly Targets'}</strong><button onClick={()=>{setFormOpen(false);setEditingId('')}} aria-label="Close"><X size={13}/></button></header>
       <div className="mt-owner-fields">
@@ -120,10 +120,11 @@ export default function TargetAchievement(){
       <div className="mt-target-sku-list">{orderedSkus.map((sku,index)=><div className="mt-target-sku-row" key={sku.code}><span className="mt-target-serial">{index+1}</span><b className="mt-target-code">{sku.code}</b><span className="mt-target-name">{sku.name}</span><small className="mt-target-subcategory">{sku.subcategory||'—'}</small><input aria-label={'Target Cartons for '+sku.name} type="number" min="0" step="0.01" inputMode="decimal" value={quantities[sku.code]??''} onChange={e=>setQuantities(current=>({...current,[sku.code]:e.target.value}))} placeholder="Target"/><small className="mt-target-value">৳{money((Number(quantities[sku.code])||0)*Number(sku.tpRate??sku.price??sku.dpRate??0))}</small></div>)}</div>
       <footer><span>{orderedSkus.length} active SKUs · Month: {month} · {Object.values(quantities).filter(v=>v.trim()!=='').length} target quantities entered<br/><b>Grand Total: {money(orderedSkus.reduce((sum,sku)=>sum+(Number(quantities[sku.code])||0),0))} Cartons · ৳{money(orderedSkus.reduce((sum,sku)=>sum+(Number(quantities[sku.code])||0)*Number(sku.tpRate??sku.price??sku.dpRate??0),0))}</b></span><button onClick={save}><Save size={12}/> Submit Targets</button></footer>
     </section>}
-    <section className="mt-table-panel">
-      <header><div><strong>Monthly Target Register</strong><small>{rows.length} target rows · Approved IMS through {safeReportDate}</small></div><label className="mt-search"><Search size={12}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search DB Point / SO / SKU"/></label></header>
+    {reportReady && <section className="mt-table-panel">
+      <header><div><strong>Monthly Target Register</strong><small>{rows.length} target rows · Approved IMS through {safeReportDate}</small></div><label className="mt-search"><Search size={12}/><input value={query} onChange={e=>{setQuery(e.target.value);setReportReady(false)}} placeholder="Search DB Point / SO / SKU"/></label></header>
       <div className="mt-table-wrap"><table className="mt-table"><thead><tr><th>Region</th><th>Area</th><th>DB Point</th><th>Owner Type</th><th>SO ID</th><th>SO Name</th><th>SKU Code</th><th>SKU Name</th><th>Target {displayLabel}</th><th>Till Now {displayLabel}</th><th>Ach %</th><th>Balance {displayLabel}</th><th>RDT / Day</th><th>Action</th></tr></thead><tbody>{rows.map(row=><tr key={row.id}><td>{row.region||'—'}</td><td>{row.area||'—'}</td><td>{row.dbPointName||'—'}</td><td>{row.soId.startsWith('DBPOINT:')?'DB Point Target':'SO Target'}</td><td><b>{row.soId.startsWith('DBPOINT:')?'—':row.soId}</b></td><td>{row.soName.startsWith('DB Point:')?'—':row.soName}</td><td>{row.skuCode}</td><td>{row.skuName}</td><td>{money(displayQuantity(row.targetCartons,row.skuCode))}</td><td>{money(displayQuantity(row.achievedCartons,row.skuCode))}</td><td>{percent(row.achievementRate)}</td><td>{money(displayQuantity(row.balanceCartons,row.skuCode))}</td><td>{row.rdt===null?'—':money(displayQuantity(row.rdt,row.skuCode))}</td><td><div className="mt-row-actions"><button title="Edit" onClick={()=>openEdit(row)}><Pencil size={12}/></button><button title="Delete" onClick={()=>remove(row.id)}><Trash2 size={12}/></button></div></td></tr>)}</tbody></table>{rows.length===0&&<div className="mt-empty">No monthly targets found. Add targets using the SKU register above.</div>}</div>
-    </section>
+    </section>}
+    {!reportReady && <div className="mt-empty" style={{padding:"8px",fontSize:8,textAlign:"center"}}>{reportLoading ? "LOADING..." : "Select filters and click SHOW REPORT."}</div>}
     {notice&&<p className={'mt-notice '+(notice.includes('Enter')||notice.includes('Target Cartons')?'error':'')}>{notice}</p>}
     <p className="mt-note">SO targets are matched to approved IMS by SO ID + SKU. DB Point-only targets are stored separately; DB Point-level achievement requires DB Point IDs on Order/IMS entries and will be connected with the hierarchy/database phase. Data is currently saved on this device.</p>
   </main>;
