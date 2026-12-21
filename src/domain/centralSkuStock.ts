@@ -26,17 +26,6 @@ async function upsertDocument(document_type: DocumentType, document_key: string,
   if (error) throw error;
 }
 
-function groupByDb<T extends { dbCode?: string }>(rows: T[]) {
-  const groups = new Map<string, T[]>();
-  for (const row of rows) {
-    const code = String(row.dbCode || '').trim().toUpperCase();
-    if (!code) throw new Error('A DB Code is missing. The central stock update was not saved.');
-    groups.set(code, [...(groups.get(code) || []), row]);
-  }
-  return groups;
-}
-
-
 export async function commitSkuStockTransfer(
   transfer: Record<string, unknown>,
   sourceRows: Array<Record<string, unknown>>,
