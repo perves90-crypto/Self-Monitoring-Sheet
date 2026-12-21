@@ -12,7 +12,7 @@ import CentralDailySalesReport from './CentralDailySalesReport';
 import AuditTrail from './AuditTrail';
 import SelfMonitoringAnalysis from './SelfMonitoringAnalysis';
 import ExportScopeFilters from './ExportScopeFilters';
-import { emptyExportScope, filterExportRows, exportSingleSheetXlsx, type ExportScopeSelection } from './domain/exportScope';
+import { emptyExportScope, filterExportRows, type ExportScopeSelection } from './domain/exportScope';
 import { useDisplayUnit, convertCartons, unitLabel } from './domain/displayUnit';
 import { buildLocalDashboardSnapshot, readLocalOrderImsEntries } from './domain/dashboardLocal';
 import type { LocalOrderImsEntry } from './domain/dashboardLocal';
