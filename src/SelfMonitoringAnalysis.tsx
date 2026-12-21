@@ -8,12 +8,13 @@ import { useDisplayUnit, convertCartons, unitLabel } from './domain/displayUnit'
 import ExportScopeFilters from './ExportScopeFilters';
 import { emptyExportScope, type ExportScopeSelection } from './domain/exportScope';
 import { getReportingCycle, getWorkingDateBounds } from './domain/calculations';
+import { supabase } from './lib/supabase';
 
 type Metric = 'Today Sales' | 'Cumulative Sales' | 'RDT' | 'Ach in%' | 'Landing in%';
 type Level = 'SO' | 'ASM' | 'RSM' | 'Zone Manager' | 'National';
-type TeamMember = { id: string; name: string; employeeId: string; role: string; zone: string; region: string; area: string; status: string };
+type TeamMember = { id: string; name: string; employeeId: string; role: string; zone: string; division: string; region: string; area: string; status: string };
 const METRICS: Metric[] = ['Today Sales', 'Cumulative Sales', 'RDT', 'Ach in%', 'Landing in%'];
-const TEAM_KEY = 'sms-team-directory-v1';
+const TEAM_KEY = 'sms-team-directory-v3';
 const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
 const pct = (n: number | null) => n === null ? '—' : (n * 100).toFixed(1) + '%';
 const today = () => new Date().toLocaleDateString('en-CA');
@@ -29,11 +30,11 @@ const dateRange = (start: string, end: string) => {
   return dates;
 };
 const DEFAULT_TEAM: TeamMember[] = [
-  { id: '1', name: 'Atikul Alam Rahat', employeeId: '5206', role: 'SO', zone: 'South Zone', region: 'Jashore', area: 'Jashore Sadar', status: 'Active' },
-  { id: '2', name: 'Shagor Ahmed', employeeId: '5207', role: 'SO', zone: 'South Zone', region: 'Jashore', area: 'Gangni', status: 'Active' },
-  { id: '4', name: 'Rahim Uddin', employeeId: '4102', role: 'ASM', zone: 'South Zone', region: 'Jashore', area: 'Jashore Sadar', status: 'Active' },
-  { id: '5', name: 'Karim Hasan', employeeId: '3101', role: 'RSM', zone: 'South Zone', region: 'Jashore', area: '—', status: 'Active' },
-  { id: '6', name: 'Nusrat Jahan', employeeId: '2101', role: 'Zone Manager', zone: 'South Zone', region: '—', area: '—', status: 'Active' },
+  { id: '1', name: 'Atikul Alam Rahat', employeeId: '5206', role: 'SO', zone: 'SOUTH ZONE', division: '', region: 'JASHORE', area: 'JASHORE SADAR', status: 'Active' },
+  { id: '2', name: 'Shagor Ahmed', employeeId: '5207', role: 'SO', zone: 'SOUTH ZONE', division: '', region: 'JASHORE', area: 'GANGNI', status: 'Active' },
+  { id: '4', name: 'Rahim Uddin', employeeId: '4102', role: 'ASM', zone: 'SOUTH ZONE', division: '', region: 'JASHORE', area: 'JASHORE SADAR', status: 'Active' },
+  { id: '5', name: 'Karim Hasan', employeeId: '3101', role: 'RSM', zone: 'SOUTH ZONE', division: '', region: 'JASHORE', area: '—', status: 'Active' },
+  { id: '6', name: 'Nusrat Jahan', employeeId: '2101', role: 'Zone Manager', zone: 'SOUTH ZONE', division: '', region: '—', area: '—', status: 'Active' },
 ];
 const readTeam = (): TeamMember[] => {
   try { const raw = localStorage.getItem(TEAM_KEY); if (!raw) return DEFAULT_TEAM; const value = JSON.parse(raw); return Array.isArray(value) ? value : DEFAULT_TEAM; }
@@ -63,6 +64,10 @@ export default function SelfMonitoringAnalysis() {
   const [calendar, setCalendar] = useState(() => readWorkCalendarStatuses());
   const [skus, setSkus] = useState<CentralSkuRecord[]>(() => getCentralSkuMaster().filter(s => s.active));
   const [team, setTeam] = useState<TeamMember[]>(readTeam);
+  const [selectedZone, setSelectedZone] = useState('');
+  const [selectedDivision, setSelectedDivision] = useState('');
+  const [selectedRegion, setSelectedRegion] = useState('');
+  const [selectedArea, setSelectedArea] = useState('');
   const [downloadOpen, setDownloadOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [scope,setScope]=useState<ExportScopeSelection>(emptyExportScope); const [reportReady,setReportReady]=useState(false); const [reportLoading,setReportLoading]=useState(false); const showReport=()=>{setReportLoading(true);setReportReady(false);window.setTimeout(()=>{setReportReady(true);setReportLoading(false)},250)};
@@ -91,12 +96,16 @@ export default function SelfMonitoringAnalysis() {
   );
   const currentDayIndex = days.findIndex(day => day.date === safeDate);
 
-  const refresh = () => {
+  const refresh = async () => {
     setTargets(readMonthlyTargets());
     setEntries(readLocalOrderImsEntries());
     setCalendar(readWorkCalendarStatuses());
     setSkus(getCentralSkuMaster().filter(s => s.active));
-    setTeam(readTeam());
+    if (supabase) {
+      const { data, error } = await supabase.from('team_directory').select('id,full_name,employee_id,designation,zone,division,region,area,account_status').order('employee_id');
+      if (!error && data) setTeam(data.map((row: any) => ({ id: String(row.id), name: String(row.full_name || ''), employeeId: String(row.employee_id || ''), role: String(row.designation || ''), zone: String(row.zone || '').trim().toUpperCase(), division: String(row.division || '').trim().toUpperCase(), region: String(row.region || '').trim().toUpperCase(), area: String(row.area || '').trim().toUpperCase(), status: String(row.account_status || 'Active') })));
+      else setTeam(readTeam());
+    } else setTeam(readTeam());
   };
   useEffect(() => {
     const onRefresh = () => refresh();
@@ -112,7 +121,12 @@ export default function SelfMonitoringAnalysis() {
     };
   }, []);
 
-  const activeTeam = team.filter(m => m.status === 'Active');
+  const activeTeam = team.filter(m => m.status.toLowerCase() === 'active');
+  const uniqueValues = (values: string[]) => [...new Set(values.map(value => value.trim().toUpperCase()).filter(value => value && value !== '—'))].sort((a,b) => a.localeCompare(b));
+  const zones = uniqueValues(activeTeam.map(m => m.zone));
+  const divisions = uniqueValues(activeTeam.filter(m => !selectedZone || m.zone === selectedZone).map(m => m.division));
+  const regions = uniqueValues(activeTeam.filter(m => (!selectedZone || m.zone === selectedZone) && (!selectedDivision || m.division === selectedDivision)).map(m => m.region));
+  const areas = uniqueValues(activeTeam.filter(m => (!selectedZone || m.zone === selectedZone) && (!selectedDivision || m.division === selectedDivision) && (!selectedRegion || m.region === selectedRegion)).map(m => m.area));
   const levelOptions = useMemo(() => {
     if (level === 'National') return [{ id: 'ALL', name: 'National Total' }];
     return activeTeam.filter(m => normalizeRole(m.role) === level)
@@ -128,17 +142,21 @@ export default function SelfMonitoringAnalysis() {
     if (level === 'Zone Manager') return activeTeam.filter(m => normalizeRole(m.role) === 'SO' && m.zone === ownerMember?.zone);
     return activeTeam.filter(m => normalizeRole(m.role) === 'SO');
   }, [team, level, activeOwner, ownerMember]);
-  const filteredScopedMembers = scopedMembers.filter(member =>
-    (!scope.regions.length || scope.regions.includes(member.region)) &&
-    (!scope.areas.length || scope.areas.includes(member.area)) &&
+  const hierarchySelected = !!(selectedZone || selectedDivision || selectedRegion || selectedArea);
+  const hierarchyBaseMembers = hierarchySelected ? activeTeam.filter(member => normalizeRole(member.role) === 'SO') : scopedMembers;
+  const filteredScopedMembers = hierarchyBaseMembers.filter(member =>
+    (!selectedZone || member.zone === selectedZone) &&
+    (!selectedDivision || member.division === selectedDivision) &&
+    (!selectedRegion || member.region === selectedRegion) &&
+    (!selectedArea || member.area === selectedArea) &&
     (!scope.employees.length || scope.employees.includes(member.employeeId))
   );
   const scopedIds = new Set(filteredScopedMembers.map(m => m.employeeId.trim()));
   const monthTargets = targets.filter(row => row.month === month && !row.soId.startsWith('DBPOINT:') &&
-    ((level === 'National' && !scope.regions.length && !scope.areas.length && !scope.employees.length) || scopedIds.has(row.soId.trim())));
+    scopedIds.has(row.soId.trim()));
   const activeEntries = entries.filter(entry => entry.date >= cycle.startDate && entry.date <= safeDate &&
     ['Approved', 'Approved by RSM', 'Approved by ASM'].includes(entry.status) &&
-    ((level === 'National' && !scope.regions.length && !scope.areas.length && !scope.employees.length) || scopedIds.has(entry.employeeId.trim())));
+    scopedIds.has(entry.employeeId.trim()));
   const skuList = useMemo(() => skus.slice().sort((a, b) =>
     sortText(a.category || '', b.category || '') || sortText(a.subcategory || '', b.subcategory || '') || sortText(a.code, b.code)
   ).filter(sku => (!scope.categories.length || scope.categories.includes(sku.category || '')) && (!scope.subcategories.length || scope.subcategories.includes(sku.subcategory || '')) && (!scope.skus.length || scope.skus.includes(sku.code))).slice(0, 60), [skus, scope.categories, scope.subcategories, scope.skus]);
@@ -282,7 +300,7 @@ export default function SelfMonitoringAnalysis() {
         metric === 'RDT' ? (v.rdt ?? '') : metric === 'Ach in%' ? (v.achievement === null ? '' : v.achievement * 100) :
         (v.landing === null ? '' : v.landing * 100))
     ]));
-    rows.unshift(['REPORT FILTERS','SELECTED VALUE'],['Level',level],['Selected Owner',ownerName],['Regions',scope.regions.join(', ')],['Areas',scope.areas.join(', ')],['SO / Employee IDs',scope.employees.join(', ')],['Categories',scope.categories.join(', ')],['Sub Categories',scope.subcategories.join(', ')],['SKUs',scope.skus.join(', ')],['Display Unit',selectedUnit],[]);
+    rows.unshift(['REPORT FILTERS','SELECTED VALUE'],['Level',level],['Selected Owner',ownerName],['Zone',selectedZone],['Division',selectedDivision],['Region',selectedRegion],['Area',selectedArea],['SO / Employee IDs',scope.employees.join(', ')],['Categories',scope.categories.join(', ')],['Sub Categories',scope.subcategories.join(', ')],['SKUs',scope.skus.join(', ')],['Display Unit',selectedUnit],[]);
     const worksheet = XLSX.utils.aoa_to_sheet(rows);
     worksheet['!cols'] = groupedView ? [{ wch: 28 }, { wch: 14 }] : [{ wch: 16 }, { wch: 18 }, { wch: 28 }, { wch: 18 }, { wch: 11 }, { wch: 10 }, { wch: 19 }, ...days.map(() => ({ wch: 13 }))];
     const workbook = XLSX.utils.book_new();
@@ -306,6 +324,13 @@ export default function SelfMonitoringAnalysis() {
       </div>
     </section>
 
+    <section className="sma-hierarchy-filters" aria-label="Organizational hierarchy filters" style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(125px,1fr))',gap:6,padding:'7px 8px',border:'1px solid #d7dee8',borderRadius:6,background:'#fff'}}>
+      <label style={{fontSize:8,fontWeight:700}}>NATIONAL<select value="National" disabled style={{display:'block',width:'100%',fontSize:9}}><option value="National">BANGLADESH · NATIONAL</option></select></label>
+      <label style={{fontSize:8,fontWeight:700}}>ZONE<select value={selectedZone} onChange={e=>{setSelectedZone(e.target.value);setSelectedDivision('');setSelectedRegion('');setSelectedArea('');setReportReady(false)}} style={{display:'block',width:'100%',fontSize:9}}><option value="">ALL ZONES</option>{zones.map(x=><option key={x}>{x}</option>)}</select></label>
+      <label style={{fontSize:8,fontWeight:700}}>DIVISION<select value={selectedDivision} onChange={e=>{setSelectedDivision(e.target.value);setSelectedRegion('');setSelectedArea('');setReportReady(false)}} style={{display:'block',width:'100%',fontSize:9}}><option value="">ALL DIVISIONS</option>{divisions.map(x=><option key={x}>{x}</option>)}</select></label>
+      <label style={{fontSize:8,fontWeight:700}}>REGION<select value={selectedRegion} onChange={e=>{setSelectedRegion(e.target.value);setSelectedArea('');setReportReady(false)}} style={{display:'block',width:'100%',fontSize:9}}><option value="">ALL REGIONS</option>{regions.map(x=><option key={x}>{x}</option>)}</select></label>
+      <label style={{fontSize:8,fontWeight:700}}>AREA<select value={selectedArea} onChange={e=>{setSelectedArea(e.target.value);setReportReady(false)}} style={{display:'block',width:'100%',fontSize:9}}><option value="">ALL AREAS</option>{areas.map(x=><option key={x}>{x}</option>)}</select></label>
+    </section>
     <ExportScopeFilters rows={[...team.map(member=>({region:member.region,area:member.area,employeeId:member.employeeId})),...skus.map(sku=>({category:sku.category,subcategory:sku.subcategory,skuCode:sku.code}))] as any[]} value={scope} onChange={next=>{setScope(next);setReportReady(false)}} onShow={showReport} loading={reportLoading} />
     {!reportReady && <div className="sma-report-placeholder" style={{padding:"7px 9px",fontSize:8,color:"#64748b",textAlign:"center"}}>{reportLoading ? "LOADING..." : "Select filters and click SHOW REPORT."}</div>}
     <section className="sma-summary" style={{display:reportReady?"":"none"}}>
