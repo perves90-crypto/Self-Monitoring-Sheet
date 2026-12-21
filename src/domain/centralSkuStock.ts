@@ -131,13 +131,14 @@ const storageWriteQueues = new Map<string, Promise<void>>();
 const PENDING_SYNC_KEY = 'sms-sku-stock-pending-sync-v1';
 
 type PendingSync = Record<string, string>;
+const SYNCABLE_STORAGE_KEYS = new Set<string>(Object.values(SKU_STOCK_STORAGE_KEYS));
 
 function readPendingSync(): PendingSync {
   const value = parse<unknown>(localStorage.getItem(PENDING_SYNC_KEY), {});
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
   return Object.fromEntries(
     Object.entries(value).filter((entry): entry is [string, string] =>
-      typeof entry[0] === 'string' && typeof entry[1] === 'string'
+      SYNCABLE_STORAGE_KEYS.has(entry[0]) && typeof entry[1] === 'string'
     )
   );
 }
