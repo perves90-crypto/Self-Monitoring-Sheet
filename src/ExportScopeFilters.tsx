@@ -13,6 +13,7 @@ type Props = {
   onShow?: () => void;
   loading?: boolean;
   children?: ReactNode;
+  summaryText?: string;
 };
 type FilterField = { key: keyof ExportScopeSelection; label: string; source: keyof ExportScopeRow };
 const fields: FilterField[] = [
@@ -28,7 +29,7 @@ const fields: FilterField[] = [
 const normalized = (value: unknown) => String(value ?? '').trim().toLocaleUpperCase('en-US');
 const inSelection = (selected: string[], value: unknown) => !selected.length || selected.includes(normalized(value));
 
-export default function ExportScopeFilters({ rows, optionRows, value, onChange, className = '', onShow, loading = false, children }: Props) {
+export default function ExportScopeFilters({ rows, optionRows, value, onChange, className = '', onShow, loading = false, children, summaryText = '' }: Props) {
   const [collapsed, setCollapsed] = useState(false);
   const directoryRows = optionRows ?? rows;
   const optionSource = useMemo(() => [...directoryRows, ...rows], [directoryRows, rows]);
@@ -75,7 +76,7 @@ export default function ExportScopeFilters({ rows, optionRows, value, onChange, 
   };
   const clearAll = () => onChange({ zones: [], divisions: [], regions: [], areas: [], employees: [], categories: [], subcategories: [], skus: [] });
   const selectedSummary = fields.filter(field => value[field.key].length).map(field => field.label + ': ' + value[field.key].join(', '));
-  const summary = selectedSummary.length ? selectedSummary.join(' · ') : 'All authorized data';
+  const summary = [summaryText, selectedSummary.length ? selectedSummary.join(' · ') : 'All authorized data'].filter(Boolean).join(' · ');
   const collapseAfterShow = () => {
     if (!onShow || loading) return;
     onShow();
