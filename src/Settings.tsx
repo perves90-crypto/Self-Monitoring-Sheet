@@ -117,7 +117,7 @@ export default function Settings({ fontSize, onFontSizeChange, theme, onThemeCha
         }}>{ownPasswordBusy?'Updating…':'Save Personal Password'}</button>
         {ownPasswordMessage && <p className="settings-help" role="status">{ownPasswordMessage}</p>}
       </article>
-      <article className="settings-card security-settings-card" style={{display: activeSection === 'Common Password Set' ? undefined : 'none'}}>
+      <article className="settings-card security-settings-card" style={{display: activeSection === 'Common Password Set' && canManageTeam ? undefined : 'none'}}>
         <div className="settings-card-title"><ShieldCheck size={15}/><h3>Team Common Password</h3><span className="theme-count">ADMIN ONLY</span></div>
         <div className="security-notice"><LockKeyhole size={17}/><div><strong>Set or Rotate Common Password</strong><span>This password is used for first login and account recovery. It is stored as a server-side hash and is never displayed again.</span></div></div>
         <div className="password-fields">
@@ -135,6 +135,7 @@ export default function Settings({ fontSize, onFontSizeChange, theme, onThemeCha
         }}>{commonPasswordBusy?'Saving…':'Update Common Password'}</button>
         {commonPasswordMessage && <p className="settings-help" role="status">{commonPasswordMessage}</p>}
       </article>
+      {activeSection === 'Common Password Set' && !canManageTeam && <article className="settings-card"><div className="settings-card-title"><ShieldCheck size={15}/><h3>Administrator Access Required</h3></div><p className="settings-help">Only authorized administrators can set or rotate the team Common Password.</p></article>}
       <div className="settings-heading settings-display-heading" style={{display: activeSection === 'Display Settings' ? undefined : 'none'}}>
         <div><h2>Display Settings</h2><p>Personalize the appearance of your application.</p></div>
       </div>
