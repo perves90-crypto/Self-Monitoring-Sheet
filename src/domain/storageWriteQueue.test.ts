@@ -5,10 +5,13 @@ describe('enqueueStorageWrite', () => {
   it('runs writes for the same storage key in invocation order', async () => {
     const events: string[] = [];
     let releaseFirst!: () => void;
+    let markFirstStarted!: () => void;
+    const firstStarted = new Promise<void>(resolve => { markFirstStarted = resolve; });
     const firstGate = new Promise<void>(resolve => { releaseFirst = resolve; });
 
     const first = enqueueStorageWrite('same-key-order', async () => {
       events.push('first-start');
+      markFirstStarted();
       await firstGate;
       events.push('first-end');
     });
@@ -16,7 +19,7 @@ describe('enqueueStorageWrite', () => {
       events.push('second');
     });
 
-    await Promise.resolve();
+    await firstStarted;
     expect(events).toEqual(['first-start']);
     releaseFirst();
     await Promise.all([first, second]);
