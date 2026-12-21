@@ -133,3 +133,111 @@ comment on function public.has_role_permission(text, text) is
   'Evaluates the central role_permissions action matrix, with application defaults when no explicit value has been saved.';
 comment on function public.enforce_sales_entry_action_permission() is
   'Database trigger enforcing Create, Edit, Approve and Delete action permissions for Sales Entry.';
+
+
+-- Align edit eligibility with the permission matrix: an SO may edit only its own
+-- report; assigned ASM, RSM, or Division Manager may edit within assigned scope.
+create or replace function public.sales_entry_edit(
+  p_report_id uuid,
+  p_lines jsonb,
+  p_reason text
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  r public.sales_entry_reports%rowtype;
+  before_json jsonb;
+  item jsonb;
+begin
+  if auth.uid() is null then
+    raise exception 'Authentication required';
+  end if;
+
+  select *
+    into r
+  from public.sales_entry_reports
+  where id = p_report_id
+  for update;
+
+  if not found then
+    raise exception 'Report not found';
+  end if;
+
+  if r.status not in ('pending_approval', 'pending_correction') then
+    raise exception 'Only pending reports can be edited';
+  end if;
+
+  if public.sales_entry_actor_role() not in ('so', 'asm', 'rsm', 'division_manager')
+     or not public.sales_entry_can_act_for_so(r.so_unit_id) then
+    raise exception 'You are not authorized to edit this SO report';
+  end if;
+
+  if not public.sales_entry_date_is_open(r.report_date, true) then
+    raise exception 'Existing-entry editing is locked for this date';
+  end if;
+
+  if nullif(trim(p_reason), '') is null then
+    raise exception 'Edit reason is required';
+  end if;
+
+  select coalesce(jsonb_agg(to_jsonb(l) order by l.sku_id), '[]'::jsonb)
+    into before_json
+  from public.sales_entry_lines l
+  where l.report_id = p_report_id;
+
+  if jsonb_typeof(p_lines) is distinct from 'array' or jsonb_array_length(p_lines) = 0 then
+    raise exception 'At least one SKU line is required';
+  end if;
+
+  delete from public.sales_entry_lines
+  where report_id = p_report_id;
+
+  for item in select value from jsonb_array_elements(p_lines) loop
+    if not exists (
+      select 1 from public.sku_items s
+      where s.id = (item->>'sku_id')::uuid and s.is_active
+    ) then
+      raise exception 'Invalid or inactive SKU';
+    end if;
+
+    insert into public.sales_entry_lines(
+      report_id, sku_id, order_qty, order_value, ims_qty, ims_value
+    )
+    values (
+      p_report_id,
+      (item->>'sku_id')::uuid,
+      coalesce((item->>'order_qty')::numeric, 0),
+      coalesce((item->>'order_value')::numeric, 0),
+      coalesce((item->>'ims_qty')::numeric, 0),
+      coalesce((item->>'ims_value')::numeric, 0)
+    );
+  end loop;
+
+  update public.sales_entry_reports
+  set last_edited_by = auth.uid(),
+      last_edited_at = now(),
+      updated_at = now()
+  where id = p_report_id;
+
+  perform public.sales_entry_write_audit(
+    p_report_id,
+    'edited',
+    p_reason,
+    before_json,
+    (
+      select coalesce(jsonb_agg(to_jsonb(l) order by l.sku_id), '[]'::jsonb)
+      from public.sales_entry_lines l
+      where l.report_id = p_report_id
+    )
+  );
+end;
+$$;
+
+revoke all on function public.sales_entry_edit(uuid, jsonb, text) from public, anon;
+grant execute on function public.sales_entry_edit(uuid, jsonb, text) to authenticated;
+
+comment on function public.sales_entry_edit(uuid, jsonb, text) is
+  'Edits pending reports within the actor scope; SO may edit own reports, while ASM/RSM/Division Manager may edit assigned SO reports. Central action permissions are enforced by the report trigger.';
