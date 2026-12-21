@@ -21,14 +21,14 @@ create table if not exists public.sku_stock_documents (
     'sku_master','sku_fields','db_stock','import_history','opening_lock','transfer_history'
   )),
   document_key text not null,
-  scope_db_code text,
+  scope_db_code text not null default '',
   payload jsonb not null default '{}'::jsonb check (jsonb_typeof(payload) in ('object','array','boolean')),
   updated_by uuid references auth.users(id) on delete set null,
   updated_at timestamptz not null default now()
 );
 
 create unique index if not exists sku_stock_documents_identity_idx
-  on public.sku_stock_documents(document_type, document_key, coalesce(upper(btrim(scope_db_code)), ''));
+  on public.sku_stock_documents(document_type, document_key, scope_db_code);
 
 create index if not exists sku_stock_documents_scope_idx
   on public.sku_stock_documents(scope_db_code, document_type);
@@ -75,8 +75,8 @@ on public.sku_stock_documents
 for select
 to authenticated
 using (
-  (scope_db_code is null and document_type in ('sku_master','sku_fields','import_history'))
-  or (scope_db_code is not null and public.sku_stock_can_access_db_code(scope_db_code))
+  (scope_db_code = '' and document_type in ('sku_master','sku_fields','import_history'))
+  or (scope_db_code <> '' and public.sku_stock_can_access_db_code(scope_db_code))
 );
 
 drop policy if exists "authorized employees create central sku stock documents" on public.sku_stock_documents;
@@ -87,8 +87,8 @@ to authenticated
 with check (
   public.sku_stock_can_edit()
   and (
-    (scope_db_code is null and document_type in ('sku_master','sku_fields','import_history'))
-    or (scope_db_code is not null and public.sku_stock_can_access_db_code(scope_db_code))
+    (scope_db_code = '' and document_type in ('sku_master','sku_fields','import_history'))
+    or (scope_db_code <> '' and public.sku_stock_can_access_db_code(scope_db_code))
   )
   and updated_by = auth.uid()
 );
@@ -101,15 +101,15 @@ to authenticated
 using (
   public.sku_stock_can_edit()
   and (
-    (scope_db_code is null and document_type in ('sku_master','sku_fields','import_history'))
-    or (scope_db_code is not null and public.sku_stock_can_access_db_code(scope_db_code))
+    (scope_db_code = '' and document_type in ('sku_master','sku_fields','import_history'))
+    or (scope_db_code <> '' and public.sku_stock_can_access_db_code(scope_db_code))
   )
 )
 with check (
   public.sku_stock_can_edit()
   and (
-    (scope_db_code is null and document_type in ('sku_master','sku_fields','import_history'))
-    or (scope_db_code is not null and public.sku_stock_can_access_db_code(scope_db_code))
+    (scope_db_code = '' and document_type in ('sku_master','sku_fields','import_history'))
+    or (scope_db_code <> '' and public.sku_stock_can_access_db_code(scope_db_code))
   )
   and updated_by = auth.uid()
 );
@@ -122,8 +122,8 @@ to authenticated
 using (
   public.sku_stock_can_edit()
   and (
-    (scope_db_code is null and document_type in ('sku_master','sku_fields','import_history'))
-    or (scope_db_code is not null and public.sku_stock_can_access_db_code(scope_db_code))
+    (scope_db_code = '' and document_type in ('sku_master','sku_fields','import_history'))
+    or (scope_db_code <> '' and public.sku_stock_can_access_db_code(scope_db_code))
   )
 );
 
