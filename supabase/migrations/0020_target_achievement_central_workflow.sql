@@ -80,6 +80,42 @@ before insert or update of so_unit_id, db_point_unit_id
 on public.monthly_targets
 for each row execute function public.target_achievement_snapshot_hierarchy();
 
+create or replace function public.has_role_panel_access(p_module text)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = public
+as $
+declare
+  actor_role text;
+  role_key text;
+  saved_panels text[];
+begin
+  if auth.uid() is null then return false; end if;
+  if public.is_team_admin() then return true; end if;
+  actor_role := public.sales_entry_actor_role();
+  role_key := case actor_role when 'so' then 'sales_officer' else actor_role end;
+  if role_key is null then return false; end if;
+
+  select panel_access into saved_panels
+  from public.role_permissions where role_key=has_role_panel_access.role_key;
+
+  if found then return coalesce(p_module = any(saved_panels),false); end if;
+
+  return case
+    when role_key='sales_officer' then p_module in ('Dashboard','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry')
+    when role_key in ('asm','rsm','zone_manager','division_manager') then p_module in ('Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports')
+    when role_key in ('national_admin','mis') then p_module in ('Dashboard','Reports','Self Monitoring Analysis')
+    when role_key='system_admin' then p_module in ('Team Management','Audit Trail','Settings')
+    else false
+  end;
+end;
+$;
+
+revoke all on function public.has_role_panel_access(text) from public,anon;
+grant execute on function public.has_role_panel_access(text) to authenticated;
+
 drop policy if exists "scoped target read" on public.monthly_targets;
 drop policy if exists "target achievement scoped read" on public.monthly_targets;
 create policy "target achievement scoped read"
@@ -87,7 +123,7 @@ on public.monthly_targets
 for select to authenticated
 using (
   deleted_at is null
-  and public.has_role_permission('Target & Achievement','view')
+  and public.has_role_panel_access('Target & Achievement')
   and (
     public.is_team_admin()
     or public.can_access_org_unit(coalesce(so_unit_id, db_point_unit_id))
