@@ -5,7 +5,7 @@ import { Boxes, Package, Plus, Search, Download, ArrowDownToLine, Layers, X, Sav
 import * as XLSX from 'xlsx';
 import ExportScopeFilters from './ExportScopeFilters';
 import { emptyExportScope, exportSingleSheetXlsx, filterExportRows, type ExportScopeSelection } from './domain/exportScope';
-import { loadCentralSkuStockSnapshot, migrateLocalSkuStockToCentral, persistSkuStockStorageValue } from './domain/centralSkuStock';
+import { commitSkuStockTransfer, loadCentralSkuStockSnapshot, migrateLocalSkuStockToCentral, persistSkuStockStorageValue } from './domain/centralSkuStock';
 import { supabase } from './lib/supabase';
 
 type SKU = { id:string; code:string; name:string; category:string; subcategory?:string; productCode?:string; unit:string; piecesPerCarton?:number; packSize?:string; barcode?:string; customFields?:Record<string,string>; opening:number; stock:number; reorder:number; price:number; dpRate?:number; tpRate?:number; tpRateManual?:boolean; active:boolean };
@@ -115,7 +115,7 @@ export default function SKUStock(){
     const history=[{id:crypto.randomUUID(),file:importFile,date:now,rows:importRows.length,dbs:new Set(importRows.map(r=>r.dbCode)).size,dbCodes:Array.from(new Set(importRows.map(r=>r.dbCode))),dbBreakdown:Object.fromEntries(Array.from(new Set(importRows.map(r=>r.dbCode))).map(code=>{const rows=importRows.filter(r=>r.dbCode===code);return [code,{rows:rows.length,openingRows:rows.filter(r=>r.movementType==='Opening Stock').length,liftingRows:0}]})),openingRows:importRows.filter(r=>r.movementType==='Opening Stock').length,liftingRows:0},...importHistory];
     setDbStocks(next);persistLocal(DB_STOCK_KEY,next);setOpeningLocked(locks);persistLocal(OPENING_LOCK_KEY,locks);setImportHistory(history);persistLocal(IMPORT_HISTORY_KEY,history);setImportDone(true);setImportError('');setReplaceExisting(false);
   };
-  const transferAllStock=()=>{
+  const transferAllStock=async()=>{
     const from=transferForm.fromDb.trim().toUpperCase();const to=transferForm.toDb.trim().toUpperCase();
     if(!from||!to||from===to){setImportError('Select a source DB and enter a different destination DB Code.');return;}
     const sourceRows=dbStocks.filter(x=>x.dbCode===from&&Number(x.quantity)>0);
@@ -132,9 +132,23 @@ export default function SKUStock(){
       const record={...dest,openingQty,liftingQty,transferInQty,transferOutQty,quantity:openingQty+liftingQty+transferInQty-transferOutQty-Number(dest.salesOutQty??0),updatedAt:now,source:'Stock Transfer'};
       if(destIndex>=0)next[destIndex]=record;else next.push(record);
     });
-    const history=[{id:crypto.randomUUID(),date:now,fromDb:from,fromName:transferForm.fromName.trim(),toDb:to,toName:transferForm.toName.trim(),rows:sourceRows.length,totalQty,note:transferForm.note.trim()},...transferHistory];
-    setDbStocks(next);persistLocal(DB_STOCK_KEY,next);setTransferHistory(history);persistLocal(DB_TRANSFER_KEY,history);
-    setImportError('');setTransferForm({fromDb:'',fromName:'',toDb:'',toName:'',note:''});setShowTransfer(false);
+    const history={id:crypto.randomUUID(),date:now,fromDb:from,fromName:transferForm.fromName.trim(),toDb:to,toName:transferForm.toName.trim(),rows:sourceRows.length,totalQty,note:transferForm.note.trim()};
+    const sourceSnapshot=next.filter(x=>x.dbCode===from);
+    const destinationSnapshot=next.filter(x=>x.dbCode===to);
+    try{
+      if(supabase){
+        await commitSkuStockTransfer(history,sourceSnapshot as unknown as Array<Record<string,unknown>>,destinationSnapshot as unknown as Array<Record<string,unknown>>);
+        localStorage.setItem(DB_STOCK_KEY,JSON.stringify(next));
+        localStorage.setItem(DB_TRANSFER_KEY,JSON.stringify([history,...transferHistory]));
+        setDbStocks(next);setTransferHistory([history,...transferHistory]);
+      }else{
+        setDbStocks(next);persistLocal(DB_STOCK_KEY,next);
+        setTransferHistory([history,...transferHistory]);persistLocal(DB_TRANSFER_KEY,[history,...transferHistory]);
+      }
+      setImportError('');setTransferForm({fromDb:'',fromName:'',toDb:'',toName:'',note:''});setShowTransfer(false);
+    }catch(err){
+      setImportError(err instanceof Error?err.message:'Stock transfer failed. No balances were changed.');
+    }
   };
   const categories=useMemo(()=>Array.from(new Set(data.skus.map(s=>s.category).filter(Boolean))).sort(),[data.skus]);
   const subcategories=useMemo(()=>Array.from(new Set(data.skus.filter(s=>s.category===form.category).map(s=>s.subcategory).filter((x):x is string=>Boolean(x)))).sort(),[data.skus,form.category]);
