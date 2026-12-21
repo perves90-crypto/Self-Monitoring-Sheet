@@ -65,7 +65,7 @@
 .reports-menu{position:absolute;right:0;top:29px;z-index:20;min-width:145px;padding:4px;background:#fff;border:1px solid #dce6f0;border-radius:7px;box-shadow:0 8px 20px #1b3e6220}
 .reports-menu button{width:100%;height:28px;border:0;border-radius:4px;background:#fff;color:#31506f;display:flex;align-items:center;gap:6px;padding:0 7px;text-align:left;font-size:calc(max(8px, 8px) * var(--font-scale, 1));white-space:nowrap}
 .reports-menu button:hover{background:#f1f5f9}
-.reports-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;background:#fff;border:1px solid #e2eaf3;border-radius:9px;padding:9px}
+.reports-filters{display:grid;grid-template-columns:1fr;gap:5px;background:transparent;border:0;border-radius:0;padding:0;margin:0}
 .reports-filters label{display:grid;gap:4px;min-width:0;color:#536a82;font-size:calc(max(7px, 8px) * var(--font-scale, 1));font-weight:700}
 .reports-filters label>span{display:flex;align-items:center;gap:4px}
 .reports-filters input,.reports-filters select{height:27px;width:100%;min-width:0;border:1px solid #dce5ee;border-radius:5px;background:#fbfcfe;color:#314b65;padding:0 6px;font-size:calc(max(8px, 8px) * var(--font-scale, 1))}
@@ -93,7 +93,7 @@
 .reports-table-footer{display:flex;justify-content:space-between;gap:8px;padding:7px 9px;background:#fafbfd;color:#718196;font-size:calc(max(7px, 8px) * var(--font-scale, 1));flex-wrap:wrap}
 .reports-disclaimer{margin:0;text-align:center;color:#8996a5;font-size:calc(max(7px, 8px) * var(--font-scale, 1))}
 .preview-label{font-size:calc(max(7px, 8px) * var(--font-scale, 1));color:#e5eff8;letter-spacing:.35px;text-align:right}
-@media(max-width:420px){.reports-page{padding:8px;gap:7px}.reports-filters{grid-template-columns:repeat(2,minmax(0,1fr));padding:7px;gap:5px}.reports-titlebar{padding:7px}.reports-kpis{gap:4px}.reports-kpis article{min-height:44px}.reports-kpis article strong{font-size:calc(max(9px, 8px) * var(--font-scale, 1))}.reports-actions{width:100%;justify-content:flex-end}}
+@media(max-width:420px){.reports-page{padding:8px;gap:7px}.reports-filters{grid-template-columns:1fr;padding:0;gap:5px}.reports-titlebar{padding:7px}.reports-kpis{gap:4px}.reports-kpis article{min-height:44px}.reports-kpis article strong{font-size:calc(max(9px, 8px) * var(--font-scale, 1))}.reports-actions{width:100%;justify-content:flex-end}}
 @media print{.dashboard-header,.reports-actions,.reports-filters,.reports-disclaimer{display:none!important}.reports-page{max-width:none;padding:0}.reports-table-panel{border:0}.reports-table{min-width:0;font-size:calc(max(8px, 8px) * var(--font-scale, 1))}.reports-table th,.reports-table td{padding:5px}}
 
 /* Settings page */
@@ -1104,4 +1104,62 @@
   .team-head{flex-wrap:wrap;align-items:flex-start}
   .team-head>.team-row-actions{width:100%;display:flex;flex-wrap:wrap;gap:6px}
   .team-head>.team-row-actions button{flex:1 1 105px;min-width:0;min-height:32px;justify-content:center;white-space:nowrap}
+}
+
+/* Final unified report-filter layout */
+.export-scope-filters .reports-filters,
+.export-scope-filters .dashboard-report-date-filters,
+.export-scope-filters .mt-toolbar-actions,
+.export-scope-filters .sma-actions {
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr)!important;
+  gap:5px!important;
+  width:100%;
+  margin:0 0 5px!important;
+}
+.export-scope-filters .reports-filters label,
+.export-scope-filters .dashboard-report-date-filters label,
+.export-scope-filters .mt-toolbar-actions label,
+.export-scope-filters .sma-actions label,
+.audit-filter-field {
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr);
+  gap:2px!important;
+  min-width:0;
+  color:#475569;
+  font-size:7px!important;
+  line-height:1.15;
+  font-weight:700;
+}
+.export-scope-filters .reports-filters input,
+.export-scope-filters .reports-filters select,
+.export-scope-filters .dashboard-report-date-filters input,
+.export-scope-filters .mt-toolbar-actions input,
+.export-scope-filters .mt-toolbar-actions select,
+.export-scope-filters .sma-actions input,
+.export-scope-filters .sma-actions select,
+.audit-filter-field select,
+.audit-filter-field .audit-search {
+  width:100%;
+  min-width:0;
+  height:24px;
+  box-sizing:border-box;
+  border:1px solid #cbd5e1;
+  border-radius:4px;
+  background:#fff;
+  color:#17212b;
+  padding:3px 6px;
+  font-size:8px!important;
+}
+.export-scope-filters .reports-filters label>span{display:block!important}
+.export-scope-filters .reports-filters label>span svg{display:none}
+.export-scope-filters .dashboard-report-date-filters{margin-bottom:5px}
+.export-scope-filters .mt-toolbar-actions{justify-content:stretch!important;align-items:stretch!important}
+.export-scope-filters .audit-filter-controls{display:grid;grid-template-columns:1fr;gap:5px;padding:7px 9px}
+.audit-filter-field .audit-search{display:flex;align-items:center;gap:5px;padding:0 6px}
+.audit-filter-field .audit-search input{border:0;outline:0;width:100%;min-width:0;font-size:8px}
+.audit-filter-controls .audit-clear{justify-self:end}
+@media(max-width:520px){
+ .export-scope-filters .export-scope-grid{grid-template-columns:1fr!important}
+ .export-scope-filters .dashboard-report-date-filters{grid-template-columns:1fr!important}
 }
