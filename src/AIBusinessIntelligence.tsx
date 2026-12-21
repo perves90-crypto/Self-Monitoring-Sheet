@@ -3,6 +3,7 @@ import { Activity, AlertTriangle, BrainCircuit, CalendarDays, ChartNoAxesCombine
 import type { LocalOrderImsEntry } from './domain/dashboardLocal';
 import type { MonthlyTargetRow } from './domain/monthlyTargets';
 import type { CentralSkuRecord } from './domain/skuMaster';
+import './ai-business-intelligence.css';
 
 type DirectoryRow = { employeeId: string; employeeName: string; designation: string; zone: string; division: string; region: string; area: string };
 type Props = { entries: LocalOrderImsEntry[]; targets: MonthlyTargetRow[]; skus: CentralSkuRecord[]; directory: DirectoryRow[]; role: string; accountName: string };

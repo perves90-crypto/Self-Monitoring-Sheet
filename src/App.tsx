@@ -343,7 +343,7 @@ export default function App() {
     try { window.close(); } catch { /* browser may block closing tabs not opened by script */ }
   };
   const panelRoles = ['sales_officer','asm','rsm','zone_manager','division_manager','national_admin','mis','system_admin'];
-  const panelNames: PageName[] = ['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports','Audit Trail','Settings'];
+  const panelNames: PageName[] = ['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','AI Business Intelligence','SKU & Stock','Lifting Entry','Team Management','Reports','Audit Trail','Settings'];
   const [panelAccess,setPanelAccess] = useState<Record<string,string[]>>(() => { const defaults={sales_officer:['Dashboard','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry'],asm:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],rsm:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],zone_manager:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],division_manager:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Reports'],national_admin:['Dashboard','Reports','Self Monitoring Analysis','AI Business Intelligence'],mis:['Dashboard','Reports','Self Monitoring Analysis','AI Business Intelligence'],system_admin:['Team Management','Audit Trail','Settings']}; if(supabase) return defaults; try { return JSON.parse(localStorage.getItem('sms-panel-access-v1') || 'null') || defaults; } catch { return defaults; } });
   const [permissionMatrix,setPermissionMatrix] = useState<PermissionMatrix>(readPermissionMatrix);
   const [selectedPermissionRole,setSelectedPermissionRole] = useState('asm');
@@ -356,10 +356,10 @@ export default function App() {
     : roleKey === 'system_admin'
       ? (panelAccess.system_admin || ['Team Management','Audit Trail','Settings']).filter(panel => ['Team Management','Audit Trail','Settings'].includes(panel))
       : roleKey === 'national_admin'
-        ? (panelAccess.national_admin || ['Dashboard','Reports','Self Monitoring Analysis'])
+        ? [...new Set([...(panelAccess.national_admin || ['Dashboard','Reports','Self Monitoring Analysis']), ...((panelAccess.national_admin || ['Dashboard','Reports','Self Monitoring Analysis']).includes('Self Monitoring Analysis') ? ['AI Business Intelligence'] : [])])]
         : roleKey === 'sales_officer'
-        ? [...new Set([...(panelAccess.sales_officer || ['Dashboard','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry']), 'Daily Sales Report'])]
-        : (panelAccess[roleKey] || ['Dashboard']);
+        ? [...new Set([...(panelAccess.sales_officer || ['Dashboard','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry']), 'Daily Sales Report', ...((panelAccess.sales_officer || ['Dashboard','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry']).includes('Self Monitoring Analysis') ? ['AI Business Intelligence'] : [])])]
+        : [...new Set([...(panelAccess[roleKey] || ['Dashboard']), ...((panelAccess[roleKey] || []).includes('Self Monitoring Analysis') ? ['AI Business Intelligence'] : [])])];
   const canManageTeam = roleKey === 'admin' || roleKey === 'development_admin_preview';
   const canManageCalendar = roleKey === 'admin' || roleKey === 'development_admin_preview' || Boolean(permissionMatrix[roleKey]?.['Work Calendar']?.edit);
   const persistRolePermission = async (role:string, panels:string[], actions:PermissionMatrix) => {
