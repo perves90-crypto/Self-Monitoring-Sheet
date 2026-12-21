@@ -1,4 +1,6 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
+import { ChevronUp } from 'lucide-react';
 import type { ExportScopeRow, ExportScopeSelection } from './domain/exportScope';
 import { uniqueScopeOptions } from './domain/exportScope';
 
@@ -10,6 +12,8 @@ type Props = {
   className?: string;
   onShow?: () => void;
   loading?: boolean;
+  children?: ReactNode;
+  summaryText?: string;
 };
 type FilterField = { key: keyof ExportScopeSelection; label: string; source: keyof ExportScopeRow };
 const fields: FilterField[] = [
@@ -25,9 +29,8 @@ const fields: FilterField[] = [
 const normalized = (value: unknown) => String(value ?? '').trim().toLocaleUpperCase('en-US');
 const inSelection = (selected: string[], value: unknown) => !selected.length || selected.includes(normalized(value));
 
-export default function ExportScopeFilters({ rows, optionRows, value, onChange, className = '', onShow, loading = false }: Props) {
-  // Hierarchy choices come from the authorized Central Team Directory, never from
-  // report rows that may be empty before SHOW REPORT is pressed.
+export default function ExportScopeFilters({ rows, optionRows, value, onChange, className = '', onShow, loading = false, children, summaryText = '' }: Props) {
+  const [collapsed, setCollapsed] = useState(false);
   const directoryRows = optionRows ?? rows;
   const optionSource = useMemo(() => [...directoryRows, ...rows], [directoryRows, rows]);
   const options = useMemo(() => {
@@ -72,25 +75,37 @@ export default function ExportScopeFilters({ rows, optionRows, value, onChange, 
     onChange({ ...value, ...cleared, [key]: next });
   };
   const clearAll = () => onChange({ zones: [], divisions: [], regions: [], areas: [], employees: [], categories: [], subcategories: [], skus: [] });
-  return <section className={'export-scope-filters ' + className} aria-label="Hierarchy and data filters">
-    <div className="export-scope-heading"><strong>HIERARCHY &amp; DATA FILTERS</strong><button type="button" onClick={clearAll}>Clear All</button></div>
-    <div className="export-scope-grid">
-      <div className="export-scope-field export-scope-national" aria-label="National scope">
-        <span>National</span><strong>Bangladesh</strong>
+  const selectedSummary = fields.filter(field => value[field.key].length).map(field => field.label + ': ' + value[field.key].join(', '));
+  const summary = [summaryText, selectedSummary.length ? selectedSummary.join(' · ') : 'All authorized data'].filter(Boolean).join(' · ');
+  const collapseAfterShow = () => {
+    if (!onShow || loading) return;
+    onShow();
+    setCollapsed(true);
+  };
+  return <section className={'export-scope-filters ' + className} aria-label="Report filters">
+    {collapsed ? <button type="button" className="export-scope-collapsed" onClick={() => setCollapsed(false)} aria-expanded="false">
+      <span className="export-scope-collapsed-title"><strong>REPORT FILTER</strong><em>APPLIED</em></span>
+      <span className="export-scope-expand-label">Click to Expand <span className="export-scope-chevron-pair"><ChevronUp size={12}/><ChevronUp size={12}/></span></span>
+      <small className="export-scope-applied-summary">{summary}</small>
+    </button> : <>
+      <div className="export-scope-heading"><strong>REPORT FILTER</strong><button type="button" onClick={clearAll}>Clear All</button></div>
+      {children}
+      <div className="export-scope-grid">
+        <div className="export-scope-field export-scope-national" aria-label="National scope"><span>National</span><strong>Bangladesh</strong></div>
+        {fields.map(field => <details className="export-scope-field" key={field.key}>
+          <summary>{field.label}<span>{value[field.key].length ? value[field.key].length + ' selected' : 'All'}</span></summary>
+          <div className="export-scope-options">
+            {options[field.key].length ? options[field.key].map(option => <label key={option}>
+              <input type="checkbox" checked={value[field.key].includes(option)} onChange={() => toggle(field.key, option)} />
+              <span>{field.key === 'employees' ? employeeLabels.get(option) || option : option}</span>
+            </label>) : <small>{field.key === 'zones' || field.key === 'divisions' || field.key === 'regions' || field.key === 'areas' || field.key === 'employees' ? 'No authorized directory options available' : 'No options available'}</small>}
+          </div>
+        </details>)}
       </div>
-      {fields.map(field => <details className="export-scope-field" key={field.key}>
-        <summary>{field.label}<span>{value[field.key].length ? value[field.key].length + ' selected' : 'All'}</span></summary>
-        <div className="export-scope-options">
-          {options[field.key].length ? options[field.key].map(option => <label key={option}>
-            <input type="checkbox" checked={value[field.key].includes(option)} onChange={() => toggle(field.key, option)} />
-            <span>{field.key === 'employees' ? employeeLabels.get(option) || option : option}</span>
-          </label>) : <small>{field.key === 'zones' || field.key === 'divisions' || field.key === 'regions' || field.key === 'areas' || field.key === 'employees' ? 'No authorized directory options available' : 'No options available'}</small>}
-        </div>
-      </details>)}
-    </div>
-    <div className="export-scope-footer"><small className="export-scope-note">Leave a filter unselected to include all available records in that field.</small>
-      {onShow && <button type="button" className="export-show-report" onClick={onShow} disabled={loading}>{loading ? 'LOADING...' : 'SHOW REPORT'}</button>}
-    </div>
-    <style>{".export-scope-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px}.export-scope-national{display:flex;flex-direction:column;justify-content:center;gap:4px;padding:7px 8px;border:1px solid #cbd5e1;border-radius:5px;background:#f8fafc;font-size:8px}.export-scope-national span{font-weight:700;color:#64748b}.export-scope-national strong{font-size:9px;color:#0f172a}.export-show-report{flex:0 0 auto;border:1px solid #38bdf8;border-radius:4px;background:#38bdf8;color:#082f49;font-size:8px;font-weight:800;line-height:1;padding:5px 9px;min-height:22px;letter-spacing:.2px;cursor:pointer}.export-show-report:disabled{opacity:.8;cursor:wait}@media(max-width:520px){.export-scope-footer{align-items:flex-start}.export-show-report{font-size:7px;padding:5px 7px}}"} </style>
+      <div className="export-scope-footer"><small className="export-scope-note">Leave a filter unselected to include all available records in that field.</small>
+        {onShow && <button type="button" className="export-show-report" onClick={collapseAfterShow} disabled={loading}>{loading ? 'LOADING...' : 'SHOW REPORT'}</button>}
+      </div>
+    </>}
+    <style>{`.export-scope-filters{margin:6px 0}.export-scope-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;font-size:8px;color:#17212b}.export-scope-heading button{border:1px solid #cbd5e1;background:#fff;color:#334155;border-radius:3px;padding:4px 7px;font-size:8px}.export-scope-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.export-scope-field{min-width:0;border:1px solid #cbd5e1;border-radius:3px;background:#fff;color:#17212b;font-size:8px}.export-scope-field summary{display:flex;justify-content:space-between;gap:4px;padding:6px;cursor:pointer;list-style:none}.export-scope-field summary::-webkit-details-marker{display:none}.export-scope-field summary span{color:#64748b;white-space:nowrap}.export-scope-options{max-height:130px;overflow:auto;border-top:1px solid #e2e8f0;padding:5px;display:grid;gap:5px}.export-scope-options label{display:flex;align-items:center;gap:5px}.export-scope-options input{margin:0}.export-scope-national{display:flex;flex-direction:column;justify-content:center;gap:4px;padding:7px 8px;font-size:8px}.export-scope-national span{font-weight:700;color:#64748b}.export-scope-national strong{font-size:9px;color:#0f172a}.export-scope-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px}.export-scope-note{font-size:7px;color:#64748b}.export-show-report{flex:0 0 auto;border:1px solid #2563eb;border-radius:3px;background:#2563eb;color:#fff;font-size:8px;font-weight:800;line-height:1;padding:5px 9px;min-height:22px;letter-spacing:.2px;cursor:pointer}.export-show-report:disabled{opacity:.65;cursor:wait}.export-scope-collapsed{width:100%;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:3px 10px;text-align:left;border:1px solid #cbd5e1;border-radius:4px;background:#fff;color:#17212b;padding:6px 8px;cursor:pointer}.export-scope-collapsed-title{display:flex;align-items:center;gap:7px;font-size:8px}.export-scope-collapsed-title em{font-style:normal;font-size:7px;font-weight:800;color:#15803d;border:1px solid #bbf7d0;border-radius:10px;padding:2px 5px}.export-scope-expand-label{justify-self:end;display:flex;align-items:center;gap:5px;font-size:8px;font-weight:700;color:#1d4ed8}.export-scope-chevron-pair{display:inline-flex;flex-direction:column;gap:0;animation:report-filter-bounce 1.25s ease-in-out infinite}.export-scope-chevron-pair svg+svg{margin-top:-7px}.export-scope-applied-summary{grid-column:1/-1;color:#64748b;font-size:7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}@keyframes report-filter-bounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}@media(max-width:520px){.export-scope-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.export-scope-footer{align-items:center}.export-scope-collapsed{padding:6px}.export-scope-expand-label{font-size:7px}}`}</style>
   </section>;
 }

@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Download, FileSpreadsheet, FileText, Pencil, Plus, Save, Search, Target, Trash2, X } from 'lucide-react';
+import { Pencil, Plus, Save, Search, Target, Trash2, X } from 'lucide-react';
 import { getCentralSkuMaster } from './domain/skuMaster';
 import { calculateTargetKpis } from './domain/monthlyTargets';
 import { getReportingCycle } from './domain/calculations';
 import { useDisplayUnit, convertCartons, unitLabel } from './domain/displayUnit';
 import ExportScopeFilters from './ExportScopeFilters';
+import ReportExportActions from './ReportExportActions';
 import { emptyExportScope, exportSingleSheetXlsx, filterExportRows, type ExportScopeSelection } from './domain/exportScope';
 import { supabase } from './lib/supabase';
 
@@ -48,8 +49,6 @@ export default function TargetAchievement({canView=true,permissions={}}:Props){
   const [formOpen,setFormOpen]=useState(false);
   const [query,setQuery]=useState('');
   const [notice,setNotice]=useState('');
-  const [downloadOpen,setDownloadOpen]=useState(false);
-  const [exportOpen,setExportOpen]=useState(false);
   const [scope,setScope]=useState<ExportScopeSelection>(emptyExportScope);
   const [reportReady,setReportReady]=useState(false);
   const [reportLoading,setReportLoading]=useState(false);
@@ -159,7 +158,6 @@ export default function TargetAchievement({canView=true,permissions={}}:Props){
     const headers=['Region','Area','Month','DB Point','Owner Type','SO ID','SO Name','SKU Code','SKU Name','Target '+displayLabel,'Till Now '+displayLabel,'Achievement %','Balance '+displayLabel,'RDT '+displayLabel+'/Day'];
     const data=rows.map(row=>[row.region,row.area,month,row.dbPointName,row.soUnitId?'SO Target':'DB Point Target',row.soId,row.soName,row.skuCode,row.skuName,displayQuantity(row.targetCartons,row.skuCode),displayQuantity(row.achievedCartons,row.skuCode),(row.achievementRate*100).toFixed(2),displayQuantity(row.balanceCartons,row.skuCode),row.rdt===null?'':displayQuantity(row.rdt,row.skuCode)]);
     exportSingleSheetXlsx('monthly-target-'+month+'.xlsx','Target Achievement',headers,data,{'Month':month,'Report Date':safeReportDate,'Display Unit':displayUnit});
-    setDownloadOpen(false);setExportOpen(false);
   };
 
   if(!canView)return <main className="secondary-page"><section className="coming-panel"><h2>Access Restricted</h2><p>Target &amp; Achievement is not enabled for your account.</p></section></main>;
@@ -168,14 +166,16 @@ export default function TargetAchievement({canView=true,permissions={}}:Props){
     <section className="mt-toolbar">
       <div><div className="mt-eyebrow"><Target size={13}/> MONTHLY CONTROL</div><h2>Target &amp; Achievement</h2><p>Manage monthly carton targets from the central database.</p></div>
       <div className="mt-toolbar-actions">
-        <label>Month <input type="month" value={month} onChange={e=>{const next=e.target.value;setMonth(next);setReportReady(false);const {startDate:start,endDate:end}=getReportingCycle(next);setReportDate(currentDate()<start?start:currentDate()>end?end:currentDate())}}/></label>
-        <label>Report Date <input type="date" min={cycleStart} max={cycleEnd} value={safeReportDate} onChange={e=>{setReportDate(e.target.value);setReportReady(false)}}/></label>
-        {canDownload&&<div className="mt-menu-wrap"><button className="mt-tool-btn" onClick={()=>{setDownloadOpen(v=>!v);setExportOpen(false)}}><Download size={12}/> Download</button>{downloadOpen&&<div className="mt-menu">{canExport&&<button onClick={exportCsv}><FileSpreadsheet size={12}/> Excel File</button>}<button onClick={()=>{window.print();setDownloadOpen(false)}}><FileText size={12}/> PDF File</button></div>}</div>}
-        {canExport&&<div className="mt-menu-wrap"><button className="mt-tool-btn outline" onClick={()=>{setExportOpen(v=>!v);setDownloadOpen(false)}}>Export ▾</button>{exportOpen&&<div className="mt-menu"><button onClick={exportCsv}><FileSpreadsheet size={12}/> Download Excel File</button></div>}</div>}
+
         {canCreate&&<button className="mt-add-btn" onClick={openNew}><Plus size={12}/> Add Target</button>}
       </div>
     </section>
-    <ExportScopeFilters rows={targets as any[]} optionRows={[...teamDirectory,...skus.map(s=>({category:s.category,subcategory:s.subcategory,skuCode:s.code}))]} value={scope} onChange={next=>{setScope(next);setReportReady(false)}} onShow={showReport} loading={reportLoading} />
+    <ExportScopeFilters rows={targets as any[]} optionRows={[...teamDirectory,...skus.map(s=>({category:s.category,subcategory:s.subcategory,skuCode:s.code}))]} value={scope} onChange={next=>{setScope(next);setReportReady(false)}} onShow={showReport} loading={reportLoading} summaryText={'Month ' + month + ' · Report Date ' + safeReportDate}>
+      <div className="mt-toolbar-actions" style={{display:'flex',flexWrap:'wrap',gap:7,marginBottom:6}}>
+        <label>Month <input type="month" value={month} onChange={e=>{const next=e.target.value;setMonth(next);setReportReady(false);const {startDate:start,endDate:end}=getReportingCycle(next);setReportDate(currentDate()<start?start:currentDate()>end?end:currentDate())}}/></label>
+        <label>Report Date <input type="date" min={cycleStart} max={cycleEnd} value={safeReportDate} onChange={e=>{setReportDate(e.target.value);setReportReady(false)}}/></label>
+      </div>
+    </ExportScopeFilters>
     {reportReady && <section className="mt-kpis">
       <article><span>MONTHLY TARGET</span><strong>{money(displayTotal('targetCartons'))} {displayLabel}</strong></article><article><span>TILL NOW SALES</span><strong>{money(displayTotal('achievedCartons'))} {displayLabel}</strong></article><article><span>BALANCE</span><strong>{money(displayTotal('balanceCartons'))} {displayLabel}</strong></article><article><span>ACHIEVEMENT</span><strong>{percent(displayTotal('targetCartons')?displayTotal('achievedCartons')/displayTotal('targetCartons'):0)}</strong></article><article><span>ADT</span><strong>{kpis.adt===null?'—':money(kpis.adt)+' '+displayLabel}</strong></article><article><span>ADS</span><strong>{kpis.ads===null?'—':money(kpis.ads)+' '+displayLabel}</strong></article><article><span>RDT</span><strong>{kpis.rdt===null?'—':money(kpis.rdt)+' '+displayLabel+'/Day'}</strong></article>
     </section>}
@@ -191,7 +191,7 @@ export default function TargetAchievement({canView=true,permissions={}}:Props){
       <footer><span>{orderedSkus.length} active SKUs · Month: {month} · {Object.values(quantities).filter(v=>v.trim()!=='').length} target quantities entered<br/><b>Grand Total: {money(orderedSkus.reduce((sum,sku)=>sum+(Number(quantities[sku.code])||0),0))} Cartons · ৳{money(orderedSkus.reduce((sum,sku)=>sum+(Number(quantities[sku.code])||0)*Number(sku.tpRate??sku.price??sku.dpRate??0),0))}</b></span><button onClick={save} disabled={saving}><Save size={12}/> {saving?'Saving...':'Submit Targets'}</button></footer>
     </section>}
     {reportReady && <section className="mt-table-panel">
-      <header><div><strong>Monthly Target Register</strong><small>{rows.length} target rows · Approved IMS through {safeReportDate}</small></div><label className="mt-search"><Search size={12}/><input value={query} onChange={e=>{setQuery(e.target.value);setReportReady(false)}} placeholder="Search DB Point / SO / SKU"/></label></header>
+      <header><div><strong>Monthly Target Register</strong><small>{rows.length} target rows · Approved IMS through {safeReportDate}</small></div><div style={{display:'flex',alignItems:'center',gap:8}}>{(canDownload||canExport)&&<ReportExportActions onExcel={exportCsv} onPdf={()=>window.print()}/>}<label className="mt-search"><Search size={12}/><input value={query} onChange={e=>{setQuery(e.target.value);setReportReady(false)}} placeholder="Search DB Point / SO / SKU"/></label></div></header>
       <div className="mt-table-wrap"><table className="mt-table"><thead><tr><th>Region</th><th>Area</th><th>DB Point</th><th>Owner Type</th><th>SO ID</th><th>SO Name</th><th>SKU Code</th><th>SKU Name</th><th>Target {displayLabel}</th><th>Till Now {displayLabel}</th><th>Ach %</th><th>Balance {displayLabel}</th><th>RDT / Day</th><th>Action</th></tr></thead><tbody>{rows.map(row=><tr key={row.id}><td>{row.region||'—'}</td><td>{row.area||'—'}</td><td>{row.dbPointName||'—'}</td><td>{row.soUnitId?'SO Target':'DB Point Target'}</td><td><b>{row.soUnitId?row.soId:'—'}</b></td><td>{row.soUnitId?row.soName:'—'}</td><td>{row.skuCode}</td><td>{row.skuName}</td><td>{money(displayQuantity(row.targetCartons,row.skuCode))}</td><td>{money(displayQuantity(row.achievedCartons,row.skuCode))}</td><td>{percent(row.achievementRate)}</td><td>{money(displayQuantity(row.balanceCartons,row.skuCode))}</td><td>{row.rdt===null?'—':money(displayQuantity(row.rdt,row.skuCode))}</td><td><div className="mt-row-actions">{canEdit&&<button title="Edit" onClick={()=>openEdit(row)}><Pencil size={12}/></button>}{canDelete&&<button title="Delete" onClick={()=>remove(row.id)}><Trash2 size={12}/></button>}</div></td></tr>)}</tbody></table>{rows.length===0&&<div className="mt-empty">No monthly targets found for the selected filters.</div>}</div>
     </section>}
     {!reportReady && <div className="mt-empty" style={{padding:"8px",fontSize:8,textAlign:"center"}}>{reportLoading ? "LOADING..." : "Select filters and click SHOW REPORT."}</div>}

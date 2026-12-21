@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
-import { Download, FileSearch, Filter, LockKeyhole, ShieldCheck, SlidersHorizontal } from 'lucide-react';
+import { FileSearch, Filter, LockKeyhole, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import ExportScopeFilters from './ExportScopeFilters';
+import ReportExportActions from './ReportExportActions';
 import { emptyExportScope, exportSingleSheetXlsx, filterExportRows, type ExportScopeSelection } from './domain/exportScope';
 
 type AuditEvent = {
@@ -30,6 +31,7 @@ export default function AuditTrail() {
   const [module, setModule] = useState('All Modules');
   const [selected, setSelected] = useState<AuditEvent | null>(demoEvents[0]);
   const [scope,setScope]=useState<ExportScopeSelection>(emptyExportScope);
+  const [reportReady,setReportReady]=useState(false);
   const scopeRows=useMemo(()=>demoEvents.map(row=>{const parts=row.scope.split(' · ');const region=parts[0]?.endsWith(' Region')?parts[0].replace(/ Region$/,''):parts.length>1?parts[0]:'';const area=parts.length>1?parts[1]:'';const employeeId=row.role.split('·').pop()?.trim()||'';return {...row,region,area,employeeId}}),[]);
   const rows = useMemo(() => filterExportRows(scopeRows.filter(row=>
     (action === 'All Actions' || row.action === action) &&
@@ -44,7 +46,7 @@ export default function AuditTrail() {
   };
 
   return <main className="audit-page">
-    <div className="audit-title-row"><div><div className="audit-eyebrow"><ShieldCheck size={13}/> SYSTEM GOVERNANCE</div><h2>Audit Trail</h2><p>Immutable activity history across the entire platform</p></div><button className="audit-export" onClick={exportExcel}><Download size={13}/> Export Excel</button></div>
+    <div className="audit-title-row"><div><div className="audit-eyebrow"><ShieldCheck size={13}/> SYSTEM GOVERNANCE</div><h2>Audit Trail</h2><p>Immutable activity history across the entire platform</p></div></div>
     <div className="audit-security"><LockKeyhole size={16}/><div><strong>Protected Audit Records</strong><span>Records are read-only. No user can edit or delete an audit event. Corrections must be recorded as a new linked event.</span></div><span className="audit-lock-pill">LOCKED</span></div>
     <div className="audit-stats">
       <article><span>Total Events</span><strong>1,284</strong><small>All recorded activities</small></article>
@@ -52,6 +54,7 @@ export default function AuditTrail() {
       <article><span>Exports</span><strong>87</strong><small>Excel and PDF exports</small></article>
       <article><span>Security Events</span><strong>129</strong><small>Login and password events</small></article>
     </div>
+    <ExportScopeFilters rows={scopeRows as any[]} value={scope} onChange={next=>{setScope(next);setReportReady(false)}} onShow={()=>setReportReady(true)} summaryText={action + ' · ' + module}>
     <section className="audit-filters">
       <div className="audit-filter-heading"><Filter size={14}/> <strong>Find Audit Records</strong><span>Admin access only</span></div>
       <div className="audit-filter-controls">
@@ -61,15 +64,16 @@ export default function AuditTrail() {
         <button className="audit-clear" onClick={()=>{setSearch('');setAction('All Actions');setModule('All Modules')}}><SlidersHorizontal size={13}/> Reset</button>
       </div>
     </section>
-    <ExportScopeFilters rows={scopeRows as any[]} value={scope} onChange={setScope} />
-    <section className="audit-table-card">
-      <div className="audit-table-top"><div><strong>Activity Records</strong><span>{rows.length} records shown · Sample preview data</span></div><span className="audit-readonly"><LockKeyhole size={11}/> READ ONLY</span></div>
+    </ExportScopeFilters>
+    {reportReady && <section className="audit-table-card">
+      <div className="audit-table-top"><div><strong>Activity Records</strong><span>{rows.length} records shown · Sample preview data</span></div><div style={{display:'flex',alignItems:'center',gap:8}}><span className="audit-readonly"><LockKeyhole size={11}/> READ ONLY</span><ReportExportActions onExcel={exportExcel} onPdf={()=>window.print()}/></div></div>
       <div className="audit-table-wrap"><table className="audit-table"><thead><tr><th>Audit ID / Time</th><th>User</th><th>Action</th><th>Module</th><th>Record / Scope</th><th>Change Summary</th><th>Status</th></tr></thead><tbody>
       {rows.map(row=><tr key={row.id} className={selected?.id===row.id?'is-selected':''} onClick={()=>setSelected(row)}><td><strong>{row.id}</strong><small>{row.time}</small></td><td><strong>{row.user}</strong><small>{row.role}</small></td><td><span className={'audit-action action-'+row.action.toLowerCase().replace(/[^a-z]+/g,'-')}>{row.action}</span></td><td>{row.module}</td><td><strong>{row.record}</strong><small>{row.scope}</small></td><td>{row.detail}</td><td><span className="audit-status"><LockKeyhole size={10}/>{row.status}</span></td></tr>)}
       {rows.length===0&&<tr><td colSpan={7} className="audit-empty">No audit records match the selected filters.</td></tr>}
       </tbody></table></div>
-    </section>
-    {selected&&<section className="audit-detail"><div className="audit-detail-heading"><div><strong>Selected Event Details</strong><span>{selected.id} · Full change history</span></div><button onClick={()=>setSelected(null)}>Close</button></div><div className="audit-detail-grid"><div><small>Performed By</small><strong>{selected.user}</strong><span>{selected.role}</span></div><div><small>Action & Module</small><strong>{selected.action}</strong><span>{selected.module}</span></div><div><small>Previous Value</small><strong>{selected.before}</strong></div><div><small>New Value</small><strong>{selected.after}</strong></div><div className="audit-detail-wide"><small>Change Description</small><strong>{selected.detail}</strong></div><div className="audit-detail-wide"><small>Record & Scope</small><strong>{selected.record} · {selected.scope}</strong></div></div><div className="audit-detail-grid"><div><small>Device ID</small><strong>{selected.deviceId ?? "Not applicable"}</strong></div><div><small>IMEI</small><strong>{selected.imei ?? "Not available / not applicable"}</strong></div><div><small>Phone Model</small><strong>{selected.phoneModel ?? "Not recorded"}</strong></div></div><div className="audit-detail-foot"><LockKeyhole size={12}/> This event is displayed as read-only. Any correction must create a separate, traceable event.</div></section>}
+    </section>}
+    {!reportReady && <div className="audit-empty">Select filters and click SHOW REPORT.</div>}
+    {reportReady && selected&&<section className="audit-detail"><div className="audit-detail-heading"><div><strong>Selected Event Details</strong><span>{selected.id} · Full change history</span></div><button onClick={()=>setSelected(null)}>Close</button></div><div className="audit-detail-grid"><div><small>Performed By</small><strong>{selected.user}</strong><span>{selected.role}</span></div><div><small>Action & Module</small><strong>{selected.action}</strong><span>{selected.module}</span></div><div><small>Previous Value</small><strong>{selected.before}</strong></div><div><small>New Value</small><strong>{selected.after}</strong></div><div className="audit-detail-wide"><small>Change Description</small><strong>{selected.detail}</strong></div><div className="audit-detail-wide"><small>Record & Scope</small><strong>{selected.record} · {selected.scope}</strong></div></div><div className="audit-detail-grid"><div><small>Device ID</small><strong>{selected.deviceId ?? "Not applicable"}</strong></div><div><small>IMEI</small><strong>{selected.imei ?? "Not available / not applicable"}</strong></div><div><small>Phone Model</small><strong>{selected.phoneModel ?? "Not recorded"}</strong></div></div><div className="audit-detail-foot"><LockKeyhole size={12}/> This event is displayed as read-only. Any correction must create a separate, traceable event.</div></section>}
     <p className="audit-demo-note">DEMO ONLY · Counts and events are illustrative. Live, tamper-resistant server logging and admin-only access will be implemented with the final security and database phase.</p>
   </main>;
 }

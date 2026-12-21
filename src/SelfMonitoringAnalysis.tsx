@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, Download, FileSpreadsheet, FileText, RefreshCw } from 'lucide-react';
+import { CalendarDays, RefreshCw } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { getCentralSkuMaster, type CentralSkuRecord } from './domain/skuMaster';
 import { readMonthlyTargets, readWorkCalendarStatuses, type MonthlyTargetRow } from './domain/monthlyTargets';
 import { readLocalOrderImsEntries, type LocalOrderImsEntry } from './domain/dashboardLocal';
 import { useDisplayUnit, convertCartons, unitLabel } from './domain/displayUnit';
 import ExportScopeFilters from './ExportScopeFilters';
+import ReportExportActions from './ReportExportActions';
 import { emptyExportScope, type ExportScopeSelection } from './domain/exportScope';
 import { getReportingCycle, getWorkingDateBounds } from './domain/calculations';
 import { supabase } from './lib/supabase';
@@ -66,8 +67,6 @@ export default function SelfMonitoringAnalysis() {
   const [team, setTeam] = useState<TeamMember[]>(readTeam);
   const [teamLoading, setTeamLoading] = useState(Boolean(supabase));
   const [teamError, setTeamError] = useState('');
-  const [downloadOpen, setDownloadOpen] = useState(false);
-  const [exportOpen, setExportOpen] = useState(false);
   const [scope,setScope]=useState<ExportScopeSelection>(emptyExportScope); const [reportReady,setReportReady]=useState(false); const [reportLoading,setReportLoading]=useState(false); const showReport=()=>{if(teamLoading||teamError){setReportReady(false);return;}setReportLoading(true);setReportReady(false);window.setTimeout(()=>{setReportReady(true);setReportLoading(false)},250)};
   const [sheetView, setSheetView] = useState<'REGISTER' | 'SUB CATEGORY' | 'CATEGORY'>('REGISTER');
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => new Set());
@@ -312,27 +311,27 @@ export default function SelfMonitoringAnalysis() {
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, 'Self Monitoring');
     XLSX.writeFile(workbook, 'self-monitoring-analysis-' + month + '.xlsx');
-    setDownloadOpen(false); setExportOpen(false);
   };
 
   return <main className="secondary-page sma-page">
     <section className="sma-toolbar">
       <div><div className="sma-eyebrow"><CalendarDays size={12}/> SKU-WISE DAILY TRACKER · 60 SKU</div><h2>Self Monitoring Analysis</h2><p>Daily and cumulative SKU performance against monthly target.</p></div>
       <div className="sma-actions">
-        <label>Month <input type="month" value={month} onChange={e => { const nextMonth=e.target.value; setMonth(nextMonth); setReportReady(false); const nextCycle = getReportingCycle(nextMonth); const nextBounds = getWorkingDateBounds(nextCycle.startDate, nextCycle.endDate, calendar); setReportDate(nextBounds.startDate); setSelectedOwner(''); }}/></label>
-        <label>Report Date <input type="date" min={monthStart} max={monthEnd} value={safeDate} onChange={e => { setReportDate(e.target.value); setReportReady(false); }}/></label>
-        <label>Level <select value={level} onChange={e => { setLevel(e.target.value as Level); setSelectedOwner(''); setReportReady(false); }}>{(['SO', 'ASM', 'RSM', 'Zone Manager', 'National'] as Level[]).map(x => <option key={x}>{x}</option>)}</select></label>
-        <label>{level === 'National' ? 'Scope' : level + ' Name'} <select value={activeOwner} onChange={e => { setSelectedOwner(e.target.value); setReportReady(false); }}>{levelOptions.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
 
-        <div className="sma-menu"><button onClick={() => {setDownloadOpen(v => !v);setExportOpen(false)}}><Download size={11}/> Download</button>{downloadOpen && <div><button onClick={exportExcel}><FileSpreadsheet size={11}/> Excel File (.xlsx)</button><button onClick={() => {window.print();setDownloadOpen(false)}}><FileText size={11}/> PDF File</button></div>}</div>
-        <div className="sma-menu"><button className="outline" onClick={() => {setExportOpen(v => !v);setDownloadOpen(false)}}>Export ▾</button>{exportOpen && <div><button onClick={exportExcel}><FileSpreadsheet size={11}/> Download Excel File (.xlsx)</button></div>}</div>
         <button className="sma-refresh" onClick={refresh}><RefreshCw size={11}/> Refresh</button>
       </div>
     </section>
 
     {teamLoading && <div role="status" style={{padding:'6px 8px',fontSize:8,color:'#475569'}}>Loading Central Team Directory and assigned hierarchy…</div>}
     {teamError && <div role="alert" style={{padding:'7px 8px',fontSize:8,color:'#b91c1c',background:'#fef2f2',border:'1px solid #fecaca',borderRadius:5}}>Central hierarchy unavailable: {teamError} Refresh after the administrator checks the Central Directory and your assigned scope.</div>}
-    <ExportScopeFilters rows={[...team.map(member=>({zone:member.zone,division:member.division,region:member.region,area:member.area,employeeId:member.employeeId,employeeName:member.name,designation:normalizeRole(member.role)==='SO'?'SO':member.role,dbPoint:member.dbPoint})),...skus.map(sku=>({category:sku.category,subcategory:sku.subcategory,skuCode:sku.code}))] as any[]} optionRows={[...team.map(member=>({zone:member.zone,division:member.division,region:member.region,area:member.area,employeeId:member.employeeId,employeeName:member.name,designation:normalizeRole(member.role)==='SO'?'SO':member.role})),...skus.map(sku=>({category:sku.category,subcategory:sku.subcategory,skuCode:sku.code}))] as any[]} value={scope} onChange={next=>{setScope(next);setReportReady(false)}} onShow={showReport} loading={reportLoading || teamLoading} />
+    <ExportScopeFilters rows={[...team.map(member=>({zone:member.zone,division:member.division,region:member.region,area:member.area,employeeId:member.employeeId,employeeName:member.name,designation:normalizeRole(member.role)==='SO'?'SO':member.role,dbPoint:member.dbPoint})),...skus.map(sku=>({category:sku.category,subcategory:sku.subcategory,skuCode:sku.code}))] as any[]} optionRows={[...team.map(member=>({zone:member.zone,division:member.division,region:member.region,area:member.area,employeeId:member.employeeId,employeeName:member.name,designation:normalizeRole(member.role)==='SO'?'SO':member.role})),...skus.map(sku=>({category:sku.category,subcategory:sku.subcategory,skuCode:sku.code}))] as any[]} value={scope} onChange={next=>{setScope(next);setReportReady(false)}} onShow={showReport} loading={reportLoading || teamLoading} summaryText={month + ' · ' + safeDate + ' · ' + level + ': ' + ownerName}>
+      <div className="sma-actions" style={{display:'flex',flexWrap:'wrap',gap:7,marginBottom:6}}>
+        <label>Month <input type="month" value={month} onChange={e => { const nextMonth=e.target.value; setMonth(nextMonth); setReportReady(false); const nextCycle = getReportingCycle(nextMonth); const nextBounds = getWorkingDateBounds(nextCycle.startDate, nextCycle.endDate, calendar); setReportDate(nextBounds.startDate); setSelectedOwner(''); }}/></label>
+        <label>Report Date <input type="date" min={monthStart} max={monthEnd} value={safeDate} onChange={e => { setReportDate(e.target.value); setReportReady(false); }}/></label>
+        <label>Level <select value={level} onChange={e => { setLevel(e.target.value as Level); setSelectedOwner(''); setReportReady(false); }}>{(['SO', 'ASM', 'RSM', 'Zone Manager', 'National'] as Level[]).map(x => <option key={x}>{x}</option>)}</select></label>
+        <label>{level === 'National' ? 'Scope' : level + ' Name'} <select value={activeOwner} onChange={e => { setSelectedOwner(e.target.value); setReportReady(false); }}>{levelOptions.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+      </div>
+    </ExportScopeFilters>
     {!reportReady && <div className="sma-report-placeholder" style={{padding:"7px 9px",fontSize:8,color:"#64748b",textAlign:"center"}}>{reportLoading ? "LOADING..." : "Select filters and click SHOW REPORT."}</div>}
     <section className="sma-summary" style={{display:reportReady?"":"none"}}>
       <div><span>REPORT MONTH</span><strong>{month}</strong></div><div><span>REPORT DATE</span><strong>{safeDate}</strong></div>
@@ -354,7 +353,7 @@ export default function SelfMonitoringAnalysis() {
 
     <nav className="sma-sheet-tabs" style={{display:reportReady?"":"none",gap:5,overflowX:"auto",padding:"7px 8px 0",borderBottom:"1px solid #d7dee8"}} aria-label="SKU analysis sheets">{(['REGISTER','SUB CATEGORY','CATEGORY'] as const).map(tab => <button key={tab} type="button" onClick={() => setSheetView(tab)} aria-pressed={sheetView===tab} style={{whiteSpace:'nowrap',fontSize:10,fontWeight:700,padding:'7px 12px',border:'1px solid '+(sheetView===tab?'#2563eb':'#cbd5e1'),borderBottom:sheetView===tab?'2px solid #2563eb':'1px solid #cbd5e1',borderRadius:'6px 6px 0 0',background:sheetView===tab?'linear-gradient(180deg,#eff6ff,#dbeafe)':'#f8fafc',color:sheetView===tab?'#1d4ed8':'#475569',boxShadow:sheetView===tab?'0 2px 4px rgba(37,99,235,.16)':'none'}}>{tab==='REGISTER'?'SKU-WISE DAILY ANALYSIS · 60 SKU REGISTER':tab}</button>)}</nav>
     <section className="sma-table-panel" style={{display:reportReady?"":"none"}}>
-      <header><strong>{sheetView==='REGISTER'?'SKU-WISE DAILY ANALYSIS · 60 SKU REGISTER':sheetView==='SUB CATEGORY'?'SUB CATEGORY SUMMARY':'CATEGORY SUMMARY'}</strong><span>{sheetView==='REGISTER' ? displayAnalysis.length + ' SKU · ' + days.length + ' days · ' + safeDate : groupSkuSummary.length + ' groups · ' + assessedAnalysis.length + ' total SKU · ' + days.length + ' days · ' + safeDate}</span></header>
+      <header><div><strong>{sheetView==='REGISTER'?'SKU-WISE DAILY ANALYSIS · 60 SKU REGISTER':sheetView==='SUB CATEGORY'?'SUB CATEGORY SUMMARY':'CATEGORY SUMMARY'}</strong><span>{sheetView==='REGISTER' ? displayAnalysis.length + ' SKU · ' + days.length + ' days · ' + safeDate : groupSkuSummary.length + ' groups · ' + assessedAnalysis.length + ' total SKU · ' + days.length + ' days · ' + safeDate}</span></div><ReportExportActions onExcel={exportExcel} onPdf={()=>window.print()}/></header>
       <div className="sma-table-scroll">
         {sheetView === 'REGISTER' ? <table className="sma-table">
           <thead><tr><th className="sma-fixed sma-category">Category</th><th className="sma-fixed sma-subcategory">Sub Category</th><th className="sma-fixed sma-sku">SKU Name</th><th className="sma-fixed sma-target">Target ({displayUnitLabel})</th><th className="sma-fixed sma-adt">ADT ({displayUnitLabel})</th><th className="sma-metric">Details</th>{days.map(d => <th key={d.date} className={d.off ? 'sma-off-day' : d.date === safeDate ? 'sma-current-day' : ''}>{dateLabel(d.date)}{d.off && <small>NO WORKING DAY</small>}</th>)}</tr></thead>
