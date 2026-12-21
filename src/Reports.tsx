@@ -81,7 +81,7 @@ export default function Reports(){
    const ws=XLSX.utils.aoa_to_sheet([['REPORT FILTERS','SELECTED VALUE'],['Report Type',reportType],['From Date',from],['To Date',to],['Display Unit',label],['Regions',scope.regions.join(', ')],['Areas',scope.areas.join(', ')],['Zones',scope.zones.join(', ')],['Divisions',scope.divisions.join(', ')],['SO / Employee IDs',scope.employees.join(', ')],['Categories',scope.categories.join(', ')],['Sub Categories',scope.subcategories.join(', ')],['SKUs',scope.skus.join(', ')],[],headers,...data]);
    XLSX.utils.book_append_sheet(workbook,ws,sheetName);
   }
-  XLSX.writeFile(workbook,'self-monitoring-'+reportType.toLowerCase().replaceAll(' ','-')+'-complete.xlsx');
+  XLSX.writeFile(workbook, exportFileName('self-monitoring-' + reportType.toLowerCase().replaceAll(' ','-') + '-complete.xlsx', 'Reports'));
  };
  const empty=allRows.length===0;
  return <main className="secondary-page reports-page">
