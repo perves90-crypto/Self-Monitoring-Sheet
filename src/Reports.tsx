@@ -81,7 +81,7 @@ export default function Reports(){
    <label><span><CalendarDays size={11}/> To Date</span><input type="date" value={to} onChange={e=>{setTo(e.target.value);setReportReady(false)}}/></label>
    <label className="reports-search"><span><Search size={11}/> Search</span><input value={query} onChange={e=>{setQuery(e.target.value);setReportReady(false)}} placeholder="Employee, ID or SKU"/></label>
   </section>
-  <ExportScopeFilters rows={dateSearchRows} value={scope} onChange={next=>{setScope(next);setReportReady(false)}} onShow={showReport} loading={reportLoading} />
+  <ExportScopeFilters rows={dateSearchRows} optionRows={teamDirectory} value={scope} onChange={next=>{setScope(next);setReportReady(false)}} onShow={showReport} loading={reportLoading} />
   {reportReady ? <><section className="reports-kpis">
    <article><span>ORDER {displayLabel.toUpperCase()}</span><strong>{money(rows.reduce((n,r)=>n+rowQty(r,'order'),0))}</strong><small>Order Value: BDT {money(totals.orderValue)}</small></article>
    <article><span>DELIVERY {displayLabel.toUpperCase()} (IMS)</span><strong>{money(rows.reduce((n,r)=>n+rowQty(r,'ims'),0))}</strong><small>Delivery Value: BDT {money(totals.imsValue)}</small></article>
