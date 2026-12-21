@@ -1163,3 +1163,31 @@
  .export-scope-filters .export-scope-grid{grid-template-columns:1fr!important}
  .export-scope-filters .dashboard-report-date-filters{grid-template-columns:1fr!important}
 }
+
+
+/* Fix: allow horizontal touch scrolling inside the Sales Officer IMS entry grid. */
+.oe-card.ims .oe-lines:not(.oe-full-sku-list){
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  overflow-x:auto!important;
+  overflow-y:auto!important;
+  overscroll-behavior-x:contain;
+  -webkit-overflow-scrolling:touch;
+  touch-action:pan-x pan-y pinch-zoom;
+  scrollbar-width:thin;
+}
+.oe-card.ims .oe-ims-line{
+  width:max-content!important;
+  min-width:540px!important;
+  max-width:none!important;
+  grid-template-columns:64px minmax(130px,1.5fr) 76px 76px 76px 86px!important;
+  gap:5px!important;
+}
+.oe-card.ims .oe-ims-line>*{min-width:0}
+.oe-card.ims .oe-ims-line input{
+  width:100%;
+  min-width:68px!important;
+  touch-action:pan-x pan-y;
+}
+.oe-card.ims .oe-ims-line .oe-ims-sku{min-width:130px;white-space:normal}
