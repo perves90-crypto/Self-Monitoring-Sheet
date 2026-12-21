@@ -3,6 +3,7 @@ import { useDisplayUnit, unitLabel } from './domain/displayUnit';
 import { getCentralSkuMaster } from './domain/skuMaster';
 import ExportScopeFilters from './ExportScopeFilters';
 import { emptyExportScope, exportSingleSheetXlsx, filterExportRows, type ExportScopeSelection } from './domain/exportScope';
+import { supabase } from './lib/supabase';
 import { BarChart3, CalendarDays, Download, FileDown, FileSpreadsheet, FileText, Search, ChevronDown, RefreshCw } from 'lucide-react';
 
 type Line = { skuCode:string; cartons:number; pieces?:number };
@@ -26,8 +27,17 @@ export default function Reports(){
  const [teamDirectory,setTeamDirectory]=useState<any[]>(()=>{try{return JSON.parse(localStorage.getItem(TEAM_KEY)||'[]')}catch{return []}});
  const [reportType,setReportType]=useState<ReportType>('Order & IMS'); const [query,setQuery]=useState('');
  const [menu,setMenu]=useState<Menu>(null);
- const refresh=()=>{setEntries(readEntries());setSkuMaster(getCentralSkuMaster());try{setTeamDirectory(JSON.parse(localStorage.getItem(TEAM_KEY)||'[]'))}catch{setTeamDirectory([])}};
- useEffect(()=>{window.addEventListener('storage',refresh);window.addEventListener('focus',refresh);return()=>{window.removeEventListener('storage',refresh);window.removeEventListener('focus',refresh)}},[]);
+ const refresh=async()=>{
+  setEntries(readEntries());setSkuMaster(getCentralSkuMaster());
+  if(supabase){
+   const {data,error}=await supabase.from('team_directory').select('employee_id,full_name,designation,zone,division,region,area,account_status').order('employee_id');
+   if(!error){setTeamDirectory((data||[]).map((m:any)=>({employeeId:String(m.employee_id||''),employeeName:String(m.full_name||''),name:String(m.full_name||''),designation:String(m.designation||''),zone:String(m.zone||'').trim().toUpperCase(),division:String(m.division||'').trim().toUpperCase(),region:String(m.region||'').trim().toUpperCase(),area:String(m.area||'').trim().toUpperCase(),status:String(m.account_status||'Active')})));return;}
+   setTeamDirectory([]);
+   return;
+  }
+  try{setTeamDirectory(JSON.parse(localStorage.getItem(TEAM_KEY)||'[]'))}catch{setTeamDirectory([])}
+ };
+ useEffect(()=>{void refresh();const onRefresh=()=>{void refresh()};window.addEventListener('storage',onRefresh);window.addEventListener('focus',onRefresh);return()=>{window.removeEventListener('storage',onRefresh);window.removeEventListener('focus',onRefresh)}},[]);
  const skuNames=useMemo(()=>new Map(skuMaster.map(s=>[s.code,{name:s.name,category:s.category,subcategory:s.subcategory||''}])),[skuMaster]);
  const allRows=useMemo<DetailRow[]>(()=>entries.filter(e=>e.status!=='Draft'&&e.status!=='Cancelled'&&(e.order||[]).length>0).flatMap(e=>{
   const nextDayIms=entries.find(x=>x.imsSourceEntryId===e.id&&x.status!=='Draft'&&x.status!=='Cancelled');
