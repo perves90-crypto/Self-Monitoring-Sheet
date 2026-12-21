@@ -128,11 +128,48 @@ const storageWriteQueues = new Map<string, Promise<void>>();
 
 // Keep writes for each storage document in invocation order. Rapid imports,
 // lifting and edits must not let an older request finish after a newer snapshot.
+const PENDING_SYNC_KEY = 'sms-sku-stock-pending-sync-v1';
+
+type PendingSync = Record<string, string>;
+
+function readPendingSync(): PendingSync {
+  return parse<PendingSync>(localStorage.getItem(PENDING_SYNC_KEY), {});
+}
+
+function savePendingSync(pending: PendingSync) {
+  if (Object.keys(pending).length) localStorage.setItem(PENDING_SYNC_KEY, JSON.stringify(pending));
+  else localStorage.removeItem(PENDING_SYNC_KEY);
+}
+
+// Retry durable local outbox entries in order. A failed item stays queued for
+// the next app start or browser-online event; successful items are removed only
+// if no newer value replaced them while the request was in flight.
+export async function retryPendingSkuStockSync(): Promise<string[]> {
+  const pending = readPendingSync();
+  const failures: string[] = [];
+  for (const [storageKey, serializedValue] of Object.entries(pending)) {
+    try {
+      await persistSkuStockStorageValue(storageKey, serializedValue);
+    } catch (error) {
+      failures.push(error instanceof Error ? error.message : 'Unable to sync pending SKU & Stock changes.');
+    }
+  }
+  return failures;
+}
+
 export function persistSkuStockStorageValue(storageKey: string, serializedValue: string): Promise<void> {
   const previous = storageWriteQueues.get(storageKey) || Promise.resolve();
-  const current = previous.catch(() => undefined).then(() =>
-    persistSkuStockStorageValueNow(storageKey, serializedValue)
-  );
+  const current = previous.catch(() => undefined).then(async () => {
+    const pending = readPendingSync();
+    pending[storageKey] = serializedValue;
+    savePendingSync(pending);
+    await persistSkuStockStorageValueNow(storageKey, serializedValue);
+    const latest = readPendingSync();
+    if (latest[storageKey] === serializedValue) {
+      delete latest[storageKey];
+      savePendingSync(latest);
+    }
+  });
   storageWriteQueues.set(storageKey, current);
   void current.finally(() => {
     if (storageWriteQueues.get(storageKey) === current) {
