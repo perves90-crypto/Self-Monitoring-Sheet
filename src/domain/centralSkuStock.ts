@@ -151,12 +151,36 @@ function savePendingSync(pending: PendingSync) {
 // Retry durable local outbox entries in order. A failed item stays queued for
 // the next app start or browser-online event; successful items are removed only
 // if no newer value replaced them while the request was in flight.
+function enqueueStorageWrite(storageKey: string, operation: () => Promise<void>): Promise<void> {
+  const previous = storageWriteQueues.get(storageKey) || Promise.resolve();
+  const current = previous.catch(() => undefined).then(operation);
+  storageWriteQueues.set(storageKey, current);
+  void current.finally(() => {
+    if (storageWriteQueues.get(storageKey) === current) {
+      storageWriteQueues.delete(storageKey);
+    }
+  }).catch(() => undefined);
+  return current;
+}
+
 export async function retryPendingSkuStockSync(): Promise<string[]> {
-  const pending = readPendingSync();
+  const storageKeys = Object.keys(readPendingSync());
   const failures: string[] = [];
-  for (const [storageKey, serializedValue] of Object.entries(pending)) {
+  for (const storageKey of storageKeys) {
     try {
-      await persistSkuStockStorageValue(storageKey, serializedValue);
+      await enqueueStorageWrite(storageKey, async () => {
+        // Read the outbox only after earlier writes for this key finish. A
+        // retry must never replay a stale snapshot over a newer local edit.
+        const latest = readPendingSync();
+        const serializedValue = latest[storageKey];
+        if (typeof serializedValue !== 'string') return;
+        await persistSkuStockStorageValueNow(storageKey, serializedValue);
+        const afterSync = readPendingSync();
+        if (afterSync[storageKey] === serializedValue) {
+          delete afterSync[storageKey];
+          savePendingSync(afterSync);
+        }
+      });
     } catch (error) {
       failures.push(error instanceof Error ? error.message : 'Unable to sync pending SKU & Stock changes.');
     }
@@ -165,8 +189,7 @@ export async function retryPendingSkuStockSync(): Promise<string[]> {
 }
 
 export function persistSkuStockStorageValue(storageKey: string, serializedValue: string): Promise<void> {
-  const previous = storageWriteQueues.get(storageKey) || Promise.resolve();
-  const current = previous.catch(() => undefined).then(async () => {
+  return enqueueStorageWrite(storageKey, async () => {
     const pending = readPendingSync();
     pending[storageKey] = serializedValue;
     savePendingSync(pending);
@@ -177,13 +200,6 @@ export function persistSkuStockStorageValue(storageKey: string, serializedValue:
       savePendingSync(latest);
     }
   });
-  storageWriteQueues.set(storageKey, current);
-  void current.finally(() => {
-    if (storageWriteQueues.get(storageKey) === current) {
-      storageWriteQueues.delete(storageKey);
-    }
-  }).catch(() => undefined);
-  return current;
 }
 
 export async function loadCentralSkuStockSnapshot() {
