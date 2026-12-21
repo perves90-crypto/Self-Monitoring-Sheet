@@ -18,7 +18,7 @@ begin
   if auth.uid() is null then raise exception 'Authentication required'; end if;
   if not (
     public.is_team_admin()
-    or public.has_role_permission('Target & Achievement','view')
+    or public.has_role_panel_access('Target & Achievement')
     or public.has_role_permission('Target & Achievement','create')
     or public.has_role_permission('Target & Achievement','edit')
   ) then
