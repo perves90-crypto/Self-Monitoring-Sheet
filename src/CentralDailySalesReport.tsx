@@ -3,6 +3,8 @@ import { Check, ClipboardList, RefreshCw, RotateCcw, Save, Send, Trash2 } from '
 import { supabase } from './lib/supabase';
 import { getCentralSkuMaster } from './domain/skuMaster';
 import { useDisplayUnit, unitLabel } from './domain/displayUnit';
+import ExportScopeFilters from './ExportScopeFilters';
+import { emptyExportScope, filterExportRows, type ExportScopeSelection } from './domain/exportScope';
 
 type Role = 'so' | 'asm' | 'rsm' | 'division_manager' | 'admin' | 'other';
 type ActionPermissions = Partial<Record<'create' | 'edit' | 'delete' | 'approve' | 'return' | 'export' | 'download', boolean>>;
@@ -48,6 +50,8 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
   const [soUnits, setSoUnits] = useState<OrgUnit[]>([]);
   const [skus, setSkus] = useState<Sku[]>([]);
   const [reports, setReports] = useState<Report[]>([]);
+  const [teamDirectory, setTeamDirectory] = useState<any[]>([]);
+  const [scope, setScope] = useState<ExportScopeSelection>(emptyExportScope);
   const [isAdmin, setIsAdmin] = useState(false);
   const [date, setDate] = useState(previousDhakaDate());
   const [soUnitId, setSoUnitId] = useState('');
@@ -80,18 +84,21 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
       const { data: userData, error: userError } = await client.auth.getUser();
       if (userError || !userData.user) throw new Error('Please sign in again to access Sales Entry.');
       const userId = userData.user.id;
-      const [{ data: profile, error: profileError }, { data: assignment, error: assignmentError }, { data: units, error: unitsError }, { data: skuRows, error: skuError }, { data: adminValue, error: adminError }] = await Promise.all([
+      const [{ data: profile, error: profileError }, { data: assignment, error: assignmentError }, { data: units, error: unitsError }, { data: skuRows, error: skuError }, { data: adminValue, error: adminError }, { data: directoryRows, error: directoryError }] = await Promise.all([
         client.from('user_profiles').select('display_name,employee_code,is_active').eq('user_id', userId).maybeSingle(),
         client.from('user_scope_assignments').select('role,org_unit_id').eq('user_id', userId).eq('is_active', true).eq('is_primary', true).maybeSingle(),
         client.from('org_units').select('id,code,name,unit_type').eq('unit_type', 'so').eq('is_active', true).order('name'),
         client.from('sku_items').select('id,sku_code,sku_name,category,is_active').eq('is_active', true).order('sku_code'),
-        client.rpc('sales_entry_is_admin')
+        client.rpc('sales_entry_is_admin'),
+        client.from('team_directory').select('employee_id,full_name,designation,zone,division,region,area').order('employee_id')
       ]);
       if (profileError) throw profileError;
       if (assignmentError) throw assignmentError;
       if (unitsError) throw unitsError;
       if (skuError) throw skuError;
       if (adminError) throw adminError;
+      if (!directoryError) setTeamDirectory((directoryRows || []).map((row:any) => ({ employeeId:String(row.employee_id || ''), employeeName:String(row.full_name || ''), name:String(row.full_name || ''), designation:String(row.designation || ''), zone:String(row.zone || '').trim().toUpperCase(), division:String(row.division || '').trim().toUpperCase(), region:String(row.region || '').trim().toUpperCase(), area:String(row.area || '').trim().toUpperCase() })));
+      else setTeamDirectory([]);
       if (!profile?.is_active || !assignment) throw new Error('Active employee profile and primary role assignment are required.');
       const role = String(assignment.role || 'other');
       const normalizedRole: Role = adminValue === true || role === 'admin' ? 'admin' : role === 'so' ? 'so' : role === 'asm' ? 'asm' : role === 'rsm' || role === 'region_manager' ? 'rsm' : role === 'division_manager' ? 'division_manager' : 'other';
@@ -189,10 +196,20 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
   };
 
   const statusLabel = (status: Report['status']) => status === 'pending_approval' ? 'Pending Approval' : status === 'pending_correction' ? 'Pending Correction' : status === 'approved' ? 'Approved' : 'Deleted';
-  const pending = reports.filter(r => r.status === 'pending_approval' || r.status === 'pending_correction');
-  const history = reports.filter(r => r.status !== 'deleted');
+  const scopedReports = useMemo(() => filterExportRows(reports.map(report => {
+    const so = soById.get(report.so_unit_id);
+    const member = teamDirectory.find((row:any) => String(row.employeeId) === String(so?.code || ''));
+    return { ...report, employeeId:so?.code || '', employeeName:so?.name || '', designation:'SO', zone:member?.zone || '', division:member?.division || '', region:member?.region || '', area:member?.area || '' };
+  }), scope), [reports, soById, teamDirectory, scope]);
+  const visibleReports = scopedReports as Report[];
+  const pending = visibleReports.filter(r => r.status === 'pending_approval' || r.status === 'pending_correction');
+  const history = visibleReports.filter(r => r.status !== 'deleted');
   const selectedSo = soById.get(soUnitId);
-  const filteredSoUnits = useMemo(() => { const q = soSearch.trim().toLocaleLowerCase(); return q ? soUnits.filter(so => `${so.name} ${so.code}`.toLocaleLowerCase().includes(q)) : soUnits; }, [soUnits, soSearch]);
+  const filteredSoUnits = useMemo(() => {
+    const q = soSearch.trim().toLocaleLowerCase();
+    const rows = soUnits.map(so => { const member=teamDirectory.find((row:any)=>String(row.employeeId)===String(so.code)); return {...so,employeeId:so.code,employeeName:so.name,designation:'SO',zone:member?.zone||'',division:member?.division||'',region:member?.region||'',area:member?.area||''}; });
+    return filterExportRows(rows, scope).filter(so => !q || `${so.name} ${so.code}`.toLocaleLowerCase().includes(q));
+  }, [soUnits, teamDirectory, scope, soSearch]);
 
   if (loading) return <section className="oe-history"><p>Loading central Sales Entry…</p></section>;
   if (error && !actorName) return <section className="oe-history"><h3>Central Sales Entry unavailable</h3><p role="alert">{error}</p><button onClick={() => void load()}>Retry</button></section>;
@@ -203,6 +220,7 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
     </section>
     {error && <p className="oe-notice" role="alert">{error}</p>}
     {notice && <p className="oe-notice" role="status">{notice}</p>}
+    <ExportScopeFilters rows={scopedReports as any[]} optionRows={teamDirectory} value={scope} onChange={setScope} />
     {tab === 'Entry' ? <>
       <section className="oe-meta">
         <label>Reporting Date<input type="date" value={date} disabled readOnly aria-label="Reporting Date (automatically set to previous day)"/></label>
@@ -237,8 +255,8 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
         {canApprove&&<button disabled={saving} onClick={()=>void runReportAction(r,'approve')}><Check size={12}/> Approve</button>} {canEdit&&<button onClick={()=>startEdit(r)}>Edit</button>} {canDelete&&<button onClick={()=>{setActionReport(r.id);setActionReason('');}}><Trash2 size={12}/></button>}
       </td></tr>;})}</tbody></table></div>}
       {actionReport && <div className="oe-meta"><label>Delete Reason<input value={actionReason} onChange={e=>setActionReason(e.target.value)} placeholder="Required audit reason"/></label><button disabled={saving} onClick={()=>{const r=reports.find(x=>x.id===actionReport);if(r)void runReportAction(r,'delete');}}>Confirm Delete</button><button onClick={()=>setActionReport('')}>Cancel</button></div>}
-      {isAdmin && <><h3>Admin Rollback · Approved Reports</h3><div className="oe-history-scroll"><table><thead><tr><th>Date</th><th>Sales Officer</th><th>Status</th><th>Action</th></tr></thead><tbody>{reports.filter(r=>r.status==='approved').map(r=><tr key={r.id}><td>{r.report_date}</td><td>{soById.get(r.so_unit_id)?.name||r.so_unit_id}</td><td>Approved</td><td><button onClick={()=>{setActionReport(r.id);setActionReason('');}}><RotateCcw size={12}/> Rollback</button></td></tr>)}</tbody></table></div>
-      {actionReport && reports.some(r=>r.id===actionReport&&r.status==='approved') && <div className="oe-meta"><label>Rollback Reason<input value={actionReason} onChange={e=>setActionReason(e.target.value)} placeholder="Required rollback reason"/></label><button disabled={saving} onClick={()=>{const r=reports.find(x=>x.id===actionReport);if(r)void runReportAction(r,'rollback');}}>Confirm Rollback</button><button onClick={()=>setActionReport('')}>Cancel</button></div>}</>}
+      {isAdmin && <><h3>Admin Rollback · Approved Reports</h3><div className="oe-history-scroll"><table><thead><tr><th>Date</th><th>Sales Officer</th><th>Status</th><th>Action</th></tr></thead><tbody>{visibleReports.filter(r=>r.status==='approved').map(r=><tr key={r.id}><td>{r.report_date}</td><td>{soById.get(r.so_unit_id)?.name||r.so_unit_id}</td><td>Approved</td><td><button onClick={()=>{setActionReport(r.id);setActionReason('');}}><RotateCcw size={12}/> Rollback</button></td></tr>)}</tbody></table></div>
+      {actionReport && visibleReports.some(r=>r.id===actionReport&&r.status==='approved') && <div className="oe-meta"><label>Rollback Reason<input value={actionReason} onChange={e=>setActionReason(e.target.value)} placeholder="Required rollback reason"/></label><button disabled={saving} onClick={()=>{const r=reports.find(x=>x.id===actionReport);if(r)void runReportAction(r,'rollback');}}>Confirm Rollback</button><button onClick={()=>setActionReport('')}>Cancel</button></div>}</>}
     </section>}
     <p className="oe-disclaimer">Live records and workflow actions are stored in Central Supabase. Date windows, hierarchy permissions, single approval and audit history are enforced by database functions.</p>
   </main>;
