@@ -420,8 +420,12 @@ export default function App() {
     const member = dashboardDirectory.find((row:any) => String(row.employeeId) === String(entry.employeeId));
     return { ...entry, zone: member?.zone || '', division: member?.division || '', region: member?.region || '', area: member?.area || '' };
   }), dashboardScope), [dashboardEntries, dashboardDirectory, dashboardScope]);
+  const dashboardScopedTargets = useMemo(() => filterExportRows(readMonthlyTargets().map(target => {
+    const member = dashboardDirectory.find((row:any) => String(row.employeeId) === String(target.soId));
+    return { ...target, employeeId:target.soId, zone:member?.zone || '', division:member?.division || '', region:member?.region || '', area:member?.area || '' };
+  }), dashboardScope), [dashboardDirectory, dashboardScope, dashboardRevision]);
   const dashboardSnapshot = useMemo(() => buildLocalDashboardSnapshot(dashboardScopedRows, getCentralSkuMaster().filter(s => s.active), periodMonth), [periodMonth, dashboardRevision, dashboardScopedRows]);
-  const dashboardTargetPerformance = useMemo(() => buildMonthlyTargetPerformance(readMonthlyTargets(), dashboardScopedRows, readWorkCalendarStatuses(), periodMonth, safeReportDate), [periodMonth, safeReportDate, dashboardRevision, dashboardScopedRows]);
+  const dashboardTargetPerformance = useMemo(() => buildMonthlyTargetPerformance(dashboardScopedTargets, dashboardScopedRows, readWorkCalendarStatuses(), periodMonth, safeReportDate), [periodMonth, safeReportDate, dashboardRevision, dashboardScopedRows, dashboardScopedTargets]);
   useEffect(() => {
     const client = supabase;
     if (!client || !authenticated) {
