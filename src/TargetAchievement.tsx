@@ -29,12 +29,11 @@ const currentDate=()=>new Date().toLocaleDateString('en-CA');
 export default function TargetAchievement({canView=true,permissions={}}:Props){
   const [displayUnit] = useDisplayUnit();
   const displayLabel = unitLabel(displayUnit);
-  const isAdmin = !supabase ? true : false;
-  const canCreate = isAdmin || Boolean(permissions.create);
-  const canEdit = isAdmin || Boolean(permissions.edit);
-  const canDelete = isAdmin || Boolean(permissions.delete);
-  const canExport = isAdmin || Boolean(permissions.export);
-  const canDownload = isAdmin || Boolean(permissions.download);
+  const canCreate = Boolean(permissions.create);
+  const canEdit = Boolean(permissions.edit);
+  const canDelete = Boolean(permissions.delete);
+  const canExport = Boolean(permissions.export);
+  const canDownload = Boolean(permissions.download);
   const [month,setMonth]=useState(currentMonth);
   const [reportDate,setReportDate]=useState(currentDate);
   const [targets,setTargets]=useState<TargetReportRow[]>([]);
@@ -140,8 +139,8 @@ export default function TargetAchievement({canView=true,permissions={}}:Props){
     });
     setSaving(false);
     if(result.error){setNotice(result.error.message);return;}
-    setNotice(String(result.data||filled.length)+' SKU target(s) saved centrally.');
-    setQuantities({});setEditingId('');setFormOpen(false);await showReport();
+    const savedMessage=String(result.data||filled.length)+' SKU target(s) saved centrally.';
+    setQuantities({});setEditingId('');setFormOpen(false);await showReport();setNotice(savedMessage);
   };
   const remove=async(id:string)=>{
     if(!supabase)return;
@@ -149,7 +148,7 @@ export default function TargetAchievement({canView=true,permissions={}}:Props){
     if(reason===null)return;
     const result=await supabase.rpc('target_achievement_delete',{p_target_id:id,p_reason:reason.trim()});
     if(result.error){setNotice(result.error.message);return;}
-    setNotice('Target deleted centrally.');await showReport();
+    await showReport();setNotice('Target deleted centrally.');
   };
   const exportCsv=()=>{
     const headers=['Region','Area','Month','DB Point','Owner Type','SO ID','SO Name','SKU Code','SKU Name','Target '+displayLabel,'Till Now '+displayLabel,'Achievement %','Balance '+displayLabel,'RDT '+displayLabel+'/Day'];
