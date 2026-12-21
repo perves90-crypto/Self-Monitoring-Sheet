@@ -38,6 +38,37 @@ begin
     raise exception 'Both source and destination stock snapshots must be JSON arrays';
   end if;
 
+  if jsonb_array_length(p_source_stock) = 0 or jsonb_array_length(p_destination_stock) = 0 then
+    raise exception 'Source and destination stock snapshots must not be empty';
+  end if;
+
+  -- Reject malformed rows and duplicate SKU codes before replacing either DB document.
+  if exists (
+    select 1
+    from jsonb_array_elements(p_source_stock) as source_rows(row_data)
+    where jsonb_typeof(source_rows.row_data) is distinct from 'object'
+  ) or exists (
+    select 1
+    from jsonb_array_elements(p_destination_stock) as destination_rows(row_data)
+    where jsonb_typeof(destination_rows.row_data) is distinct from 'object'
+  ) then
+    raise exception 'Stock snapshots may contain only JSON objects';
+  end if;
+
+  if exists (
+    select 1
+    from jsonb_array_elements(p_source_stock) as source_rows(row_data)
+    group by upper(btrim(coalesce(source_rows.row_data->>'skuCode', '')))
+    having count(*) > 1
+  ) or exists (
+    select 1
+    from jsonb_array_elements(p_destination_stock) as destination_rows(row_data)
+    group by upper(btrim(coalesce(destination_rows.row_data->>'skuCode', '')))
+    having count(*) > 1
+  ) then
+    raise exception 'A stock snapshot cannot contain duplicate SKU codes';
+  end if;
+
   -- Validate both snapshots consistently. Negative numeric quantities are allowed
   -- because they can represent valid existing reconciliation balances.
   if exists (
