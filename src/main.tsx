@@ -10,6 +10,70 @@ class AppErrorBoundary extends React.Component<React.PropsWithChildren, { error:
     return { error };
   }
 
+  private isCopyAllowed = (node: EventTarget | null): boolean => {
+    const element = node instanceof Element ? node : node instanceof Node ? node.parentElement : null;
+    if (!element) return false;
+    if (element.closest('[data-copy-allowed], .team-page')) return true;
+    const cell = element.closest('td, th');
+    if (cell) {
+      const table = cell.closest('table');
+      const header = table?.querySelectorAll('thead th')?.[cell.cellIndex]?.textContent?.trim() || '';
+      if (/employee|sales officer|\bso\b|db point|distributor/i.test(header)) return true;
+    }
+    const label = element.closest('label')?.textContent || '';
+    return /employee|sales officer|\bso\b|db point|distributor/i.test(label);
+  };
+
+  componentDidMount() {
+    document.addEventListener('copy', this.guardClipboard, true);
+    document.addEventListener('cut', this.guardClipboard, true);
+    document.addEventListener('contextmenu', this.guardContextMenu, true);
+    document.addEventListener('selectstart', this.guardSelection, true);
+    document.addEventListener('keydown', this.guardShortcut, true);
+  }
+
+  componentWillUnmount() {
+    document.removeEventListener('copy', this.guardClipboard, true);
+    document.removeEventListener('cut', this.guardClipboard, true);
+    document.removeEventListener('contextmenu', this.guardContextMenu, true);
+    document.removeEventListener('selectstart', this.guardSelection, true);
+    document.removeEventListener('keydown', this.guardShortcut, true);
+  }
+
+  private guardClipboard = (event: ClipboardEvent) => {
+    const selection = window.getSelection();
+    const anchor = selection?.anchorNode;
+    const focus = selection?.focusNode;
+    const target = event.target;
+    if (this.isCopyAllowed(target) || (anchor && focus && this.isCopyAllowed(anchor) && this.isCopyAllowed(focus))) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+
+  private guardContextMenu = (event: MouseEvent) => {
+    if (this.isCopyAllowed(event.target)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+
+  private guardSelection = (event: Event) => {
+    if (this.isCopyAllowed(event.target)) return;
+    const target = event.target;
+    if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+    event.preventDefault();
+  };
+
+  private guardShortcut = (event: KeyboardEvent) => {
+    if (!(event.ctrlKey || event.metaKey) || !['c', 'x'].includes(event.key.toLowerCase())) return;
+    const selection = window.getSelection();
+    const target = event.target;
+    if (this.isCopyAllowed(target) || (selection?.anchorNode && selection.focusNode &&
+      this.isCopyAllowed(selection.anchorNode) && this.isCopyAllowed(selection.focusNode))) return;
+    if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA)$/.test(target.tagName))) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+
   componentDidCatch(error: Error, info: React.ErrorInfo) {
     console.error('Self Monitoring Sheet runtime error:', error, info.componentStack);
   }
