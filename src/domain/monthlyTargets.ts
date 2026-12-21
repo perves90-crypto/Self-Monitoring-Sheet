@@ -82,10 +82,6 @@ export function readWorkCalendarStatuses(): Record<string, CalendarStatus | ''> 
   } catch { return {}; }
 }
 
-function isoDate(year: number, month: number, day: number): string {
-  return year + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0');
-}
-
 export function buildMonthlyTargetPerformance(
   targets: MonthlyTargetRow[],
   entries: LocalOrderImsEntry[],
@@ -94,7 +90,6 @@ export function buildMonthlyTargetPerformance(
   reportDate: string,
 ): MonthlyTargetPerformance {
   if (!/^\d{4}-\d{2}$/.test(month)) throw new Error('month must be YYYY-MM');
-  const [year, monthNumber] = month.split('-').map(Number);
   const { startDate: cycleStart, endDate: cycleEnd } = getReportingCycle(month);
   if (reportDate < cycleStart || reportDate > cycleEnd) throw new Error('reportDate must be within the reporting cycle');
 
