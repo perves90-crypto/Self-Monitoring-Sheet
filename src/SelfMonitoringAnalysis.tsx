@@ -350,7 +350,7 @@ export default function SelfMonitoringAnalysis() {
     </section>
     {teamLoading && <div role="status" style={{padding:'6px 8px',fontSize:8,color:'#475569'}}>Loading Central Team Directory and assigned hierarchy…</div>}
     {teamError && <div role="alert" style={{padding:'7px 8px',fontSize:8,color:'#b91c1c',background:'#fef2f2',border:'1px solid #fecaca',borderRadius:5}}>Central hierarchy unavailable: {teamError} Refresh after the administrator checks the Central Directory and your assigned scope.</div>}
-    <ExportScopeFilters rows={[...team.map(member=>({region:member.region,area:member.area,employeeId:member.employeeId})),...skus.map(sku=>({category:sku.category,subcategory:sku.subcategory,skuCode:sku.code}))] as any[]} value={scope} onChange={next=>{setScope(next);setReportReady(false)}} onShow={showReport} loading={reportLoading || teamLoading || !!teamError} />
+    <ExportScopeFilters rows={[...team.map(member=>({region:member.region,area:member.area,employeeId:member.employeeId})),...skus.map(sku=>({category:sku.category,subcategory:sku.subcategory,skuCode:sku.code}))] as any[]} value={scope} onChange={next=>{setScope(next);setReportReady(false)}} onShow={showReport} loading={reportLoading || teamLoading} />
     {!reportReady && <div className="sma-report-placeholder" style={{padding:"7px 9px",fontSize:8,color:"#64748b",textAlign:"center"}}>{reportLoading ? "LOADING..." : "Select filters and click SHOW REPORT."}</div>}
     <section className="sma-summary" style={{display:reportReady?"":"none"}}>
       <div><span>REPORT MONTH</span><strong>{month}</strong></div><div><span>REPORT DATE</span><strong>{safeDate}</strong></div>
