@@ -7,7 +7,7 @@ type Props = {
   value: ExportScopeSelection;
   onChange: (next: ExportScopeSelection) => void;
   className?: string;
-  onShow: () => void;
+  onShow?: () => void;
   loading?: boolean;
 };
 
@@ -50,7 +50,7 @@ export default function ExportScopeFilters({ rows, value, onChange, className = 
     </div>
     <div className="export-scope-footer">
       <small className="export-scope-note">Leave a filter unselected to include all available records in that field.</small>
-      <button type="button" className="export-show-report" onClick={onShow} disabled={loading}>{loading ? 'LOADING...' : 'SHOW REPORT'}</button>
+      {onShow && <button type="button" className="export-show-report" onClick={onShow} disabled={loading}>{loading ? 'LOADING...' : 'SHOW REPORT'}</button>}
     </div>
     <style>{`.export-scope-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px}.export-show-report{flex:0 0 auto;border:1px solid #38bdf8;border-radius:4px;background:#38bdf8;color:#082f49;font-size:8px;font-weight:800;line-height:1;padding:5px 9px;min-height:22px;letter-spacing:.2px;cursor:pointer}.export-show-report:disabled{opacity:.8;cursor:wait}@media(max-width:520px){.export-scope-footer{align-items:flex-start}.export-show-report{font-size:7px;padding:5px 7px}}`}</style>
   </section>;
