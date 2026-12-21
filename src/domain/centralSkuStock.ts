@@ -94,10 +94,10 @@ export async function persistSkuStockStorageValue(storageKey: string, serialized
       await upsertDocument('sku_fields', 'fields', '', value);
       break;
     case SKU_STOCK_STORAGE_KEYS.dbStock: {
-      const groups = groupByDb(Array.isArray(value) ? value as Array<{dbCode?:string}> : []);
-      for (const [dbCode, rows] of groups) {
-        await upsertDocument('db_stock', dbCode, dbCode, rows);
-      }
+      const rows = Array.isArray(value) ? value as Array<Record<string, unknown>> : [];
+      if (!rows.length) throw new Error('DB stock snapshot is empty. No central stock data was changed.');
+      const { error } = await supabase.rpc('sku_stock_save_db_stock', { p_rows: rows });
+      if (error) throw error;
       break;
     }
     case SKU_STOCK_STORAGE_KEYS.openingLocks: {
