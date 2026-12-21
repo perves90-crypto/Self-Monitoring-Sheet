@@ -22,7 +22,8 @@ const cleanText=(v:unknown):string=>{
   if(typeof v==='number'&&Number.isFinite(v))return Number.isInteger(v)?String(v):String(v);
   return String(v).trim();
 };
-const unique=(values:string[])=>[...new Set(values.map(v=>v.trim()).filter(v=>v&&v!=='—'))].sort((a,b)=>a.localeCompare(b));
+const orgName=(value:unknown)=>cleanText(value).toLocaleUpperCase('en-US');
+const unique=(values:string[])=>[...new Map(values.map(v=>orgName(v)).filter(v=>v&&v!=='—').map(v=>[v,v])).keys()].sort((a,b)=>a.localeCompare(b));
 function cell(row:Record<string,unknown>,...names:string[]){
   const wanted=names.map(n=>n.trim().toLowerCase().replace(/[^a-z0-9]/g,''));
   const key=Object.keys(row).find(k=>wanted.includes(k.trim().toLowerCase().replace(/[^a-z0-9]/g,'')));
@@ -59,7 +60,7 @@ function toDatabase(member:Member){
     employee_id:member.employeeId.trim(),full_name:member.name.trim()||member.employeeId.trim(),
     designation:member.role,access_scope:member.accessScope,joining_date:member.joiningDate||null,
     service_duration:member.serviceDuration,login_id:member.loginId,mobile:member.mobile,email:member.email,
-    zone:member.zone,division:member.division,region:member.region,area:member.area,db_point:member.dbPoint,
+    zone:orgName(member.zone),division:orgName(member.division),region:orgName(member.region),area:orgName(member.area),db_point:member.dbPoint.trim(),
     reporting_parent_type:member.reportingParentType,reporting_parent_name:member.reportingParentName,
     account_status:member.status,remarks:member.remarks
   };
@@ -211,7 +212,7 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
    return rows.length;
  };
  const save=async()=>{
-   const clean={...draft,name:draft.name.trim(),employeeId:draft.employeeId.trim()};
+   const clean={...draft,name:draft.name.trim(),employeeId:draft.employeeId.trim(),zone:orgName(draft.zone),division:orgName(draft.division),region:orgName(draft.region),area:orgName(draft.area)};
    if(!clean.employeeId){setNotice('Employee ID is required.');return}
    if(!clean.name)clean.name=clean.employeeId;
    if(members.some(m=>m.employeeId.toLowerCase()===clean.employeeId.toLowerCase()&&m.id!==clean.id)){setNotice('This Employee ID is already assigned to another team member.');return}
@@ -264,11 +265,12 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
  };
  const exportCsv=()=>exportSingleSheetXlsx('team-management.xlsx','Team Directory',['Employee ID','Name','Designation','Zone','Division','Region','Area','DB Point','Access Scope','Status'],filtered.map(m=>[m.employeeId,m.name,m.role,m.zone,m.division,m.region,m.area,m.dbPoint,m.accessScope,m.status]),{'Regions':scope.regions.join(', '),'Areas':scope.areas.join(', '),'SO / Employee IDs':scope.employees.join(', ')});
  const setLocation=(field:'zone'|'division'|'region'|'area'|'dbPoint',value:string)=>{
-   if(field==='zone')setDraft({...draft,zone:value,division:'',region:'',area:'',dbPoint:''});
-   else if(field==='division')setDraft({...draft,division:value,region:'',area:'',dbPoint:''});
-   else if(field==='region')setDraft({...draft,region:value,area:'',dbPoint:''});
-   else if(field==='area')setDraft({...draft,area:value,dbPoint:''});
-   else setDraft({...draft,dbPoint:value});
+   const normalized=field==='dbPoint'?value:orgName(value);
+   if(field==='zone')setDraft({...draft,zone:normalized,division:'',region:'',area:'',dbPoint:''});
+   else if(field==='division')setDraft({...draft,division:normalized,region:'',area:'',dbPoint:''});
+   else if(field==='region')setDraft({...draft,region:normalized,area:'',dbPoint:''});
+   else if(field==='area')setDraft({...draft,area:normalized,dbPoint:''});
+   else setDraft({...draft,dbPoint:normalized});
  };
  const locationField=(label:string,field:'zone'|'division'|'region'|'area'|'dbPoint',values:string[])=><label>{label}<input list={'team-'+field+'-options'} disabled={modal==='view'} value={field==='dbPoint'?draft.dbPoint:field==='zone'?draft.zone:field==='division'?draft.division:field==='region'?draft.region:draft.area} onChange={e=>setLocation(field,e.target.value)} /><datalist id={'team-'+field+'-options'}>{values.map(v=><option key={v} value={v}/>)}</datalist></label>;
 
