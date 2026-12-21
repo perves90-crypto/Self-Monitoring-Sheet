@@ -3,6 +3,7 @@ import {
   calculateSalesPerformance,
   countWorkingDays,
   getReportingCycle,
+  getWorkingDateBounds,
   type CalendarDay,
 } from './calculations';
 
@@ -76,6 +77,26 @@ describe('sales performance calculations', () => {
       cumulativeSalesCartons: Number.NaN,
       remainingWorkingDays: 1,
     })).toThrow('cumulativeSalesCartons');
+  });
+});
+
+describe('working-day analysis bounds', () => {
+  it('starts and ends the analysis on the first and last Working Days, retaining middle Off Days', () => {
+    const statuses: Record<string, 'working' | 'off' | ''> = {
+      '2026-11-25': 'off', '2026-11-26': 'off', '2026-11-27': 'off', '2026-11-28': 'off',
+      '2026-11-29': 'working', '2026-11-30': 'off', '2026-12-01': 'working',
+      '2026-12-30': 'working', '2026-12-31': 'off',
+    };
+    expect(getWorkingDateBounds('2026-11-25', '2026-12-31', statuses)).toEqual({
+      startDate: '2026-11-29', endDate: '2026-12-30', hasWorkingDays: true,
+    });
+  });
+
+  it('returns the full cycle without inventing a Working Day when all dates are Off', () => {
+    const statuses = { '2026-11-25': 'off' as const, '2026-11-26': 'off' as const };
+    expect(getWorkingDateBounds('2026-11-25', '2026-11-26', statuses)).toEqual({
+      startDate: '2026-11-25', endDate: '2026-11-26', hasWorkingDays: false,
+    });
   });
 });
 
