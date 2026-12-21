@@ -385,7 +385,7 @@ export default function App() {
   useEffect(() => {
     if (!supabase || !authenticated) return;
     let alive = true;
-    void supabase.from('role_permissions').select('role_key,panel_access,action_permissions').then(({data,error}) => {
+    void client.from('role_permissions').select('role_key,panel_access,action_permissions').then(({data,error}) => {
       if (!alive) return;
       if (error) { window.alert('Could not load central permissions. Ensure permission migrations 0017 and 0018 are applied. ' + error.message); return; }
       if (!data?.length) return;
@@ -415,7 +415,8 @@ export default function App() {
   const dashboardSnapshot = useMemo(() => buildLocalDashboardSnapshot(dashboardEntries, getCentralSkuMaster().filter(s => s.active), periodMonth), [periodMonth, dashboardRevision, centralDashboardEntries]);
   const dashboardTargetPerformance = useMemo(() => buildMonthlyTargetPerformance(readMonthlyTargets(), dashboardEntries, readWorkCalendarStatuses(), periodMonth, safeReportDate), [periodMonth, safeReportDate, dashboardRevision, centralDashboardEntries]);
   useEffect(() => {
-    if (!supabase || !authenticated) {
+    const client = supabase;
+    if (!client || !authenticated) {
       setDashboardDataLoading(false);
       return;
     }
@@ -425,9 +426,9 @@ export default function App() {
       setDashboardDataError('');
       try {
         const [reportsResult, unitsResult, skusResult] = await Promise.all([
-          supabase.from('sales_entry_reports').select('id,so_unit_id,report_date,status,approved_at,entered_at,sales_entry_lines(sku_id,order_qty,ims_qty)').eq('status','approved').order('report_date',{ascending:true}),
-          supabase.from('org_units').select('id,code,name').eq('unit_type','so').eq('is_active',true),
-          supabase.from('sku_items').select('id,sku_code').eq('is_active',true)
+          client.from('sales_entry_reports').select('id,so_unit_id,report_date,status,approved_at,entered_at,sales_entry_lines(sku_id,order_qty,ims_qty)').eq('status','approved').order('report_date',{ascending:true}),
+          client.from('org_units').select('id,code,name').eq('unit_type','so').eq('is_active',true),
+          client.from('sku_items').select('id,sku_code').eq('is_active',true)
         ]);
         if (reportsResult.error) throw reportsResult.error;
         if (unitsResult.error) throw unitsResult.error;
@@ -467,10 +468,10 @@ export default function App() {
       }
     };
     void loadApprovedDashboardEntries();
-    const channel = supabase.channel('dashboard-approved-sales-live')
+    const channel = client.channel('dashboard-approved-sales-live')
       .on('postgres_changes',{event:'*',schema:'public',table:'sales_entry_reports'},() => { void loadApprovedDashboardEntries(); })
       .subscribe();
-    return () => { alive = false; void supabase.removeChannel(channel); };
+    return () => { alive = false; void client.removeChannel(channel); };
   }, [authenticated, dashboardRevision]);
   useEffect(() => {
     const refresh = () => setDashboardRevision(value => value + 1);
