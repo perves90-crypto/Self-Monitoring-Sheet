@@ -17,7 +17,7 @@ type TargetReportRow = {
   id: string; month: string; soId: string; soName: string; soUnitId: string | null;
   dbPointUnitId: string; dbPointName: string; skuId: string; skuCode: string; skuName: string;
   targetCartons: number; achievedCartons: number; balanceCartons: number; achievementRate: number;
-  rdt: number | null; region: string; area: string; employeeId: string; category: string; subcategory: string;
+  rdt: number | null; zone: string; division: string; region: string; area: string; employeeId: string; category: string; subcategory: string;
 };
 type Props = { canView?: boolean; permissions?: Record<string, boolean> };
 
