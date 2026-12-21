@@ -385,7 +385,7 @@ export default function App() {
   useEffect(() => {
     if (!supabase || !authenticated) return;
     let alive = true;
-    void client.from('role_permissions').select('role_key,panel_access,action_permissions').then(({data,error}) => {
+    void supabase.from('role_permissions').select('role_key,panel_access,action_permissions').then(({data,error}) => {
       if (!alive) return;
       if (error) { window.alert('Could not load central permissions. Ensure permission migrations 0017 and 0018 are applied. ' + error.message); return; }
       if (!data?.length) return;
