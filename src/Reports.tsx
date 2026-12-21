@@ -46,7 +46,8 @@ export default function Reports(){
   const codes=[...new Set([...orderMap.keys(),...imsMap.keys()])];
   return codes.map(code=>{const sku=skuMaster.find(s=>s.code===code);const rate=Number(sku?.tpRate??sku?.price??sku?.dpRate??0)||0;const orderQty=orderMap.get(code)||0;const imsQty=imsMap.get(code)||0;const member=teamDirectory.find(m=>String(m.employeeId)===String(e.employeeId));return {id:e.id,date:e.date,zone:member?.zone||'',division:member?.division||'',region:member?.region||'Not assigned',area:member?.area||'Not assigned',employee:e.employeeName||'Unknown',employeeName:e.employeeName||'Unknown',designation:'SO',employeeId:e.employeeId||'',sku:skuNames.get(code)?.name||code,skuCode:code,category:skuNames.get(code)?.category||'',subcategory:skuNames.get(code)?.subcategory||'',order:orderQty,ims:imsQty,orderValue:orderQty*rate,imsValue:imsQty*rate,orderPieces:orderQty*(Number(sku?.piecesPerCarton)||0),imsPieces:imsQty*(Number(sku?.piecesPerCarton)||0)}});
  }),[entries,skuNames,skuMaster,teamDirectory]);
- const dateSearchRows=useMemo(()=>allRows.filter(r=>r.date>=from&&r.date<=to&&[r.employee,r.employeeId,r.sku,r.skuCode,r.area,r.region].join(' ').toLowerCase().includes(query.toLowerCase())),[allRows,from,to,query]);
+ const authorizedEmployeeIds=useMemo(()=>new Set(teamDirectory.map((member:any)=>String(member.employeeId||'').trim()).filter(Boolean)),[teamDirectory]);
+ const dateSearchRows=useMemo(()=>allRows.filter(r=>(!supabase||authorizedEmployeeIds.has(String(r.employeeId||'').trim()))&&r.date>=from&&r.date<=to&&[r.employee,r.employeeId,r.sku,r.skuCode,r.area,r.region].join(' ').toLowerCase().includes(query.toLowerCase())),[allRows,from,to,query,authorizedEmployeeIds]);
  const rows=useMemo(()=>filterExportRows(dateSearchRows,scope),[dateSearchRows,scope]);
  const totals=useMemo(()=>rows.reduce((a,r)=>({order:a.order+r.order,ims:a.ims+r.ims,orderValue:a.orderValue+r.orderValue,imsValue:a.imsValue+r.imsValue}),{order:0,ims:0,orderValue:0,imsValue:0}),[rows]);
  const bounceValue=totals.orderValue-totals.imsValue;const displayedOrder=rows.reduce((n,r)=>n+rowQty(r,'order'),0);const displayedIms=rows.reduce((n,r)=>n+rowQty(r,'ims'),0);const bouncePct=displayedOrder?(displayedOrder-displayedIms)/displayedOrder*100:0;
@@ -81,7 +82,7 @@ export default function Reports(){
    <label><span><CalendarDays size={11}/> To Date</span><input type="date" value={to} onChange={e=>{setTo(e.target.value);setReportReady(false)}}/></label>
    <label className="reports-search"><span><Search size={11}/> Search</span><input value={query} onChange={e=>{setQuery(e.target.value);setReportReady(false)}} placeholder="Employee, ID or SKU"/></label>
   </section>
-  <ExportScopeFilters rows={dateSearchRows} value={scope} onChange={next=>{setScope(next);setReportReady(false)}} onShow={showReport} loading={reportLoading} />
+  <ExportScopeFilters rows={dateSearchRows} optionRows={teamDirectory} value={scope} onChange={next=>{setScope(next);setReportReady(false)}} onShow={showReport} loading={reportLoading} />
   {reportReady ? <><section className="reports-kpis">
    <article><span>ORDER {displayLabel.toUpperCase()}</span><strong>{money(rows.reduce((n,r)=>n+rowQty(r,'order'),0))}</strong><small>Order Value: BDT {money(totals.orderValue)}</small></article>
    <article><span>DELIVERY {displayLabel.toUpperCase()} (IMS)</span><strong>{money(rows.reduce((n,r)=>n+rowQty(r,'ims'),0))}</strong><small>Delivery Value: BDT {money(totals.imsValue)}</small></article>
