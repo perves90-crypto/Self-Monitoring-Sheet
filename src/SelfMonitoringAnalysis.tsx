@@ -66,10 +66,6 @@ export default function SelfMonitoringAnalysis() {
   const [team, setTeam] = useState<TeamMember[]>(readTeam);
   const [teamLoading, setTeamLoading] = useState(Boolean(supabase));
   const [teamError, setTeamError] = useState('');
-  const [selectedZone, setSelectedZone] = useState('');
-  const [selectedDivision, setSelectedDivision] = useState('');
-  const [selectedRegion, setSelectedRegion] = useState('');
-  const [selectedArea, setSelectedArea] = useState('');
   const [downloadOpen, setDownloadOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [scope,setScope]=useState<ExportScopeSelection>(emptyExportScope); const [reportReady,setReportReady]=useState(false); const [reportLoading,setReportLoading]=useState(false); const showReport=()=>{if(teamLoading||teamError){setReportReady(false);return;}setReportLoading(true);setReportReady(false);window.setTimeout(()=>{setReportReady(true);setReportLoading(false)},250)};
@@ -139,14 +135,6 @@ export default function SelfMonitoringAnalysis() {
   }, []);
 
   const activeTeam = team.filter(m => m.status.toLowerCase() === 'active');
-  const uniqueValues = (values: string[]) => [...new Set(values.map(value => value.trim().toUpperCase()).filter(value => value && value !== '—'))].sort((a,b) => a.localeCompare(b));
-  const zones = uniqueValues(activeTeam.map(m => m.zone));
-  const divisions = uniqueValues(activeTeam.filter(m => !selectedZone || m.zone === selectedZone).map(m => m.division));
-  const regions = uniqueValues(activeTeam.filter(m => (!selectedZone || m.zone === selectedZone) && (!selectedDivision || m.division === selectedDivision)).map(m => m.region));
-  const areas = uniqueValues(activeTeam.filter(m => (!selectedZone || m.zone === selectedZone) && (!selectedDivision || m.division === selectedDivision) && (!selectedRegion || m.region === selectedRegion)).map(m => m.area));
-  useEffect(() => { if (zones.length === 1 && !selectedZone) setSelectedZone(zones[0]); }, [zones.join('|')]);
-  useEffect(() => { if (divisions.length === 1 && !selectedDivision) setSelectedDivision(divisions[0]); }, [divisions.join('|'), selectedZone]);
-  useEffect(() => { if (regions.length === 1 && !selectedRegion) setSelectedRegion(regions[0]); }, [regions.join('|'), selectedZone, selectedDivision]);
   const levelOptions = useMemo(() => {
     if (level === 'National') return [{ id: 'ALL', name: 'National Total' }];
     return activeTeam.filter(m => normalizeRole(m.role) === level)
@@ -162,13 +150,11 @@ export default function SelfMonitoringAnalysis() {
     if (level === 'Zone Manager') return activeTeam.filter(m => normalizeRole(m.role) === 'SO' && m.zone === ownerMember?.zone);
     return activeTeam.filter(m => normalizeRole(m.role) === 'SO');
   }, [team, level, activeOwner, ownerMember]);
-  const hierarchySelected = !!(selectedZone || selectedDivision || selectedRegion || selectedArea);
-  const hierarchyBaseMembers = hierarchySelected ? activeTeam.filter(member => normalizeRole(member.role) === 'SO') : scopedMembers;
-  const filteredScopedMembers = hierarchyBaseMembers.filter(member =>
-    (!selectedZone || member.zone === selectedZone) &&
-    (!selectedDivision || member.division === selectedDivision) &&
-    (!selectedRegion || member.region === selectedRegion) &&
-    (!selectedArea || member.area === selectedArea) &&
+  const filteredScopedMembers = scopedMembers.filter(member =>
+    (!scope.zones.length || scope.zones.includes(member.zone)) &&
+    (!scope.divisions.length || scope.divisions.includes(member.division)) &&
+    (!scope.regions.length || scope.regions.includes(member.region)) &&
+    (!scope.areas.length || scope.areas.includes(member.area)) &&
     (!scope.employees.length || scope.employees.includes(member.employeeId))
   );
   const scopedIds = new Set(filteredScopedMembers.map(m => m.employeeId.trim()));
@@ -320,7 +306,7 @@ export default function SelfMonitoringAnalysis() {
         metric === 'RDT' ? (v.rdt ?? '') : metric === 'Ach in%' ? (v.achievement === null ? '' : v.achievement * 100) :
         (v.landing === null ? '' : v.landing * 100))
     ]));
-    rows.unshift(['REPORT FILTERS','SELECTED VALUE'],['Level',level],['Selected Owner',ownerName],['Zone',selectedZone],['Division',selectedDivision],['Region',selectedRegion],['Area',selectedArea],['SO / Employee IDs',scope.employees.join(', ')],['Categories',scope.categories.join(', ')],['Sub Categories',scope.subcategories.join(', ')],['SKUs',scope.skus.join(', ')],['Display Unit',selectedUnit],[]);
+    rows.unshift(['REPORT FILTERS','SELECTED VALUE'],['Level',level],['Selected Owner',ownerName],['Zones',scope.zones.join(', ')],['Divisions',scope.divisions.join(', ')],['Regions',scope.regions.join(', ')],['Areas',scope.areas.join(', ')],['SO / Employee IDs',scope.employees.join(', ')],['Categories',scope.categories.join(', ')],['Sub Categories',scope.subcategories.join(', ')],['SKUs',scope.skus.join(', ')],['Display Unit',selectedUnit],[]);
     const worksheet = XLSX.utils.aoa_to_sheet(rows);
     worksheet['!cols'] = groupedView ? [{ wch: 28 }, { wch: 14 }] : [{ wch: 16 }, { wch: 18 }, { wch: 28 }, { wch: 18 }, { wch: 11 }, { wch: 10 }, { wch: 19 }, ...days.map(() => ({ wch: 13 }))];
     const workbook = XLSX.utils.book_new();
@@ -344,13 +330,6 @@ export default function SelfMonitoringAnalysis() {
       </div>
     </section>
 
-    <section className="sma-hierarchy-filters" aria-label="Organizational hierarchy filters" style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(125px,1fr))',gap:6,padding:'7px 8px',border:'1px solid #d7dee8',borderRadius:6,background:'#fff'}}>
-      <label style={{fontSize:8,fontWeight:700}}>NATIONAL<select value="National" disabled style={{display:'block',width:'100%',fontSize:9}}><option value="National">BANGLADESH · NATIONAL</option></select></label>
-      <label style={{fontSize:8,fontWeight:700}}>ZONE<select value={selectedZone} onChange={e=>{setSelectedZone(e.target.value);setSelectedDivision('');setSelectedRegion('');setSelectedArea('');setReportReady(false)}} disabled={zones.length===1} style={{display:'block',width:'100%',fontSize:9}}><option value="">ALL ZONES</option>{zones.map(x=><option key={x}>{x}</option>)}</select></label>
-      <label style={{fontSize:8,fontWeight:700}}>DIVISION<select value={selectedDivision} onChange={e=>{setSelectedDivision(e.target.value);setSelectedRegion('');setSelectedArea('');setReportReady(false)}} disabled={divisions.length===1} style={{display:'block',width:'100%',fontSize:9}}><option value="">ALL DIVISIONS</option>{divisions.map(x=><option key={x}>{x}</option>)}</select></label>
-      <label style={{fontSize:8,fontWeight:700}}>REGION<select value={selectedRegion} onChange={e=>{setSelectedRegion(e.target.value);setSelectedArea('');setReportReady(false)}} disabled={regions.length===1} style={{display:'block',width:'100%',fontSize:9}}><option value="">ALL REGIONS</option>{regions.map(x=><option key={x}>{x}</option>)}</select></label>
-      <label style={{fontSize:8,fontWeight:700}}>AREA<select value={selectedArea} onChange={e=>{setSelectedArea(e.target.value);setReportReady(false)}} style={{display:'block',width:'100%',fontSize:9}}><option value="">ALL AREAS</option>{areas.map(x=><option key={x}>{x}</option>)}</select></label>
-    </section>
     {teamLoading && <div role="status" style={{padding:'6px 8px',fontSize:8,color:'#475569'}}>Loading Central Team Directory and assigned hierarchy…</div>}
     {teamError && <div role="alert" style={{padding:'7px 8px',fontSize:8,color:'#b91c1c',background:'#fef2f2',border:'1px solid #fecaca',borderRadius:5}}>Central hierarchy unavailable: {teamError} Refresh after the administrator checks the Central Directory and your assigned scope.</div>}
     <ExportScopeFilters rows={[...team.map(member=>({zone:member.zone,division:member.division,region:member.region,area:member.area,employeeId:member.employeeId,employeeName:member.name,designation:normalizeRole(member.role)==='SO'?'SO':member.role,dbPoint:member.dbPoint})),...skus.map(sku=>({category:sku.category,subcategory:sku.subcategory,skuCode:sku.code}))] as any[]} value={scope} onChange={next=>{setScope(next);setReportReady(false)}} onShow={showReport} loading={reportLoading || teamLoading} />
