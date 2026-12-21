@@ -22,7 +22,7 @@ export default function Reports(){
  const rowQty = (row:DetailRow,field:'order'|'ims') => displayUnit==='Value' ? (field==='order'?row.orderValue:row.imsValue) : displayUnit==='Piece' ? (field==='order'?row.orderPieces:row.imsPieces) : row[field];
  const [from,setFrom]=useState(()=>new Date().toLocaleDateString('en-CA').slice(0,8)+'01');
  const [to,setTo]=useState(()=>new Date().toLocaleDateString('en-CA'));
- const [scope,setScope]=useState<ExportScopeSelection>(emptyExportScope);
+ const [scope,setScope]=useState<ExportScopeSelection>(emptyExportScope); const [reportReady,setReportReady]=useState(false); const [reportLoading,setReportLoading]=useState(false); const showReport=()=>{setReportLoading(true);setReportReady(false);window.setTimeout(()=>{setReportReady(true);setReportLoading(false)},250)};
  const [teamDirectory,setTeamDirectory]=useState<any[]>(()=>{try{return JSON.parse(localStorage.getItem(TEAM_KEY)||'[]')}catch{return []}});
  const [reportType,setReportType]=useState<ReportType>('Order & IMS'); const [query,setQuery]=useState('');
  const [menu,setMenu]=useState<Menu>(null);
@@ -66,13 +66,13 @@ export default function Reports(){
    <div className="reports-action-wrap"><button className="reports-export" onClick={()=>setMenu(menu==='export'?null:'export')}><FileDown size={12}/> Export <ChevronDown size={11}/></button>{menu==='export'&&<div className="reports-menu"><button onClick={exportCsv}><FileSpreadsheet size={12}/> Download Excel File (.csv)</button></div>}</div>
   </div></section>
   <section className="reports-filters">
-   <label>Report Type<select value={reportType} onChange={e=>setReportType(e.target.value as ReportType)}><option>Order & IMS</option><option>Non-Execution</option><option>SKU Performance</option><option>Employee Performance</option></select></label>
-   <label><span><CalendarDays size={11}/> From Date</span><input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label>
-   <label><span><CalendarDays size={11}/> To Date</span><input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label>
-   <label className="reports-search"><span><Search size={11}/> Search</span><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Employee, ID or SKU"/></label>
+   <label>Report Type<select value={reportType} onChange={e=>{setReportType(e.target.value as ReportType);setReportReady(false)}}><option>Order & IMS</option><option>Non-Execution</option><option>SKU Performance</option><option>Employee Performance</option></select></label>
+   <label><span><CalendarDays size={11}/> From Date</span><input type="date" value={from} onChange={e=>{setFrom(e.target.value);setReportReady(false)}}/></label>
+   <label><span><CalendarDays size={11}/> To Date</span><input type="date" value={to} onChange={e=>{setTo(e.target.value);setReportReady(false)}}/></label>
+   <label className="reports-search"><span><Search size={11}/> Search</span><input value={query} onChange={e=>{setQuery(e.target.value);setReportReady(false)}} placeholder="Employee, ID or SKU"/></label>
   </section>
-  <ExportScopeFilters rows={dateSearchRows} value={scope} onChange={setScope} />
-  <section className="reports-kpis">
+  <ExportScopeFilters rows={dateSearchRows} value={scope} onChange={next=>{setScope(next);setReportReady(false)}} onShow={showReport} loading={reportLoading} />
+  {reportReady ? <><section className="reports-kpis">
    <article><span>ORDER {displayLabel.toUpperCase()}</span><strong>{money(rows.reduce((n,r)=>n+rowQty(r,'order'),0))}</strong><small>Order Value: BDT {money(totals.orderValue)}</small></article>
    <article><span>DELIVERY {displayLabel.toUpperCase()} (IMS)</span><strong>{money(rows.reduce((n,r)=>n+rowQty(r,'ims'),0))}</strong><small>Delivery Value: BDT {money(totals.imsValue)}</small></article>
    <article className="bounce"><span>NON-EXECUTION {displayLabel.toUpperCase()}</span><strong>{money(rows.reduce((n,r)=>n+Math.max(0,rowQty(r,'order')-rowQty(r,'ims')),0))}</strong><small>Non-Execution Value: BDT {money(bounceValue)}</small></article>
@@ -82,6 +82,7 @@ export default function Reports(){
    <div className="reports-table-scroll"><table className="reports-table"><thead><tr>{reportType==='SKU Performance'?<><th>SKU Code</th><th>SKU Name</th><th>Category</th><th>Subcategory</th></>:reportType==='Employee Performance'?<><th>Employee</th><th>Employee ID</th></>:<><th>Date</th><th>Region</th><th>Area</th><th>Employee / ID</th><th>SKU Code</th><th>SKU Name</th><th>Category</th><th>Subcategory</th></>}<th>Order {displayLabel}</th><th>Order Value</th><th>Delivery {displayLabel}</th><th>Delivery Value</th><th>Non-Execution {displayLabel}</th><th>Non-Execution Value</th><th>NE %</th></tr></thead><tbody>{reportRows.map((r,i)=>{const neValue=r.orderValue-r.imsValue;return <tr key={r.id+'-'+r.skuCode+'-'+i}>{reportType==='SKU Performance'?<><td>{r.skuCode}</td><td>{r.sku}</td><td>{r.category}</td><td>{r.subcategory}</td></>:reportType==='Employee Performance'?<><td><b>{r.employee}</b></td><td>{r.employeeId}</td></>:<><td>{r.date}</td><td>{r.region}</td><td>{r.area}</td><td><b>{r.employee}</b><small>{r.employeeId}</small></td><td>{r.skuCode}</td><td>{r.sku}</td><td>{r.category}</td><td>{r.subcategory}</td></>}<td className="numeric">{money(rowQty(r,'order'))}</td><td className="numeric">BDT {money(r.orderValue)}</td><td className="numeric">{money(rowQty(r,'ims'))}</td><td className="numeric">BDT {money(r.imsValue)}</td><td className="numeric ne-value">{money(Math.max(0,rowQty(r,'order')-rowQty(r,'ims')))}</td><td className="numeric ne-value">BDT {money(neValue)}</td><td className="numeric">{rowQty(r,'order')?((rowQty(r,'order')-rowQty(r,'ims'))/rowQty(r,'order')*100).toFixed(1):'0.0'}%</td></tr>})}</tbody></table>{reportRows.length===0&&<div className="reports-empty">{empty?'No saved Order & IMS records are available on this device.':'No records found for the selected filters.'}</div>}</div>
    <footer className="reports-table-footer"><span>Showing {reportRows.length} of {rows.length} filtered records</span><span>Order − IMS = Non-Execution (Bounce)</span></footer>
   </section>
+  </> : <div className="reports-empty reports-show-placeholder">{reportLoading ? "LOADING..." : "Select filters and click SHOW REPORT."}</div>}
   <p className="reports-disclaimer">Reports are generated from saved, non-draft Order & IMS records on this device. Region and Area are resolved from the locally saved team directory when employee assignments are available. Shared live data and server-side access scope are deferred to the database/security phase.</p>
  </main>
 }
