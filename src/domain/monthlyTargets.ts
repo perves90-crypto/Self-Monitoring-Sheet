@@ -1,5 +1,5 @@
 import type { LocalOrderImsEntry } from './dashboardLocal';
-import type { CalendarStatus } from './calculations';
+import { getReportingCycle, type CalendarStatus } from './calculations';
 import { getCentralSkuMaster } from './skuMaster';
 
 export interface MonthlyTargetRow {
@@ -82,10 +82,6 @@ export function readWorkCalendarStatuses(): Record<string, CalendarStatus | ''> 
   } catch { return {}; }
 }
 
-function isoDate(year: number, month: number, day: number): string {
-  return year + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0');
-}
-
 export function buildMonthlyTargetPerformance(
   targets: MonthlyTargetRow[],
   entries: LocalOrderImsEntry[],
@@ -94,16 +90,14 @@ export function buildMonthlyTargetPerformance(
   reportDate: string,
 ): MonthlyTargetPerformance {
   if (!/^\d{4}-\d{2}$/.test(month)) throw new Error('month must be YYYY-MM');
-  const [year, monthNumber] = month.split('-').map(Number);
-  const monthStart = isoDate(year, monthNumber, 1);
-  const monthEnd = isoDate(year, monthNumber, new Date(year, monthNumber, 0).getDate());
-  if (reportDate < monthStart || reportDate > monthEnd) throw new Error('reportDate must be within the selected month');
+  const { startDate: cycleStart, endDate: cycleEnd } = getReportingCycle(month);
+  if (reportDate < cycleStart || reportDate > cycleEnd) throw new Error('reportDate must be within the reporting cycle');
 
   const monthTargets = targets.filter(row => row.month === month);
   const achievedBySoSku = new Map<string, number>();
   const piecesPerCarton = new Map(getCentralSkuMaster().map(sku => [sku.code, Number(sku.piecesPerCarton) || 0]));
   for (const entry of entries) {
-    if (entry.date < monthStart || entry.date > reportDate) continue;
+    if (entry.date < cycleStart || entry.date > reportDate) continue;
     if (!['Approved', 'Approved by RSM', 'Approved by ASM'].includes(entry.status)) continue;
     for (const line of Array.isArray(entry.ims) ? entry.ims : []) {
       const key = entry.employeeId.trim() + '|' + line.skuCode;
@@ -127,14 +121,12 @@ export function buildMonthlyTargetPerformance(
     };
   });
 
-  const daysInMonth = new Date(year, monthNumber, 0).getDate();
   let totalWorkingDays = 0;
   let elapsedWorkingDays = 0;
   let remainingWorkingDays = 0;
-  let calendarComplete = true;
-  for (let day = 1; day <= daysInMonth; day++) {
-    const date = isoDate(year, monthNumber, day);
-    // Unlisted dates are working days by policy; only explicitly marked off dates are skipped.
+  // Central Work Calendar policy: dates not explicitly marked Weekly Off/Holiday are Working Days.
+  for (let cursor = new Date(cycleStart + 'T00:00:00.000Z'); cursor <= new Date(cycleEnd + 'T00:00:00.000Z'); cursor = new Date(cursor.getTime() + 86_400_000)) {
+    const date = cursor.toISOString().slice(0, 10);
     const status = calendar[date] || 'working';
     if (status === 'working') {
       totalWorkingDays += 1;
@@ -142,6 +134,7 @@ export function buildMonthlyTargetPerformance(
       else remainingWorkingDays += 1;
     }
   }
+  const calendarComplete = true;
 
   const targetCartons = byTarget.reduce((sum, row) => sum + row.targetCartons, 0);
   const achievedCartons = byTarget.reduce((sum, row) => sum + row.achievedCartons, 0);

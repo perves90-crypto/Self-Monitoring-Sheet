@@ -68,6 +68,30 @@ export function getReportingCycle(selectedMonth: string): { startDate: string; e
   };
 }
 
+
+/** Find the first and last explicitly marked Working Day in an inclusive reporting cycle. */
+export function getWorkingDateBounds(
+  startDate: string,
+  endDate: string,
+  calendar: Record<string, CalendarStatus | ''>,
+): { startDate: string; endDate: string; hasWorkingDays: boolean } {
+  const start = parseIsoDate(startDate);
+  const end = parseIsoDate(endDate);
+  if (start > end) throw new Error('startDate must not be after endDate');
+  let firstWorking: string | null = null;
+  let lastWorking: string | null = null;
+  for (let cursor = start; cursor <= end; cursor = new Date(cursor.getTime() + 86_400_000)) {
+    const date = iso(cursor);
+    if (calendar[date] === 'working') {
+      if (firstWorking === null) firstWorking = date;
+      lastWorking = date;
+    }
+  }
+  return firstWorking && lastWorking
+    ? { startDate: firstWorking, endDate: lastWorking, hasWorkingDays: true }
+    : { startDate, endDate, hasWorkingDays: false };
+}
+
 /** Count only explicitly marked working dates in an inclusive date range. Missing days are not silently treated as Off Days. */
 export function countWorkingDays(
   calendar: CalendarDay[],

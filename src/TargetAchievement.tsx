@@ -3,6 +3,7 @@ import { Download, FileSpreadsheet, FileText, Pencil, Plus, Save, Search, Target
 import { getCentralSkuMaster } from './domain/skuMaster';
 import { buildMonthlyTargetPerformance, calculateTargetKpis, MONTHLY_TARGET_STORAGE_KEY, readMonthlyTargets, readWorkCalendarStatuses, type MonthlyTargetRow } from './domain/monthlyTargets';
 import { readLocalOrderImsEntries } from './domain/dashboardLocal';
+import { getReportingCycle } from './domain/calculations';
 import { useDisplayUnit, convertCartons, unitLabel } from './domain/displayUnit';
 import ExportScopeFilters from './ExportScopeFilters';
 import { emptyExportScope, exportSingleSheetXlsx, filterExportRows, type ExportScopeSelection } from './domain/exportScope';
@@ -34,9 +35,8 @@ export default function TargetAchievement(){
   const [scope,setScope]=useState<ExportScopeSelection>(emptyExportScope);
   const [teamDirectory,setTeamDirectory]=useState<any[]>(()=>{try{return JSON.parse(localStorage.getItem('sms-team-directory-v1')||'[]')}catch{return []}});
 
-  const monthStart=month+'-01';
-  const monthEnd=month+'-'+String(new Date(Number(month.slice(0,4)),Number(month.slice(5,7)),0).getDate()).padStart(2,'0');
-  const safeReportDate=reportDate<monthStart?monthStart:reportDate>monthEnd?monthEnd:reportDate;
+  const {startDate:cycleStart,endDate:cycleEnd}=getReportingCycle(month);
+  const safeReportDate=reportDate<cycleStart?cycleStart:reportDate>cycleEnd?cycleEnd:reportDate;
   const orderedSkus=useMemo(()=>skus.slice().sort((a,b)=>(a.category||'').localeCompare(b.category||'')||(a.subcategory||'').localeCompare(b.subcategory||'')||a.code.localeCompare(b.code)),[skus]);
 
   const refresh=()=>{
@@ -98,8 +98,8 @@ export default function TargetAchievement(){
     <section className="mt-toolbar">
       <div><div className="mt-eyebrow"><Target size={13}/> MONTHLY CONTROL</div><h2>Target &amp; Achievement</h2><p>Enter monthly carton targets directly beside the SKU register.</p></div>
       <div className="mt-toolbar-actions">
-        <label>Month <input type="month" value={month} onChange={e=>{const next=e.target.value;setMonth(next);const start=next+'-01';const end=next+'-'+String(new Date(Number(next.slice(0,4)),Number(next.slice(5,7)),0).getDate()).padStart(2,'0');setReportDate(currentDate()<start?start:currentDate()>end?end:currentDate())}}/></label>
-        <label>Report Date <input type="date" min={monthStart} max={monthEnd} value={safeReportDate} onChange={e=>setReportDate(e.target.value)}/></label>
+        <label>Month <input type="month" value={month} onChange={e=>{const next=e.target.value;setMonth(next);const {startDate:start,endDate:end}=getReportingCycle(next);setReportDate(currentDate()<start?start:currentDate()>end?end:currentDate())}}/></label>
+        <label>Report Date <input type="date" min={cycleStart} max={cycleEnd} value={safeReportDate} onChange={e=>setReportDate(e.target.value)}/></label>
         <div className="mt-menu-wrap"><button className="mt-tool-btn" onClick={()=>{setDownloadOpen(v=>!v);setExportOpen(false)}}><Download size={12}/> Download</button>{downloadOpen&&<div className="mt-menu"><button onClick={exportCsv}><FileSpreadsheet size={12}/> Excel File (CSV)</button><button onClick={()=>{window.print();setDownloadOpen(false)}}><FileText size={12}/> PDF File</button></div>}</div>
         <div className="mt-menu-wrap"><button className="mt-tool-btn outline" onClick={()=>{setExportOpen(v=>!v);setDownloadOpen(false)}}>Export ▾</button>{exportOpen&&<div className="mt-menu"><button onClick={exportCsv}><FileSpreadsheet size={12}/> Download Excel File (CSV)</button></div>}</div>
         <button className="mt-add-btn" onClick={openNew}><Plus size={12}/> Add Target</button>

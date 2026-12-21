@@ -7,7 +7,7 @@ import { readLocalOrderImsEntries, type LocalOrderImsEntry } from './domain/dash
 import { useDisplayUnit, convertCartons, unitLabel } from './domain/displayUnit';
 import ExportScopeFilters from './ExportScopeFilters';
 import { emptyExportScope, type ExportScopeSelection } from './domain/exportScope';
-import { getReportingCycle } from './domain/calculations';
+import { getReportingCycle, getWorkingDateBounds } from './domain/calculations';
 
 type Metric = 'Today Sales' | 'Cumulative Sales' | 'RDT' | 'Ach in%' | 'Landing in%';
 type Level = 'SO' | 'ASM' | 'RSM' | 'Zone Manager' | 'National';
@@ -75,12 +75,20 @@ export default function SelfMonitoringAnalysis() {
   });
 
   const cycle = useMemo(() => getReportingCycle(month), [month]);
-  const monthStart = cycle.startDate;
-  const monthEnd = cycle.endDate;
-  const safeDate = reportDate < monthStart ? monthStart : reportDate > monthEnd ? monthEnd : reportDate;
-  const days = useMemo(() => dateRange(cycle.startDate, cycle.endDate).map(date => ({
+  const cycleDays = useMemo(() => dateRange(cycle.startDate, cycle.endDate).map(date => ({
     date, off: calendar[date] === 'off', working: calendar[date] === 'working'
   })), [cycle.startDate, cycle.endDate, calendar]);
+  const workingDateBounds = useMemo(
+    () => getWorkingDateBounds(cycle.startDate, cycle.endDate, calendar),
+    [cycle.startDate, cycle.endDate, calendar],
+  );
+  const monthStart = workingDateBounds.startDate;
+  const monthEnd = workingDateBounds.endDate;
+  const safeDate = reportDate < monthStart ? monthStart : reportDate > monthEnd ? monthEnd : reportDate;
+  const days = useMemo(
+    () => cycleDays.filter(day => day.date >= monthStart && day.date <= monthEnd),
+    [cycleDays, monthStart, monthEnd],
+  );
   const currentDayIndex = days.findIndex(day => day.date === safeDate);
 
   const refresh = () => {
@@ -169,7 +177,7 @@ export default function SelfMonitoringAnalysis() {
     return { sku, targetQty, adt, values, current };
   });
 
-  const calendarComplete = days.every(d => d.working || d.off);
+  const calendarComplete = cycleDays.every(d => d.working || d.off);
   const totalWorking = days.filter(d => d.working).length;
   const elapsedWorking = days.filter(d => d.working && d.date <= safeDate).length;
   const remainingWorking = days.filter(d => d.working && d.date > safeDate).length;
@@ -287,7 +295,7 @@ export default function SelfMonitoringAnalysis() {
     <section className="sma-toolbar">
       <div><div className="sma-eyebrow"><CalendarDays size={12}/> SKU-WISE DAILY TRACKER · 60 SKU</div><h2>Self Monitoring Analysis</h2><p>Daily and cumulative SKU performance against monthly target.</p></div>
       <div className="sma-actions">
-        <label>Month <input type="month" value={month} onChange={e => { const nextMonth=e.target.value; setMonth(nextMonth); setReportDate(getReportingCycle(nextMonth).startDate); setSelectedOwner(''); }}/></label>
+        <label>Month <input type="month" value={month} onChange={e => { const nextMonth=e.target.value; setMonth(nextMonth); const nextCycle = getReportingCycle(nextMonth); const nextBounds = getWorkingDateBounds(nextCycle.startDate, nextCycle.endDate, calendar); setReportDate(nextBounds.startDate); setSelectedOwner(''); }}/></label>
         <label>Report Date <input type="date" min={monthStart} max={monthEnd} value={safeDate} onChange={e => setReportDate(e.target.value)}/></label>
         <label>Level <select value={level} onChange={e => { setLevel(e.target.value as Level); setSelectedOwner(''); }}>{(['SO', 'ASM', 'RSM', 'Zone Manager', 'National'] as Level[]).map(x => <option key={x}>{x}</option>)}</select></label>
         <label>{level === 'National' ? 'Scope' : level + ' Name'} <select value={activeOwner} onChange={e => setSelectedOwner(e.target.value)}>{levelOptions.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
