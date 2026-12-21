@@ -36,6 +36,24 @@ function groupByDb<T extends { dbCode?: string }>(rows: T[]) {
   return groups;
 }
 
+
+export async function commitSkuStockTransfer(
+  transfer: Record<string, unknown>,
+  sourceRows: Array<Record<string, unknown>>,
+  destinationRows: Array<Record<string, unknown>>,
+) {
+  if (!supabase) return;
+  const { data: canEdit, error: permissionError } = await supabase.rpc('sku_stock_can_edit');
+  if (permissionError) throw permissionError;
+  if (canEdit !== true) throw new Error('You do not have permission to transfer SKU & Stock.');
+  const { error } = await supabase.rpc('sku_stock_commit_transfer', {
+    p_transfer: transfer,
+    p_source_stock: sourceRows,
+    p_destination_stock: destinationRows,
+  });
+  if (error) throw error;
+}
+
 export async function persistSkuStockStorageValue(storageKey: string, serializedValue: string) {
   if (!supabase) return;
   const { data: canEdit, error: permissionError } = await supabase.rpc('sku_stock_can_edit');
