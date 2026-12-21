@@ -52,7 +52,20 @@ as $$
           upper(btrim(db.code)) = upper(btrim(coalesce(p_db_code, '')))
           or upper(btrim(db.name)) = upper(btrim(coalesce(p_db_code, '')))
         )
-        and public.can_access_org_unit(db.id)
+        and (
+          public.can_access_org_unit(db.id)
+          or exists (
+            select 1
+            from public.user_scope_assignments so_assignment
+            join public.org_units so_unit on so_unit.id = so_assignment.org_unit_id
+            where so_assignment.user_id = auth.uid()
+              and so_assignment.is_active
+              and so_assignment.is_primary
+              and so_assignment.role = 'so'
+              and so_unit.unit_type = 'so'
+              and so_unit.parent_id = db.id
+          )
+        )
     );
 $$;
 
