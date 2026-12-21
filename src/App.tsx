@@ -381,7 +381,7 @@ export default function App() {
     void persistRolePermission(role,panelAccess[role]||[],next).catch(error=>window.alert(error instanceof Error?error.message:'Permission save failed.'));
   };
   useEffect(() => {
-    if (!supabase || !authenticated || !canManagePermissions) return;
+    if (!supabase || !authenticated) return;
     let alive = true;
     void supabase.from('role_permissions').select('role_key,panel_access,action_permissions').then(({data,error}) => {
       if (!alive) return;
@@ -391,7 +391,7 @@ export default function App() {
       setPermissionMatrix(current => { const next={...current}; for(const row of data) { const role=row.role_key; next[role]={...next[role]}; for(const module of Object.keys(next[role]||{})) { const stored=row.action_permissions?.[module]; if(stored&&typeof stored==='object') next[role][module]={...next[role][module],...stored}; } } return next; });
     });
     return () => { alive=false; };
-  }, [authenticated,canManagePermissions]);
+  }, [authenticated]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [fontSize, setFontSize] = useState(() => { const saved = Number(localStorage.getItem('sms-font-size')); return !Number.isFinite(saved) || saved === 12 ? 8 : Math.min(36, Math.max(4, saved)); });
   const [theme, setTheme] = useState(() => localStorage.getItem('sms-theme') || 'ocean');
