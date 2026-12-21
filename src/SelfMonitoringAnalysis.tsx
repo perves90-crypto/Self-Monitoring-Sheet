@@ -394,10 +394,10 @@ export default function SelfMonitoringAnalysis() {
       for(const row of rows)data.push([row.name,row.status,row.totalSku,row.target,row.achieved,row.target>0?Number((row.achieved/row.target*100).toFixed(1)):0]);
       const ws=XLSX.utils.aoa_to_sheet(data);ws['!cols']=[{wch:28},{wch:14},{wch:12},{wch:18},{wch:18},{wch:18}];XLSX.utils.book_append_sheet(workbook,ws,sheetName);
     };
-    const skuStatusRows=assessedAnalysis.map(row=>({name:row.sku.name+' · '+row.sku.code,status:row.assessmentStatus,totalSku:1,target:targetBySku.get(row.sku.code)||0,achieved:row.current.cumulative}));
+    const skuStatusRows=assessedAnalysis.map(row=>({name:row.sku.name+' · '+row.sku.code,status:row.assessmentStatus,totalSku:1,target:targetBySku.get(row.sku.code)||0,achieved:days.reduce((sum,day)=>sum+(dailySku.get(day.date)?.get(row.sku.code)||0),0)}));
     const makeStatusGroups=(field:'category'|'subcategory')=>{
       const map=new Map<string,{target:number;achieved:number;totalSku:number}>();
-      for(const row of assessedAnalysis){const name=(row.sku[field]||'').trim()||'Uncategorized';const item=map.get(name)||{target:0,achieved:0,totalSku:0};item.target+=targetBySku.get(row.sku.code)||0;item.achieved+=row.current.cumulative;item.totalSku++;map.set(name,item);}
+      for(const row of assessedAnalysis){const name=(row.sku[field]||'').trim()||'Uncategorized';const item=map.get(name)||{target:0,achieved:0,totalSku:0};item.target+=targetBySku.get(row.sku.code)||0;item.achieved+=days.reduce((sum,day)=>sum+(dailySku.get(day.date)?.get(row.sku.code)||0),0);item.totalSku++;map.set(name,item);}
       return [...map.entries()].map(([name,item])=>{const achievementPct=item.target>0?Number((item.achieved/item.target*100).toFixed(1)):null;const timePct=timePassRate===null?null:Number((timePassRate*100).toFixed(1));const status=achievementPct===null||timePct===null?'RED':achievementPct===timePct?'GREEN':achievementPct>timePct?'ORANGE':'RED';return {name,status,totalSku:item.totalSku,target:item.target,achieved:item.achieved};});
     };
     addStatusSheet('SKU Status Analysis',skuStatusRows);
