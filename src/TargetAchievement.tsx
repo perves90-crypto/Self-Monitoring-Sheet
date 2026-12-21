@@ -108,7 +108,7 @@ export default function TargetAchievement(){
     <ExportScopeFilters rows={performance.byTarget.map(row=>{const member=teamDirectory.find(m=>String(m.employeeId)===String(row.soId));return {...row,region:member?.region||'Not assigned',area:member?.area||'Not assigned',employeeId:row.soId,category:skus.find(s=>s.code===row.skuCode)?.category||'',subcategory:skus.find(s=>s.code===row.skuCode)?.subcategory||''}}) as any[]} value={scope} onChange={next=>{setScope(next);setReportReady(false)}} onShow={showReport} loading={reportLoading} />
     {reportReady && <section className="mt-kpis">
       <article><span>MONTHLY TARGET</span><strong>{money(displayTotal('targetCartons'))} {displayLabel}</strong></article><article><span>TILL NOW SALES</span><strong>{money(displayTotal('achievedCartons'))} {displayLabel}</strong></article><article><span>BALANCE</span><strong>{money(displayTotal('balanceCartons'))} {displayLabel}</strong></article><article><span>ACHIEVEMENT</span><strong>{percent(displayTotal('targetCartons')?displayTotal('achievedCartons')/displayTotal('targetCartons'):0)}</strong></article><article><span>ADT</span><strong>{kpis.adt===null?'—':money(kpis.adt)+' '+displayLabel}</strong></article><article><span>ADS</span><strong>{kpis.ads===null?'—':money(kpis.ads)+' '+displayLabel}</strong></article><article><span>RDT</span><strong>{kpis.rdt===null?'—':money(kpis.rdt)+' '+displayLabel+'/Day'}</strong></article>
-    </section>
+    </section>}
     {formOpen&&<section className="mt-form-panel">
       <header><strong>{editingId?'Edit SKU Target':'Add Monthly Targets'}</strong><button onClick={()=>{setFormOpen(false);setEditingId('')}} aria-label="Close"><X size={13}/></button></header>
       <div className="mt-owner-fields">
