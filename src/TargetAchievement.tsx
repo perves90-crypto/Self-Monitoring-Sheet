@@ -39,6 +39,7 @@ export default function TargetAchievement({canView=true,permissions={}}:Props){
   const [targets,setTargets]=useState<TargetReportRow[]>([]);
   const [skus,setSkus]=useState<SkuOption[]>([]);
   const [owners,setOwners]=useState<OwnerOption[]>([]);
+  const [teamDirectory,setTeamDirectory]=useState<any[]>([]);
   const [calendar,setCalendar]=useState<Record<string,'working'|'off'>>({});
   const [dbPoint,setDbPoint]=useState('');
   const [soId,setSoId]=useState('');
@@ -60,12 +61,15 @@ export default function TargetAchievement({canView=true,permissions={}}:Props){
     if(!supabase) return;
     let alive=true;
     const loadBase=async()=>{
-      const [ownerResult,skuResult]=await Promise.all([
+      const [ownerResult,skuResult,teamResult]=await Promise.all([
         supabase!.rpc('target_achievement_owner_options'),
-        supabase!.from('sku_items').select('id,sku_code,sku_name,category,sub_category,is_active').eq('is_active',true).order('sku_code')
+        supabase!.from('sku_items').select('id,sku_code,sku_name,category,sub_category,is_active').eq('is_active',true).order('sku_code'),
+        supabase!.from('team_directory').select('employee_id,full_name,designation,zone,division,region,area,account_status').order('employee_id')
       ]);
       if(!alive)return;
       if(ownerResult.error)setNotice('Could not load assigned DB Point / SO options: '+ownerResult.error.message);
+      if(teamResult.error)setNotice('Could not load authorized Central Team Directory filters: '+teamResult.error.message);
+      else setTeamDirectory((teamResult.data||[]).map((m:any)=>({employeeId:String(m.employee_id||''),employeeName:String(m.full_name||''),name:String(m.full_name||''),designation:String(m.designation||''),zone:String(m.zone||'').trim().toUpperCase(),division:String(m.division||'').trim().toUpperCase(),region:String(m.region||'').trim().toUpperCase(),area:String(m.area||'').trim().toUpperCase(),status:String(m.account_status||'Active')})));
       else setOwners((ownerResult.data||[]) as OwnerOption[]);
       if(skuResult.error)setNotice('Could not load Central SKU Master: '+skuResult.error.message);
       else {
@@ -101,7 +105,8 @@ export default function TargetAchievement({canView=true,permissions={}}:Props){
     const remainingDays=workingDays.filter(d=>d>safeReportDate).length;
     const mapped=(reportResult.data||[]).map((r:any):TargetReportRow=>{
       const target=Number(r.target_qty)||0;const achieved=Number(r.achieved_qty)||0;
-      return {id:r.target_id,month,soId:r.so_employee_id||('DBPOINT:'+r.db_point_unit_id),soName:r.so_name||('DB Point: '+r.db_point_name),soUnitId:r.so_unit_id,dbPointUnitId:r.db_point_unit_id,dbPointName:r.db_point_name||'',skuId:r.sku_id,skuCode:r.sku_code,skuName:r.sku_name,targetCartons:target,achievedCartons:achieved,balanceCartons:Math.max(target-achieved,0),achievementRate:target?achieved/target:0,rdt:remainingDays?Math.ceil(Math.max(target-achieved,0)/remainingDays):null,region:r.region_name||'Not assigned',area:r.area_name||'Not assigned',employeeId:r.so_employee_id||r.db_point_unit_id,category:skus.find(s=>s.code===r.sku_code)?.category||'',subcategory:skus.find(s=>s.code===r.sku_code)?.subcategory||''};
+      const member=teamDirectory.find((m:any)=>String(m.employeeId)===String(r.so_employee_id||''));
+      return {id:r.target_id,month,soId:r.so_employee_id||('DBPOINT:'+r.db_point_unit_id),soName:r.so_name||('DB Point: '+r.db_point_name),soUnitId:r.so_unit_id,dbPointUnitId:r.db_point_unit_id,dbPointName:r.db_point_name||'',skuId:r.sku_id,skuCode:r.sku_code,skuName:r.sku_name,targetCartons:target,achievedCartons:achieved,balanceCartons:Math.max(target-achieved,0),achievementRate:target?achieved/target:0,rdt:remainingDays?Math.ceil(Math.max(target-achieved,0)/remainingDays):null,zone:member?.zone||'',division:member?.division||'',region:member?.region||r.region_name||'Not assigned',area:member?.area||r.area_name||'Not assigned',employeeId:r.so_employee_id||r.db_point_unit_id,category:skus.find(s=>s.code===r.sku_code)?.category||'',subcategory:skus.find(s=>s.code===r.sku_code)?.subcategory||''};
     });
     setTargets(mapped);setReportReady(true);setReportLoading(false);
   };
@@ -170,7 +175,7 @@ export default function TargetAchievement({canView=true,permissions={}}:Props){
         {canCreate&&<button className="mt-add-btn" onClick={openNew}><Plus size={12}/> Add Target</button>}
       </div>
     </section>
-    <ExportScopeFilters rows={targets as any[]} value={scope} onChange={next=>{setScope(next);setReportReady(false)}} onShow={showReport} loading={reportLoading} />
+    <ExportScopeFilters rows={targets as any[]} optionRows={[...teamDirectory,...skus.map(s=>({category:s.category,subcategory:s.subcategory,skuCode:s.code}))]} value={scope} onChange={next=>{setScope(next);setReportReady(false)}} onShow={showReport} loading={reportLoading} />
     {reportReady && <section className="mt-kpis">
       <article><span>MONTHLY TARGET</span><strong>{money(displayTotal('targetCartons'))} {displayLabel}</strong></article><article><span>TILL NOW SALES</span><strong>{money(displayTotal('achievedCartons'))} {displayLabel}</strong></article><article><span>BALANCE</span><strong>{money(displayTotal('balanceCartons'))} {displayLabel}</strong></article><article><span>ACHIEVEMENT</span><strong>{percent(displayTotal('targetCartons')?displayTotal('achievedCartons')/displayTotal('targetCartons'):0)}</strong></article><article><span>ADT</span><strong>{kpis.adt===null?'—':money(kpis.adt)+' '+displayLabel}</strong></article><article><span>ADS</span><strong>{kpis.ads===null?'—':money(kpis.ads)+' '+displayLabel}</strong></article><article><span>RDT</span><strong>{kpis.rdt===null?'—':money(kpis.rdt)+' '+displayLabel+'/Day'}</strong></article>
     </section>}
