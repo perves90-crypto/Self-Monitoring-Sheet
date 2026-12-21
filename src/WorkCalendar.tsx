@@ -170,7 +170,7 @@ export default function WorkCalendar({ canManage = false }: { canManage?: boolea
       {selectedUnlock.reason && <small>Last access reason: {selectedUnlock.reason}</small>}
     </section>}
     <p className="calendar-note">Only dates explicitly marked Weekly Off or Holiday are skipped in the reporting deadline. Friday has no automatic off-day rule. Date unlocks do not bypass reporting hierarchy or server-side permissions.</p>
-    {!canManage && <p className="calendar-note"><Lock size={13}/> Admin access is required to change calendar dates or unlock entries.</p>}
-    {canManage && <p className="calendar-note"><Unlock size={13}/> Admin changes are saved centrally in Supabase and recorded in the audit log.</p>}
+    {!canManage && <p className="calendar-note"><Lock size={13}/> Work Calendar / Edit permission is required to change calendar dates or unlock entries.</p>}
+    {canManage && <p className="calendar-note"><Unlock size={13}/> Authorized changes are saved centrally in Supabase and recorded in the audit log.</p>}
   </section>;
 }
