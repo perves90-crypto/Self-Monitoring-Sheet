@@ -698,20 +698,14 @@ export default function App() {
             <span>Sub Category <b>R {dashboardSelfMonitoring.subcategory.RED}</b> · <b>O {dashboardSelfMonitoring.subcategory.ORANGE}</b> · <b>G {dashboardSelfMonitoring.subcategory.GREEN}</b></span>
           </div>
           <div className="dashboard-status-total">TOTAL SKU <strong>{dashboardSelfMonitoring.sku.TOTAL}</strong></div>
-          {selectedSkuStatus && <div className="dashboard-sku-list-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setSelectedSkuStatus(null); }}>
+        </section>
+        {selectedSkuStatus && <div className="dashboard-sku-list-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setSelectedSkuStatus(null); }}>
             <section className={'dashboard-sku-list-dialog status-' + selectedSkuStatus.toLowerCase()} role="dialog" aria-modal="true" aria-labelledby="dashboard-sku-list-title">
-              <header><div><strong id="dashboard-sku-list-title">{selectedSkuStatus} SKU LIST</strong><span>{dashboardSelfMonitoring.skuItems.filter(item => item.status === selectedSkuStatus).length} matching SKUs · {appliedDashboardFromDate} to {appliedDashboardToDate}</span></div>
-                <button type="button" aria-label="Close SKU list" onClick={() => setSelectedSkuStatus(null)}>×</button></header>
+              <header><div><strong id="dashboard-sku-list-title">{selectedSkuStatus} SKU LIST</strong><span>{dashboardSelfMonitoring.skuItems.filter(item => item.status === selectedSkuStatus).length} matching SKUs · {appliedDashboardFromDate} to {appliedDashboardToDate}</span></div><button type="button" aria-label="Close SKU list" onClick={() => setSelectedSkuStatus(null)}>×</button></header>
               <div className="dashboard-sku-list-columns"><span>SKU CODE</span><span>SKU NAME</span><span>CATEGORY</span><span>SUB CATEGORY</span></div>
-              <div className="dashboard-sku-list-body">
-                {dashboardSelfMonitoring.skuItems.filter(item => item.status === selectedSkuStatus).map(item => <div className="dashboard-sku-list-row" key={item.code}>
-                  <span>{item.code}</span><strong>{item.name}</strong><span>{item.category}</span><span>{item.subcategory}</span>
-                </div>)}
-                {dashboardSelfMonitoring.skuItems.every(item => item.status !== selectedSkuStatus) && <p className="dashboard-sku-list-empty">No {selectedSkuStatus} SKUs found for the selected filters and date range.</p>}
-              </div>
+              <div className="dashboard-sku-list-body">{dashboardSelfMonitoring.skuItems.filter(item => item.status === selectedSkuStatus).map(item => <div className="dashboard-sku-list-row" key={item.code}><span>{item.code}</span><strong>{item.name}</strong><span>{item.category}</span><span>{item.subcategory}</span></div>)}{dashboardSelfMonitoring.skuItems.every(item => item.status !== selectedSkuStatus) && <p className="dashboard-sku-list-empty">No {selectedSkuStatus} SKUs found for the selected filters and date range.</p>}</div>
             </section>
           </div>}
-        </section>
         <section className="sku-grid">
           <article className="sku-panel top-sku">
             <div className="sku-heading"><div><Trophy size={15}/><h2>TOP 10 SKU</h2></div><button onClick={() => setPage('Reports')}>View All <span>→</span></button></div>
