@@ -157,6 +157,9 @@ declare
   scope_unit_id uuid;
 begin
   if auth.uid() is null then raise exception 'Authentication required'; end if;
+  if not public.has_role_panel_access('Target & Achievement') then
+    raise exception 'Permission denied: Target & Achievement panel access';
+  end if;
   if p_target_month <> date_trunc('month', p_target_month)::date then
     raise exception 'Target Month must be the first day of the month';
   end if;
@@ -251,6 +254,9 @@ declare
   target_row public.monthly_targets%rowtype;
 begin
   if auth.uid() is null then raise exception 'Authentication required'; end if;
+  if not public.has_role_panel_access('Target & Achievement') then
+    raise exception 'Permission denied: Target & Achievement panel access';
+  end if;
   if not public.has_role_permission('Target & Achievement','delete') then
     raise exception 'Permission denied: Target & Achievement / Delete';
   end if;
