@@ -24,7 +24,8 @@ export const emptyExportScope = (): ExportScopeSelection => ({
 });
 
 const text = (value: unknown) => String(value ?? '').trim();
-const matches = (selected: string[], value: unknown) => selected.length === 0 || selected.includes(text(value));
+const normalized = (value: unknown) => text(value).toLocaleUpperCase('en-US');
+const matches = (selected: string[], value: unknown) => selected.length === 0 || selected.some(item => normalized(item) === normalized(value));
 
 export function filterExportRows<T extends ExportScopeRow>(rows: T[], scope: ExportScopeSelection): T[] {
   return rows.filter(row =>
@@ -56,5 +57,14 @@ export function exportSingleSheetXlsx(
 }
 
 export function uniqueScopeOptions<T extends ExportScopeRow>(rows: T[], field: keyof ExportScopeRow): string[] {
-  return [...new Set(rows.map(row => text(row[field])).filter(value => value && value !== '—' && value !== 'Not assigned'))].sort((a, b) => a.localeCompare(b));
+  const byNormalizedValue = new Map<string, string>();
+  for (const row of rows) {
+    const value = text(row[field]);
+    if (!value || value === '—' || normalized(value) === 'NOT ASSIGNED') continue;
+    const key = normalized(value);
+    const displayValue = field === 'region' || field === 'area' ? key : value;
+    const current = byNormalizedValue.get(key);
+    if (!current || displayValue.localeCompare(current) < 0) byNormalizedValue.set(key, displayValue);
+  }
+  return [...byNormalizedValue.values()].sort((a, b) => a.localeCompare(b));
 }
