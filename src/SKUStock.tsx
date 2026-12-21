@@ -6,6 +6,7 @@ import * as XLSX from 'xlsx';
 import ExportScopeFilters from './ExportScopeFilters';
 import { emptyExportScope, exportSingleSheetXlsx, filterExportRows, type ExportScopeSelection } from './domain/exportScope';
 import { loadCentralSkuStockSnapshot, migrateLocalSkuStockToCentral, persistSkuStockStorageValue } from './domain/centralSkuStock';
+import { supabase } from './lib/supabase';
 
 type SKU = { id:string; code:string; name:string; category:string; subcategory?:string; productCode?:string; unit:string; piecesPerCarton?:number; packSize?:string; barcode?:string; customFields?:Record<string,string>; opening:number; stock:number; reorder:number; price:number; dpRate?:number; tpRate?:number; tpRateManual?:boolean; active:boolean };
 type Movement = { id:string; date:string; code:string; name:string; type:'Stock In'|'Stock Out'|'Adjustment'; qty:number; balance:number; note:string };
@@ -47,7 +48,7 @@ export default function SKUStock(){
   const [editingSkuId,setEditingSkuId]=useState<string|null>(null);
   const [movement,setMovement]=useState({code:'',type:'Stock In' as Movement['type'],qty:'',note:''});
   const [error,setError]=useState('');
-  const [dbStocks,setDbStocks]=useState<DBStock[]>(()=>{try{return JSON.parse(localStorage.getItem(DB_STOCK_KEY)||'[]')}catch{return []}});
+  const [dbStocks,setDbStocks]=useState<DBStock[]>(()=>{if(supabase)return [];try{return JSON.parse(localStorage.getItem(DB_STOCK_KEY)||'[]')}catch{return []}});
   const [importRows,setImportRows]=useState<ImportRow[]>([]);
   const [importFile,setImportFile]=useState('');
   const [importError,setImportError]=useState('');
@@ -65,7 +66,7 @@ export default function SKUStock(){
   const persistLocal=(key:string,value:unknown)=>{const serialized=JSON.stringify(value);localStorage.setItem(key,serialized);void persistSkuStockStorageValue(key,serialized).catch(err=>setError(err instanceof Error?err.message:'Unable to save SKU & Stock data to Supabase.'));};
   useEffect(()=>{let alive=true;const load=async()=>{try{let snapshot=await loadCentralSkuStockSnapshot();if(snapshot){await migrateLocalSkuStockToCentral();snapshot=await loadCentralSkuStockSnapshot();}if(!alive||!snapshot)return;if(snapshot.master&&typeof snapshot.master==='object'){const master=snapshot.master as {skus?:SKU[];movements?:Movement[]};if(Array.isArray(master.skus)){const next={skus:master.skus,movements:Array.isArray(master.movements)?master.movements:[]};setData(next);localStorage.setItem(STORAGE_KEY,JSON.stringify(next));}}if(Array.isArray(snapshot.fields)){setMasterFields(snapshot.fields as string[]);localStorage.setItem(SKU_FIELDS_KEY,JSON.stringify(snapshot.fields));}if(Array.isArray(snapshot.dbStocks)){setDbStocks(snapshot.dbStocks as DBStock[]);localStorage.setItem(DB_STOCK_KEY,JSON.stringify(snapshot.dbStocks));}if(Array.isArray(snapshot.importHistory)){setImportHistory(snapshot.importHistory as typeof importHistory);localStorage.setItem(IMPORT_HISTORY_KEY,JSON.stringify(snapshot.importHistory));}if(Array.isArray(snapshot.openingLocks)){setOpeningLocked(snapshot.openingLocks as string[]);localStorage.setItem(OPENING_LOCK_KEY,JSON.stringify(snapshot.openingLocks));}if(Array.isArray(snapshot.transfers)){setTransferHistory(snapshot.transfers as typeof transferHistory);localStorage.setItem(DB_TRANSFER_KEY,JSON.stringify(snapshot.transfers));}}catch(err){if(alive)setError(err instanceof Error?err.message:'Unable to load central SKU & Stock data.');}finally{if(alive)setCentralLoaded(true);}};void load();return()=>{alive=false;};},[]);
   const save=(next:{skus:SKU[];movements:Movement[]})=>{setData(next);persistLocal(STORAGE_KEY,next);};
-  useEffect(()=>{if(!centralLoaded)return;const refreshDbStocks=()=>{try{const value=JSON.parse(localStorage.getItem(DB_STOCK_KEY)||'[]');const entries=JSON.parse(localStorage.getItem('sms-order-ims-entries-v1')||'[]');const reconciled=reconcileDBStock(Array.isArray(value)?value:[],Array.isArray(entries)?entries:[]);setDbStocks(reconciled);persistLocal(DB_STOCK_KEY,reconciled);}catch{setDbStocks([]);}};refreshDbStocks();window.addEventListener('storage',refreshDbStocks);window.addEventListener('focus',refreshDbStocks);return()=>{window.removeEventListener('storage',refreshDbStocks);window.removeEventListener('focus',refreshDbStocks);};},[centralLoaded]);
+  useEffect(()=>{if(!centralLoaded||supabase)return;const refreshDbStocks=()=>{try{const value=JSON.parse(localStorage.getItem(DB_STOCK_KEY)||'[]');const entries=JSON.parse(localStorage.getItem('sms-order-ims-entries-v1')||'[]');const reconciled=reconcileDBStock(Array.isArray(value)?value:[],Array.isArray(entries)?entries:[]);setDbStocks(reconciled);persistLocal(DB_STOCK_KEY,reconciled);}catch{setDbStocks([]);}};refreshDbStocks();window.addEventListener('storage',refreshDbStocks);window.addEventListener('focus',refreshDbStocks);return()=>{window.removeEventListener('storage',refreshDbStocks);window.removeEventListener('focus',refreshDbStocks);};},[centralLoaded]);
   const parseStockFile=async(file:File)=>{
     setImportBusy(true);setImportError('');setImportDone(false);setImportRows([]);setImportFile(file.name);
     try{
