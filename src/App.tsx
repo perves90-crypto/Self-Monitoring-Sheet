@@ -11,6 +11,8 @@ import TradePromotion from './TradePromotion';
 import CentralDailySalesReport from './CentralDailySalesReport';
 import AuditTrail from './AuditTrail';
 import SelfMonitoringAnalysis from './SelfMonitoringAnalysis';
+import ExportScopeFilters from './ExportScopeFilters';
+import { emptyExportScope, filterExportRows, type ExportScopeSelection } from './domain/exportScope';
 import { useDisplayUnit, convertCartons, unitLabel } from './domain/displayUnit';
 import { buildLocalDashboardSnapshot, readLocalOrderImsEntries } from './domain/dashboardLocal';
 import type { LocalOrderImsEntry } from './domain/dashboardLocal';
@@ -404,6 +406,8 @@ export default function App() {
   const [period, setPeriod] = useState(() => new Date().toLocaleDateString('en-US', { month: 'short', year: 'numeric' }));
   const [dashboardRevision, setDashboardRevision] = useState(0);
   const [centralDashboardEntries, setCentralDashboardEntries] = useState<LocalOrderImsEntry[]>([]);
+  const [dashboardDirectory, setDashboardDirectory] = useState<any[]>([]);
+  const [dashboardScope, setDashboardScope] = useState<ExportScopeSelection>(emptyExportScope);
   const [dashboardDataLoading, setDashboardDataLoading] = useState(Boolean(supabase));
   const [dashboardDataError, setDashboardDataError] = useState('');
   const [reportDate, setReportDate] = useState(() => new Date().toLocaleDateString('en-CA'));
@@ -412,8 +416,12 @@ export default function App() {
   const monthEnd = periodMonth + '-' + String(new Date(Number(periodMonth.slice(0,4)),Number(periodMonth.slice(5,7)),0).getDate()).padStart(2,'0');
   const safeReportDate = reportDate < monthStart ? monthStart : reportDate > monthEnd ? monthEnd : reportDate;
   const dashboardEntries = supabase ? centralDashboardEntries : readLocalOrderImsEntries();
-  const dashboardSnapshot = useMemo(() => buildLocalDashboardSnapshot(dashboardEntries, getCentralSkuMaster().filter(s => s.active), periodMonth), [periodMonth, dashboardRevision, centralDashboardEntries]);
-  const dashboardTargetPerformance = useMemo(() => buildMonthlyTargetPerformance(readMonthlyTargets(), dashboardEntries, readWorkCalendarStatuses(), periodMonth, safeReportDate), [periodMonth, safeReportDate, dashboardRevision, centralDashboardEntries]);
+  const dashboardScopedRows = useMemo(() => filterExportRows(dashboardEntries.map(entry => {
+    const member = dashboardDirectory.find((row:any) => String(row.employeeId) === String(entry.employeeId));
+    return { ...entry, zone: member?.zone || '', division: member?.division || '', region: member?.region || '', area: member?.area || '' };
+  }), dashboardScope), [dashboardEntries, dashboardDirectory, dashboardScope]);
+  const dashboardSnapshot = useMemo(() => buildLocalDashboardSnapshot(dashboardScopedRows, getCentralSkuMaster().filter(s => s.active), periodMonth), [periodMonth, dashboardRevision, dashboardScopedRows]);
+  const dashboardTargetPerformance = useMemo(() => buildMonthlyTargetPerformance(readMonthlyTargets(), dashboardScopedRows, readWorkCalendarStatuses(), periodMonth, safeReportDate), [periodMonth, safeReportDate, dashboardRevision, dashboardScopedRows]);
   useEffect(() => {
     const client = supabase;
     if (!client || !authenticated) {
@@ -425,14 +433,17 @@ export default function App() {
       setDashboardDataLoading(true);
       setDashboardDataError('');
       try {
-        const [reportsResult, unitsResult, skusResult] = await Promise.all([
+        const [reportsResult, unitsResult, skusResult, directoryResult] = await Promise.all([
           client.from('sales_entry_reports').select('id,so_unit_id,report_date,status,approved_at,entered_at,sales_entry_lines(sku_id,order_qty,order_value,ims_qty,ims_value)').eq('status','approved').order('report_date',{ascending:true}),
           client.from('org_units').select('id,code,name').eq('unit_type','so').eq('is_active',true),
-          client.from('sku_items').select('id,sku_code')
+          client.from('sku_items').select('id,sku_code'),
+          client.from('team_directory').select('employee_id,full_name,designation,zone,division,region,area').order('employee_id')
         ]);
         if (reportsResult.error) throw reportsResult.error;
         if (unitsResult.error) throw unitsResult.error;
         if (skusResult.error) throw skusResult.error;
+        if (!directoryResult.error) setDashboardDirectory((directoryResult.data || []).map((row:any) => ({ employeeId:String(row.employee_id || ''), employeeName:String(row.full_name || ''), designation:String(row.designation || ''), zone:String(row.zone || '').trim().toUpperCase(), division:String(row.division || '').trim().toUpperCase(), region:String(row.region || '').trim().toUpperCase(), area:String(row.area || '').trim().toUpperCase() })));
+        else setDashboardDirectory([]);
         const unitById = new Map((unitsResult.data || []).map((unit: any) => [unit.id, unit]));
         const skuById = new Map((skusResult.data || []).map((sku: any) => [sku.id, sku.sku_code]));
         const ppcByCode = new Map(getCentralSkuMaster().map(sku => [sku.code, Math.max(0, Number(sku.piecesPerCarton) || 0)]));
@@ -614,6 +625,7 @@ export default function App() {
         </ul></section>
         <p className="permission-security-note">Permission settings are centrally stored. Action-level enforcement across every module and server-side data operation is a separate security phase; this screen alone is not a security boundary.</p>
       </main> : page === 'Audit Trail' ? (isAdminRole ? <AuditTrail /> : <main className="dashboard-content"><section className="empty-state">Administrator access is required to view Audit Trail.</section></main>) : isDashboard ? <main className="dashboard-content">
+        <ExportScopeFilters rows={dashboardScopedRows} optionRows={dashboardDirectory} value={dashboardScope} onChange={setDashboardScope} />
         <section className="overview-section">
           <div className="section-heading">
             <div className="section-title"><CalendarDays size={16}/><h2>Monthly Overview</h2></div>
