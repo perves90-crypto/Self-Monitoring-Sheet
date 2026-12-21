@@ -4,7 +4,8 @@ export type MonitoringTarget = { soId?: string; skuCode: string; targetCartons: 
 export type MonitoringEntry = { date: string; employeeId: string; status: string; ims?: { skuCode: string; cartons?: number; pieces?: number }[] };
 export type MonitoringCounts = { RED: number; ORANGE: number; GREEN: number; TOTAL: number };
 export type MonitoringGroup = { name: string; status: MonitoringStatus; totalSku: number; targetCartons: number; achievedCartons: number };
-export type SelfMonitoringStatusSnapshot = { sku: MonitoringCounts; category: MonitoringCounts; subcategory: MonitoringCounts; categoryGroups: MonitoringGroup[]; subcategoryGroups: MonitoringGroup[]; timePassPct: number | null };
+export type SelfMonitoringSkuItem = { code: string; name: string; category: string; subcategory: string; status: MonitoringStatus; targetCartons: number; achievedCartons: number };
+export type SelfMonitoringStatusSnapshot = { sku: MonitoringCounts; category: MonitoringCounts; subcategory: MonitoringCounts; categoryGroups: MonitoringGroup[]; subcategoryGroups: MonitoringGroup[]; skuItems: SelfMonitoringSkuItem[]; timePassPct: number | null };
 const emptyCounts = (): MonitoringCounts => ({ RED: 0, ORANGE: 0, GREEN: 0, TOTAL: 0 });
 const statusFor = (achievement: number | null, timePass: number | null): MonitoringStatus =>
   achievement === null || timePass === null ? 'RED' : achievement === timePass ? 'GREEN' : achievement > timePass ? 'ORANGE' : 'RED';
@@ -78,6 +79,8 @@ export function buildSelfMonitoringStatusSnapshot(input: {
     sku: countRows(skuRows.map(row => row.status)),
     category: countRows(categoryGroups.map(row => row.status)),
     subcategory: countRows(subcategoryGroups.map(row => row.status)),
-    categoryGroups, subcategoryGroups, timePassPct,
+    categoryGroups, subcategoryGroups,
+    skuItems: skuRows.map(row => ({ code: row.sku.code, name: row.sku.name, category: (row.sku.category || '').trim() || 'Uncategorized', subcategory: (row.sku.subcategory || '').trim() || 'Uncategorized', status: row.status, targetCartons: row.target, achievedCartons: row.achieved })).sort((a, b) => a.name.localeCompare(b.name)),
+    timePassPct,
   };
 }
