@@ -35,7 +35,7 @@ begin
     select 1 from jsonb_array_elements(p_source_stock) row_data
     where upper(btrim(coalesce(row_data->>'dbCode',''))) <> from_code
        or nullif(btrim(coalesce(row_data->>'skuCode','')), '') is null
-       or coalesce((row_data->>'quantity')::numeric, -1) < 0
+       or nullif(btrim(coalesce(row_data->>'quantity','')), '') is null
   ) or exists (
     select 1 from jsonb_array_elements(p_destination_stock) row_data
     where upper(btrim(coalesce(row_data->>'dbCode',''))) <> to_code
