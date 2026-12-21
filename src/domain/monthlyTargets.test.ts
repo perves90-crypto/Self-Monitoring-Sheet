@@ -42,10 +42,10 @@ describe('monthly target dashboard calculations',()=>{
     delete calendar['2026-12-31'];
     const result=buildMonthlyTargetPerformance([target('SO1','A',100)],[],calendar,'2026-12','2026-12-18');
     expect(result.calendarComplete).toBe(true);
-    expect(result.totalWorkingDays).toBe(37);
+    expect(result.totalWorkingDays).toBe(36);
     expect(result.elapsedWorkingDays).toBe(24);
-    expect(result.remainingWorkingDays).toBe(13);
-    expect(result.adt).toBeCloseTo(100/37);
+    expect(result.remainingWorkingDays).toBe(12);
+    expect(result.adt).toBeCloseTo(100/36);
     expect(result.ads).toBe(0);
     expect(result.rdt).toBe(9);
   });
