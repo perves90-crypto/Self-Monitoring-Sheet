@@ -1,17 +1,27 @@
-import { Printer } from 'lucide-react';
+import { useState } from 'react';
+import { Download, FileOutput, Printer, ChevronDown } from 'lucide-react';
 
 type Props = { onExcel: () => void; onPdf: () => void; onPrint?: () => void; className?: string };
 
 export default function ReportExportActions({ onExcel, onPdf, onPrint, className = '' }: Props) {
+  const [openMenu, setOpenMenu] = useState<'download' | 'export' | null>(null);
   const printReport = onPrint ?? (() => window.print());
+  const run = (action: () => void) => { action(); setOpenMenu(null); };
   return <div className={'report-export-actions ' + className} role="group" aria-label="Report export actions">
-    <button type="button" onClick={onExcel} title="Download Excel File" aria-label="Download Excel File">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3.5h11.5L20 8v12.5H4z" fill="#217346"/><path d="M15.5 3.5V8H20" fill="#33A852"/><path d="M2 7h11v13H2z" fill="#185C37"/><path d="m4.7 10 1.8 2.6L8.3 10h1.8l-2.7 3.8 2.7 3.8H8.2l-1.7-2.5-1.7 2.5H3l2.7-3.8L3 10z" fill="#fff"/></svg>
-    </button>
-    <button type="button" onClick={onPdf} title="Download PDF File" aria-label="Download PDF File">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 2.5h10l4 4v15H5z" fill="#fff" stroke="#dc4545" strokeWidth="1.5"/><path d="M15 2.5v4h4" fill="#fee2e2" stroke="#dc4545" strokeWidth="1.2"/><path d="M7 12h10v5H7z" fill="#dc4545"/><text x="12" y="15.7" textAnchor="middle" fontSize="4.2" fontWeight="800" fill="#fff">PDF</text><path d="M8 9h7" stroke="#dc4545" strokeWidth="1"/></svg>
-    </button>
-    <button type="button" onClick={printReport} title="Print Report" aria-label="Print Report"><Printer size={17} strokeWidth={2.2}/></button>
-    <style>{`.report-export-actions{display:inline-flex;align-items:center;gap:5px}.report-export-actions button{width:25px;height:25px;display:inline-flex;align-items:center;justify-content:center;padding:3px;border:1px solid #d7dee8;border-radius:4px;background:#fff;color:#2563eb;cursor:pointer}.report-export-actions button:hover{background:#f1f5f9;border-color:#94a3b8}.report-export-actions svg{width:18px;height:18px;display:block}@media print{.report-export-actions{display:none!important}}`}</style>
+    <div className="report-export-menu">
+      <button type="button" className="report-export-icon" onClick={() => setOpenMenu(openMenu === 'download' ? null : 'download')} aria-expanded={openMenu === 'download'} title="Download" aria-label="Download"><Download size={16}/><ChevronDown size={9}/></button>
+      {openMenu === 'download' && <div className="report-export-popover" role="menu">
+        <button type="button" role="menuitem" onClick={() => run(onExcel)}>Excel File</button>
+        <button type="button" role="menuitem" onClick={() => run(onPdf)}>PDF File</button>
+      </div>}
+    </div>
+    <div className="report-export-menu">
+      <button type="button" className="report-export-icon" onClick={() => setOpenMenu(openMenu === 'export' ? null : 'export')} aria-expanded={openMenu === 'export'} title="Export" aria-label="Export"><FileOutput size={16}/><ChevronDown size={9}/></button>
+      {openMenu === 'export' && <div className="report-export-popover" role="menu">
+        <button type="button" role="menuitem" onClick={() => run(onExcel)}>Download Excel File</button>
+      </div>}
+    </div>
+    <button type="button" className="report-export-icon" onClick={printReport} title="Print" aria-label="Print"><Printer size={16}/></button>
+    <style>{'.report-export-actions{display:inline-flex;align-items:center;gap:5px}.report-export-menu{position:relative}.report-export-icon{height:25px;min-width:25px;display:inline-flex;align-items:center;justify-content:center;gap:1px;padding:3px;border:1px solid #d7dee8;border-radius:4px;background:#fff;color:#2563eb;cursor:pointer}.report-export-icon:hover{background:#f1f5f9;border-color:#94a3b8}.report-export-popover{position:absolute;z-index:30;right:0;top:calc(100% + 4px);min-width:142px;padding:3px;background:#fff;border:1px solid #cbd5e1;border-radius:5px;box-shadow:0 5px 16px #0f172a20;display:grid;gap:2px}.report-export-popover button{border:0;background:#fff;color:#17212b;text-align:left;font-size:9px;padding:7px 8px;border-radius:3px;white-space:nowrap;cursor:pointer}.report-export-popover button:hover{background:#f1f5f9}@media print{.report-export-actions{display:none!important}}'}</style>
   </div>;
 }
