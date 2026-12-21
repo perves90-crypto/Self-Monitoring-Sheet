@@ -75,12 +75,29 @@ export default function SelfMonitoringAnalysis() {
   });
 
   const cycle = useMemo(() => getReportingCycle(month), [month]);
-  const monthStart = cycle.startDate;
-  const monthEnd = cycle.endDate;
-  const safeDate = reportDate < monthStart ? monthStart : reportDate > monthEnd ? monthEnd : reportDate;
-  const days = useMemo(() => dateRange(cycle.startDate, cycle.endDate).map(date => ({
+  const cycleDays = useMemo(() => dateRange(cycle.startDate, cycle.endDate).map(date => ({
     date, off: calendar[date] === 'off', working: calendar[date] === 'working'
   })), [cycle.startDate, cycle.endDate, calendar]);
+  const workingDateBounds = useMemo(() => {
+    const workingDates = cycleDays.filter(day => day.working);
+    return {
+      start: workingDates[0]?.date || cycle.startDate,
+      end: workingDates[workingDates.length - 1]?.date || cycle.endDate,
+      hasWorkingDays: workingDates.length > 0,
+    };
+  }, [cycleDays, cycle.startDate, cycle.endDate]);
+  const monthStart = workingDateBounds.start;
+  const monthEnd = workingDateBounds.end;
+  const safeDate = reportDate < monthStart ? monthStart : reportDate > monthEnd ? monthEnd : reportDate;
+  const days = useMemo(() => {
+    const first = cycleDays.findIndex(day => day.working);
+    let last = -1;
+    for (let index = cycleDays.length - 1; index >= 0; index--) {
+      if (cycleDays[index].working) { last = index; break; }
+    }
+    if (first < 0 || last < 0) return cycleDays;
+    return cycleDays.slice(first, last + 1);
+  }, [cycleDays]);
   const currentDayIndex = days.findIndex(day => day.date === safeDate);
 
   const refresh = () => {
@@ -169,7 +186,7 @@ export default function SelfMonitoringAnalysis() {
     return { sku, targetQty, adt, values, current };
   });
 
-  const calendarComplete = days.every(d => d.working || d.off);
+  const calendarComplete = cycleDays.every(d => d.working || d.off);
   const totalWorking = days.filter(d => d.working).length;
   const elapsedWorking = days.filter(d => d.working && d.date <= safeDate).length;
   const remainingWorking = days.filter(d => d.working && d.date > safeDate).length;
@@ -287,7 +304,7 @@ export default function SelfMonitoringAnalysis() {
     <section className="sma-toolbar">
       <div><div className="sma-eyebrow"><CalendarDays size={12}/> SKU-WISE DAILY TRACKER · 60 SKU</div><h2>Self Monitoring Analysis</h2><p>Daily and cumulative SKU performance against monthly target.</p></div>
       <div className="sma-actions">
-        <label>Month <input type="month" value={month} onChange={e => { const nextMonth=e.target.value; setMonth(nextMonth); setReportDate(getReportingCycle(nextMonth).startDate); setSelectedOwner(''); }}/></label>
+        <label>Month <input type="month" value={month} onChange={e => { const nextMonth=e.target.value; setMonth(nextMonth); const nextCycle = getReportingCycle(nextMonth); const nextFirstWorking = dateRange(nextCycle.startDate, nextCycle.endDate).find(date => calendar[date] === 'working'); setReportDate(nextFirstWorking || nextCycle.startDate); setSelectedOwner(''); }}/></label>
         <label>Report Date <input type="date" min={monthStart} max={monthEnd} value={safeDate} onChange={e => setReportDate(e.target.value)}/></label>
         <label>Level <select value={level} onChange={e => { setLevel(e.target.value as Level); setSelectedOwner(''); }}>{(['SO', 'ASM', 'RSM', 'Zone Manager', 'National'] as Level[]).map(x => <option key={x}>{x}</option>)}</select></label>
         <label>{level === 'National' ? 'Scope' : level + ' Name'} <select value={activeOwner} onChange={e => setSelectedOwner(e.target.value)}>{levelOptions.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
