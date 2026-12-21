@@ -160,7 +160,10 @@ begin
   if p_target_month <> date_trunc('month', p_target_month)::date then
     raise exception 'Target Month must be the first day of the month';
   end if;
-  if jsonb_typeof(p_lines) is distinct from 'array' or jsonb_array_length(p_lines) = 0 then
+  if jsonb_typeof(p_lines) is distinct from 'array' then
+    raise exception 'SKU targets must be a JSON array';
+  end if;
+  if jsonb_array_length(p_lines) = 0 then
     raise exception 'At least one SKU target is required';
   end if;
 
