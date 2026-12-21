@@ -35,6 +35,34 @@ export interface MonthlyTargetPerformance {
 export const MONTHLY_TARGET_STORAGE_KEY = 'sms-monthly-targets-v1';
 export const WORK_CALENDAR_STORAGE_KEY = 'sms-work-calendar-v1';
 
+export interface TargetKpiInput {
+  target: number;
+  achieved: number;
+  totalWorkingDays: number;
+  elapsedWorkingDays: number;
+  remainingWorkingDays: number;
+}
+
+export interface TargetKpis {
+  adt: number | null;
+  ads: number | null;
+  rdt: number | null;
+}
+
+/** Calculate the dashboard KPIs from the currently filtered totals and calendar counts. */
+export function calculateTargetKpis(input: TargetKpiInput): TargetKpis {
+  const values = [input.target, input.achieved, input.totalWorkingDays, input.elapsedWorkingDays, input.remainingWorkingDays];
+  if (values.some(value => !Number.isFinite(value) || value < 0)) {
+    throw new Error('Target KPI inputs must be finite non-negative numbers');
+  }
+  const balance = Math.max(input.target - input.achieved, 0);
+  return {
+    adt: input.totalWorkingDays > 0 ? input.target / input.totalWorkingDays : null,
+    ads: input.elapsedWorkingDays > 0 ? input.achieved / input.elapsedWorkingDays : null,
+    rdt: input.remainingWorkingDays > 0 ? Math.ceil(balance / input.remainingWorkingDays) : null,
+  };
+}
+
 export function readMonthlyTargets(): MonthlyTargetRow[] {
   try {
     const parsed = JSON.parse(localStorage.getItem(MONTHLY_TARGET_STORAGE_KEY) || '[]');
