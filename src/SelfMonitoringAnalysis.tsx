@@ -65,7 +65,7 @@ export default function SelfMonitoringAnalysis() {
   const [team, setTeam] = useState<TeamMember[]>(readTeam);
   const [downloadOpen, setDownloadOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
-  const [scope,setScope]=useState<ExportScopeSelection>(emptyExportScope);
+  const [scope,setScope]=useState<ExportScopeSelection>(emptyExportScope); const [reportReady,setReportReady]=useState(false); const [reportLoading,setReportLoading]=useState(false); const showReport=()=>{setReportLoading(true);setReportReady(false);window.setTimeout(()=>{setReportReady(true);setReportLoading(false)},250)};
   const [sheetView, setSheetView] = useState<'REGISTER' | 'SUB CATEGORY' | 'CATEGORY'>('REGISTER');
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => new Set());
   const toggleGroup = (name: string) => setExpandedGroups(current => {
@@ -295,10 +295,10 @@ export default function SelfMonitoringAnalysis() {
     <section className="sma-toolbar">
       <div><div className="sma-eyebrow"><CalendarDays size={12}/> SKU-WISE DAILY TRACKER · 60 SKU</div><h2>Self Monitoring Analysis</h2><p>Daily and cumulative SKU performance against monthly target.</p></div>
       <div className="sma-actions">
-        <label>Month <input type="month" value={month} onChange={e => { const nextMonth=e.target.value; setMonth(nextMonth); const nextCycle = getReportingCycle(nextMonth); const nextBounds = getWorkingDateBounds(nextCycle.startDate, nextCycle.endDate, calendar); setReportDate(nextBounds.startDate); setSelectedOwner(''); }}/></label>
-        <label>Report Date <input type="date" min={monthStart} max={monthEnd} value={safeDate} onChange={e => setReportDate(e.target.value)}/></label>
-        <label>Level <select value={level} onChange={e => { setLevel(e.target.value as Level); setSelectedOwner(''); }}>{(['SO', 'ASM', 'RSM', 'Zone Manager', 'National'] as Level[]).map(x => <option key={x}>{x}</option>)}</select></label>
-        <label>{level === 'National' ? 'Scope' : level + ' Name'} <select value={activeOwner} onChange={e => setSelectedOwner(e.target.value)}>{levelOptions.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+        <label>Month <input type="month" value={month} onChange={e => { const nextMonth=e.target.value; setMonth(nextMonth); setReportReady(false); const nextCycle = getReportingCycle(nextMonth); const nextBounds = getWorkingDateBounds(nextCycle.startDate, nextCycle.endDate, calendar); setReportDate(nextBounds.startDate); setSelectedOwner(''); }}/></label>
+        <label>Report Date <input type="date" min={monthStart} max={monthEnd} value={safeDate} onChange={e => { setReportDate(e.target.value); setReportReady(false); }}/></label>
+        <label>Level <select value={level} onChange={e => { setLevel(e.target.value as Level); setSelectedOwner(''); setReportReady(false); }}>{(['SO', 'ASM', 'RSM', 'Zone Manager', 'National'] as Level[]).map(x => <option key={x}>{x}</option>)}</select></label>
+        <label>{level === 'National' ? 'Scope' : level + ' Name'} <select value={activeOwner} onChange={e => { setSelectedOwner(e.target.value); setReportReady(false); }}>{levelOptions.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
 
         <div className="sma-menu"><button onClick={() => {setDownloadOpen(v => !v);setExportOpen(false)}}><Download size={11}/> Download</button>{downloadOpen && <div><button onClick={exportExcel}><FileSpreadsheet size={11}/> Excel File (.xlsx)</button><button onClick={() => {window.print();setDownloadOpen(false)}}><FileText size={11}/> PDF File</button></div>}</div>
         <div className="sma-menu"><button className="outline" onClick={() => {setExportOpen(v => !v);setDownloadOpen(false)}}>Export ▾</button>{exportOpen && <div><button onClick={exportExcel}><FileSpreadsheet size={11}/> Download Excel File (.xlsx)</button></div>}</div>
@@ -306,27 +306,28 @@ export default function SelfMonitoringAnalysis() {
       </div>
     </section>
 
-    <ExportScopeFilters rows={[...team.map(member=>({region:member.region,area:member.area,employeeId:member.employeeId})),...skus.map(sku=>({category:sku.category,subcategory:sku.subcategory,skuCode:sku.code}))] as any[]} value={scope} onChange={setScope} />
-    <section className="sma-summary">
+    <ExportScopeFilters rows={[...team.map(member=>({region:member.region,area:member.area,employeeId:member.employeeId})),...skus.map(sku=>({category:sku.category,subcategory:sku.subcategory,skuCode:sku.code}))] as any[]} value={scope} onChange={next=>{setScope(next);setReportReady(false)}} onShow={showReport} loading={reportLoading} />
+    {!reportReady && <div className="sma-report-placeholder" style={{padding:"7px 9px",fontSize:8,color:"#64748b",textAlign:"center"}}>{reportLoading ? "LOADING..." : "Select filters and click SHOW REPORT."}</div>}
+    <section className="sma-summary" style={{display:reportReady?"":"none"}}>
       <div><span>REPORT MONTH</span><strong>{month}</strong></div><div><span>REPORT DATE</span><strong>{safeDate}</strong></div>
       <div><span>SELECTED LEVEL</span><strong>{level}</strong></div><div><span>SELECTED NAME</span><strong>{ownerName}</strong></div>
       <div><span>TOTAL WORKING DAYS</span><strong>{calendarComplete ? totalWorking : '—'}</strong></div><div><span>ELAPSED WORKING DAYS</span><strong>{calendarComplete ? elapsedWorking : '—'}</strong></div>
       <div><span>REMAINING DAYS</span><strong>{calendarComplete ? remainingWorking : '—'}</strong></div><div><span>SELECTED UNIT</span><strong>{selectedUnit}</strong></div>
     </section>
 
-    <section className="sma-kpis">
+    <section className="sma-kpis" style={{display:reportReady?"":"none"}}>
       <article><span>TILL TOTAL ACH</span><strong>{fmt(totalSales)} {displayUnitLabel}</strong></article><article><span>ACHIEVEMENT %</span><strong>{pct(achievement)}</strong></article>
       <article><span>VARIANCE VS TIME %</span><strong>{pct(variance)}</strong></article><article><span>LANDING ACH %</span><strong>{calendarComplete ? pct(landingRate) : '—'}</strong></article>
       <article><span>REMAINING TARGET</span><strong>{fmt(Math.max(totalTarget - totalSales, 0))} {displayUnitLabel}</strong></article>
     </section>
 
-    <section className="sma-assessment-summary" aria-label="Assessment summary">
+    <section className="sma-assessment-summary" style={{display:reportReady?"":"none"}} aria-label="Assessment summary">
       <div className="sma-assessment-heading"><strong>{sheetView === 'REGISTER' ? 'SKU ASSESSMENT SUMMARY' : sheetView === 'SUB CATEGORY' ? 'SUB CATEGORY ASSESSMENT SUMMARY' : 'CATEGORY ASSESSMENT SUMMARY'}</strong><span>Time Pass: {pct(timePassRate)}</span></div>
       {sheetView === 'REGISTER' ? <div className="sma-assessment-counts"><div className="sma-assessment-green"><strong>{greenSkuCount}</strong><span>GREEN SKU</span></div><div className="sma-assessment-orange"><strong>{orangeSkuCount}</strong><span>ORANGE SKU</span></div><div className="sma-assessment-red"><strong>{redSkuCount}</strong><span>RED SKU</span></div><div className="sma-assessment-total"><strong>{assessedAnalysis.length}</strong><span>TOTAL SKU</span></div></div> : <div className="sma-assessment-counts"><div className="sma-assessment-green"><strong>{(sheetView === 'SUB CATEGORY' ? subCategoryAssessmentCounts : categoryAssessmentCounts).GREEN}</strong><span>GREEN {sheetView === 'SUB CATEGORY' ? 'SUB CATEGORY' : 'CATEGORY'}</span></div><div className="sma-assessment-orange"><strong>{(sheetView === 'SUB CATEGORY' ? subCategoryAssessmentCounts : categoryAssessmentCounts).ORANGE}</strong><span>ORANGE {sheetView === 'SUB CATEGORY' ? 'SUB CATEGORY' : 'CATEGORY'}</span></div><div className="sma-assessment-red"><strong>{(sheetView === 'SUB CATEGORY' ? subCategoryAssessmentCounts : categoryAssessmentCounts).RED}</strong><span>RED {sheetView === 'SUB CATEGORY' ? 'SUB CATEGORY' : 'CATEGORY'}</span></div></div>}
     </section>
 
-    <nav className="sma-sheet-tabs" aria-label="SKU analysis sheets" style={{display:'flex',gap:5,overflowX:'auto',padding:'7px 8px 0',borderBottom:'1px solid #d7dee8'}}>{(['REGISTER','SUB CATEGORY','CATEGORY'] as const).map(tab => <button key={tab} type="button" onClick={() => setSheetView(tab)} aria-pressed={sheetView===tab} style={{whiteSpace:'nowrap',fontSize:10,fontWeight:700,padding:'7px 12px',border:'1px solid '+(sheetView===tab?'#2563eb':'#cbd5e1'),borderBottom:sheetView===tab?'2px solid #2563eb':'1px solid #cbd5e1',borderRadius:'6px 6px 0 0',background:sheetView===tab?'linear-gradient(180deg,#eff6ff,#dbeafe)':'#f8fafc',color:sheetView===tab?'#1d4ed8':'#475569',boxShadow:sheetView===tab?'0 2px 4px rgba(37,99,235,.16)':'none'}}>{tab==='REGISTER'?'SKU-WISE DAILY ANALYSIS · 60 SKU REGISTER':tab}</button>)}</nav>
-    <section className="sma-table-panel">
+    <nav className="sma-sheet-tabs" style={{display:reportReady?"":"none"}} aria-label="SKU analysis sheets" style={{display:'flex',gap:5,overflowX:'auto',padding:'7px 8px 0',borderBottom:'1px solid #d7dee8'}}>{(['REGISTER','SUB CATEGORY','CATEGORY'] as const).map(tab => <button key={tab} type="button" onClick={() => setSheetView(tab)} aria-pressed={sheetView===tab} style={{whiteSpace:'nowrap',fontSize:10,fontWeight:700,padding:'7px 12px',border:'1px solid '+(sheetView===tab?'#2563eb':'#cbd5e1'),borderBottom:sheetView===tab?'2px solid #2563eb':'1px solid #cbd5e1',borderRadius:'6px 6px 0 0',background:sheetView===tab?'linear-gradient(180deg,#eff6ff,#dbeafe)':'#f8fafc',color:sheetView===tab?'#1d4ed8':'#475569',boxShadow:sheetView===tab?'0 2px 4px rgba(37,99,235,.16)':'none'}}>{tab==='REGISTER'?'SKU-WISE DAILY ANALYSIS · 60 SKU REGISTER':tab}</button>)}</nav>
+    <section className="sma-table-panel" style={{display:reportReady?"":"none"}}>
       <header><strong>{sheetView==='REGISTER'?'SKU-WISE DAILY ANALYSIS · 60 SKU REGISTER':sheetView==='SUB CATEGORY'?'SUB CATEGORY SUMMARY':'CATEGORY SUMMARY'}</strong><span>{sheetView==='REGISTER' ? displayAnalysis.length + ' SKU · ' + days.length + ' days · ' + safeDate : groupSkuSummary.length + ' groups · ' + assessedAnalysis.length + ' total SKU · ' + days.length + ' days · ' + safeDate}</span></header>
       <div className="sma-table-scroll">
         {sheetView === 'REGISTER' ? <table className="sma-table">
