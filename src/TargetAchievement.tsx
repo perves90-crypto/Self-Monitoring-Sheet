@@ -167,7 +167,7 @@ export default function TargetAchievement({canView=true,permissions={}}:Props){
         <label>Report Date <input type="date" min={cycleStart} max={cycleEnd} value={safeReportDate} onChange={e=>{setReportDate(e.target.value);setReportReady(false)}}/></label>
         {canDownload&&<div className="mt-menu-wrap"><button className="mt-tool-btn" onClick={()=>{setDownloadOpen(v=>!v);setExportOpen(false)}}><Download size={12}/> Download</button>{downloadOpen&&<div className="mt-menu">{canExport&&<button onClick={exportCsv}><FileSpreadsheet size={12}/> Excel File</button>}<button onClick={()=>{window.print();setDownloadOpen(false)}}><FileText size={12}/> PDF File</button></div>}</div>}
         {canExport&&<div className="mt-menu-wrap"><button className="mt-tool-btn outline" onClick={()=>{setExportOpen(v=>!v);setDownloadOpen(false)}}>Export ▾</button>{exportOpen&&<div className="mt-menu"><button onClick={exportCsv}><FileSpreadsheet size={12}/> Download Excel File</button></div>}</div>}
-        {(canCreate||canEdit)&&<button className="mt-add-btn" onClick={openNew}><Plus size={12}/> Add Target</button>}
+        {canCreate&&<button className="mt-add-btn" onClick={openNew}><Plus size={12}/> Add Target</button>}
       </div>
     </section>
     <ExportScopeFilters rows={targets as any[]} value={scope} onChange={next=>{setScope(next);setReportReady(false)}} onShow={showReport} loading={reportLoading} />
