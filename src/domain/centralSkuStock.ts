@@ -133,7 +133,13 @@ const PENDING_SYNC_KEY = 'sms-sku-stock-pending-sync-v1';
 type PendingSync = Record<string, string>;
 
 function readPendingSync(): PendingSync {
-  return parse<PendingSync>(localStorage.getItem(PENDING_SYNC_KEY), {});
+  const value = parse<unknown>(localStorage.getItem(PENDING_SYNC_KEY), {});
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  return Object.fromEntries(
+    Object.entries(value).filter((entry): entry is [string, string] =>
+      typeof entry[0] === 'string' && typeof entry[1] === 'string'
+    )
+  );
 }
 
 function savePendingSync(pending: PendingSync) {
