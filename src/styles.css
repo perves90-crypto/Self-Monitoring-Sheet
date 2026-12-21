@@ -1105,3 +1105,61 @@
   .team-head>.team-row-actions{width:100%;display:flex;flex-wrap:wrap;gap:6px}
   .team-head>.team-row-actions button{flex:1 1 105px;min-width:0;min-height:32px;justify-content:center;white-space:nowrap}
 }
+
+/* Final unified report-filter layout */
+.export-scope-filters .reports-filters,
+.export-scope-filters .dashboard-report-date-filters,
+.export-scope-filters .mt-toolbar-actions,
+.export-scope-filters .sma-actions {
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr)!important;
+  gap:5px!important;
+  width:100%;
+  margin:0 0 5px!important;
+}
+.export-scope-filters .reports-filters label,
+.export-scope-filters .dashboard-report-date-filters label,
+.export-scope-filters .mt-toolbar-actions label,
+.export-scope-filters .sma-actions label,
+.audit-filter-field {
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr);
+  gap:2px!important;
+  min-width:0;
+  color:#475569;
+  font-size:7px!important;
+  line-height:1.15;
+  font-weight:700;
+}
+.export-scope-filters .reports-filters input,
+.export-scope-filters .reports-filters select,
+.export-scope-filters .dashboard-report-date-filters input,
+.export-scope-filters .mt-toolbar-actions input,
+.export-scope-filters .mt-toolbar-actions select,
+.export-scope-filters .sma-actions input,
+.export-scope-filters .sma-actions select,
+.audit-filter-field select,
+.audit-filter-field .audit-search {
+  width:100%;
+  min-width:0;
+  height:24px;
+  box-sizing:border-box;
+  border:1px solid #cbd5e1;
+  border-radius:4px;
+  background:#fff;
+  color:#17212b;
+  padding:3px 6px;
+  font-size:8px!important;
+}
+.export-scope-filters .reports-filters label>span{display:block!important}
+.export-scope-filters .reports-filters label>span svg{display:none}
+.export-scope-filters .dashboard-report-date-filters{margin-bottom:5px}
+.export-scope-filters .mt-toolbar-actions{justify-content:stretch!important;align-items:stretch!important}
+.export-scope-filters .audit-filter-controls{display:grid;grid-template-columns:1fr;gap:5px;padding:7px 9px}
+.audit-filter-field .audit-search{display:flex;align-items:center;gap:5px;padding:0 6px}
+.audit-filter-field .audit-search input{border:0;outline:0;width:100%;min-width:0;font-size:8px}
+.audit-filter-controls .audit-clear{justify-self:end}
+@media(max-width:520px){
+ .export-scope-filters .export-scope-grid{grid-template-columns:1fr!important}
+ .export-scope-filters .dashboard-report-date-filters{grid-template-columns:1fr!important}
+}
