@@ -58,8 +58,8 @@ export default function ExportScopeFilters({ rows, value, onChange, className = 
     onChange({ ...value, ...cleared, [key]: next });
   };
   const clearAll = () => onChange({ zones: [], divisions: [], regions: [], areas: [], employees: [], categories: [], subcategories: [], skus: [] });
-  return <section className={'export-scope-filters ' + className} aria-label="Export scope filters">
-    <div className="export-scope-heading"><strong>REPORT SCOPE FILTERS</strong><button type="button" onClick={clearAll}>Clear All</button></div>
+  return <section className={'export-scope-filters ' + className} aria-label="Hierarchy and data filters">
+    <div className="export-scope-heading"><strong>HIERARCHY &amp; DATA FILTERS</strong><button type="button" onClick={clearAll}>Clear All</button></div>
     <div className="export-scope-grid">
       {fields.map(field => <details className="export-scope-field" key={field.key}>
         <summary>{field.label}<span>{value[field.key].length ? value[field.key].length + ' selected' : 'All'}</span></summary>
