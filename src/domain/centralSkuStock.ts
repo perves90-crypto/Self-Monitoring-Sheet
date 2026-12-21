@@ -89,19 +89,23 @@ export async function persistSkuStockStorageValue(storageKey: string, serialized
       }
       break;
     }
-    case SKU_STOCK_STORAGE_KEYS.importHistory:
-      await upsertDocument('import_history', 'history', '', value);
+    case SKU_STOCK_STORAGE_KEYS.importHistory: {
+      const history = Array.isArray(value) ? value as Array<Record<string, unknown>> : [];
+      const byDb = new Map<string, Array<Record<string, unknown>>>();
+      for (const item of history) {
+        const dbCodes = Array.isArray(item.dbCodes) ? item.dbCodes.map(code => String(code).trim().toUpperCase()).filter(Boolean) : [];
+        for (const dbCode of dbCodes) byDb.set(dbCode, [...(byDb.get(dbCode) || []), item]);
+      }
+      for (const [dbCode, rows] of byDb) {
+        await upsertDocument('import_history', 'history', dbCode, rows);
+      }
       break;
+    }
     case SKU_STOCK_STORAGE_KEYS.transfers: {
       const transfers = Array.isArray(value) ? value as Array<Record<string, unknown>> : [];
       for (const transfer of transfers) {
-        const id = String(transfer.id || '');
-        for (const rawCode of [transfer.fromDb, transfer.toDb]) {
-          const dbCode = String(rawCode || '').trim().toUpperCase();
-          const key = id + ':' + dbCode;
-          if (!id || !dbCode) continue;
-          await upsertDocument('transfer_history', key, dbCode, [transfer]);
-        }
+        const { error } = await supabase.rpc('sku_stock_save_transfer', { p_transfer: transfer });
+        if (error) throw error;
       }
       break;
     }
@@ -119,7 +123,13 @@ export async function loadCentralSkuStockSnapshot() {
   const master = docs.find(doc => doc.document_type === 'sku_master');
   const fields = docs.find(doc => doc.document_type === 'sku_fields');
   const dbStocks = docs.filter(doc => doc.document_type === 'db_stock').flatMap(doc => Array.isArray(doc.payload) ? doc.payload : []);
-  const importHistory = docs.find(doc => doc.document_type === 'import_history');
+  const importHistoryMap = new Map<string, Record<string, unknown>>();
+  for (const doc of docs.filter(doc => doc.document_type === 'import_history')) {
+    for (const item of Array.isArray(doc.payload) ? doc.payload as Array<Record<string, unknown>> : []) {
+      const id = String(item.id || '');
+      if (id && !importHistoryMap.has(id)) importHistoryMap.set(id, item);
+    }
+  }
   const openingLocks = docs.filter(doc => doc.document_type === 'opening_lock' && doc.payload === true).map(doc => doc.scope_db_code);
   const transfers = new Map<string, unknown>();
   for (const doc of docs.filter(doc => doc.document_type === 'transfer_history')) {
@@ -132,7 +142,7 @@ export async function loadCentralSkuStockSnapshot() {
     master: master?.payload,
     fields: fields?.payload,
     dbStocks,
-    importHistory: importHistory?.payload,
+    importHistory: Array.from(importHistoryMap.values()),
     openingLocks,
     transfers: Array.from(transfers.values()),
   };
@@ -201,7 +211,8 @@ export async function migrateLocalSkuStockToCentral() {
   const importMap = new Map<string, Record<string, unknown>>();
   for (const item of [...(Array.isArray(snapshot?.importHistory) ? snapshot.importHistory as Array<Record<string, unknown>> : []), ...localImports]) {
     const id = String(item.id || '');
-    if (id && !importMap.has(id)) importMap.set(id, item);
+    const dbCodes = Array.isArray(item.dbCodes) ? item.dbCodes : [];
+    if (id && dbCodes.length && !importMap.has(id)) importMap.set(id, item);
   }
   const mergedImports = Array.from(importMap.values());
   if (mergedImports.length && JSON.stringify(mergedImports) !== JSON.stringify(snapshot?.importHistory || [])) {
