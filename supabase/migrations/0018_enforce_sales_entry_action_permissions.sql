@@ -241,3 +241,32 @@ grant execute on function public.sales_entry_edit(uuid, jsonb, text) to authenti
 
 comment on function public.sales_entry_edit(uuid, jsonb, text) is
   'Edits pending reports within the actor scope; SO may edit own reports, while ASM/RSM/Division Manager may edit assigned SO reports. Central action permissions are enforced by the report trigger.';
+
+
+-- Each signed-in employee may read only the permission row for their own
+-- primary role; only Head Office Admin retains full management access.
+create or replace function public.current_role_permission_key()
+returns text
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select case public.sales_entry_actor_role()
+    when 'so' then 'sales_officer'
+    else public.sales_entry_actor_role()
+  end;
+$$;
+
+revoke all on function public.current_role_permission_key() from public, anon;
+grant execute on function public.current_role_permission_key() to authenticated;
+
+drop policy if exists "Users read own role permissions" on public.role_permissions;
+create policy "Users read own role permissions"
+on public.role_permissions
+for select
+to authenticated
+using (
+  public.is_team_admin()
+  or role_key = public.current_role_permission_key()
+);
