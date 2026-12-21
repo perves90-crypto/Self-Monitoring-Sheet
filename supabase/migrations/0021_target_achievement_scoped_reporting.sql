@@ -10,7 +10,7 @@ returns table (
   name text
 )
 language plpgsql
-stable
+volatile
 security definer
 set search_path = public
 as $$
@@ -83,13 +83,14 @@ begin
     raise exception 'Target Month must be the first day of the month';
   end if;
 
+  insert into public.reporting_cycles(cycle_year,cycle_month)
+  values(extract(year from p_target_month)::integer,extract(month from p_target_month)::integer)
+  on conflict(cycle_year,cycle_month) do nothing;
+
   select * into cycle_row
   from public.reporting_cycles
   where cycle_year=extract(year from p_target_month)::integer
     and cycle_month=extract(month from p_target_month)::integer;
-  if not found then
-    raise exception 'Reporting cycle is not configured';
-  end if;
   if p_report_date < cycle_row.cycle_start or p_report_date > cycle_row.cycle_end then
     raise exception 'Report Date must be inside the selected reporting cycle';
   end if;
