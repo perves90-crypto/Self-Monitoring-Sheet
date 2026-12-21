@@ -36,6 +36,31 @@ function groupByDb<T extends { dbCode?: string }>(rows: T[]) {
   return groups;
 }
 
+async function removeStaleScopedDocuments(
+  documentType: DocumentType,
+  retainedKeys: Set<string>,
+) {
+  if (!supabase) return;
+  // RLS limits this query to DB scopes visible to the signed-in employee.
+  // Only stale rows inside those visible scopes are considered for deletion.
+  const { data, error } = await supabase
+    .from('sku_stock_documents')
+    .select('document_key,scope_db_code')
+    .eq('document_type', documentType);
+  if (error) throw error;
+  for (const doc of data || []) {
+    const identity = String(doc.document_key) + ':' + String(doc.scope_db_code);
+    if (retainedKeys.has(identity)) continue;
+    const { error: deleteError } = await supabase
+      .from('sku_stock_documents')
+      .delete()
+      .eq('document_type', documentType)
+      .eq('document_key', doc.document_key)
+      .eq('scope_db_code', doc.scope_db_code);
+    if (deleteError) throw deleteError;
+  }
+}
+
 export async function persistSkuStockStorageValue(storageKey: string, serializedValue: string) {
   if (!supabase) return;
   const { data: canEdit, error: permissionError } = await supabase.rpc('sku_stock_can_edit');
@@ -77,12 +102,22 @@ export async function persistSkuStockStorageValue(storageKey: string, serialized
       break;
     case SKU_STOCK_STORAGE_KEYS.dbStock: {
       const groups = groupByDb(Array.isArray(value) ? value as Array<{dbCode?:string}> : []);
-      for (const [dbCode, rows] of groups) await upsertDocument('db_stock', dbCode, dbCode, rows);
+      const retained = new Set<string>();
+      for (const [dbCode, rows] of groups) {
+        await upsertDocument('db_stock', dbCode, dbCode, rows);
+        retained.add(dbCode + ':' + dbCode);
+      }
+      await removeStaleScopedDocuments('db_stock', retained);
       break;
     }
     case SKU_STOCK_STORAGE_KEYS.openingLocks: {
       const locked = Array.isArray(value) ? value.map(x => String(x).trim().toUpperCase()).filter(Boolean) : [];
-      for (const dbCode of locked) await upsertDocument('opening_lock', dbCode, dbCode, true);
+      const retained = new Set<string>();
+      for (const dbCode of locked) {
+        await upsertDocument('opening_lock', dbCode, dbCode, true);
+        retained.add(dbCode + ':' + dbCode);
+      }
+      await removeStaleScopedDocuments('opening_lock', retained);
       break;
     }
     case SKU_STOCK_STORAGE_KEYS.importHistory:
@@ -90,17 +125,18 @@ export async function persistSkuStockStorageValue(storageKey: string, serialized
       break;
     case SKU_STOCK_STORAGE_KEYS.transfers: {
       const transfers = Array.isArray(value) ? value as Array<Record<string, unknown>> : [];
-      const seen = new Set<string>();
+      const retained = new Set<string>();
       for (const transfer of transfers) {
         const id = String(transfer.id || '');
         for (const rawCode of [transfer.fromDb, transfer.toDb]) {
           const dbCode = String(rawCode || '').trim().toUpperCase();
           const key = id + ':' + dbCode;
-          if (!id || !dbCode || seen.has(key)) continue;
-          seen.add(key);
+          if (!id || !dbCode || retained.has(key + ':' + dbCode)) continue;
           await upsertDocument('transfer_history', key, dbCode, [transfer]);
+          retained.add(key + ':' + dbCode);
         }
       }
+      await removeStaleScopedDocuments('transfer_history', retained);
       break;
     }
   }
