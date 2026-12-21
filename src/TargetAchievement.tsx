@@ -170,7 +170,7 @@ export default function TargetAchievement({canView=true,permissions={}}:Props){
         {canCreate&&<button className="mt-add-btn" onClick={openNew}><Plus size={12}/> Add Target</button>}
       </div>
     </section>
-    <ExportScopeFilters rows={targets as any[]} optionRows={[...teamDirectory,...skus.map(s=>({category:s.category,subcategory:s.subcategory,skuCode:s.code}))]} value={scope} onChange={next=>{setScope(next);setReportReady(false)}} onShow={showReport} loading={reportLoading}>
+    <ExportScopeFilters rows={targets as any[]} optionRows={[...teamDirectory,...skus.map(s=>({category:s.category,subcategory:s.subcategory,skuCode:s.code}))]} value={scope} onChange={next=>{setScope(next);setReportReady(false)}} onShow={showReport} loading={reportLoading} summaryText={'Month ' + month + ' · Report Date ' + safeReportDate}>
       <div className="mt-toolbar-actions" style={{display:'flex',flexWrap:'wrap',gap:7,marginBottom:6}}>
         <label>Month <input type="month" value={month} onChange={e=>{const next=e.target.value;setMonth(next);setReportReady(false);const {startDate:start,endDate:end}=getReportingCycle(next);setReportDate(currentDate()<start?start:currentDate()>end?end:currentDate())}}/></label>
         <label>Report Date <input type="date" min={cycleStart} max={cycleEnd} value={safeReportDate} onChange={e=>{setReportDate(e.target.value);setReportReady(false)}}/></label>
