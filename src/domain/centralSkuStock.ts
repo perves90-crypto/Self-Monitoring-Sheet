@@ -38,6 +38,9 @@ function groupByDb<T extends { dbCode?: string }>(rows: T[]) {
 
 export async function persistSkuStockStorageValue(storageKey: string, serializedValue: string) {
   if (!supabase) return;
+  const { data: canEdit, error: permissionError } = await supabase.rpc('sku_stock_can_edit');
+  if (permissionError) throw permissionError;
+  if (canEdit !== true) return;
   const value = parse<unknown>(serializedValue, null);
   switch (storageKey) {
     case SKU_STOCK_STORAGE_KEYS.master: {
