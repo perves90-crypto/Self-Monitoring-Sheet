@@ -68,9 +68,9 @@ export default function TargetAchievement({canView=true,permissions={}}:Props){
       ]);
       if(!alive)return;
       if(ownerResult.error)setNotice('Could not load assigned DB Point / SO options: '+ownerResult.error.message);
+      else setOwners((ownerResult.data||[]) as OwnerOption[]);
       if(teamResult.error)setNotice('Could not load authorized Central Team Directory filters: '+teamResult.error.message);
       else setTeamDirectory((teamResult.data||[]).map((m:any)=>({employeeId:String(m.employee_id||''),employeeName:String(m.full_name||''),name:String(m.full_name||''),designation:String(m.designation||''),zone:String(m.zone||'').trim().toUpperCase(),division:String(m.division||'').trim().toUpperCase(),region:String(m.region||'').trim().toUpperCase(),area:String(m.area||'').trim().toUpperCase(),status:String(m.account_status||'Active')})));
-      else setOwners((ownerResult.data||[]) as OwnerOption[]);
       if(skuResult.error)setNotice('Could not load Central SKU Master: '+skuResult.error.message);
       else {
         const local=getCentralSkuMaster();
