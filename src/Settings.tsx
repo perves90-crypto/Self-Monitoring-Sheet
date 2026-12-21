@@ -10,6 +10,9 @@ type SettingsProps = {
   customColor: string;
   onCustomColorChange: (color: string) => void;
   canManageTeam?: boolean;
+  activeSection?: string;
+  onSectionChange?: (section: string) => void;
+  onNavigateTeam?: () => void;
 };
 
 const themes = [
@@ -25,7 +28,7 @@ const themes = [
   { id: 'rainbow', name: 'Rainbow Seven', color: 'rainbow', description: 'Seven-color spectrum theme' },
 ];
 
-export default function Settings({ fontSize, onFontSizeChange, theme, onThemeChange, customColor, onCustomColorChange, canManageTeam = false }: SettingsProps) {
+export default function Settings({ fontSize, onFontSizeChange, theme, onThemeChange, customColor, onCustomColorChange, canManageTeam = false, activeSection = 'My Profile', onSectionChange, onNavigateTeam }: SettingsProps) {
   const [photo, setPhoto] = useState<string>(() => localStorage.getItem('sms-profile-photo') || '');
   const [profileName, setProfileName] = useState(() => localStorage.getItem('sms-profile-name') || '');
   const [designation, setDesignation] = useState(() => localStorage.getItem('sms-profile-designation') || '');
@@ -68,10 +71,14 @@ export default function Settings({ fontSize, onFontSizeChange, theme, onThemeCha
   return (
     <section className="settings-page">
       <div className="settings-heading">
-        <div><h2>Settings</h2><p>Manage your profile, security and application preferences.</p></div>
+        <div><h2>{activeSection}</h2><p>Manage your profile, security and application preferences.</p></div>
         <span className="settings-current">{fontSize}px</span>
       </div>
-      <article className="settings-card profile-settings-card">
+      <nav className="settings-subnav" aria-label="Settings sections">
+        {['My Profile','Account Security','Team','Common Password Set','Display Settings','Theme Settings','Manual Color'].map(item => <button type="button" key={item} className={activeSection === item ? 'active' : ''} aria-current={activeSection === item ? 'page' : undefined} onClick={() => onSectionChange?.(item)}>{item}</button>)}
+      </nav>
+      {activeSection === 'Team' && <article className="settings-card"><div className="settings-card-title"><UserRound size={15}/><h3>Team</h3></div><p className="settings-help">Manage team members, roles, area assignments and team access from Team Management.</p><button type="button" className="apply-custom-theme" onClick={onNavigateTeam}>Open Team Management</button></article>}
+      <article className="settings-card profile-settings-card" style={{display: activeSection === 'My Profile' ? undefined : 'none'}}>
         <div className="settings-card-title"><UserRound size={15}/><h3>My Profile</h3><span className="theme-count">PERSONAL DETAILS</span></div>
         <div className="profile-photo-row">
           <div className="profile-avatar">{photo ? <img src={photo} alt="Profile" /> : <UserRound size={30}/>}</div>
@@ -92,7 +99,7 @@ export default function Settings({ fontSize, onFontSizeChange, theme, onThemeCha
         </div>
         <div className="profile-save-row"><button type="button" className="apply-custom-theme" onClick={saveProfile}><Save size={13}/>{profileSaved ? 'Saved on This Device' : 'Save Profile'}</button><span>Profile details are currently stored on this device.</span></div>
       </article>
-      <article className="settings-card security-settings-card">
+      <article className="settings-card security-settings-card" style={{display: activeSection === 'Account Security' ? undefined : 'none'}}>
         <div className="settings-card-title"><ShieldCheck size={15}/><h3>Account Security</h3><span className="theme-count">PASSWORD</span></div>
         <div className="security-notice"><LockKeyhole size={17}/><div><strong>Optional Personal Password</strong><span>You can keep using the Common Password or set your own password at any time. Changing it is not mandatory.</span></div></div>
         <div className="password-fields">
@@ -110,7 +117,7 @@ export default function Settings({ fontSize, onFontSizeChange, theme, onThemeCha
         }}>{ownPasswordBusy?'Updating…':'Save Personal Password'}</button>
         {ownPasswordMessage && <p className="settings-help" role="status">{ownPasswordMessage}</p>}
       </article>
-      {canManageTeam && <article className="settings-card security-settings-card">
+      <article className="settings-card security-settings-card" style={{display: activeSection === 'Common Password Set' ? undefined : 'none'}}>
         <div className="settings-card-title"><ShieldCheck size={15}/><h3>Team Common Password</h3><span className="theme-count">ADMIN ONLY</span></div>
         <div className="security-notice"><LockKeyhole size={17}/><div><strong>Set or Rotate Common Password</strong><span>This password is used for first login and account recovery. It is stored as a server-side hash and is never displayed again.</span></div></div>
         <div className="password-fields">
@@ -127,28 +134,28 @@ export default function Settings({ fontSize, onFontSizeChange, theme, onThemeCha
           finally{setCommonPasswordBusy(false)}
         }}>{commonPasswordBusy?'Saving…':'Update Common Password'}</button>
         {commonPasswordMessage && <p className="settings-help" role="status">{commonPasswordMessage}</p>}
-      </article>}
-      <div className="settings-heading settings-display-heading">
+      </article>
+      <div className="settings-heading settings-display-heading" style={{display: activeSection === 'Display Settings' ? undefined : 'none'}}>
         <div><h2>Display Settings</h2><p>Personalize the appearance of your application.</p></div>
       </div>
-      <article className="settings-card">
+      <article className="settings-card" style={{display: activeSection === 'Display Settings' ? undefined : 'none'}}>
         <div className="settings-card-title"><Type size={15}/><h3>Font Size</h3></div>
         <div className="font-scale-labels"><span>4 px · Small</span><strong>{fontSize}px</strong><span>36 px · Large</span></div>
         <input className="font-size-slider" aria-label="Font size" type="range" min="4" max="36" step="1" value={fontSize} onChange={event => onFontSizeChange(Number(event.target.value))}/>
         <div className="font-size-ticks"><span>4</span><span>12</span><span>20</span><span>28</span><span>36</span></div>
         <button className="settings-reset" type="button" onClick={() => onFontSizeChange(8)}><RotateCcw size={12}/> Reset to Default (8px)</button>
       </article>
-      <article className="settings-card theme-settings-card">
+      <article className="settings-card theme-settings-card" style={{display: activeSection === 'Theme Settings' || activeSection === 'Manual Color' ? undefined : 'none'}}>
         <div className="settings-card-title"><Palette size={15}/><h3>Theme Studio</h3><span className="theme-count">10 READY THEMES</span></div>
-        <p className="theme-description">Select a complete color style. Your choice applies across the application.</p>
-        <div className="theme-gallery" role="group" aria-label="Ready-made color themes">
+        <p className="theme-description" style={{display: activeSection === 'Theme Settings' ? undefined : 'none'}}>Select a complete color style. Your choice applies across the application.</p>
+        <div className="theme-gallery" style={{display: activeSection === 'Theme Settings' ? undefined : 'none'}} role="group" aria-label="Ready-made color themes">
           {themes.map(item => <button key={item.id} type="button" className={'theme-tile ' + (theme === item.id ? 'selected' : '')} aria-pressed={theme === item.id} onClick={() => onThemeChange(item.id)}>
             <span className={'theme-swatch ' + (item.id === 'rainbow' ? 'rainbow-swatch' : '')} style={item.id === 'rainbow' ? undefined : { background: item.color }}><span/></span>
             <span className="theme-tile-name">{item.name}</span><span className="theme-tile-desc">{item.description}</span>
             {theme === item.id && <Check className="theme-check" size={13}/>}
           </button>)}
         </div>
-        <div className="custom-theme">
+        <div className="custom-theme" style={{display: activeSection === 'Manual Color' ? undefined : 'none'}}>
           <div className="settings-card-title"><Pipette size={14}/><h3>Manual Color</h3></div>
           <p className="theme-description">Choose your own main accent color to create a personal theme.</p>
           <div className="custom-color-row">
@@ -158,7 +165,7 @@ export default function Settings({ fontSize, onFontSizeChange, theme, onThemeCha
           </div>
           <button type="button" className="apply-custom-theme" onClick={() => onThemeChange('custom')}><Sparkles size={13}/> Apply My Custom Theme</button>
         </div>
-        <div className="theme-mode-row">
+        <div className="theme-mode-row" style={{display: activeSection === 'Theme Settings' ? undefined : 'none'}}>
           <span>Appearance Mode</span>
           <div className="theme-options" role="group" aria-label="Appearance mode">
             <button type="button" className={theme === 'dark' ? 'theme-option selected' : 'theme-option'} aria-pressed={theme === 'dark'} onClick={() => onThemeChange('dark')}><Moon size={14}/><span>Dark</span></button>
@@ -167,7 +174,7 @@ export default function Settings({ fontSize, onFontSizeChange, theme, onThemeCha
           </div>
         </div>
       </article>
-      <article className="settings-card settings-preview-card">
+      <article className="settings-card settings-preview-card" style={{display: activeSection === 'Display Settings' || activeSection === 'Theme Settings' ? undefined : 'none'}}>
         <div className="settings-card-title"><Type size={15}/><h3>Live Preview</h3></div>
         <div className="settings-sample" style={{fontSize: fontSize + 'px'}}>
           <strong>Self Monitoring Sheet</strong><span>Daily Order Summary · December 2026</span>
