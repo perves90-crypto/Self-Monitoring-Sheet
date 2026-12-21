@@ -8,6 +8,18 @@ type LocalSku = {
   category?: string;
   subcategory?: string;
   unit?: string;
+  productCode?: string;
+  piecesPerCarton?: number;
+  packSize?: string;
+  barcode?: string;
+  customFields?: Record<string, string>;
+  reorder?: number;
+  dpRate?: number;
+  tpRate?: number;
+  tpRateManual?: boolean;
+  opening?: number;
+  stock?: number;
+  price?: number;
   active?: boolean;
 };
 
@@ -68,6 +80,17 @@ export default function CentralSkuSync() {
           sub_category: String(sku.subcategory || ''),
           unit: String(sku.unit || 'Carton'),
           is_active: sku.active !== false,
+          product_code: String(sku.productCode || ''),
+          pieces_per_carton: sku.piecesPerCarton ?? null,
+          pack_size: String(sku.packSize || ''),
+          barcode: String(sku.barcode || ''),
+          custom_fields: sku.customFields || {},
+          reorder_level: Number(sku.reorder || 0),
+          dp_rate: Number(sku.dpRate ?? sku.price ?? 0),
+          tp_rate: Number(sku.tpRate || 0),
+          tp_rate_manual: sku.tpRateManual === true,
+          opening_qty: Number(sku.opening || 0),
+          stock_qty: Number(sku.stock || 0),
         }));
 
       if (!payload.length) throw new Error('No valid SKU Code and SKU Name pairs were found.');
