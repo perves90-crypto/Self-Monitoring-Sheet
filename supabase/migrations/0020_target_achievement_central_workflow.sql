@@ -89,25 +89,25 @@ set search_path = public
 as $
 declare
   actor_role text;
-  role_key text;
+  v_role_key text;
   saved_panels text[];
 begin
   if auth.uid() is null then return false; end if;
   if public.is_team_admin() then return true; end if;
   actor_role := public.sales_entry_actor_role();
-  role_key := case actor_role when 'so' then 'sales_officer' else actor_role end;
-  if role_key is null then return false; end if;
+  v_role_key := case actor_role when 'so' then 'sales_officer' else actor_role end;
+  if v_role_key is null then return false; end if;
 
-  select panel_access into saved_panels
-  from public.role_permissions where role_key=has_role_panel_access.role_key;
+  select rp.panel_access into saved_panels
+  from public.role_permissions rp where rp.role_key=v_role_key;
 
   if found then return coalesce(p_module = any(saved_panels),false); end if;
 
   return case
-    when role_key='sales_officer' then p_module in ('Dashboard','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry')
-    when role_key in ('asm','rsm','zone_manager','division_manager') then p_module in ('Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports')
-    when role_key in ('national_admin','mis') then p_module in ('Dashboard','Reports','Self Monitoring Analysis')
-    when role_key='system_admin' then p_module in ('Team Management','Audit Trail','Settings')
+    when v_role_key='sales_officer' then p_module in ('Dashboard','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry')
+    when v_role_key in ('asm','rsm','zone_manager','division_manager') then p_module in ('Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports')
+    when v_role_key in ('national_admin','mis') then p_module in ('Dashboard','Reports','Self Monitoring Analysis')
+    when v_role_key='system_admin' then p_module in ('Team Management','Audit Trail','Settings')
     else false
   end;
 end;
