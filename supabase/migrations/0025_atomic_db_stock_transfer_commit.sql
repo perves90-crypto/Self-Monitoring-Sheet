@@ -42,8 +42,7 @@ begin
     raise exception 'Source and destination stock snapshots must not be empty';
   end if;
 
-  -- A DB stock snapshot must contain one object per SKU. Reject malformed rows
-  -- and duplicate SKU codes before replacing either DB document.
+  -- Reject malformed rows and duplicate SKU codes before replacing either DB document.
   if exists (
     select 1
     from jsonb_array_elements(p_source_stock) as source_rows(row_data)
@@ -57,12 +56,12 @@ begin
   end if;
 
   if exists (
-    select upper(btrim(coalesce(source_rows.row_data->>'skuCode', '')))
+    select 1
     from jsonb_array_elements(p_source_stock) as source_rows(row_data)
     group by upper(btrim(coalesce(source_rows.row_data->>'skuCode', '')))
     having count(*) > 1
   ) or exists (
-    select upper(btrim(coalesce(destination_rows.row_data->>'skuCode', '')))
+    select 1
     from jsonb_array_elements(p_destination_stock) as destination_rows(row_data)
     group by upper(btrim(coalesce(destination_rows.row_data->>'skuCode', '')))
     having count(*) > 1
@@ -74,100 +73,11 @@ begin
   -- because they can represent valid existing reconciliation balances.
   if exists (
     select 1
-    from jsonb_array_elements(p_source_stock) as source_rows(row_data)
-    where upper(btrim(coalesce(source_rows.row_data->>'dbCode', ''))) <> from_code
-       or nullif(btrim(coalesce(source_rows.row_data->>'skuCode', '')), '') is null
-       or jsonb_typeof(source_rows.row_data->'quantity') not in ('number', 'string')
-       or coalesce((source_rows.row_data->>'quantity') ~ '^-?[0-9]+([.][0-9]+)?
-  ) or exists (
-    select 1
-    from jsonb_array_elements(p_destination_stock) as destination_rows(row_data)
-    where upper(btrim(coalesce(destination_rows.row_data->>'dbCode', ''))) <> to_code
-       or nullif(btrim(coalesce(destination_rows.row_data->>'skuCode', '')), '') is null
-       or jsonb_typeof(destination_rows.row_data->'quantity') not in ('number', 'string')
-       or coalesce((destination_rows.row_data->>'quantity') ~ '^-?[0-9]+([.][0-9]+)?
-  ) then
-    raise exception 'Stock snapshot contains an invalid DB code, SKU code or quantity';
-  end if;
-
-  insert into public.sku_stock_documents
-    (document_type, document_key, scope_db_code, payload, updated_by, updated_at)
-  values
-    ('db_stock', from_code, from_code, p_source_stock, actor, now()),
-    ('db_stock', to_code, to_code, p_destination_stock, actor, now()),
-    ('transfer_history', transfer_id || ':' || from_code, from_code, jsonb_build_array(p_transfer), actor, now()),
-    ('transfer_history', transfer_id || ':' || to_code, to_code, jsonb_build_array(p_transfer), actor, now())
-  on conflict (document_type, document_key, scope_db_code)
-  do update set
-    payload = excluded.payload,
-    updated_by = excluded.updated_by,
-    updated_at = excluded.updated_at;
-end;
-$$;
-
-revoke all on function public.sku_stock_commit_transfer(jsonb,jsonb,jsonb) from public, anon;
-grant execute on function public.sku_stock_commit_transfer(jsonb,jsonb,jsonb) to authenticated;
-
-comment on function public.sku_stock_commit_transfer(jsonb,jsonb,jsonb) is
-  'Atomically commits both DB stock balances and both scoped transfer-history records after validating editor permission and access to both DB Points.';
-, false) = false
-  ) or exists (
-    select 1
-    from jsonb_array_elements(p_destination_stock) as row_data
-    where upper(btrim(coalesce(row_data->>'dbCode', ''))) <> to_code
+    from jsonb_array_elements(p_source_stock) as row_data
+    where upper(btrim(coalesce(row_data->>'dbCode', ''))) <> from_code
        or nullif(btrim(coalesce(row_data->>'skuCode', '')), '') is null
        or jsonb_typeof(row_data->'quantity') not in ('number', 'string')
        or coalesce((row_data->>'quantity') ~ '^-?[0-9]+([.][0-9]+)?$', false) = false
-  ) then
-    raise exception 'Stock snapshot contains an invalid DB code, SKU code or quantity';
-  end if;
-
-  insert into public.sku_stock_documents
-    (document_type, document_key, scope_db_code, payload, updated_by, updated_at)
-  values
-    ('db_stock', from_code, from_code, p_source_stock, actor, now()),
-    ('db_stock', to_code, to_code, p_destination_stock, actor, now()),
-    ('transfer_history', transfer_id || ':' || from_code, from_code, jsonb_build_array(p_transfer), actor, now()),
-    ('transfer_history', transfer_id || ':' || to_code, to_code, jsonb_build_array(p_transfer), actor, now())
-  on conflict (document_type, document_key, scope_db_code)
-  do update set
-    payload = excluded.payload,
-    updated_by = excluded.updated_by,
-    updated_at = excluded.updated_at;
-end;
-$$;
-
-revoke all on function public.sku_stock_commit_transfer(jsonb,jsonb,jsonb) from public, anon;
-grant execute on function public.sku_stock_commit_transfer(jsonb,jsonb,jsonb) to authenticated;
-
-comment on function public.sku_stock_commit_transfer(jsonb,jsonb,jsonb) is
-  'Atomically commits both DB stock balances and both scoped transfer-history records after validating editor permission and access to both DB Points.';
-, false) = false
-  ) then
-    raise exception 'Stock snapshot contains an invalid DB code, SKU code or quantity';
-  end if;
-
-  insert into public.sku_stock_documents
-    (document_type, document_key, scope_db_code, payload, updated_by, updated_at)
-  values
-    ('db_stock', from_code, from_code, p_source_stock, actor, now()),
-    ('db_stock', to_code, to_code, p_destination_stock, actor, now()),
-    ('transfer_history', transfer_id || ':' || from_code, from_code, jsonb_build_array(p_transfer), actor, now()),
-    ('transfer_history', transfer_id || ':' || to_code, to_code, jsonb_build_array(p_transfer), actor, now())
-  on conflict (document_type, document_key, scope_db_code)
-  do update set
-    payload = excluded.payload,
-    updated_by = excluded.updated_by,
-    updated_at = excluded.updated_at;
-end;
-$$;
-
-revoke all on function public.sku_stock_commit_transfer(jsonb,jsonb,jsonb) from public, anon;
-grant execute on function public.sku_stock_commit_transfer(jsonb,jsonb,jsonb) to authenticated;
-
-comment on function public.sku_stock_commit_transfer(jsonb,jsonb,jsonb) is
-  'Atomically commits both DB stock balances and both scoped transfer-history records after validating editor permission and access to both DB Points.';
-, false) = false
   ) or exists (
     select 1
     from jsonb_array_elements(p_destination_stock) as row_data
