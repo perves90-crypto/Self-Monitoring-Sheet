@@ -40,12 +40,20 @@ class AppErrorBoundary extends React.Component<React.PropsWithChildren, { error:
     document.removeEventListener('keydown', this.guardShortcut, true);
   }
 
-  private guardClipboard = (event: ClipboardEvent) => {
+  private selectionIsCopyAllowed = (): boolean => {
     const selection = window.getSelection();
-    const anchor = selection?.anchorNode;
-    const focus = selection?.focusNode;
-    const target = event.target;
-    if (this.isCopyAllowed(target) || (anchor && focus && this.isCopyAllowed(anchor) && this.isCopyAllowed(focus))) return;
+    if (!selection || selection.isCollapsed || !selection.rangeCount) return false;
+    const range = selection.getRangeAt(0);
+    const cells = Array.from(document.querySelectorAll('td, th')).filter(cell => {
+      try { return range.intersectsNode(cell); } catch { return false; }
+    });
+    if (cells.length) return cells.every(cell => this.isCopyAllowed(cell));
+    return !!selection.anchorNode && !!selection.focusNode &&
+      this.isCopyAllowed(selection.anchorNode) && this.isCopyAllowed(selection.focusNode);
+  };
+
+  private guardClipboard = (event: ClipboardEvent) => {
+    if (this.isCopyAllowed(event.target) || this.selectionIsCopyAllowed()) return;
     event.preventDefault();
     event.stopImmediatePropagation();
   };
@@ -67,8 +75,7 @@ class AppErrorBoundary extends React.Component<React.PropsWithChildren, { error:
     if (!(event.ctrlKey || event.metaKey) || !['c', 'x'].includes(event.key.toLowerCase())) return;
     const selection = window.getSelection();
     const target = event.target;
-    if (this.isCopyAllowed(target) || (selection?.anchorNode && selection.focusNode &&
-      this.isCopyAllowed(selection.anchorNode) && this.isCopyAllowed(selection.focusNode))) return;
+    if (this.isCopyAllowed(target) || this.selectionIsCopyAllowed()) return;
     if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA)$/.test(target.tagName))) return;
     event.preventDefault();
     event.stopImmediatePropagation();
