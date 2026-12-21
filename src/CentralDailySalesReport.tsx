@@ -4,7 +4,8 @@ import { supabase } from './lib/supabase';
 import { getCentralSkuMaster } from './domain/skuMaster';
 import { useDisplayUnit, unitLabel } from './domain/displayUnit';
 import ExportScopeFilters from './ExportScopeFilters';
-import { emptyExportScope, filterExportRows, type ExportScopeSelection } from './domain/exportScope';
+import ReportExportActions from './ReportExportActions';
+import { emptyExportScope, exportSingleSheetXlsx, filterExportRows, type ExportScopeSelection } from './domain/exportScope';
 
 type Role = 'so' | 'asm' | 'rsm' | 'division_manager' | 'admin' | 'other';
 type ActionPermissions = Partial<Record<'create' | 'edit' | 'delete' | 'approve' | 'return' | 'export' | 'download', boolean>>;
@@ -34,6 +35,7 @@ const money = (value: number) => value.toLocaleString('en-US', { maximumFraction
 const emptyQuantity = (): Quantity => ({ orderCartons: 0, orderPieces: 0, imsCartons: 0, imsPieces: 0 });
 
 export default function CentralDailySalesReport({ permissions = {} }: { permissions?: ActionPermissions }) {
+  const canExport = permissions.export === true || permissions.download === true;
   const canCreate = permissions.create === true;
   const canEdit = permissions.edit === true;
   const canDelete = permissions.delete === true;
@@ -205,6 +207,40 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
   const pending = visibleReports.filter(r => r.status === 'pending_approval' || r.status === 'pending_correction');
   const history = visibleReports.filter(r => r.status !== 'deleted');
   const selectedSo = soById.get(soUnitId);
+  const exportVisibleReport = () => {
+    const rows = tab === 'Approval Inbox' ? pending : history;
+    const headers = ['Report Date', 'Sales Officer', 'Employee ID', 'Order Quantity', 'Order Value (BDT)', 'IMS Quantity', 'IMS Value (BDT)', 'Status'];
+    const data = rows.map(report => {
+      const so = soById.get(report.so_unit_id);
+      return [
+        report.report_date,
+        so?.name || so?.code || report.so_unit_id,
+        so?.code || '',
+        report.sales_entry_lines.reduce((sum, line) => sum + number(line.order_qty), 0),
+        report.sales_entry_lines.reduce((sum, line) => sum + number(line.order_value), 0),
+        report.sales_entry_lines.reduce((sum, line) => sum + number(line.ims_qty), 0),
+        report.sales_entry_lines.reduce((sum, line) => sum + number(line.ims_value), 0),
+        statusLabel(report.status),
+      ];
+    });
+    exportSingleSheetXlsx(
+      tab === 'Approval Inbox' ? 'central-sales-approval-inbox.xlsx' : 'central-sales-entry-history.xlsx',
+      tab === 'Approval Inbox' ? 'Approval Inbox' : 'Entry History',
+      headers,
+      data,
+      {
+        'Report View': tab,
+        'Regions': scope.regions.join(', '),
+        'Areas': scope.areas.join(', '),
+        'Zones': scope.zones.join(', '),
+        'Divisions': scope.divisions.join(', '),
+        'SO / Employee IDs': scope.employees.join(', '),
+        'Categories': scope.categories.join(', '),
+        'Sub Categories': scope.subcategories.join(', '),
+        'SKUs': scope.skus.join(', '),
+      },
+    );
+  };
   const filteredSoUnits = useMemo(() => {
     const q = soSearch.trim().toLocaleLowerCase();
     const rows = soUnits.map(so => { const member=teamDirectory.find((row:any)=>String(row.employeeId)===String(so.code)); return {...so,employeeId:so.code,employeeName:so.name,designation:'SO',zone:member?.zone||'',division:member?.division||'',region:member?.region||'',area:member?.area||''}; });
@@ -248,9 +284,9 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
         <section className="oe-bounce"><div><span>PREVIOUS ORDER NON-EXECUTION</span><strong>{money(nonExecutionQty)} Ctn</strong></div><div><span>NON-EXECUTION %</span><strong>{nonExecutionRate.toFixed(2)}%</strong></div></section>
         <div className="oe-actions"><button className="oe-submit" disabled={saving || (editingReportId ? !canEdit : !canCreate) || (!!currentDateReport && !editingReportId)} onClick={() => void submit()}>{editingReportId ? <Save size={13}/> : <Send size={13}/>} {saving ? 'Saving…' : editingReportId ? 'Save Changes' : 'Submit for Approval'}</button></div>
       </>}
-    </> : tab === 'History' ? <section className="oe-history"><header><h3>Central Entry History</h3><button onClick={() => void load()}><RefreshCw size={12}/> Refresh</button></header>
+    </> : tab === 'History' ? <section className="oe-history"><header><h3>Central Entry History</h3><div style={{display:"flex",alignItems:"center",gap:8}}>{canExport && <ReportExportActions onExcel={exportVisibleReport} onPdf={() => window.print()}/>}<button onClick={() => void load()}><RefreshCw size={12}/> Refresh</button></div></header>
       <div className="oe-history-scroll"><table><thead><tr><th>Date</th><th>Sales Officer</th><th>Order {displayLabel}</th><th>IMS {displayLabel}</th><th>Status</th><th>Action</th></tr></thead><tbody>{history.map(r=>{const so=soById.get(r.so_unit_id);const o=r.sales_entry_lines.reduce((n,l)=>n+number(l.order_qty),0);const i=r.sales_entry_lines.reduce((n,l)=>n+number(l.ims_qty),0);return <tr key={r.id}><td>{r.report_date}</td><td>{so?.name||so?.code||r.so_unit_id}</td><td>{money(o)}</td><td>{money(i)}</td><td><span className="oe-status">{statusLabel(r.status)}</span></td><td>{canEdit&&(r.status==='pending_approval'||r.status==='pending_correction')?<button onClick={()=>startEdit(r)}>Edit</button>:<span>—</span>}</td></tr>;})}</tbody></table></div>
-    </section> : <section className="oe-history"><header><h3>Shared Approval Inbox</h3><button onClick={() => void load()}><RefreshCw size={12}/> Refresh</button></header>
+    </section> : <section className="oe-history"><header><h3>Shared Approval Inbox</h3><div style={{display:"flex",alignItems:"center",gap:8}}>{canExport && <ReportExportActions onExcel={exportVisibleReport} onPdf={() => window.print()}/>}<button onClick={() => void load()}><RefreshCw size={12}/> Refresh</button></div></header>
       {pending.length===0?<p>No reports are waiting for approval.</p>:<div className="oe-history-scroll"><table><thead><tr><th>Date</th><th>Sales Officer</th><th>Order Qty</th><th>IMS Qty</th><th>Status</th><th>Actions</th></tr></thead><tbody>{pending.map(r=>{const so=soById.get(r.so_unit_id);const o=r.sales_entry_lines.reduce((n,l)=>n+number(l.order_qty),0);const i=r.sales_entry_lines.reduce((n,l)=>n+number(l.ims_qty),0);return <tr key={r.id}><td>{r.report_date}</td><td>{so?.name||so?.code||r.so_unit_id}</td><td>{money(o)}</td><td>{money(i)}</td><td><span className="oe-status">{statusLabel(r.status)}</span></td><td>
         {canApprove&&<button disabled={saving} onClick={()=>void runReportAction(r,'approve')}><Check size={12}/> Approve</button>} {canEdit&&<button onClick={()=>startEdit(r)}>Edit</button>} {canDelete&&<button onClick={()=>{setActionReport(r.id);setActionReason('');}}><Trash2 size={12}/></button>}
       </td></tr>;})}</tbody></table></div>}
