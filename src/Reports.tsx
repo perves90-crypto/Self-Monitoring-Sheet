@@ -3,15 +3,16 @@ import { useDisplayUnit, unitLabel } from './domain/displayUnit';
 import { getCentralSkuMaster } from './domain/skuMaster';
 import ExportScopeFilters from './ExportScopeFilters';
 import { emptyExportScope, exportSingleSheetXlsx, filterExportRows, type ExportScopeSelection } from './domain/exportScope';
+import { supabase } from './lib/supabase';
 import { BarChart3, CalendarDays, Download, FileDown, FileSpreadsheet, FileText, Search, ChevronDown, RefreshCw } from 'lucide-react';
 
 type Line = { skuCode:string; cartons:number; pieces?:number };
 type Entry = { id:string; date:string; employeeId:string; employeeName:string; order:Line[]; ims:Line[]; imsSourceEntryId?:string; imsOrderSnapshot?:Line[]; status:string; createdAt?:string };
-type DetailRow = { id:string; date:string; region:string; area:string; employee:string; employeeId:string; sku:string; skuCode:string; category:string; subcategory:string; order:number; ims:number; orderValue:number; imsValue:number; orderPieces:number; imsPieces:number };
+type DetailRow = { id:string; date:string; zone:string; division:string; region:string; area:string; employee:string; employeeName:string; designation:string; employeeId:string; sku:string; skuCode:string; category:string; subcategory:string; order:number; ims:number; orderValue:number; imsValue:number; orderPieces:number; imsPieces:number };
 type ReportType = 'Order & IMS'|'Non-Execution'|'SKU Performance'|'Employee Performance';
 type Menu = 'download'|'export'|null;
 const STORAGE_KEY='sms-order-ims-entries-v1';
-const TEAM_KEY='sms-team-directory-v1';
+const TEAM_KEY='sms-team-directory-v3';
 const readEntries=():Entry[]=>{try{const v=JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]');return Array.isArray(v)?v:[]}catch{return []}};
 
 export default function Reports(){
@@ -26,15 +27,24 @@ export default function Reports(){
  const [teamDirectory,setTeamDirectory]=useState<any[]>(()=>{try{return JSON.parse(localStorage.getItem(TEAM_KEY)||'[]')}catch{return []}});
  const [reportType,setReportType]=useState<ReportType>('Order & IMS'); const [query,setQuery]=useState('');
  const [menu,setMenu]=useState<Menu>(null);
- const refresh=()=>{setEntries(readEntries());setSkuMaster(getCentralSkuMaster());try{setTeamDirectory(JSON.parse(localStorage.getItem(TEAM_KEY)||'[]'))}catch{setTeamDirectory([])}};
- useEffect(()=>{window.addEventListener('storage',refresh);window.addEventListener('focus',refresh);return()=>{window.removeEventListener('storage',refresh);window.removeEventListener('focus',refresh)}},[]);
+ const refresh=async()=>{
+  setEntries(readEntries());setSkuMaster(getCentralSkuMaster());
+  if(supabase){
+   const {data,error}=await supabase.from('team_directory').select('employee_id,full_name,designation,zone,division,region,area,account_status').order('employee_id');
+   if(!error){setTeamDirectory((data||[]).map((m:any)=>({employeeId:String(m.employee_id||''),employeeName:String(m.full_name||''),name:String(m.full_name||''),designation:String(m.designation||''),zone:String(m.zone||'').trim().toUpperCase(),division:String(m.division||'').trim().toUpperCase(),region:String(m.region||'').trim().toUpperCase(),area:String(m.area||'').trim().toUpperCase(),status:String(m.account_status||'Active')})));return;}
+   setTeamDirectory([]);
+   return;
+  }
+  try{setTeamDirectory(JSON.parse(localStorage.getItem(TEAM_KEY)||'[]'))}catch{setTeamDirectory([])}
+ };
+ useEffect(()=>{void refresh();const onRefresh=()=>{void refresh()};window.addEventListener('storage',onRefresh);window.addEventListener('focus',onRefresh);return()=>{window.removeEventListener('storage',onRefresh);window.removeEventListener('focus',onRefresh)}},[]);
  const skuNames=useMemo(()=>new Map(skuMaster.map(s=>[s.code,{name:s.name,category:s.category,subcategory:s.subcategory||''}])),[skuMaster]);
  const allRows=useMemo<DetailRow[]>(()=>entries.filter(e=>e.status!=='Draft'&&e.status!=='Cancelled'&&(e.order||[]).length>0).flatMap(e=>{
   const nextDayIms=entries.find(x=>x.imsSourceEntryId===e.id&&x.status!=='Draft'&&x.status!=='Cancelled');
   const orderMap=new Map((e.order||[]).map(l=>{const ppc=Number(skuMaster.find(s=>s.code===l.skuCode)?.piecesPerCarton)||0;return [l.skuCode,ppc>0?((Number(l.cartons)||0)*ppc+(Number(l.pieces)||0))/ppc:(Number(l.cartons)||0)] as const;}));
   const imsMap=new Map((nextDayIms?.ims||[]).map(l=>{const ppc=Number(skuMaster.find(s=>s.code===l.skuCode)?.piecesPerCarton)||0;return [l.skuCode,ppc>0?((Number(l.cartons)||0)*ppc+(Number(l.pieces)||0))/ppc:(Number(l.cartons)||0)] as const;}));
   const codes=[...new Set([...orderMap.keys(),...imsMap.keys()])];
-  return codes.map(code=>{const sku=skuMaster.find(s=>s.code===code);const rate=Number(sku?.tpRate??sku?.price??sku?.dpRate??0)||0;const orderQty=orderMap.get(code)||0;const imsQty=imsMap.get(code)||0;const member=teamDirectory.find(m=>String(m.employeeId)===String(e.employeeId));return {id:e.id,date:e.date,region:member?.region||'Not assigned',area:member?.area||'Not assigned',employee:e.employeeName||'Unknown',employeeId:e.employeeId||'',sku:skuNames.get(code)?.name||code,skuCode:code,category:skuNames.get(code)?.category||'',subcategory:skuNames.get(code)?.subcategory||'',order:orderQty,ims:imsQty,orderValue:orderQty*rate,imsValue:imsQty*rate,orderPieces:orderQty*(Number(sku?.piecesPerCarton)||0),imsPieces:imsQty*(Number(sku?.piecesPerCarton)||0)}});
+  return codes.map(code=>{const sku=skuMaster.find(s=>s.code===code);const rate=Number(sku?.tpRate??sku?.price??sku?.dpRate??0)||0;const orderQty=orderMap.get(code)||0;const imsQty=imsMap.get(code)||0;const member=teamDirectory.find(m=>String(m.employeeId)===String(e.employeeId));return {id:e.id,date:e.date,zone:member?.zone||'',division:member?.division||'',region:member?.region||'Not assigned',area:member?.area||'Not assigned',employee:e.employeeName||'Unknown',employeeName:e.employeeName||'Unknown',designation:'SO',employeeId:e.employeeId||'',sku:skuNames.get(code)?.name||code,skuCode:code,category:skuNames.get(code)?.category||'',subcategory:skuNames.get(code)?.subcategory||'',order:orderQty,ims:imsQty,orderValue:orderQty*rate,imsValue:imsQty*rate,orderPieces:orderQty*(Number(sku?.piecesPerCarton)||0),imsPieces:imsQty*(Number(sku?.piecesPerCarton)||0)}});
  }),[entries,skuNames,skuMaster,teamDirectory]);
  const dateSearchRows=useMemo(()=>allRows.filter(r=>r.date>=from&&r.date<=to&&[r.employee,r.employeeId,r.sku,r.skuCode,r.area,r.region].join(' ').toLowerCase().includes(query.toLowerCase())),[allRows,from,to,query]);
  const rows=useMemo(()=>filterExportRows(dateSearchRows,scope),[dateSearchRows,scope]);
@@ -54,7 +64,7 @@ export default function Reports(){
  const exportCsv=()=>{
   const headers=reportType==='SKU Performance'?['Region','Area','SKU Code','SKU Name','Category','Subcategory','Order '+displayLabel,'Order Value','IMS '+displayLabel,'IMS Value','Non-Execution '+displayLabel,'Non-Execution Value','Non-Execution %']:reportType==='Employee Performance'?['Region','Area','Employee','Employee ID','Order '+displayLabel,'Order Value','IMS '+displayLabel,'IMS Value','Non-Execution '+displayLabel,'Non-Execution Value','Non-Execution %']:['Date','Region','Area','Employee','Employee ID','SKU Code','SKU Name','Category','Subcategory','Order '+displayLabel,'Order Value','IMS '+displayLabel,'IMS Value','Non-Execution '+displayLabel,'Non-Execution Value','Non-Execution %'];
   const data=reportRows.map(r=>{const neValue=r.orderValue-r.imsValue;const displayedOrder=rowQty(r,'order'),displayedIms=rowQty(r,'ims');const pct=displayedOrder?(((displayedOrder-displayedIms)/displayedOrder)*100).toFixed(2)+'%':'0%';return reportType==='SKU Performance'?[r.region,r.area,r.skuCode,r.sku,r.category,r.subcategory,rowQty(r,'order'),r.orderValue,rowQty(r,'ims'),r.imsValue,rowQty(r,'order')-rowQty(r,'ims'),neValue,pct]:reportType==='Employee Performance'?[r.region,r.area,r.employee,r.employeeId,rowQty(r,'order'),r.orderValue,rowQty(r,'ims'),r.imsValue,rowQty(r,'order')-rowQty(r,'ims'),neValue,pct]:[r.date,r.region,r.area,r.employee,r.employeeId,r.skuCode,r.sku,r.category,r.subcategory,rowQty(r,'order'),r.orderValue,rowQty(r,'ims'),r.imsValue,rowQty(r,'order')-rowQty(r,'ims'),neValue,pct]});
-  exportSingleSheetXlsx('self-monitoring-'+reportType.toLowerCase().replaceAll(' ','-')+'.xlsx','Report',headers,data,{ 'Report Type':reportType,'From Date':from,'To Date':to,'Regions':scope.regions.join(', '),'Areas':scope.areas.join(', '),'SO / Employee IDs':scope.employees.join(', '),'Categories':scope.categories.join(', '),'Sub Categories':scope.subcategories.join(', '),'SKUs':scope.skus.join(', '),'Display Unit':displayUnit});
+  exportSingleSheetXlsx('self-monitoring-'+reportType.toLowerCase().replaceAll(' ','-')+'.xlsx','Report',headers,data,{ 'Report Type':reportType,'From Date':from,'To Date':to,'Regions':scope.regions.join(', '),'Areas':scope.areas.join(', '),'Zones':scope.zones.join(', '),'Divisions':scope.divisions.join(', '),'SO / Employee IDs':scope.employees.join(', '),'Categories':scope.categories.join(', '),'Sub Categories':scope.subcategories.join(', '),'SKUs':scope.skus.join(', '),'Display Unit':displayUnit});
   setMenu(null);
  };
  const pdf=()=>{setMenu(null);window.print()};
