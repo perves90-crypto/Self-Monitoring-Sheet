@@ -12,7 +12,8 @@ import CentralDailySalesReport from './CentralDailySalesReport';
 import AuditTrail from './AuditTrail';
 import SelfMonitoringAnalysis from './SelfMonitoringAnalysis';
 import ExportScopeFilters from './ExportScopeFilters';
-import { emptyExportScope, filterExportRows, type ExportScopeSelection } from './domain/exportScope';
+import ReportExportActions from './ReportExportActions';
+import { emptyExportScope, filterExportRows, exportSingleSheetXlsx, type ExportScopeSelection } from './domain/exportScope';
 import { useDisplayUnit, convertCartons, unitLabel } from './domain/displayUnit';
 import { buildLocalDashboardSnapshot, readLocalOrderImsEntries } from './domain/dashboardLocal';
 import type { LocalOrderImsEntry } from './domain/dashboardLocal';
@@ -408,6 +409,7 @@ export default function App() {
   const [centralDashboardEntries, setCentralDashboardEntries] = useState<LocalOrderImsEntry[]>([]);
   const [dashboardDirectory, setDashboardDirectory] = useState<any[]>([]);
   const [dashboardScope, setDashboardScope] = useState<ExportScopeSelection>(emptyExportScope);
+  const [appliedDashboardScope, setAppliedDashboardScope] = useState<ExportScopeSelection>(emptyExportScope);
   const [dashboardDataLoading, setDashboardDataLoading] = useState(Boolean(supabase));
   const [dashboardDataError, setDashboardDataError] = useState('');
   const [reportDate, setReportDate] = useState(() => new Date().toLocaleDateString('en-CA'));
@@ -419,11 +421,11 @@ export default function App() {
   const dashboardScopedRows = useMemo(() => filterExportRows(dashboardEntries.map(entry => {
     const member = dashboardDirectory.find((row:any) => String(row.employeeId) === String(entry.employeeId));
     return { ...entry, zone: member?.zone || '', division: member?.division || '', region: member?.region || '', area: member?.area || '' };
-  }), dashboardScope), [dashboardEntries, dashboardDirectory, dashboardScope]);
+  }), appliedDashboardScope), [dashboardEntries, dashboardDirectory, appliedDashboardScope]);
   const dashboardScopedTargets = useMemo(() => filterExportRows(readMonthlyTargets().map(target => {
     const member = dashboardDirectory.find((row:any) => String(row.employeeId) === String(target.soId));
     return { ...target, employeeId:target.soId, zone:member?.zone || '', division:member?.division || '', region:member?.region || '', area:member?.area || '' };
-  }), dashboardScope), [dashboardDirectory, dashboardScope, dashboardRevision]);
+  }), appliedDashboardScope), [dashboardDirectory, appliedDashboardScope, dashboardRevision]);
   const dashboardSnapshot = useMemo(() => buildLocalDashboardSnapshot(dashboardScopedRows, getCentralSkuMaster().filter(s => s.active), periodMonth), [periodMonth, dashboardRevision, dashboardScopedRows]);
   const dashboardTargetPerformance = useMemo(() => buildMonthlyTargetPerformance(dashboardScopedTargets, dashboardScopedRows, readWorkCalendarStatuses(), periodMonth, safeReportDate), [periodMonth, safeReportDate, dashboardRevision, dashboardScopedRows, dashboardScopedTargets]);
   useEffect(() => {
@@ -629,10 +631,11 @@ export default function App() {
         </ul></section>
         <p className="permission-security-note">Permission settings are centrally stored. Action-level enforcement across every module and server-side data operation is a separate security phase; this screen alone is not a security boundary.</p>
       </main> : page === 'Audit Trail' ? (isAdminRole ? <AuditTrail /> : <main className="dashboard-content"><section className="empty-state">Administrator access is required to view Audit Trail.</section></main>) : isDashboard ? <main className="dashboard-content">
-        <ExportScopeFilters rows={dashboardScopedRows} optionRows={dashboardDirectory} value={dashboardScope} onChange={setDashboardScope} />
+        <ExportScopeFilters rows={dashboardScopedRows} optionRows={dashboardDirectory} value={dashboardScope} onChange={setDashboardScope} onShow={() => setAppliedDashboardScope(dashboardScope)} summaryText={period + " · " + safeReportDate} />
         <section className="overview-section">
           <div className="section-heading">
             <div className="section-title"><CalendarDays size={16}/><h2>Monthly Overview</h2></div>
+            <ReportExportActions onExcel={() => exportSingleSheetXlsx("dashboard-report.xlsx","Dashboard",["Date","Employee ID","Employee","Order Qty","IMS Qty","Status"],dashboardScopedRows.map((row:any)=>[row.date,row.employeeId,row.employeeName,row.orderQty ?? row.order ?? "",row.imsQty ?? row.ims ?? "",row.status ?? "Approved"]),{"Period":period,"Report Date":safeReportDate})} onPdf={() => window.print()} />
             <div className="dashboard-period-controls"><label className="period-select"><select value={period} onChange={e => { const next=e.target.value; setPeriod(next); const d=new Date(next+' 1'); const ym=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); const end=ym+'-'+String(new Date(d.getFullYear(),d.getMonth()+1,0).getDate()).padStart(2,'0'); const today=new Date().toLocaleDateString('en-CA'); setReportDate(today<ym+'-01'?ym+'-01':today>end?end:today); }}>{[0,1,2,3,4,5,6].map(offset => { const date = new Date(); date.setMonth(date.getMonth() - offset); return <option key={offset}>{date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}</option>; })}</select><ChevronDown size={13}/></label><label className="dashboard-report-date">Report Date<input type="date" min={monthStart} max={monthEnd} value={safeReportDate} onChange={e=>setReportDate(e.target.value)}/></label></div>
           </div>
           <div className="kpi-grid">
