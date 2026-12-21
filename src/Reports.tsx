@@ -69,7 +69,7 @@ export default function Reports(){
  const empty=allRows.length===0;
  return <main className="secondary-page reports-page">
   <section className="reports-titlebar"><div><div className="reports-title"><BarChart3 size={16}/><h2>Reports</h2></div><p>Review, filter and export saved Order & IMS records</p></div><div className="reports-actions"><button className="reports-refresh" onClick={refresh} title="Refresh records"><RefreshCw size={12}/></button></div></section>
-  <ExportScopeFilters rows={dateSearchRows} optionRows={teamDirectory} value={scope} onChange={next=>{setScope(next);setReportReady(false)}} onShow={showReport} loading={reportLoading}>
+  <ExportScopeFilters rows={dateSearchRows} optionRows={teamDirectory} value={scope} onChange={next=>{setScope(next);setReportReady(false)}} onShow={showReport} loading={reportLoading} summaryText={reportType + ' · ' + from + ' to ' + to}>
    <section className="reports-filters">
     <label>Report Type<select value={reportType} onChange={e=>{setReportType(e.target.value as ReportType);setReportReady(false)}}><option>Order & IMS</option><option>Non-Execution</option><option>SKU Performance</option><option>Employee Performance</option></select></label>
     <label><span><CalendarDays size={11}/> From Date</span><input type="date" value={from} onChange={e=>{setFrom(e.target.value);setReportReady(false)}}/></label>
