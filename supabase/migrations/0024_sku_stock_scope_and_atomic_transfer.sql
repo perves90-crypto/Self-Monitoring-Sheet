@@ -49,6 +49,12 @@ after insert or update of employee_id, zone, division, region, area, db_point
 on public.team_directory
 for each row execute function public.provision_team_directory_so_unit();
 
+-- Backfill child SO organization units for existing Central Team Directory rows.
+update public.team_directory
+set employee_id = employee_id
+where nullif(btrim(employee_id), '') is not null
+  and nullif(btrim(db_point), '') is not null;
+
 -- Rebuild the read/write policy so Import History is never globally readable.
 drop policy if exists "employees read central sku stock documents" on public.sku_stock_documents;
 create policy "employees read central sku stock documents"
