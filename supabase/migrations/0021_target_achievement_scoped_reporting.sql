@@ -19,8 +19,6 @@ begin
   if not (
     public.is_team_admin()
     or public.has_role_panel_access('Target & Achievement')
-    or public.has_role_permission('Target & Achievement','create')
-    or public.has_role_permission('Target & Achievement','edit')
   ) then
     raise exception 'Permission denied: Target & Achievement';
   end if;
