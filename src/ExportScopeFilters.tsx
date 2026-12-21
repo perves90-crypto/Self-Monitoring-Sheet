@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import type { ExportScopeRow, ExportScopeSelection } from './domain/exportScope';
 import { uniqueScopeOptions } from './domain/exportScope';
@@ -11,6 +12,7 @@ type Props = {
   className?: string;
   onShow?: () => void;
   loading?: boolean;
+  children?: ReactNode;
 };
 type FilterField = { key: keyof ExportScopeSelection; label: string; source: keyof ExportScopeRow };
 const fields: FilterField[] = [
@@ -26,7 +28,7 @@ const fields: FilterField[] = [
 const normalized = (value: unknown) => String(value ?? '').trim().toLocaleUpperCase('en-US');
 const inSelection = (selected: string[], value: unknown) => !selected.length || selected.includes(normalized(value));
 
-export default function ExportScopeFilters({ rows, optionRows, value, onChange, className = '', onShow, loading = false }: Props) {
+export default function ExportScopeFilters({ rows, optionRows, value, onChange, className = '', onShow, loading = false, children }: Props) {
   const [collapsed, setCollapsed] = useState(false);
   const directoryRows = optionRows ?? rows;
   const optionSource = useMemo(() => [...directoryRows, ...rows], [directoryRows, rows]);
@@ -86,6 +88,7 @@ export default function ExportScopeFilters({ rows, optionRows, value, onChange, 
       <small className="export-scope-applied-summary">{summary}</small>
     </button> : <>
       <div className="export-scope-heading"><strong>REPORT FILTER</strong><button type="button" onClick={clearAll}>Clear All</button></div>
+      {children}
       <div className="export-scope-grid">
         <div className="export-scope-field export-scope-national" aria-label="National scope"><span>National</span><strong>Bangladesh</strong></div>
         {fields.map(field => <details className="export-scope-field" key={field.key}>
