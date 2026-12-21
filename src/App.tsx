@@ -385,7 +385,7 @@ export default function App() {
     let alive = true;
     void supabase.from('role_permissions').select('role_key,panel_access,action_permissions').then(({data,error}) => {
       if (!alive) return;
-      if (error) { window.alert('Could not load central permissions. Apply migration 0017 first. ' + error.message); return; }
+      if (error) { window.alert('Could not load central permissions. Ensure permission migrations 0017 and 0018 are applied. ' + error.message); return; }
       if (!data?.length) return;
       setPanelAccess(current => { const next={...current}; for(const row of data) next[row.role_key]=row.panel_access||[]; return next; });
       setPermissionMatrix(current => { const next={...current}; for(const row of data) { const role=row.role_key; next[role]={...next[role]}; for(const module of Object.keys(next[role]||{})) { const stored=row.action_permissions?.[module]; if(stored&&typeof stored==='object') next[role][module]={...next[role][module],...stored}; } } return next; });
