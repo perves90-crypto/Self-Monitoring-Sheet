@@ -381,17 +381,17 @@ export default function App() {
     void persistRolePermission(role,panelAccess[role]||[],next).catch(error=>window.alert(error instanceof Error?error.message:'Permission save failed.'));
   };
   useEffect(() => {
-    if (!supabase || !authenticated || !canManagePermissions) return;
+    if (!supabase || !authenticated) return;
     let alive = true;
     void supabase.from('role_permissions').select('role_key,panel_access,action_permissions').then(({data,error}) => {
       if (!alive) return;
-      if (error) { window.alert('Could not load central permissions. Apply migration 0017 first. ' + error.message); return; }
+      if (error) { window.alert('Could not load central permissions. Ensure permission migrations 0017 and 0018 are applied. ' + error.message); return; }
       if (!data?.length) return;
       setPanelAccess(current => { const next={...current}; for(const row of data) next[row.role_key]=row.panel_access||[]; return next; });
       setPermissionMatrix(current => { const next={...current}; for(const row of data) { const role=row.role_key; next[role]={...next[role]}; for(const module of Object.keys(next[role]||{})) { const stored=row.action_permissions?.[module]; if(stored&&typeof stored==='object') next[role][module]={...next[role][module],...stored}; } } return next; });
     });
     return () => { alive=false; };
-  }, [authenticated,canManagePermissions]);
+  }, [authenticated]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [fontSize, setFontSize] = useState(() => { const saved = Number(localStorage.getItem('sms-font-size')); return !Number.isFinite(saved) || saved === 12 ? 8 : Math.min(36, Math.max(4, saved)); });
   const [theme, setTheme] = useState(() => localStorage.getItem('sms-theme') || 'ocean');
@@ -599,7 +599,7 @@ export default function App() {
         <footer className="dashboard-footer"><span>Self Monitoring Sheet</span><span>Dashboard Overview</span></footer>
         <p className="demo-note">Local preview data only. Quantity cards and trends follow the selected global display unit; target input remains carton-based. ADT, ADS and RDT require every date in the selected month to be marked Working Day or Off Day. Landing remains blank until its formula is confirmed. {dashboardTargetPerformance.byTarget.length===0?'No monthly SO + SKU targets have been entered for this month.':''} {!dashboardTargetPerformance.calendarComplete?'Work Calendar is incomplete for this month.':''} {dashboardSnapshot.recordCount === 0 ? 'No approved entries are available for this month yet.' : 'Pending drafts and unapproved submissions are excluded.'}</p>
       </main> : <main className="secondary-page">
-        {page === 'Daily Sales Report' ? <CentralDailySalesReport /> : page === 'Lifting Entry' ? <TradePromotion role={accountRole} accountName={accountName} /> : page === 'SKU & Stock' ? <><CentralSkuSync /><SKUStock /></> : page === 'Work Calendar' ? <WorkCalendar canManage={canManageTeam} /> : page === 'Target & Achievement' ? <TargetAchievement /> : page === 'Self Monitoring Analysis' ? <SelfMonitoringAnalysis /> : page === 'Team Management' ? <TeamManagement canManage={canManageTeam} /> : page === 'Reports' ? <Reports /> : page === 'Settings' ? <SettingsPage fontSize={fontSize} onFontSizeChange={setFontSize} theme={theme} onThemeChange={setTheme} customColor={customColor} onCustomColorChange={setCustomColor} canManageTeam={canManageTeam} /> : <section className="coming-panel"><h2>{page}</h2><p>This section will be implemented in its development step.</p><button onClick={() => setPage('Dashboard')}>Back to Dashboard</button></section>}
+        {page === 'Daily Sales Report' ? <CentralDailySalesReport permissions={roleKey === 'admin' || roleKey === 'development_admin_preview' ? { create: true, edit: true, delete: true, approve: true, return: true, export: true, download: true } : (permissionMatrix[roleKey]?.['Daily Sales Report'] || {})} /> : page === 'Lifting Entry' ? <TradePromotion role={accountRole} accountName={accountName} /> : page === 'SKU & Stock' ? <><CentralSkuSync /><SKUStock /></> : page === 'Work Calendar' ? <WorkCalendar canManage={canManageTeam} /> : page === 'Target & Achievement' ? <TargetAchievement /> : page === 'Self Monitoring Analysis' ? <SelfMonitoringAnalysis /> : page === 'Team Management' ? <TeamManagement canManage={canManageTeam} /> : page === 'Reports' ? <Reports /> : page === 'Settings' ? <SettingsPage fontSize={fontSize} onFontSizeChange={setFontSize} theme={theme} onThemeChange={setTheme} customColor={customColor} onCustomColorChange={setCustomColor} canManageTeam={canManageTeam} /> : <section className="coming-panel"><h2>{page}</h2><p>This section will be implemented in its development step.</p><button onClick={() => setPage('Dashboard')}>Back to Dashboard</button></section>}
       </main>}
       {showExitConfirm && <div className="sms-exit-overlay" role="dialog" aria-modal="true" aria-labelledby="sms-exit-title"><section className="sms-exit-dialog"><h2 id="sms-exit-title">Exit Self Monitoring Sheet?</h2><p>Do you want to leave the app now?</p><div><button type="button" onClick={() => setShowExitConfirm(false)}>Cancel</button><button type="button" className="confirm-exit" onClick={confirmExit}>Exit App</button></div></section></div>}
       {exitNotice && <div className="sms-exit-notice" role="status">The browser may block automatic closing. You can now close this app tab/window.</div>}

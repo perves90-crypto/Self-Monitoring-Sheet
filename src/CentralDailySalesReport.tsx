@@ -4,7 +4,8 @@ import { supabase } from './lib/supabase';
 import { getCentralSkuMaster } from './domain/skuMaster';
 import { useDisplayUnit, unitLabel } from './domain/displayUnit';
 
-type Role = 'so' | 'asm' | 'rsm' | 'admin' | 'other';
+type Role = 'so' | 'asm' | 'rsm' | 'division_manager' | 'admin' | 'other';
+type ActionPermissions = Partial<Record<'create' | 'edit' | 'delete' | 'approve' | 'return' | 'export' | 'download', boolean>>;
 type OrgUnit = { id: string; code: string; name: string; unit_type: string };
 type Sku = { id: string; sku_code: string; sku_name: string; category: string | null; is_active: boolean };
 type Line = { id?: string; sku_id: string; order_qty: number; order_value: number; ims_qty: number; ims_value: number };
@@ -30,7 +31,11 @@ const number = (value: unknown) => Number(value || 0);
 const money = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: 2 });
 const emptyQuantity = (): Quantity => ({ orderCartons: 0, orderPieces: 0, imsCartons: 0, imsPieces: 0 });
 
-export default function CentralDailySalesReport() {
+export default function CentralDailySalesReport({ permissions = {} }: { permissions?: ActionPermissions }) {
+  const canCreate = permissions.create === true;
+  const canEdit = permissions.edit === true;
+  const canDelete = permissions.delete === true;
+  const canApprove = permissions.approve === true;
   const [displayUnit] = useDisplayUnit();
   const displayLabel = unitLabel(displayUnit);
   const [loading, setLoading] = useState(true);
@@ -89,7 +94,7 @@ export default function CentralDailySalesReport() {
       if (adminError) throw adminError;
       if (!profile?.is_active || !assignment) throw new Error('Active employee profile and primary role assignment are required.');
       const role = String(assignment.role || 'other');
-      const normalizedRole: Role = adminValue === true || role === 'admin' ? 'admin' : role === 'so' ? 'so' : role === 'asm' ? 'asm' : role === 'rsm' || role === 'region_manager' ? 'rsm' : 'other';
+      const normalizedRole: Role = adminValue === true || role === 'admin' ? 'admin' : role === 'so' ? 'so' : role === 'asm' ? 'asm' : role === 'rsm' || role === 'region_manager' ? 'rsm' : role === 'division_manager' ? 'division_manager' : 'other';
       setActorRole(normalizedRole); setActorName(profile.display_name || ''); setActorEmployeeCode(profile.employee_code || '');
       setIsAdmin(adminValue === true);
       const allUnits = (units || []) as OrgUnit[];
@@ -223,13 +228,13 @@ export default function CentralDailySalesReport() {
           <footer><span>PREVIOUS ORDER TOTAL / IMS TOTAL</span><strong>{money(previousOrderTotal)} / {money(imsTotal)} Ctn</strong></footer>
         </article></section>
         <section className="oe-bounce"><div><span>PREVIOUS ORDER NON-EXECUTION</span><strong>{money(nonExecutionQty)} Ctn</strong></div><div><span>NON-EXECUTION %</span><strong>{nonExecutionRate.toFixed(2)}%</strong></div></section>
-        <div className="oe-actions"><button className="oe-submit" disabled={saving || (!!currentDateReport && !editingReportId)} onClick={() => void submit()}>{editingReportId ? <Save size={13}/> : <Send size={13}/>} {saving ? 'Saving…' : editingReportId ? 'Save Changes' : 'Submit for Approval'}</button></div>
+        <div className="oe-actions"><button className="oe-submit" disabled={saving || (editingReportId ? !canEdit : !canCreate) || (!!currentDateReport && !editingReportId)} onClick={() => void submit()}>{editingReportId ? <Save size={13}/> : <Send size={13}/>} {saving ? 'Saving…' : editingReportId ? 'Save Changes' : 'Submit for Approval'}</button></div>
       </>}
     </> : tab === 'History' ? <section className="oe-history"><header><h3>Central Entry History</h3><button onClick={() => void load()}><RefreshCw size={12}/> Refresh</button></header>
-      <div className="oe-history-scroll"><table><thead><tr><th>Date</th><th>Sales Officer</th><th>Order {displayLabel}</th><th>IMS {displayLabel}</th><th>Status</th><th>Action</th></tr></thead><tbody>{history.map(r=>{const so=soById.get(r.so_unit_id);const o=r.sales_entry_lines.reduce((n,l)=>n+number(l.order_qty),0);const i=r.sales_entry_lines.reduce((n,l)=>n+number(l.ims_qty),0);return <tr key={r.id}><td>{r.report_date}</td><td>{so?.name||so?.code||r.so_unit_id}</td><td>{money(o)}</td><td>{money(i)}</td><td><span className="oe-status">{statusLabel(r.status)}</span></td><td>{(actorRole==='asm'||actorRole==='rsm')&&(r.status==='pending_approval'||r.status==='pending_correction')?<button onClick={()=>startEdit(r)}>Edit</button>:<span>—</span>}</td></tr>;})}</tbody></table></div>
+      <div className="oe-history-scroll"><table><thead><tr><th>Date</th><th>Sales Officer</th><th>Order {displayLabel}</th><th>IMS {displayLabel}</th><th>Status</th><th>Action</th></tr></thead><tbody>{history.map(r=>{const so=soById.get(r.so_unit_id);const o=r.sales_entry_lines.reduce((n,l)=>n+number(l.order_qty),0);const i=r.sales_entry_lines.reduce((n,l)=>n+number(l.ims_qty),0);return <tr key={r.id}><td>{r.report_date}</td><td>{so?.name||so?.code||r.so_unit_id}</td><td>{money(o)}</td><td>{money(i)}</td><td><span className="oe-status">{statusLabel(r.status)}</span></td><td>{canEdit&&(r.status==='pending_approval'||r.status==='pending_correction')?<button onClick={()=>startEdit(r)}>Edit</button>:<span>—</span>}</td></tr>;})}</tbody></table></div>
     </section> : <section className="oe-history"><header><h3>Shared Approval Inbox</h3><button onClick={() => void load()}><RefreshCw size={12}/> Refresh</button></header>
       {pending.length===0?<p>No reports are waiting for approval.</p>:<div className="oe-history-scroll"><table><thead><tr><th>Date</th><th>Sales Officer</th><th>Order Qty</th><th>IMS Qty</th><th>Status</th><th>Actions</th></tr></thead><tbody>{pending.map(r=>{const so=soById.get(r.so_unit_id);const o=r.sales_entry_lines.reduce((n,l)=>n+number(l.order_qty),0);const i=r.sales_entry_lines.reduce((n,l)=>n+number(l.ims_qty),0);return <tr key={r.id}><td>{r.report_date}</td><td>{so?.name||so?.code||r.so_unit_id}</td><td>{money(o)}</td><td>{money(i)}</td><td><span className="oe-status">{statusLabel(r.status)}</span></td><td>
-        {(actorRole==='asm'||actorRole==='rsm')&&<><button disabled={saving} onClick={()=>void runReportAction(r,'approve')}><Check size={12}/> Approve</button> <button onClick={()=>startEdit(r)}>Edit</button> <button onClick={()=>{setActionReport(r.id);setActionReason('');}}><Trash2 size={12}/></button></>}
+        {canApprove&&<button disabled={saving} onClick={()=>void runReportAction(r,'approve')}><Check size={12}/> Approve</button>} {canEdit&&<button onClick={()=>startEdit(r)}>Edit</button>} {canDelete&&<button onClick={()=>{setActionReport(r.id);setActionReason('');}}><Trash2 size={12}/></button>}
       </td></tr>;})}</tbody></table></div>}
       {actionReport && <div className="oe-meta"><label>Delete Reason<input value={actionReason} onChange={e=>setActionReason(e.target.value)} placeholder="Required audit reason"/></label><button disabled={saving} onClick={()=>{const r=reports.find(x=>x.id===actionReport);if(r)void runReportAction(r,'delete');}}>Confirm Delete</button><button onClick={()=>setActionReport('')}>Cancel</button></div>}
       {isAdmin && <><h3>Admin Rollback · Approved Reports</h3><div className="oe-history-scroll"><table><thead><tr><th>Date</th><th>Sales Officer</th><th>Status</th><th>Action</th></tr></thead><tbody>{reports.filter(r=>r.status==='approved').map(r=><tr key={r.id}><td>{r.report_date}</td><td>{soById.get(r.so_unit_id)?.name||r.so_unit_id}</td><td>Approved</td><td><button onClick={()=>{setActionReport(r.id);setActionReason('');}}><RotateCcw size={12}/> Rollback</button></td></tr>)}</tbody></table></div>
