@@ -19,23 +19,20 @@ export function buildSelfMonitoringStatusSnapshot(input: {
 }): SelfMonitoringStatusSnapshot {
   const endDate = input.reportDate && input.reportDate < input.endDate ? input.reportDate : input.endDate;
   const workingDates: string[] = [];
+  let totalWorkingDays = 0;
   let complete = true;
-  for (let date = input.startDate; date <= endDate; ) {
+  for (let date = input.startDate; date <= input.endDate; ) {
     const state = input.calendar[date];
-    if (state === 'working') workingDates.push(date);
-    else if (state !== 'off') complete = false;
+    if (state === 'working') {
+      totalWorkingDays++;
+      if (date <= endDate) workingDates.push(date);
+    } else if (state !== 'off') complete = false;
     const cursor = new Date(date + 'T12:00:00');
     cursor.setDate(cursor.getDate() + 1);
     date = cursor.toLocaleDateString('en-CA');
   }
-  const timePassPct = complete && workingDates.length ? Number((workingDates.length / (() => {
-    let count = 0;
-    for (let date = input.startDate; date <= input.endDate; ) {
-      if (input.calendar[date] === 'working') count++;
-      const cursor = new Date(date + 'T12:00:00'); cursor.setDate(cursor.getDate() + 1); date = cursor.toLocaleDateString('en-CA');
-    }
-    return count;
-  })() * 100).toFixed(1)) : null;
+  const timePassPct = complete && totalWorkingDays > 0
+    ? Number((workingDates.length / totalWorkingDays * 100).toFixed(1)) : null;
   const targetBySku = new Map<string, number>();
   for (const target of input.targets) targetBySku.set(target.skuCode, (targetBySku.get(target.skuCode) || 0) + Math.max(0, Number(target.targetCartons) || 0));
   const salesBySku = new Map<string, number>();
