@@ -169,13 +169,16 @@ export default function TargetAchievement({canView=true,permissions={}}:Props){
     <section className="mt-toolbar">
       <div><div className="mt-eyebrow"><Target size={13}/> MONTHLY CONTROL</div><h2>Target &amp; Achievement</h2><p>Manage monthly carton targets from the central database.</p></div>
       <div className="mt-toolbar-actions">
-        <label>Month <input type="month" value={month} onChange={e=>{const next=e.target.value;setMonth(next);setReportReady(false);const {startDate:start,endDate:end}=getReportingCycle(next);setReportDate(currentDate()<start?start:currentDate()>end?end:currentDate())}}/></label>
-        <label>Report Date <input type="date" min={cycleStart} max={cycleEnd} value={safeReportDate} onChange={e=>{setReportDate(e.target.value);setReportReady(false)}}/></label>
 
         {canCreate&&<button className="mt-add-btn" onClick={openNew}><Plus size={12}/> Add Target</button>}
       </div>
     </section>
-    <ExportScopeFilters rows={targets as any[]} optionRows={[...teamDirectory,...skus.map(s=>({category:s.category,subcategory:s.subcategory,skuCode:s.code}))]} value={scope} onChange={next=>{setScope(next);setReportReady(false)}} onShow={showReport} loading={reportLoading} />
+    <ExportScopeFilters rows={targets as any[]} optionRows={[...teamDirectory,...skus.map(s=>({category:s.category,subcategory:s.subcategory,skuCode:s.code}))]} value={scope} onChange={next=>{setScope(next);setReportReady(false)}} onShow={showReport} loading={reportLoading}>
+      <div className="mt-toolbar-actions" style={{display:'flex',flexWrap:'wrap',gap:7,marginBottom:6}}>
+        <label>Month <input type="month" value={month} onChange={e=>{const next=e.target.value;setMonth(next);setReportReady(false);const {startDate:start,endDate:end}=getReportingCycle(next);setReportDate(currentDate()<start?start:currentDate()>end?end:currentDate())}}/></label>
+        <label>Report Date <input type="date" min={cycleStart} max={cycleEnd} value={safeReportDate} onChange={e=>{setReportDate(e.target.value);setReportReady(false)}}/></label>
+      </div>
+    </ExportScopeFilters>
     {reportReady && <section className="mt-kpis">
       <article><span>MONTHLY TARGET</span><strong>{money(displayTotal('targetCartons'))} {displayLabel}</strong></article><article><span>TILL NOW SALES</span><strong>{money(displayTotal('achievedCartons'))} {displayLabel}</strong></article><article><span>BALANCE</span><strong>{money(displayTotal('balanceCartons'))} {displayLabel}</strong></article><article><span>ACHIEVEMENT</span><strong>{percent(displayTotal('targetCartons')?displayTotal('achievedCartons')/displayTotal('targetCartons'):0)}</strong></article><article><span>ADT</span><strong>{kpis.adt===null?'—':money(kpis.adt)+' '+displayLabel}</strong></article><article><span>ADS</span><strong>{kpis.ads===null?'—':money(kpis.ads)+' '+displayLabel}</strong></article><article><span>RDT</span><strong>{kpis.rdt===null?'—':money(kpis.rdt)+' '+displayLabel+'/Day'}</strong></article>
     </section>}
