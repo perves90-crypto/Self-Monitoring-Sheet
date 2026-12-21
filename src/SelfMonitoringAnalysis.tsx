@@ -1,3 +1,4 @@
+import { exportFileName } from './domain/exportFileName';
 import React, { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, RefreshCw } from 'lucide-react';
 import * as XLSX from 'xlsx';
@@ -310,7 +311,7 @@ export default function SelfMonitoringAnalysis() {
     worksheet['!cols'] = groupedView ? [{ wch: 28 }, { wch: 14 }] : [{ wch: 16 }, { wch: 18 }, { wch: 28 }, { wch: 18 }, { wch: 11 }, { wch: 10 }, { wch: 19 }, ...days.map(() => ({ wch: 13 }))];
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, 'Self Monitoring');
-    XLSX.writeFile(workbook, 'self-monitoring-analysis-' + month + '-export.xlsx');
+    XLSX.writeFile(workbook, exportFileName('self-monitoring-analysis-' + month + '-export.xlsx', 'Self Monitoring Analysis'));
   };
 
   const downloadWorkbook = () => {
@@ -403,7 +404,7 @@ export default function SelfMonitoringAnalysis() {
     addStatusSheet('SKU Status Analysis',skuStatusRows);
     addStatusSheet('Category Status Analysis',makeStatusGroups('category'));
     addStatusSheet('Sub Category Status Analysis',makeStatusGroups('subcategory'));
-    XLSX.writeFile(workbook,'self-monitoring-analysis-'+month+'-complete.xlsx');
+    XLSX.writeFile(workbook, exportFileName('self-monitoring-analysis-' + month + '-complete.xlsx', 'Self Monitoring Analysis'));
   };
 
   return <main className="secondary-page sma-page">
