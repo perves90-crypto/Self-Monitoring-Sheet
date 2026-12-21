@@ -400,7 +400,8 @@ export default function App() {
     });
     return () => { alive=false; };
   }, [authenticated]);
-  const [menuOpen, setMenuOpen] = useState(false);\n  const [expandedMenu, setExpandedMenu] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [expandedMenu, setExpandedMenu] = useState<string | null>(null);
   const [fontSize, setFontSize] = useState(() => { const saved = Number(localStorage.getItem('sms-font-size')); return !Number.isFinite(saved) || saved === 12 ? 8 : Math.min(36, Math.max(4, saved)); });
   const [theme, setTheme] = useState(() => localStorage.getItem('sms-theme') || 'ocean');
   const [customColor, setCustomColor] = useState(() => localStorage.getItem('sms-custom-color') || '#1769aa');
