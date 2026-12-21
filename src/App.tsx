@@ -22,7 +22,7 @@ import { buildMonthlyTargetPerformance, readMonthlyTargets, readWorkCalendarStat
 import { buildSelfMonitoringStatusSnapshot } from './domain/selfMonitoringStatus';
 import { supabase, isPhoneIdentifier, normalizeBangladeshPhone } from './lib/supabase';
 import {
-  Activity, BarChart3, BrainCircuit, CalendarDays, ChevronDown, ClipboardList, ShieldCheck,
+  Activity, BarChart3, BrainCircuit, CalendarDays, ChevronDown, ClipboardList, FileText, ShieldCheck,
   Home, LogOut, MoreVertical, Package, Settings,
   Target, UserRound, Users, TrendingUp, Trophy
 } from 'lucide-react';
@@ -38,23 +38,7 @@ function readPageFromHash(): PageName {
   return routablePages.find(name => name.toLowerCase().replace(/[^a-z0-9]+/g, '-') === slug) || 'Dashboard';
 }
 
-const menuItems: { label: PageName | 'Logout'; displayLabel?: string; icon: typeof Home }[] = [
-  { label: 'My Profile', icon: UserRound },
-  { label: 'Dashboard', icon: Home },
-  { label: 'Daily Sales Report', displayLabel: 'Order & IMS Entry SKU Wise', icon: ClipboardList },
-  { label: 'Work Calendar', icon: CalendarDays },
-  { label: 'Target & Achievement', icon: Target },
-  { label: 'Self Monitoring Analysis', icon: BarChart3 },
-  { label: 'AI Business Intelligence', icon: BrainCircuit },
-  { label: 'SKU & Stock', icon: Package },
-  { label: 'Lifting Entry', icon: Package }, 
-  { label: 'Team Management', icon: Users },
-  { label: 'Reports', icon: BarChart3 },
-  { label: 'Audit Trail', icon: ShieldCheck },
-  { label: 'Panel Access', icon: ShieldCheck },
-  { label: 'Settings', icon: Settings },
-  { label: 'Logout', icon: LogOut }
-];
+type MenuChild = { label: string; page: PageName; color: string };\ntype MenuSection = { label: string; icon: typeof Home; color: string; children: MenuChild[] };\nconst menuSections: MenuSection[] = [\n  {label:"Dashboard",icon:Home,color:"#0878F9",children:[{label:"Main Dashboard",page:"Dashboard",color:"#075FE8"},{label:"Sales Overview",page:"Dashboard",color:"#0B8FCE"},{label:"Target vs Achievement",page:"Dashboard",color:"#087F5B"},{label:"Area Performance",page:"Dashboard",color:"#B45309"},{label:"Team Performance",page:"Dashboard",color:"#7C3AED"}]},\n  {label:"Daily Sales Management",icon:ClipboardList,color:"#E04B35",children:[{label:"Daily Sales Entry",page:"Daily Sales Report",color:"#D12F45"},{label:"Order Entry",page:"Daily Sales Report",color:"#E05A19"},{label:"IMS Entry",page:"Daily Sales Report",color:"#B45309"},{label:"Sales History",page:"Daily Sales Report",color:"#C0268A"},{label:"Pending Sales Entries",page:"Daily Sales Report",color:"#A21CAF"}]},\n  {label:"Self Monitoring Analysis",icon:BarChart3,color:"#059669",children:[{label:"SKU Status Overview",page:"Self Monitoring Analysis",color:"#047857"},{label:"Red SKU Analysis",page:"Self Monitoring Analysis",color:"#DC2626"},{label:"Orange SKU Analysis",page:"Self Monitoring Analysis",color:"#EA580C"},{label:"Green SKU Analysis",page:"Self Monitoring Analysis",color:"#16A34A"},{label:"Category Analysis",page:"Self Monitoring Analysis",color:"#0D9488"},{label:"Sub Category Analysis",page:"Self Monitoring Analysis",color:"#0891B2"}]},\n  {label:"AI Business Intelligence",icon:BrainCircuit,color:"#9333EA",children:[{label:"AI Overview",page:"AI Business Intelligence",color:"#7E22CE"},{label:"AI Daily Performance Analysis",page:"AI Business Intelligence",color:"#2563EB"},{label:"AI SKU Intelligence",page:"AI Business Intelligence",color:"#DB2777"},{label:"AI Team Performance",page:"AI Business Intelligence",color:"#0F766E"},{label:"AI Area Performance",page:"AI Business Intelligence",color:"#C2410C"},{label:"AI Distributor Analysis",page:"AI Business Intelligence",color:"#4F46E5"},{label:"AI Achievement Forecast",page:"AI Business Intelligence",color:"#0284C7"},{label:"AI Risk Detection",page:"AI Business Intelligence",color:"#B91C1C"},{label:"AI Action Recommendations",page:"AI Business Intelligence",color:"#A16207"}]},\n  {label:"Target & Achievement",icon:Target,color:"#CA8A04",children:[{label:"Monthly Target",page:"Target & Achievement",color:"#A16207"},{label:"Target vs Achievement",page:"Target & Achievement",color:"#2563EB"},{label:"Daily Required Achievement",page:"Target & Achievement",color:"#0F766E"},{label:"Monthly Landing",page:"Target & Achievement",color:"#9333EA"},{label:"Area-wise Achievement",page:"Target & Achievement",color:"#C2410C"},{label:"SO-wise Achievement",page:"Target & Achievement",color:"#BE185D"}]},\n  {label:"Reports",icon:FileText,color:"#0284C7",children:[{label:"Daily Sales Report",page:"Reports",color:"#0369A1"},{label:"Order Report",page:"Reports",color:"#0D9488"},{label:"IMS Report",page:"Reports",color:"#7C3AED"},{label:"SKU-wise Report",page:"Reports",color:"#C0268A"},{label:"SO-wise Report",page:"Reports",color:"#B45309"},{label:"Area-wise Report",page:"Reports",color:"#2563EB"},{label:"Distributor-wise Report",page:"Reports",color:"#15803D"},{label:"Monthly Report",page:"Reports",color:"#BE123C"},{label:"Custom Report",page:"Reports",color:"#6D28D9"}]},\n  {label:"Distributor Management",icon:Package,color:"#0D9488",children:[{label:"Distributor Point List",page:"SKU & Stock",color:"#0F766E"},{label:"Distributor Information",page:"SKU & Stock",color:"#1D4ED8"},{label:"Distributor Performance",page:"SKU & Stock",color:"#A21CAF"},{label:"Distributor-wise Sales",page:"SKU & Stock",color:"#C2410C"},{label:"Distributor Stock",page:"SKU & Stock",color:"#15803D"},{label:"Stock Movement",page:"SKU & Stock",color:"#B45309"},{label:"Market Return",page:"SKU & Stock",color:"#BE185D"}]},\n  {label:"Trade Promotion Management",icon:Trophy,color:"#DB2777",children:[{label:"Promotion List",page:"Lifting Entry",color:"#BE185D"},{label:"Promotion Configuration",page:"Lifting Entry",color:"#7C3AED"},{label:"DB Point Promotion Activation",page:"Lifting Entry",color:"#0369A1"},{label:"Active Promotions",page:"Lifting Entry",color:"#047857"},{label:"Promotion Stock",page:"Lifting Entry",color:"#B45309"},{label:"Promotion Performance",page:"Lifting Entry",color:"#C2410C"}]},\n  {label:"Approval Management",icon:ShieldCheck,color:"#4F46E5",children:[{label:"SO Submission",page:"Daily Sales Report",color:"#2563EB"},{label:"ASM Approval",page:"Daily Sales Report",color:"#7C3AED"},{label:"RSM Approval",page:"Daily Sales Report",color:"#0F766E"},{label:"Returned Entries",page:"Daily Sales Report",color:"#C2410C"},{label:"Approved Entries",page:"Daily Sales Report",color:"#15803D"},{label:"Cancelled Entries",page:"Daily Sales Report",color:"#BE123C"}]},\n  {label:"Team Management",icon:Users,color:"#16A34A",children:[{label:"Employee List",page:"Team Management",color:"#15803D"},{label:"Sales Officer Management",page:"Team Management",color:"#2563EB"},{label:"ASM Management",page:"Team Management",color:"#9333EA"},{label:"RSM Management",page:"Team Management",color:"#C2410C"},{label:"User Roles & Permissions",page:"Team Management",color:"#0F766E"},{label:"Area Assignment",page:"Team Management",color:"#BE185D"}]},\n  {label:"Settings",icon:Settings,color:"#64748B",children:[{label:"Company Information",page:"Settings",color:"#2563EB"},{label:"Area & Region Settings",page:"Settings",color:"#0F766E"},{label:"SKU Master",page:"Settings",color:"#7C3AED"},{label:"Category & Sub Category",page:"Settings",color:"#C2410C"},{label:"Display Unit",page:"Settings",color:"#A16207"},{label:"Font Size Settings",page:"Settings",color:"#BE185D"},{label:"Notification Settings",page:"Settings",color:"#0369A1"},{label:"System Preferences",page:"Settings",color:"#15803D"}]},\n  {label:"Admin & System Control",icon:ShieldCheck,color:"#334155",children:[{label:"User Access Control",page:"Panel Access",color:"#1D4ED8"},{label:"Audit Logs",page:"Audit Trail",color:"#7C3AED"},{label:"Data Rollback & Restore",page:"Settings",color:"#B45309"},{label:"System Configuration",page:"Settings",color:"#0F766E"},{label:"Data Management",page:"Settings",color:"#BE185D"}]}\n];
 
 function getReadableTextColor(hex: string) {
   const clean = hex.replace('#', '');
@@ -401,7 +385,7 @@ export default function App() {
     });
     return () => { alive=false; };
   }, [authenticated]);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);\n  const [expandedMenu, setExpandedMenu] = useState<string | null>(null);
   const [fontSize, setFontSize] = useState(() => { const saved = Number(localStorage.getItem('sms-font-size')); return !Number.isFinite(saved) || saved === 12 ? 8 : Math.min(36, Math.max(4, saved)); });
   const [theme, setTheme] = useState(() => localStorage.getItem('sms-theme') || 'ocean');
   const [customColor, setCustomColor] = useState(() => localStorage.getItem('sms-custom-color') || '#1769aa');
@@ -610,14 +594,28 @@ export default function App() {
           <div className="menu-anchor">
             <button className="menu-trigger" aria-label="Open main menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(v => !v)}><MoreVertical size={19}/></button>
             {menuOpen && <><button className="menu-dismiss" aria-label="Close menu" onClick={() => setMenuOpen(false)} /><div className="main-dropdown">
-              <div className="dropdown-heading">MENU</div>
-              {menuItems.filter(item => item.label === 'Logout' || (item.label === 'Panel Access' ? canManagePermissions : (item.label === 'Audit Trail' ? isAdminRole && allowedPanels.includes(item.label) : allowedPanels.includes(item.label)))).map(item => {
-                const Icon = item.icon;
-                return <button key={item.label} className={item.label === 'Logout' ? 'logout-item' : ''} onClick={() => {
-                  setMenuOpen(false);
-                  if (item.label === 'Logout') { void logout(); } else setPage(item.label);
-                }}><Icon size={14}/><span>{item.displayLabel || item.label}</span></button>;
-              })}
+              <div className="dropdown-heading"><span>MAIN MENU</span><small>SELECT A SECTION</small></div>
+              <div className="menu-sections-list">
+                {menuSections.map(section => {
+                  const SectionIcon = section.icon;
+                  const visibleChildren = section.children.filter(child => child.page === 'Panel Access' ? canManagePermissions : child.page === 'Audit Trail' ? isAdminRole && allowedPanels.includes('Audit Trail') : allowedPanels.includes(child.page));
+                  if (!visibleChildren.length) return null;
+                  const expanded = expandedMenu === section.label;
+                  return <section className={'menu-section' + (expanded ? ' expanded' : '')} key={section.label} style={{'--menu-color':section.color} as React.CSSProperties}>
+                    <button type="button" className="menu-parent" aria-expanded={expanded} onClick={() => setExpandedMenu(expanded ? null : section.label)}>
+                      <span className="menu-parent-icon"><SectionIcon size={16} strokeWidth={2.5}/></span><span className="menu-parent-label">{section.label}</span><ChevronDown className="menu-parent-chevron" size={15}/>
+                    </button>
+                    {expanded && <div className="menu-subitems">{visibleChildren.map(child => <button type="button" key={child.label} className="menu-subitem" style={{'--submenu-color':child.color} as React.CSSProperties} onClick={() => {setMenuOpen(false);setExpandedMenu(null);setPage(child.page);}}>
+                      <span className="menu-subitem-dot"/><span>{child.label}</span><span className="menu-subitem-arrow">›</span>
+                    </button>)}</div>}
+                  </section>;
+                })}
+              </div>
+              <div className="menu-utility-actions">
+                <button type="button" onClick={() => {setMenuOpen(false);setPage('My Profile');}}><UserRound size={14}/><span>My Profile</span></button>
+                {canManagePermissions && <button type="button" onClick={() => {setMenuOpen(false);setPage('Panel Access');}}><ShieldCheck size={14}/><span>Panel Access</span></button>}
+                <button type="button" className="logout-item" onClick={() => {setMenuOpen(false);void logout();}}><LogOut size={14}/><span>Logout</span></button>
+              </div>
             </div></>}
           </div>
         </div>
