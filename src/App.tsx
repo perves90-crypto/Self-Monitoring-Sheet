@@ -11,6 +11,7 @@ import TradePromotion from './TradePromotion';
 import CentralDailySalesReport from './CentralDailySalesReport';
 import AuditTrail from './AuditTrail';
 import SelfMonitoringAnalysis from './SelfMonitoringAnalysis';
+import AIBusinessIntelligence from './AIBusinessIntelligence';
 import ExportScopeFilters from './ExportScopeFilters';
 import { emptyExportScope, filterExportRows, type ExportScopeSelection } from './domain/exportScope';
 import { useDisplayUnit, convertCartons, unitLabel } from './domain/displayUnit';
@@ -21,16 +22,16 @@ import { buildMonthlyTargetPerformance, readMonthlyTargets, readWorkCalendarStat
 import { buildSelfMonitoringStatusSnapshot } from './domain/selfMonitoringStatus';
 import { supabase, isPhoneIdentifier, normalizeBangladeshPhone } from './lib/supabase';
 import {
-  Activity, BarChart3, CalendarDays, ChevronDown, ClipboardList, ShieldCheck,
+  Activity, BarChart3, BrainCircuit, CalendarDays, ChevronDown, ClipboardList, ShieldCheck,
   Home, LogOut, MoreVertical, Package, Settings,
   Target, UserRound, Users, TrendingUp, Trophy
 } from 'lucide-react';
 type PageName =
   | 'My Profile' | 'Dashboard' | 'Daily Sales Report' | 'Work Calendar'
-  | 'Target & Achievement' | 'Self Monitoring Analysis' | 'SKU & Stock' | 'Lifting Entry' | 'Team Management' | 'Reports' | 'Audit Trail' | 'Panel Access' | 'Settings';
+  | 'Target & Achievement' | 'Self Monitoring Analysis' | 'AI Business Intelligence' | 'SKU & Stock' | 'Lifting Entry' | 'Team Management' | 'Reports' | 'Audit Trail' | 'Panel Access' | 'Settings';
 
 
-const routablePages: PageName[] = ['My Profile','Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports','Audit Trail','Panel Access','Settings'];
+const routablePages: PageName[] = ['My Profile','Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','AI Business Intelligence','SKU & Stock','Lifting Entry','Team Management','Reports','Audit Trail','Panel Access','Settings'];
 function readPageFromHash(): PageName {
   if (typeof window === 'undefined') return 'Dashboard';
   const slug = decodeURIComponent(window.location.hash.replace(/^#/, '')).toLowerCase();
@@ -44,6 +45,7 @@ const menuItems: { label: PageName | 'Logout'; displayLabel?: string; icon: type
   { label: 'Work Calendar', icon: CalendarDays },
   { label: 'Target & Achievement', icon: Target },
   { label: 'Self Monitoring Analysis', icon: BarChart3 },
+  { label: 'AI Business Intelligence', icon: BrainCircuit },
   { label: 'SKU & Stock', icon: Package },
   { label: 'Lifting Entry', icon: Package }, 
   { label: 'Team Management', icon: Users },
@@ -153,7 +155,7 @@ const roleScopes:Record<string,string>={
 };
 function defaultPermissionMatrix():PermissionMatrix {
   const roles=['sales_officer','asm','rsm','zone_manager','division_manager','national_admin','system_admin','mis'];
-  const modules=['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports','Audit Trail','Settings'];
+  const modules=['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','AI Business Intelligence','SKU & Stock','Lifting Entry','Team Management','Reports','Audit Trail','Settings'];
   const matrix:PermissionMatrix={};
   for(const role of roles){
     matrix[role]={};
@@ -166,6 +168,7 @@ function defaultPermissionMatrix():PermissionMatrix {
   grant('sales_officer','Lifting Entry',readWrite);
   grant('sales_officer','Reports',report);
   grant('sales_officer','Self Monitoring Analysis',report);
+  grant('sales_officer','AI Business Intelligence',report);
   grant('sales_officer','Settings',['edit']);
   for(const role of ['asm','rsm','zone_manager','division_manager']){
     grant(role,'Daily Sales Report',[...readWrite,'approve','return',...report]);
@@ -176,6 +179,7 @@ function defaultPermissionMatrix():PermissionMatrix {
     grant(role,'Team Management',readWrite);
     grant(role,'Reports',report);
     grant(role,'Self Monitoring Analysis',report);
+    grant(role,'AI Business Intelligence',report);
     grant(role,'Settings',['edit']);
   }
   grant('national_admin','Reports',['export','download']);
@@ -340,7 +344,7 @@ export default function App() {
   };
   const panelRoles = ['sales_officer','asm','rsm','zone_manager','division_manager','national_admin','mis','system_admin'];
   const panelNames: PageName[] = ['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports','Audit Trail','Settings'];
-  const [panelAccess,setPanelAccess] = useState<Record<string,string[]>>(() => { const defaults={sales_officer:['Dashboard','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry'],asm:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],rsm:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],zone_manager:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],division_manager:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Reports'],national_admin:['Dashboard','Reports','Self Monitoring Analysis'],mis:['Dashboard','Reports','Self Monitoring Analysis'],system_admin:['Team Management','Audit Trail','Settings']}; if(supabase) return defaults; try { return JSON.parse(localStorage.getItem('sms-panel-access-v1') || 'null') || defaults; } catch { return defaults; } });
+  const [panelAccess,setPanelAccess] = useState<Record<string,string[]>>(() => { const defaults={sales_officer:['Dashboard','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry'],asm:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],rsm:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],zone_manager:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],division_manager:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Reports'],national_admin:['Dashboard','Reports','Self Monitoring Analysis','AI Business Intelligence'],mis:['Dashboard','Reports','Self Monitoring Analysis','AI Business Intelligence'],system_admin:['Team Management','Audit Trail','Settings']}; if(supabase) return defaults; try { return JSON.parse(localStorage.getItem('sms-panel-access-v1') || 'null') || defaults; } catch { return defaults; } });
   const [permissionMatrix,setPermissionMatrix] = useState<PermissionMatrix>(readPermissionMatrix);
   const [selectedPermissionRole,setSelectedPermissionRole] = useState('asm');
   const rawRoleKey = accountRole.toLowerCase().replace(/ /g,'_');
@@ -719,7 +723,7 @@ export default function App() {
         <footer className="dashboard-footer"><span>Self Monitoring Sheet</span><span>Dashboard Overview</span></footer>
         <p className="demo-note">{dashboardDataLoading ? 'Loading approved Order and IMS records from Central Supabase…' : dashboardDataError ? 'Dashboard data could not be refreshed: ' + dashboardDataError : 'Central Supabase · Approved records only. Pending drafts and unapproved submissions are excluded.'} Quantity cards and trends follow the selected global display unit; target input remains carton-based. ADT, ADS and RDT use the selected reporting calendar. {dashboardTargetPerformance.byTarget.length===0?'No monthly SO + SKU targets have been entered for this month yet.':''} {dashboardSnapshot.recordCount === 0 && !dashboardDataLoading && !dashboardDataError ? 'No approved entries are available for this month yet.' : ''}</p>
       </main> : <main className="secondary-page">
-        {page === 'Daily Sales Report' ? <CentralDailySalesReport permissions={roleKey === 'admin' || roleKey === 'development_admin_preview' ? { create: true, edit: true, delete: true, approve: true, return: true, export: true, download: true } : (permissionMatrix[roleKey]?.['Daily Sales Report'] || {})} /> : page === 'Lifting Entry' ? <TradePromotion role={accountRole} accountName={accountName} /> : page === 'SKU & Stock' ? <><CentralSkuSync /><SKUStock /></> : page === 'Work Calendar' ? <WorkCalendar canManage={canManageCalendar} /> : page === 'Target & Achievement' ? <TargetAchievement canView={allowedPanels.includes('Target & Achievement')} permissions={roleKey === 'admin' ? {create:true,edit:true,delete:true,export:true,download:true} : (permissionMatrix[roleKey]?.['Target & Achievement'] || {})} /> : page === 'Self Monitoring Analysis' ? <SelfMonitoringAnalysis /> : page === 'Team Management' ? <TeamManagement canManage={canManageTeam} /> : page === 'Reports' ? <Reports /> : page === 'Settings' ? <SettingsPage fontSize={fontSize} onFontSizeChange={setFontSize} theme={theme} onThemeChange={setTheme} customColor={customColor} onCustomColorChange={setCustomColor} canManageTeam={canManageTeam} /> : <section className="coming-panel"><h2>{page}</h2><p>This section will be implemented in its development step.</p><button onClick={() => setPage('Dashboard')}>Back to Dashboard</button></section>}
+        {page === 'Daily Sales Report' ? <CentralDailySalesReport permissions={roleKey === 'admin' || roleKey === 'development_admin_preview' ? { create: true, edit: true, delete: true, approve: true, return: true, export: true, download: true } : (permissionMatrix[roleKey]?.['Daily Sales Report'] || {})} /> : page === 'Lifting Entry' ? <TradePromotion role={accountRole} accountName={accountName} /> : page === 'SKU & Stock' ? <><CentralSkuSync /><SKUStock /></> : page === 'Work Calendar' ? <WorkCalendar canManage={canManageCalendar} /> : page === 'Target & Achievement' ? <TargetAchievement canView={allowedPanels.includes('Target & Achievement')} permissions={roleKey === 'admin' ? {create:true,edit:true,delete:true,export:true,download:true} : (permissionMatrix[roleKey]?.['Target & Achievement'] || {})} /> : page === 'Self Monitoring Analysis' ? <SelfMonitoringAnalysis /> : page === 'AI Business Intelligence' ? <AIBusinessIntelligence entries={dashboardEntries} targets={readMonthlyTargets()} skus={dashboardSkus} directory={dashboardDirectory} role={accountRole} accountName={accountName} /> : page === 'Team Management' ? <TeamManagement canManage={canManageTeam} /> : page === 'Reports' ? <Reports /> : page === 'Settings' ? <SettingsPage fontSize={fontSize} onFontSizeChange={setFontSize} theme={theme} onThemeChange={setTheme} customColor={customColor} onCustomColorChange={setCustomColor} canManageTeam={canManageTeam} /> : <section className="coming-panel"><h2>{page}</h2><p>This section will be implemented in its development step.</p><button onClick={() => setPage('Dashboard')}>Back to Dashboard</button></section>}
       </main>}
       {showExitConfirm && <div className="sms-exit-overlay" role="dialog" aria-modal="true" aria-labelledby="sms-exit-title"><section className="sms-exit-dialog"><h2 id="sms-exit-title">Exit Self Monitoring Sheet?</h2><p>Do you want to leave the app now?</p><div><button type="button" onClick={() => setShowExitConfirm(false)}>Cancel</button><button type="button" className="confirm-exit" onClick={confirmExit}>Exit App</button></div></section></div>}
       {exitNotice && <div className="sms-exit-notice" role="status">The browser may block automatic closing. You can now close this app tab/window.</div>}
