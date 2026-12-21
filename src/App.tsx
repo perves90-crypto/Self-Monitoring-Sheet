@@ -12,7 +12,6 @@ import CentralDailySalesReport from './CentralDailySalesReport';
 import AuditTrail from './AuditTrail';
 import SelfMonitoringAnalysis from './SelfMonitoringAnalysis';
 import ExportScopeFilters from './ExportScopeFilters';
-import ReportExportActions from './ReportExportActions';
 import { emptyExportScope, filterExportRows, exportSingleSheetXlsx, type ExportScopeSelection } from './domain/exportScope';
 import { useDisplayUnit, convertCartons, unitLabel } from './domain/displayUnit';
 import { buildLocalDashboardSnapshot, readLocalOrderImsEntries } from './domain/dashboardLocal';
@@ -645,11 +644,10 @@ export default function App() {
         </ul></section>
         <p className="permission-security-note">Permission settings are centrally stored. Action-level enforcement across every module and server-side data operation is a separate security phase; this screen alone is not a security boundary.</p>
       </main> : page === 'Audit Trail' ? (isAdminRole ? <AuditTrail /> : <main className="dashboard-content"><section className="empty-state">Administrator access is required to view Audit Trail.</section></main>) : isDashboard ? <main className="dashboard-content">
-        <ExportScopeFilters rows={dashboardScopedRows} optionRows={dashboardDirectory} value={dashboardScope} onChange={setDashboardScope} onShow={() => { setAppliedDashboardScope(dashboardScope); setAppliedDashboardFromDate(dashboardFromDate); setAppliedDashboardToDate(dashboardToDate); }} summaryText={dashboardFromDate + " to " + dashboardToDate}><div className="dashboard-report-date-filters"><label>From Date<input type="date" value={dashboardFromDate} onChange={e=>setDashboardFromDate(e.target.value)} /></label><label>To Date<input type="date" value={dashboardToDate} min={dashboardFromDate} onChange={e=>setDashboardToDate(e.target.value)} /></label></div></ExportScopeFilters>
+        <ExportScopeFilters rows={dashboardScopedRows} optionRows={dashboardDirectory} value={dashboardScope} onChange={setDashboardScope} onShow={() => { setAppliedDashboardScope(dashboardScope); setAppliedDashboardFromDate(dashboardFromDate); setAppliedDashboardToDate(dashboardToDate); }} summaryText={dashboardFromDate + " to " + dashboardToDate} defaultCollapsed><div className="dashboard-report-date-filters"><label>From Date<input type="date" value={dashboardFromDate} onChange={e=>setDashboardFromDate(e.target.value)} /></label><label>To Date<input type="date" value={dashboardToDate} min={dashboardFromDate} onChange={e=>setDashboardToDate(e.target.value)} /></label></div></ExportScopeFilters>
         <section className="overview-section">
           <div className="section-heading">
             <div className="section-title"><CalendarDays size={16}/><h2>Monthly Overview</h2></div>
-            <ReportExportActions onExcel={() => exportSingleSheetXlsx("dashboard-report.xlsx","Dashboard",["Date","Employee ID","Employee","Order Qty","IMS Qty","Status"],dashboardScopedRows.map((row:any)=>[row.date,row.employeeId,row.employeeName,(row.order||[]).reduce((sum:any,line:any)=>sum+Number(line.cartons||0)+Number(line.pieces||0),0),(row.ims||[]).reduce((sum:any,line:any)=>sum+Number(line.cartons||0)+Number(line.pieces||0),0),row.status]),{"Period":period,"Report Date":safeReportDate})} onPdf={() => window.print()} />
             <div className="dashboard-period-controls"><label className="period-select"><select value={period} onChange={e => { const next=e.target.value; setPeriod(next); const d=new Date(next+' 1'); const ym=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); const end=ym+'-'+String(new Date(d.getFullYear(),d.getMonth()+1,0).getDate()).padStart(2,'0'); const today=new Date().toLocaleDateString('en-CA'); setReportDate(today<ym+'-01'?ym+'-01':today>end?end:today); }}>{[0,1,2,3,4,5,6].map(offset => { const date = new Date(); date.setMonth(date.getMonth() - offset); return <option key={offset}>{date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}</option>; })}</select><ChevronDown size={13}/></label><label className="dashboard-report-date">Report Date<input type="date" min={monthStart} max={monthEnd} value={safeReportDate} onChange={e=>setReportDate(e.target.value)}/></label></div>
           </div>
           <div className="kpi-grid">
@@ -659,22 +657,6 @@ export default function App() {
           </div>
         </section>
 
-        <section className="dashboard-self-monitoring" aria-label="Self Monitoring Analysis">
-          <div className="dashboard-self-monitoring-heading">
-            <div><strong>SELF MONITORING ANALYSIS</strong><span>SKU status overview · {appliedDashboardFromDate} to {appliedDashboardToDate}</span></div>
-            <button type="button" onClick={() => setPage("Self Monitoring Analysis")}>VIEW ANALYSIS</button>
-          </div>
-          <div className="dashboard-self-monitoring-grid">
-            <article className="dashboard-status-card status-red"><span className="dashboard-status-led" aria-hidden="true"/><strong>{dashboardSelfMonitoring.sku.RED}</strong><b>RED</b><small>SKU</small></article>
-            <article className="dashboard-status-card status-orange"><span className="dashboard-status-led" aria-hidden="true"/><strong>{dashboardSelfMonitoring.sku.ORANGE}</strong><b>ORANGE</b><small>SKU</small></article>
-            <article className="dashboard-status-card status-green"><span className="dashboard-status-led" aria-hidden="true"/><strong>{dashboardSelfMonitoring.sku.GREEN}</strong><b>GREEN</b><small>SKU</small></article>
-          </div>
-          <div className="dashboard-status-subcounts">
-            <span>Category <b>R {dashboardSelfMonitoring.category.RED}</b> · <b>O {dashboardSelfMonitoring.category.ORANGE}</b> · <b>G {dashboardSelfMonitoring.category.GREEN}</b></span>
-            <span>Sub Category <b>R {dashboardSelfMonitoring.subcategory.RED}</b> · <b>O {dashboardSelfMonitoring.subcategory.ORANGE}</b> · <b>G {dashboardSelfMonitoring.subcategory.GREEN}</b></span>
-          </div>
-          <div className="dashboard-status-total">TOTAL SKU <strong>{dashboardSelfMonitoring.sku.TOTAL}</strong></div>
-        </section>
         <section className="dashboard-activity-strip" aria-label="Approved Order and IMS summary">
           <article><span>ORDER {dashboardUnit.toUpperCase()}</span><strong>{(displayUnit === 'Value' ? dashboardSnapshot.orderValue : displayUnit === 'Piece' ? dashboardSnapshot.orderPieces : dashboardSnapshot.orderCartons).toLocaleString('en-US',{maximumFractionDigits:2})}</strong><small>Approved Order quantity · {dashboardUnit}</small></article>
           <article><span>ORDER VALUE</span><strong>৳ {dashboardSnapshot.orderValue.toLocaleString('en-US',{maximumFractionDigits:2})}</strong><small>TP Rate priority</small></article>
@@ -700,6 +682,22 @@ export default function App() {
           </div>
         </section>
 
+        <section className="dashboard-self-monitoring" aria-label="Self Monitoring Analysis">
+          <div className="dashboard-self-monitoring-heading">
+            <div><strong>SELF MONITORING ANALYSIS</strong><span>SKU status overview · {appliedDashboardFromDate} to {appliedDashboardToDate}</span></div>
+            <button type="button" onClick={() => setPage("Self Monitoring Analysis")}>VIEW ANALYSIS</button>
+          </div>
+          <div className="dashboard-self-monitoring-grid">
+            <article className="dashboard-status-card status-red"><span className="dashboard-status-led" aria-hidden="true"/><strong>{dashboardSelfMonitoring.sku.RED}</strong><b>RED</b><small>SKU</small></article>
+            <article className="dashboard-status-card status-orange"><span className="dashboard-status-led" aria-hidden="true"/><strong>{dashboardSelfMonitoring.sku.ORANGE}</strong><b>ORANGE</b><small>SKU</small></article>
+            <article className="dashboard-status-card status-green"><span className="dashboard-status-led" aria-hidden="true"/><strong>{dashboardSelfMonitoring.sku.GREEN}</strong><b>GREEN</b><small>SKU</small></article>
+          </div>
+          <div className="dashboard-status-subcounts">
+            <span>Category <b>R {dashboardSelfMonitoring.category.RED}</b> · <b>O {dashboardSelfMonitoring.category.ORANGE}</b> · <b>G {dashboardSelfMonitoring.category.GREEN}</b></span>
+            <span>Sub Category <b>R {dashboardSelfMonitoring.subcategory.RED}</b> · <b>O {dashboardSelfMonitoring.subcategory.ORANGE}</b> · <b>G {dashboardSelfMonitoring.subcategory.GREEN}</b></span>
+          </div>
+          <div className="dashboard-status-total">TOTAL SKU <strong>{dashboardSelfMonitoring.sku.TOTAL}</strong></div>
+        </section>
         <section className="sku-grid">
           <article className="sku-panel top-sku">
             <div className="sku-heading"><div><Trophy size={15}/><h2>TOP 10 SKU</h2></div><button onClick={() => setPage('Reports')}>View All <span>→</span></button></div>
