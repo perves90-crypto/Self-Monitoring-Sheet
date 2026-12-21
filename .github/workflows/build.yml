@@ -26,3 +26,5 @@ jobs:
         run: npm install
       - name: TypeScript and Vite build
         run: npm run build
+      - name: Unit tests
+        run: npm test
