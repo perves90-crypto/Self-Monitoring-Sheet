@@ -35,12 +35,54 @@ begin
     select 1 from jsonb_array_elements(p_source_stock) row_data
     where upper(btrim(coalesce(row_data->>'dbCode',''))) <> from_code
        or nullif(btrim(coalesce(row_data->>'skuCode','')), '') is null
-       or nullif(btrim(coalesce(row_data->>'quantity','')), '') is null
+       or coalesce(jsonb_typeof(row_data->'quantity') in ('number','string'), false) = false
+       or coalesce((row_data->>'quantity') ~ '^-?[0-9]+([.][0-9]+)?
+    raise exception 'Stock snapshot contains an invalid DB code, SKU code or quantity';
+  end if;
+
+  insert into public.sku_stock_documents
+    (document_type, document_key, scope_db_code, payload, updated_by, updated_at)
+  values
+    ('db_stock', from_code, from_code, p_source_stock, actor, now()),
+    ('db_stock', to_code, to_code, p_destination_stock, actor, now()),
+    ('transfer_history', transfer_id || ':' || from_code, from_code, jsonb_build_array(p_transfer), actor, now()),
+    ('transfer_history', transfer_id || ':' || to_code, to_code, jsonb_build_array(p_transfer), actor, now())
+  on conflict (document_type, document_key, scope_db_code)
+  do update set payload = excluded.payload, updated_by = excluded.updated_by, updated_at = excluded.updated_at;
+end;
+$$;
+
+revoke all on function public.sku_stock_commit_transfer(jsonb,jsonb,jsonb) from public, anon;
+grant execute on function public.sku_stock_commit_transfer(jsonb,jsonb,jsonb) to authenticated;
+comment on function public.sku_stock_commit_transfer(jsonb,jsonb,jsonb) is
+  'Atomically commits both DB stock balances and both scoped transfer-history records after validating editor permission and access to both DB Points.';
+, false) = false
   ) or exists (
     select 1 from jsonb_array_elements(p_destination_stock) row_data
     where upper(btrim(coalesce(row_data->>'dbCode',''))) <> to_code
        or nullif(btrim(coalesce(row_data->>'skuCode','')), '') is null
-       or coalesce((row_data->>'quantity')::numeric, -1) < 0
+       or coalesce(jsonb_typeof(row_data->'quantity') in ('number','string'), false) = false
+       or coalesce((row_data->>'quantity') ~ '^-?[0-9]+([.][0-9]+)?
+    raise exception 'Stock snapshot contains an invalid DB code, SKU code or quantity';
+  end if;
+
+  insert into public.sku_stock_documents
+    (document_type, document_key, scope_db_code, payload, updated_by, updated_at)
+  values
+    ('db_stock', from_code, from_code, p_source_stock, actor, now()),
+    ('db_stock', to_code, to_code, p_destination_stock, actor, now()),
+    ('transfer_history', transfer_id || ':' || from_code, from_code, jsonb_build_array(p_transfer), actor, now()),
+    ('transfer_history', transfer_id || ':' || to_code, to_code, jsonb_build_array(p_transfer), actor, now())
+  on conflict (document_type, document_key, scope_db_code)
+  do update set payload = excluded.payload, updated_by = excluded.updated_by, updated_at = excluded.updated_at;
+end;
+$$;
+
+revoke all on function public.sku_stock_commit_transfer(jsonb,jsonb,jsonb) from public, anon;
+grant execute on function public.sku_stock_commit_transfer(jsonb,jsonb,jsonb) to authenticated;
+comment on function public.sku_stock_commit_transfer(jsonb,jsonb,jsonb) is
+  'Atomically commits both DB stock balances and both scoped transfer-history records after validating editor permission and access to both DB Points.';
+, false) = false
   ) then
     raise exception 'Stock snapshot contains an invalid DB code, SKU code or quantity';
   end if;
