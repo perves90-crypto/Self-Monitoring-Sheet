@@ -141,20 +141,80 @@ export async function migrateLocalSkuStockToCentral() {
   const { data: isAdmin, error: adminError } = await supabase.rpc('sales_entry_is_admin');
   if (adminError) throw adminError;
   if (isAdmin !== true) return false;
-  const snapshot = await loadCentralSkuStockSnapshot();
-  if (snapshot?.hasMaster) return false;
 
-  const master = localStorage.getItem(SKU_STOCK_STORAGE_KEYS.master);
-  if (master) await persistSkuStockStorageValue(SKU_STOCK_STORAGE_KEYS.master, master);
-  for (const key of [
-    SKU_STOCK_STORAGE_KEYS.masterFields,
-    SKU_STOCK_STORAGE_KEYS.dbStock,
-    SKU_STOCK_STORAGE_KEYS.importHistory,
-    SKU_STOCK_STORAGE_KEYS.openingLocks,
-    SKU_STOCK_STORAGE_KEYS.transfers,
-  ]) {
-    const raw = localStorage.getItem(key);
-    if (raw) await persistSkuStockStorageValue(key, raw);
+  const snapshot = await loadCentralSkuStockSnapshot();
+  const localMaster = parse<{skus?:Array<Record<string, unknown>>;movements?:Array<Record<string, unknown>>}>(localStorage.getItem(SKU_STOCK_STORAGE_KEYS.master), {});
+  const remoteMaster = snapshot?.master as {skus?:Array<Record<string, unknown>>;movements?:Array<Record<string, unknown>>} | undefined;
+  const remoteSkus = Array.isArray(remoteMaster?.skus) ? remoteMaster.skus : [];
+  const localSkus = Array.isArray(localMaster?.skus) ? localMaster.skus : [];
+  const skuMap = new Map<string, Record<string, unknown>>();
+  for (const sku of remoteSkus) skuMap.set(String(sku.code || '').trim().toUpperCase(), sku);
+  for (const sku of localSkus) {
+    const code = String(sku.code || '').trim().toUpperCase();
+    if (code && !skuMap.has(code)) skuMap.set(code, sku);
   }
-  return Boolean(master);
+  const movementMap = new Map<string, Record<string, unknown>>();
+  for (const movement of [...(remoteMaster?.movements || []), ...(localMaster.movements || [])]) {
+    const id = String(movement.id || '');
+    if (id && !movementMap.has(id)) movementMap.set(id, movement);
+  }
+  const mergedMaster = { skus: Array.from(skuMap.values()), movements: Array.from(movementMap.values()) };
+  if (mergedMaster.skus.length && JSON.stringify(mergedMaster) !== JSON.stringify(remoteMaster || {})) {
+    await persistSkuStockStorageValue(SKU_STOCK_STORAGE_KEYS.master, JSON.stringify(mergedMaster));
+  }
+
+  const localStocks = parse<Array<Record<string, unknown>>>(localStorage.getItem(SKU_STOCK_STORAGE_KEYS.dbStock), []);
+  const stockMap = new Map<string, Record<string, unknown>>();
+  for (const row of snapshot?.dbStocks || []) {
+    const key = String(row.dbCode || '').trim().toUpperCase() + '|' + String(row.skuCode || '').trim().toUpperCase();
+    stockMap.set(key, row as Record<string, unknown>);
+  }
+  for (const row of localStocks) {
+    const key = String(row.dbCode || '').trim().toUpperCase() + '|' + String(row.skuCode || '').trim().toUpperCase();
+    if (!key.startsWith('|')) {
+      const existing = stockMap.get(key);
+      const localTime = Date.parse(String(row.updatedAt || '')) || 0;
+      const remoteTime = Date.parse(String(existing?.updatedAt || '')) || 0;
+      if (!existing || localTime > remoteTime) stockMap.set(key, row);
+    }
+  }
+  const mergedStocks = Array.from(stockMap.values());
+  if (mergedStocks.length && JSON.stringify(mergedStocks) !== JSON.stringify(snapshot?.dbStocks || [])) {
+    await persistSkuStockStorageValue(SKU_STOCK_STORAGE_KEYS.dbStock, JSON.stringify(mergedStocks));
+  }
+
+  const localFields = parse<string[]>(localStorage.getItem(SKU_STOCK_STORAGE_KEYS.masterFields), []);
+  const mergedFields = Array.from(new Set([...(Array.isArray(snapshot?.fields) ? snapshot.fields as string[] : []), ...localFields]));
+  if (mergedFields.length && JSON.stringify(mergedFields) !== JSON.stringify(snapshot?.fields || [])) {
+    await persistSkuStockStorageValue(SKU_STOCK_STORAGE_KEYS.masterFields, JSON.stringify(mergedFields));
+  }
+
+  const localLocks = parse<string[]>(localStorage.getItem(SKU_STOCK_STORAGE_KEYS.openingLocks), []);
+  const mergedLocks = Array.from(new Set([...(snapshot?.openingLocks || []), ...localLocks.map(code => String(code).trim().toUpperCase())]));
+  if (mergedLocks.length && JSON.stringify(mergedLocks) !== JSON.stringify(snapshot?.openingLocks || [])) {
+    await persistSkuStockStorageValue(SKU_STOCK_STORAGE_KEYS.openingLocks, JSON.stringify(mergedLocks));
+  }
+
+  const localImports = parse<Array<Record<string, unknown>>>(localStorage.getItem(SKU_STOCK_STORAGE_KEYS.importHistory), []);
+  const importMap = new Map<string, Record<string, unknown>>();
+  for (const item of [...(Array.isArray(snapshot?.importHistory) ? snapshot.importHistory as Array<Record<string, unknown>> : []), ...localImports]) {
+    const id = String(item.id || '');
+    if (id && !importMap.has(id)) importMap.set(id, item);
+  }
+  const mergedImports = Array.from(importMap.values());
+  if (mergedImports.length && JSON.stringify(mergedImports) !== JSON.stringify(snapshot?.importHistory || [])) {
+    await persistSkuStockStorageValue(SKU_STOCK_STORAGE_KEYS.importHistory, JSON.stringify(mergedImports));
+  }
+
+  const localTransfers = parse<Array<Record<string, unknown>>>(localStorage.getItem(SKU_STOCK_STORAGE_KEYS.transfers), []);
+  const transferMap = new Map<string, Record<string, unknown>>();
+  for (const item of [...(snapshot?.transfers as Array<Record<string, unknown>> || []), ...localTransfers]) {
+    const id = String(item.id || '');
+    if (id && !transferMap.has(id)) transferMap.set(id, item);
+  }
+  const mergedTransfers = Array.from(transferMap.values());
+  if (mergedTransfers.length && JSON.stringify(mergedTransfers) !== JSON.stringify(snapshot?.transfers || [])) {
+    await persistSkuStockStorageValue(SKU_STOCK_STORAGE_KEYS.transfers, JSON.stringify(mergedTransfers));
+  }
+  return !snapshot?.hasMaster && mergedMaster.skus.length > 0;
 }
