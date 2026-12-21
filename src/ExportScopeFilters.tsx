@@ -35,7 +35,7 @@ export default function ExportScopeFilters({ rows, value, onChange, className = 
         (!value.regions.length || value.regions.includes(String(row.region ?? '').trim().toUpperCase()))
       ) :
       field.key === 'employees' ? scopedRows.filter(row => String(row.designation ?? 'SO').toUpperCase() === 'SO') :
-      scopedRows, field.source
+      field.key === 'employees' ? scopedRows : rows, field.source
     )])) as Record<keyof ExportScopeSelection, string[]>;
     return result;
   }, [rows, value.zones, value.divisions, value.regions, value.areas]);
