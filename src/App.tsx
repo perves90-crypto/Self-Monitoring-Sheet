@@ -406,6 +406,7 @@ export default function App() {
   const [usage, setUsage] = useState(() => readUsage(new Date().toLocaleDateString('en-CA')));
   const [period, setPeriod] = useState(() => new Date().toLocaleDateString('en-US', { month: 'short', year: 'numeric' }));
   const [dashboardRevision, setDashboardRevision] = useState(0);
+  const [selectedSkuStatus, setSelectedSkuStatus] = useState<'RED' | 'ORANGE' | 'GREEN' | null>(null);
   const [centralDashboardEntries, setCentralDashboardEntries] = useState<LocalOrderImsEntry[]>([]);
   const [dashboardDirectory, setDashboardDirectory] = useState<any[]>([]);
   const [dashboardScope, setDashboardScope] = useState<ExportScopeSelection>(emptyExportScope);
@@ -688,9 +689,9 @@ export default function App() {
             <button type="button" onClick={() => setPage("Self Monitoring Analysis")}>VIEW ANALYSIS</button>
           </div>
           <div className="dashboard-self-monitoring-grid">
-            <article className="dashboard-status-card status-red"><span className="dashboard-status-led" aria-hidden="true"/><strong>{dashboardSelfMonitoring.sku.RED}</strong><b>RED</b><small>SKU</small></article>
-            <article className="dashboard-status-card status-orange"><span className="dashboard-status-led" aria-hidden="true"/><strong>{dashboardSelfMonitoring.sku.ORANGE}</strong><b>ORANGE</b><small>SKU</small></article>
-            <article className="dashboard-status-card status-green"><span className="dashboard-status-led" aria-hidden="true"/><strong>{dashboardSelfMonitoring.sku.GREEN}</strong><b>GREEN</b><small>SKU</small></article>
+            {(['RED', 'ORANGE', 'GREEN'] as const).map(status => <button type="button" key={status} className={'dashboard-status-card status-' + status.toLowerCase()} aria-label={'View ' + status + ' SKU list'} aria-haspopup="dialog" onClick={() => setSelectedSkuStatus(status)}>
+              <span className="dashboard-status-led" aria-hidden="true"/><strong>{dashboardSelfMonitoring.sku[status]}</strong><b>{status}</b><small>SKU · VIEW LIST</small>
+            </button>)}
           </div>
           <div className="dashboard-status-subcounts">
             <span>Category <b>R {dashboardSelfMonitoring.category.RED}</b> · <b>O {dashboardSelfMonitoring.category.ORANGE}</b> · <b>G {dashboardSelfMonitoring.category.GREEN}</b></span>
@@ -698,6 +699,13 @@ export default function App() {
           </div>
           <div className="dashboard-status-total">TOTAL SKU <strong>{dashboardSelfMonitoring.sku.TOTAL}</strong></div>
         </section>
+        {selectedSkuStatus && <div className="dashboard-sku-list-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setSelectedSkuStatus(null); }}>
+            <section className={'dashboard-sku-list-dialog status-' + selectedSkuStatus.toLowerCase()} role="dialog" aria-modal="true" aria-labelledby="dashboard-sku-list-title">
+              <header><div><strong id="dashboard-sku-list-title">{selectedSkuStatus} SKU LIST</strong><span>{dashboardSelfMonitoring.skuItems.filter(item => item.status === selectedSkuStatus).length} matching SKUs · {appliedDashboardFromDate} to {appliedDashboardToDate}</span></div><button type="button" aria-label="Close SKU list" onClick={() => setSelectedSkuStatus(null)}>×</button></header>
+              <div className="dashboard-sku-list-columns"><span>SKU CODE</span><span>SKU NAME</span><span>CATEGORY</span><span>SUB CATEGORY</span></div>
+              <div className="dashboard-sku-list-body">{dashboardSelfMonitoring.skuItems.filter(item => item.status === selectedSkuStatus).map(item => <div className="dashboard-sku-list-row" key={item.code}><span>{item.code}</span><strong>{item.name}</strong><span>{item.category}</span><span>{item.subcategory}</span></div>)}{dashboardSelfMonitoring.skuItems.every(item => item.status !== selectedSkuStatus) && <p className="dashboard-sku-list-empty">No {selectedSkuStatus} SKUs found for the selected filters and date range.</p>}</div>
+            </section>
+          </div>}
         <section className="sku-grid">
           <article className="sku-panel top-sku">
             <div className="sku-heading"><div><Trophy size={15}/><h2>TOP 10 SKU</h2></div><button onClick={() => setPage('Reports')}>View All <span>→</span></button></div>
