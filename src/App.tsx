@@ -410,6 +410,10 @@ export default function App() {
   const [dashboardDirectory, setDashboardDirectory] = useState<any[]>([]);
   const [dashboardScope, setDashboardScope] = useState<ExportScopeSelection>(emptyExportScope);
   const [appliedDashboardScope, setAppliedDashboardScope] = useState<ExportScopeSelection>(emptyExportScope);
+  const [dashboardFromDate, setDashboardFromDate] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1).toLocaleDateString('en-CA'));
+  const [dashboardToDate, setDashboardToDate] = useState(() => new Date().toLocaleDateString('en-CA'));
+  const [appliedDashboardFromDate, setAppliedDashboardFromDate] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1).toLocaleDateString('en-CA'));
+  const [appliedDashboardToDate, setAppliedDashboardToDate] = useState(() => new Date().toLocaleDateString('en-CA'));
   const [dashboardDataLoading, setDashboardDataLoading] = useState(Boolean(supabase));
   const [dashboardDataError, setDashboardDataError] = useState('');
   const [reportDate, setReportDate] = useState(() => new Date().toLocaleDateString('en-CA'));
@@ -421,7 +425,7 @@ export default function App() {
   const dashboardScopedRows = useMemo(() => filterExportRows(dashboardEntries.map(entry => {
     const member = dashboardDirectory.find((row:any) => String(row.employeeId) === String(entry.employeeId));
     return { ...entry, zone: member?.zone || '', division: member?.division || '', region: member?.region || '', area: member?.area || '' };
-  }), appliedDashboardScope), [dashboardEntries, dashboardDirectory, appliedDashboardScope]);
+  }), appliedDashboardScope).filter((entry:any) => String(entry.date || '') >= appliedDashboardFromDate && String(entry.date || '') <= appliedDashboardToDate), [dashboardEntries, dashboardDirectory, appliedDashboardScope, appliedDashboardFromDate, appliedDashboardToDate]);
   const dashboardScopedTargets = useMemo(() => filterExportRows(readMonthlyTargets().map(target => {
     const member = dashboardDirectory.find((row:any) => String(row.employeeId) === String(target.soId));
     return { ...target, employeeId:target.soId, zone:member?.zone || '', division:member?.division || '', region:member?.region || '', area:member?.area || '' };
@@ -631,7 +635,7 @@ export default function App() {
         </ul></section>
         <p className="permission-security-note">Permission settings are centrally stored. Action-level enforcement across every module and server-side data operation is a separate security phase; this screen alone is not a security boundary.</p>
       </main> : page === 'Audit Trail' ? (isAdminRole ? <AuditTrail /> : <main className="dashboard-content"><section className="empty-state">Administrator access is required to view Audit Trail.</section></main>) : isDashboard ? <main className="dashboard-content">
-        <ExportScopeFilters rows={dashboardScopedRows} optionRows={dashboardDirectory} value={dashboardScope} onChange={setDashboardScope} onShow={() => setAppliedDashboardScope(dashboardScope)} summaryText={period + " · " + safeReportDate} />
+        <ExportScopeFilters rows={dashboardScopedRows} optionRows={dashboardDirectory} value={dashboardScope} onChange={setDashboardScope} onShow={() => { setAppliedDashboardScope(dashboardScope); setAppliedDashboardFromDate(dashboardFromDate); setAppliedDashboardToDate(dashboardToDate); }} summaryText={dashboardFromDate + " to " + dashboardToDate}><div className="dashboard-report-date-filters"><label>From Date<input type="date" value={dashboardFromDate} onChange={e=>setDashboardFromDate(e.target.value)} /></label><label>To Date<input type="date" value={dashboardToDate} min={dashboardFromDate} onChange={e=>setDashboardToDate(e.target.value)} /></label></div></ExportScopeFilters>
         <section className="overview-section">
           <div className="section-heading">
             <div className="section-title"><CalendarDays size={16}/><h2>Monthly Overview</h2></div>
