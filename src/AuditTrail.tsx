@@ -58,9 +58,9 @@ export default function AuditTrail() {
     <section className="audit-filters">
       <div className="audit-filter-heading"><Filter size={14}/> <strong>Find Audit Records</strong><span>Admin access only</span></div>
       <div className="audit-filter-controls">
-        <label className="audit-search"><FileSearch size={14}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search user, ID, record or details"/></label>
-        <select value={action} onChange={e=>setAction(e.target.value)}>{actions.map(v=><option key={v}>{v}</option>)}</select>
-        <select value={module} onChange={e=>setModule(e.target.value)}>{modules.map(v=><option key={v}>{v}</option>)}</select>
+        <label className="audit-filter-field">Search <span className="audit-search"><FileSearch size={14}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search user, ID, record or details"/></span></label>
+        <label className="audit-filter-field">Action <select value={action} onChange={e=>setAction(e.target.value)}>{actions.map(v=><option key={v}>{v}</option>)}</select></label>
+        <label className="audit-filter-field">Module <select value={module} onChange={e=>setModule(e.target.value)}>{modules.map(v=><option key={v}>{v}</option>)}</select></label>
         <button className="audit-clear" onClick={()=>{setSearch('');setAction('All Actions');setModule('All Modules')}}><SlidersHorizontal size={13}/> Reset</button>
       </div>
     </section>
