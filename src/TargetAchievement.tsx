@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Download, FileSpreadsheet, FileText, Pencil, Plus, Save, Search, Target, Trash2, X } from 'lucide-react';
+import { Pencil, Plus, Save, Search, Target, Trash2, X } from 'lucide-react';
 import { getCentralSkuMaster } from './domain/skuMaster';
 import { calculateTargetKpis } from './domain/monthlyTargets';
 import { getReportingCycle } from './domain/calculations';
@@ -49,8 +49,6 @@ export default function TargetAchievement({canView=true,permissions={}}:Props){
   const [formOpen,setFormOpen]=useState(false);
   const [query,setQuery]=useState('');
   const [notice,setNotice]=useState('');
-  const [downloadOpen,setDownloadOpen]=useState(false);
-  const [exportOpen,setExportOpen]=useState(false);
   const [scope,setScope]=useState<ExportScopeSelection>(emptyExportScope);
   const [reportReady,setReportReady]=useState(false);
   const [reportLoading,setReportLoading]=useState(false);
@@ -160,7 +158,6 @@ export default function TargetAchievement({canView=true,permissions={}}:Props){
     const headers=['Region','Area','Month','DB Point','Owner Type','SO ID','SO Name','SKU Code','SKU Name','Target '+displayLabel,'Till Now '+displayLabel,'Achievement %','Balance '+displayLabel,'RDT '+displayLabel+'/Day'];
     const data=rows.map(row=>[row.region,row.area,month,row.dbPointName,row.soUnitId?'SO Target':'DB Point Target',row.soId,row.soName,row.skuCode,row.skuName,displayQuantity(row.targetCartons,row.skuCode),displayQuantity(row.achievedCartons,row.skuCode),(row.achievementRate*100).toFixed(2),displayQuantity(row.balanceCartons,row.skuCode),row.rdt===null?'':displayQuantity(row.rdt,row.skuCode)]);
     exportSingleSheetXlsx('monthly-target-'+month+'.xlsx','Target Achievement',headers,data,{'Month':month,'Report Date':safeReportDate,'Display Unit':displayUnit});
-    setDownloadOpen(false);setExportOpen(false);
   };
 
   if(!canView)return <main className="secondary-page"><section className="coming-panel"><h2>Access Restricted</h2><p>Target &amp; Achievement is not enabled for your account.</p></section></main>;
