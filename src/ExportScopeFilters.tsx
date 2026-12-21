@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { ChevronDown, ChevronUp } from 'lucide-react';
+import { ChevronUp } from 'lucide-react';
 import type { ExportScopeRow, ExportScopeSelection } from './domain/exportScope';
 import { uniqueScopeOptions } from './domain/exportScope';
 
