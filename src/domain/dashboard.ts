@@ -105,6 +105,12 @@ export function rankSkuPerformance(
   return { top, bottom };
 }
 
+const isIsoCalendarDate = (value: string): boolean => {
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+  const parsed = new Date(value + 'T00:00:00.000Z');
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+};
+
 /** Produces one amount per calendar date; only explicit Off Days are excluded. */
 export function aggregateDailySalesAmounts(
   entries: { date: string; amount: number }[],
@@ -112,14 +118,26 @@ export function aggregateDailySalesAmounts(
   visibleStartDate: string,
   visibleEndDate: string,
 ): { date: string; amount: number }[] {
-  const start = new Date(visibleStartDate + 'T00:00:00.000Z');
-  const end = new Date(visibleEndDate + 'T00:00:00.000Z');
-  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start > end) {
+  if (!isIsoCalendarDate(visibleStartDate) || !isIsoCalendarDate(visibleEndDate)) {
     throw new Error('Invalid visible date range');
   }
-  const statusByDate = new Map(calendar.map(day => [day.date, day.status]));
+  const start = new Date(visibleStartDate + 'T00:00:00.000Z');
+  const end = new Date(visibleEndDate + 'T00:00:00.000Z');
+  if (start > end) throw new Error('Invalid visible date range');
+
+  const statusByDate = new Map<string, CalendarDay['status']>();
+  for (const day of calendar) {
+    if (!isIsoCalendarDate(day.date)) throw new Error('Invalid calendar date: ' + day.date);
+    if (day.status !== 'working' && day.status !== 'off') {
+      throw new Error('Invalid calendar status: ' + day.status);
+    }
+    if (statusByDate.has(day.date)) throw new Error('Duplicate calendar date: ' + day.date);
+    statusByDate.set(day.date, day.status);
+  }
+
   const amountByDate = new Map<string, number>();
   for (const entry of entries) {
+    if (!isIsoCalendarDate(entry.date)) throw new Error('Invalid sales entry date: ' + entry.date);
     nonNegative(entry.amount, 'daily sales amount');
     amountByDate.set(entry.date, (amountByDate.get(entry.date) ?? 0) + entry.amount);
   }
