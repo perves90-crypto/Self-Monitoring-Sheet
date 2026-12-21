@@ -1163,3 +1163,33 @@
  .export-scope-filters .export-scope-grid{grid-template-columns:1fr!important}
  .export-scope-filters .dashboard-report-date-filters{grid-template-columns:1fr!important}
 }
+
+
+/* Premium Self Monitoring dashboard indicators: synchronized 2-second pulse, clipped within each card. */
+.dashboard-self-monitoring{min-width:0;overflow:hidden;contain:paint;background:#fff;border:1px solid #e1e8f0;border-radius:10px;padding:9px;box-shadow:0 2px 8px #1b3e6208}
+.dashboard-self-monitoring-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.dashboard-self-monitoring-heading>div{display:grid;gap:3px;min-width:0}
+.dashboard-self-monitoring-heading strong{font-size:calc(max(10px,8px)*var(--font-scale,1));letter-spacing:.35px;color:#1d3550}
+.dashboard-self-monitoring-heading span{font-size:calc(max(7px,8px)*var(--font-scale,1));color:#75869a}
+.dashboard-self-monitoring-heading button{flex:none;border:1px solid #cbd9e8;border-radius:5px;background:#f5f9fd;color:#245783;padding:5px 7px;font-size:calc(max(7px,8px)*var(--font-scale,1));font-weight:800}
+.dashboard-self-monitoring-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.dashboard-status-card{min-width:0;overflow:hidden;contain:paint;border-radius:10px;border:1px solid;padding:8px 3px 7px;display:flex;align-items:center;flex-direction:column;gap:3px}
+.dashboard-status-card.status-red{background:#241010;border-color:#74302e;color:#ff5555}
+.dashboard-status-card.status-orange{background:#281b0b;border-color:#805414;color:#ffad36}
+.dashboard-status-card.status-green{background:#0d2116;border-color:#21663b;color:#43e984}
+.dashboard-status-led{display:block;width:35px;height:35px;flex:none;border-radius:50%;margin:2px 0 5px;animation:dashboardLedPulse 2s ease-in-out infinite}
+.status-red .dashboard-status-led{background:#ff3038;box-shadow:0 0 10px 4px #ff3038,0 0 22px 9px #ff303888,inset 0 0 7px #ff7777}
+.status-orange .dashboard-status-led{background:#ff9c16;box-shadow:0 0 10px 4px #ff9c16,0 0 22px 9px #ff9c1688,inset 0 0 7px #ffd080}
+.status-green .dashboard-status-led{background:#20ce65;box-shadow:0 0 10px 4px #20ce65,0 0 22px 9px #20ce6588,inset 0 0 7px #8af0ad}
+.dashboard-status-card>strong{font-size:calc(max(23px,8px)*var(--font-scale,1));line-height:1.1;font-weight:900;font-variant-numeric:tabular-nums}
+.dashboard-status-card>b{font-size:calc(max(9px,8px)*var(--font-scale,1));letter-spacing:.8px}
+.dashboard-status-card>small{font-size:calc(max(6px,8px)*var(--font-scale,1));opacity:.78}
+.dashboard-status-subcounts{display:grid;gap:4px;margin-top:8px;color:#61748a;font-size:calc(max(7px,8px)*var(--font-scale,1))}
+.dashboard-status-subcounts span{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.dashboard-status-subcounts b{font-variant-numeric:tabular-nums;color:#304b66}
+.dashboard-status-total{display:flex;justify-content:space-between;align-items:center;border-top:1px solid #e8edf3;margin-top:7px;padding-top:6px;color:#61748a;font-size:calc(max(7px,8px)*var(--font-scale,1));font-weight:800}
+.dashboard-status-total strong{font-size:calc(max(11px,8px)*var(--font-scale,1));color:#244c70}
+@keyframes dashboardLedPulse{0%,100%{opacity:.55;filter:brightness(.75)}50%{opacity:1;filter:brightness(1.85)}}
+@media(max-width:380px){.dashboard-self-monitoring{padding:7px}.dashboard-self-monitoring-grid{gap:5px}.dashboard-status-led{width:30px;height:30px}.dashboard-status-card{padding:7px 2px}.dashboard-status-subcounts{font-size:calc(max(6px,8px)*var(--font-scale,1))}}
+@media(prefers-reduced-motion:reduce){.dashboard-status-led{animation:none;opacity:1}}
+@media print{.dashboard-status-led{animation:none;opacity:1}}

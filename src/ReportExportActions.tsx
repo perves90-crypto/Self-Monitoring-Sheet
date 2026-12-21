@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Download, FileOutput, Printer, ChevronDown } from 'lucide-react';
 
-type Props = { onExcel: () => void; onPdf: () => void; onPrint?: () => void; className?: string };
+type Props = { onExcel: () => void; onDownloadExcel?: () => void; onPdf: () => void; onPrint?: () => void; className?: string };
 
-export default function ReportExportActions({ onExcel, onPdf, onPrint, className = '' }: Props) {
+export default function ReportExportActions({ onExcel, onDownloadExcel, onPdf, onPrint, className = '' }: Props) {
   const [openMenu, setOpenMenu] = useState<'download' | 'export' | null>(null);
   const printReport = onPrint ?? (() => window.print());
   const run = (action: () => void) => { action(); setOpenMenu(null); };
@@ -11,7 +11,7 @@ export default function ReportExportActions({ onExcel, onPdf, onPrint, className
     <div className="report-export-menu">
       <button type="button" className="report-export-icon" onClick={() => setOpenMenu(openMenu === 'download' ? null : 'download')} aria-expanded={openMenu === 'download'} title="Download" aria-label="Download"><Download size={16}/><ChevronDown size={9}/></button>
       {openMenu === 'download' && <div className="report-export-popover" role="menu">
-        <button type="button" role="menuitem" onClick={() => run(onExcel)}>Excel File</button>
+        <button type="button" role="menuitem" onClick={() => run(onDownloadExcel ?? onExcel)}>Excel File</button>
         <button type="button" role="menuitem" onClick={() => run(onPdf)}>PDF File</button>
       </div>}
     </div>

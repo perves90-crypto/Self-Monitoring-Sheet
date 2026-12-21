@@ -1,0 +1,83 @@
+export type MonitoringStatus = 'RED' | 'ORANGE' | 'GREEN';
+export type MonitoringSku = { code: string; name: string; category?: string; subcategory?: string; piecesPerCarton?: number; tpRate?: number; price?: number; dpRate?: number; active?: boolean };
+export type MonitoringTarget = { soId?: string; skuCode: string; targetCartons: number; month?: string };
+export type MonitoringEntry = { date: string; employeeId: string; status: string; ims?: { skuCode: string; cartons?: number; pieces?: number }[] };
+export type MonitoringCounts = { RED: number; ORANGE: number; GREEN: number; TOTAL: number };
+export type MonitoringGroup = { name: string; status: MonitoringStatus; totalSku: number; targetCartons: number; achievedCartons: number };
+export type SelfMonitoringStatusSnapshot = { sku: MonitoringCounts; category: MonitoringCounts; subcategory: MonitoringCounts; categoryGroups: MonitoringGroup[]; subcategoryGroups: MonitoringGroup[]; timePassPct: number | null };
+const emptyCounts = (): MonitoringCounts => ({ RED: 0, ORANGE: 0, GREEN: 0, TOTAL: 0 });
+const statusFor = (achievement: number | null, timePass: number | null): MonitoringStatus =>
+  achievement === null || timePass === null ? 'RED' : achievement === timePass ? 'GREEN' : achievement > timePass ? 'ORANGE' : 'RED';
+export function buildSelfMonitoringStatusSnapshot(input: {
+  skus: MonitoringSku[];
+  targets: MonitoringTarget[];
+  entries: MonitoringEntry[];
+  calendar: Record<string, 'working' | 'off' | ''>;
+  startDate: string;
+  endDate: string;
+  reportDate?: string;
+}): SelfMonitoringStatusSnapshot {
+  const endDate = input.reportDate && input.reportDate < input.endDate ? input.reportDate : input.endDate;
+  const workingDates: string[] = [];
+  let totalWorkingDays = 0;
+  let complete = true;
+  for (let date = input.startDate; date <= input.endDate; ) {
+    const state = input.calendar[date];
+    if (state === 'working') {
+      totalWorkingDays++;
+      if (date <= endDate) workingDates.push(date);
+    } else if (state !== 'off') complete = false;
+    const cursor = new Date(date + 'T12:00:00');
+    cursor.setDate(cursor.getDate() + 1);
+    date = cursor.toLocaleDateString('en-CA');
+  }
+  const timePassPct = complete && totalWorkingDays > 0
+    ? Number((workingDates.length / totalWorkingDays * 100).toFixed(1)) : null;
+  const targetBySku = new Map<string, number>();
+  for (const target of input.targets) targetBySku.set(target.skuCode, (targetBySku.get(target.skuCode) || 0) + Math.max(0, Number(target.targetCartons) || 0));
+  const salesBySku = new Map<string, number>();
+  const allowed = new Set(['Approved', 'Approved by RSM', 'Approved by ASM', 'approved']);
+  for (const entry of input.entries) {
+    if (entry.date < input.startDate || entry.date > endDate || !allowed.has(entry.status)) continue;
+    for (const line of Array.isArray(entry.ims) ? entry.ims : []) {
+      const sku = input.skus.find(item => item.code === line.skuCode);
+      const cartons = Math.max(0, Number(line.cartons) || 0) + Math.max(0, Number(line.pieces) || 0) / Math.max(1, Number(sku?.piecesPerCarton) || 1);
+      salesBySku.set(line.skuCode, (salesBySku.get(line.skuCode) || 0) + cartons);
+    }
+  }
+  const skuRows = input.skus.filter(sku => sku.active !== false).map(sku => {
+    const target = targetBySku.get(sku.code) || 0;
+    const achieved = salesBySku.get(sku.code) || 0;
+    const achievement = target > 0 && complete && timePassPct !== null ? Number((achieved / target * 100).toFixed(1)) : null;
+    return { sku, target, achieved, status: statusFor(achievement, timePassPct) };
+  });
+  const countRows = (statuses: MonitoringStatus[]): MonitoringCounts => {
+    const counts = emptyCounts();
+    for (const status of statuses) counts[status]++;
+    counts.TOTAL = statuses.length;
+    return counts;
+  };
+  const group = (field: 'category' | 'subcategory'): MonitoringGroup[] => {
+    const map = new Map<string, { target: number; achieved: number; totalSku: number }>();
+    for (const row of skuRows) {
+      const name = (row.sku[field] || '').trim() || 'Uncategorized';
+      const current = map.get(name) || { target: 0, achieved: 0, totalSku: 0 };
+      current.target += row.target;
+      current.achieved += row.achieved;
+      current.totalSku++;
+      map.set(name, current);
+    }
+    return [...map.entries()].map(([name, values]) => ({
+      name, totalSku: values.totalSku, targetCartons: values.target, achievedCartons: values.achieved,
+      status: statusFor(values.target > 0 && complete && timePassPct !== null ? Number((values.achieved / values.target * 100).toFixed(1)) : null, timePassPct),
+    })).sort((a, b) => a.name.localeCompare(b.name));
+  };
+  const categoryGroups = group('category');
+  const subcategoryGroups = group('subcategory');
+  return {
+    sku: countRows(skuRows.map(row => row.status)),
+    category: countRows(categoryGroups.map(row => row.status)),
+    subcategory: countRows(subcategoryGroups.map(row => row.status)),
+    categoryGroups, subcategoryGroups, timePassPct,
+  };
+}

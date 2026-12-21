@@ -19,6 +19,7 @@ import { buildLocalDashboardSnapshot, readLocalOrderImsEntries } from './domain/
 import type { LocalOrderImsEntry } from './domain/dashboardLocal';
 import { getCentralSkuMaster } from './domain/skuMaster';
 import { buildMonthlyTargetPerformance, readMonthlyTargets, readWorkCalendarStatuses } from './domain/monthlyTargets';
+import { buildSelfMonitoringStatusSnapshot } from './domain/selfMonitoringStatus';
 import { supabase, isPhoneIdentifier, normalizeBangladeshPhone } from './lib/supabase';
 import {
   Activity, BarChart3, CalendarDays, ChevronDown, ClipboardList, ShieldCheck,
@@ -428,10 +429,19 @@ export default function App() {
   }), appliedDashboardScope).filter((entry:any) => String(entry.date || '') >= appliedDashboardFromDate && String(entry.date || '') <= appliedDashboardToDate), [dashboardEntries, dashboardDirectory, appliedDashboardScope, appliedDashboardFromDate, appliedDashboardToDate]);
   const dashboardScopedTargets = useMemo(() => filterExportRows(readMonthlyTargets().map(target => {
     const member = dashboardDirectory.find((row:any) => String(row.employeeId) === String(target.soId));
-    return { ...target, employeeId:target.soId, zone:member?.zone || '', division:member?.division || '', region:member?.region || '', area:member?.area || '' };
+    const sku = getCentralSkuMaster().find((item:any) => item.code === target.skuCode); return { ...target, employeeId:target.soId, zone:member?.zone || '', division:member?.division || '', region:member?.region || '', area:member?.area || '', category:sku?.category || '', subcategory:sku?.subcategory || '', skuCode:target.skuCode };
   }), appliedDashboardScope), [dashboardDirectory, appliedDashboardScope, dashboardRevision]);
   const dashboardSnapshot = useMemo(() => buildLocalDashboardSnapshot(dashboardScopedRows, getCentralSkuMaster().filter(s => s.active), periodMonth), [periodMonth, dashboardRevision, dashboardScopedRows]);
   const dashboardTargetPerformance = useMemo(() => buildMonthlyTargetPerformance(dashboardScopedTargets, dashboardScopedRows, readWorkCalendarStatuses(), periodMonth, safeReportDate), [periodMonth, safeReportDate, dashboardRevision, dashboardScopedRows, dashboardScopedTargets]);
+  const dashboardSelfMonitoring = useMemo(() => buildSelfMonitoringStatusSnapshot({
+    skus: getCentralSkuMaster().filter(sku => sku.active),
+    targets: dashboardScopedTargets.filter((target:any) => target.month === periodMonth),
+    entries: dashboardScopedRows,
+    calendar: readWorkCalendarStatuses(),
+    startDate: appliedDashboardFromDate,
+    endDate: appliedDashboardToDate,
+    reportDate: appliedDashboardToDate,
+  }), [periodMonth, dashboardRevision, dashboardScopedRows, dashboardScopedTargets, appliedDashboardFromDate, appliedDashboardToDate]);
   useEffect(() => {
     const client = supabase;
     if (!client || !authenticated) {
@@ -649,6 +659,22 @@ export default function App() {
           </div>
         </section>
 
+        <section className="dashboard-self-monitoring" aria-label="Self Monitoring Analysis">
+          <div className="dashboard-self-monitoring-heading">
+            <div><strong>SELF MONITORING ANALYSIS</strong><span>SKU status overview · {appliedDashboardFromDate} to {appliedDashboardToDate}</span></div>
+            <button type="button" onClick={() => setPage("Self Monitoring Analysis")}>VIEW ANALYSIS</button>
+          </div>
+          <div className="dashboard-self-monitoring-grid">
+            <article className="dashboard-status-card status-red"><span className="dashboard-status-led" aria-hidden="true"/><strong>{dashboardSelfMonitoring.sku.RED}</strong><b>RED</b><small>SKU</small></article>
+            <article className="dashboard-status-card status-orange"><span className="dashboard-status-led" aria-hidden="true"/><strong>{dashboardSelfMonitoring.sku.ORANGE}</strong><b>ORANGE</b><small>SKU</small></article>
+            <article className="dashboard-status-card status-green"><span className="dashboard-status-led" aria-hidden="true"/><strong>{dashboardSelfMonitoring.sku.GREEN}</strong><b>GREEN</b><small>SKU</small></article>
+          </div>
+          <div className="dashboard-status-subcounts">
+            <span>Category <b>R {dashboardSelfMonitoring.category.RED}</b> · <b>O {dashboardSelfMonitoring.category.ORANGE}</b> · <b>G {dashboardSelfMonitoring.category.GREEN}</b></span>
+            <span>Sub Category <b>R {dashboardSelfMonitoring.subcategory.RED}</b> · <b>O {dashboardSelfMonitoring.subcategory.ORANGE}</b> · <b>G {dashboardSelfMonitoring.subcategory.GREEN}</b></span>
+          </div>
+          <div className="dashboard-status-total">TOTAL SKU <strong>{dashboardSelfMonitoring.sku.TOTAL}</strong></div>
+        </section>
         <section className="dashboard-activity-strip" aria-label="Approved Order and IMS summary">
           <article><span>ORDER {dashboardUnit.toUpperCase()}</span><strong>{(displayUnit === 'Value' ? dashboardSnapshot.orderValue : displayUnit === 'Piece' ? dashboardSnapshot.orderPieces : dashboardSnapshot.orderCartons).toLocaleString('en-US',{maximumFractionDigits:2})}</strong><small>Approved Order quantity · {dashboardUnit}</small></article>
           <article><span>ORDER VALUE</span><strong>৳ {dashboardSnapshot.orderValue.toLocaleString('en-US',{maximumFractionDigits:2})}</strong><small>TP Rate priority</small></article>

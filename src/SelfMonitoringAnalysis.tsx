@@ -310,7 +310,100 @@ export default function SelfMonitoringAnalysis() {
     worksheet['!cols'] = groupedView ? [{ wch: 28 }, { wch: 14 }] : [{ wch: 16 }, { wch: 18 }, { wch: 28 }, { wch: 18 }, { wch: 11 }, { wch: 10 }, { wch: 19 }, ...days.map(() => ({ wch: 13 }))];
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, 'Self Monitoring');
-    XLSX.writeFile(workbook, 'self-monitoring-analysis-' + month + '.xlsx');
+    XLSX.writeFile(workbook, 'self-monitoring-analysis-' + month + '-export.xlsx');
+  };
+
+  const downloadWorkbook = () => {
+    const workbook = XLSX.utils.book_new();
+    const filters = [
+      ['REPORT FILTERS', 'SELECTED VALUE'], ['Month', month], ['Report Date', safeDate],
+      ['Level', level], ['Selected Owner', ownerName], ['Zones', scope.zones.join(', ')],
+      ['Divisions', scope.divisions.join(', ')], ['Regions', scope.regions.join(', ')],
+      ['Areas', scope.areas.join(', ')], ['SO / Employee IDs', scope.employees.join(', ')],
+      ['Categories', scope.categories.join(', ')], ['Sub Categories', scope.subcategories.join(', ')],
+      ['SKUs', scope.skus.join(', ')], []
+    ];
+    const unitSeries = (unit: 'Carton' | 'Value' | 'Piece') => assessedAnalysis.map(row => {
+      const sku = row.sku;
+      const target = convertCartons(targetBySku.get(sku.code) || 0, sku, unit);
+      let cumulative = 0;
+      const values = days.map(day => {
+        const todayCartons = day.date <= safeDate ? (dailySku.get(day.date)?.get(sku.code) || 0) : 0;
+        const todayQty = convertCartons(todayCartons, sku, unit);
+        cumulative += todayQty;
+        const elapsed = days.filter(d => d.working && d.date <= day.date).length;
+        const remaining = days.filter(d => d.working && d.date > day.date).length;
+        return {
+          todayQty, cumulative,
+          rdt: calendarComplete && remaining > 0 ? Math.max(target - cumulative, 0) / remaining : null,
+          achievement: target > 0 ? cumulative / target : null,
+          landing: calendarComplete && target > 0 && elapsed > 0 ? (cumulative / elapsed * totalWorking) / target : null,
+        };
+      });
+      return { sku, target, adt: calendarComplete && totalWorking > 0 ? target / totalWorking : null, values };
+    });
+    const metricValue = (value: any, metric: Metric) => metric === 'Today Sales' ? value.todayQty :
+      metric === 'Cumulative Sales' ? value.cumulative : metric === 'RDT' ? (value.rdt ?? '') :
+      metric === 'Ach in%' ? (value.achievement === null ? '' : value.achievement * 100) :
+      (value.landing === null ? '' : value.landing * 100);
+    const addSkuSheet = (unit: 'Carton' | 'Value' | 'Piece') => {
+      const series = unitSeries(unit);
+      const rows: any[][] = [...filters, ['Category','Sub Category','SKU Code','SKU Name','Status','Target (' + unit + ')','ADT (' + unit + ')','Analysis',...days.map(d=>d.off?dateLabel(d.date)+' - NO WORKING DAY':dateLabel(d.date))]];
+      for (const item of series) {
+        const status = assessedAnalysis.find(row=>row.sku.code===item.sku.code)?.assessmentStatus || 'RED';
+        for (const metric of METRICS) rows.push([item.sku.category||'',item.sku.subcategory||'',item.sku.code,item.sku.name,status,item.target,item.adt??'',metric,...item.values.map(v=>metricValue(v,metric))]);
+      }
+      const ws=XLSX.utils.aoa_to_sheet(rows);
+      ws['!cols']=[{wch:18},{wch:20},{wch:14},{wch:28},{wch:12},{wch:14},{wch:14},{wch:20},...days.map(()=>({wch:13}))];
+      XLSX.utils.book_append_sheet(workbook,ws,'SKU '+(unit==='Carton'?'Carton':unit==='Piece'?'Pcs':'Value'));
+    };
+    const addGroupedSheet = (unit: 'Carton' | 'Value' | 'Piece', field: 'subcategory' | 'total') => {
+      const series=unitSeries(unit);
+      const groups=new Map<string,typeof series>();
+      if(field==='total') groups.set('Grand Total',series);
+      else for(const item of series){const key=(item.sku.subcategory||'Uncategorized').trim();const current=groups.get(key)||[];current.push(item);groups.set(key,current);}
+      const rows:any[][]=[...filters,[field==='total'?'Summary':'Sub Category','Total SKU','Assessment Status','Target ('+unit+')','ADT ('+unit+')','Analysis',...days.map(d=>d.off?dateLabel(d.date)+' - NO WORKING DAY':dateLabel(d.date))]];
+      for(const [name,items] of groups){
+        const target=items.reduce((sum,item)=>sum+item.target,0);
+        const totalSku=items.length;
+        const values=days.map((day,index)=>{
+          const todayQty=items.reduce((sum,item)=>sum+item.values[index].todayQty,0);
+          const cumulative=items.reduce((sum,item)=>sum+item.values[index].cumulative,0);
+          const elapsed=days.filter(d=>d.working&&d.date<=day.date).length;
+          const remaining=days.filter(d=>d.working&&d.date>day.date).length;
+          return {todayQty,cumulative,rdt:calendarComplete&&remaining>0?Math.max(target-cumulative,0)/remaining:null,achievement:target>0?cumulative/target:null,landing:calendarComplete&&target>0&&elapsed>0?(cumulative/elapsed*totalWorking)/target:null};
+        });
+        const achievementPct=values[currentDayIndex]?.achievement==null?null:Number((values[currentDayIndex].achievement!*100).toFixed(1));
+        const timePct=timePassRate===null?null:Number((timePassRate*100).toFixed(1));
+        const status=achievementPct===null||timePct===null?'RED':achievementPct===timePct?'GREEN':achievementPct>timePct?'ORANGE':'RED';
+        const adt=calendarComplete&&totalWorking>0?target/totalWorking:null;
+        for(const metric of METRICS) rows.push([name,totalSku,status,target,adt??'',metric,...values.map(v=>metricValue(v,metric))]);
+      }
+      const ws=XLSX.utils.aoa_to_sheet(rows);
+      ws['!cols']=[{wch:28},{wch:12},{wch:14},{wch:14},{wch:14},{wch:20},...days.map(()=>({wch:13}))];
+      XLSX.utils.book_append_sheet(workbook,ws,(field==='total'?'Total ':'Sub Category ')+(unit==='Carton'?'Carton':unit==='Piece'?'Pcs':'Value'));
+    };
+    addSkuSheet('Carton'); addSkuSheet('Value'); addSkuSheet('Piece');
+    addGroupedSheet('Carton','subcategory'); addGroupedSheet('Value','subcategory'); addGroupedSheet('Piece','subcategory');
+    addGroupedSheet('Carton','total'); addGroupedSheet('Value','total'); addGroupedSheet('Piece','total');
+
+    const addStatusSheet = (sheetName: string, rows: {name:string;status:string;totalSku:number;target:number;achieved:number}[]) => {
+      const counts={RED:0,ORANGE:0,GREEN:0};
+      for(const row of rows) counts[row.status as keyof typeof counts]++;
+      const data:any[][]=[...filters,['Name','Status','Total SKU','Target (Carton)','Achieved (Carton)','Achievement %'],['STATUS SUMMARY','', '', '', '', ''],['RED',counts.RED],['ORANGE',counts.ORANGE],['GREEN',counts.GREEN],['TOTAL',rows.length],[],['DETAILS'],['Name','Status','Total SKU','Target (Carton)','Achieved (Carton)','Achievement %']];
+      for(const row of rows)data.push([row.name,row.status,row.totalSku,row.target,row.achieved,row.target>0?Number((row.achieved/row.target*100).toFixed(1)):0]);
+      const ws=XLSX.utils.aoa_to_sheet(data);ws['!cols']=[{wch:28},{wch:14},{wch:12},{wch:18},{wch:18},{wch:18}];XLSX.utils.book_append_sheet(workbook,ws,sheetName);
+    };
+    const skuStatusRows=assessedAnalysis.map(row=>({name:row.sku.name+' · '+row.sku.code,status:row.assessmentStatus,totalSku:1,target:targetBySku.get(row.sku.code)||0,achieved:days.reduce((sum,day)=>sum+(dailySku.get(day.date)?.get(row.sku.code)||0),0)}));
+    const makeStatusGroups=(field:'category'|'subcategory')=>{
+      const map=new Map<string,{target:number;achieved:number;totalSku:number}>();
+      for(const row of assessedAnalysis){const name=(row.sku[field]||'').trim()||'Uncategorized';const item=map.get(name)||{target:0,achieved:0,totalSku:0};item.target+=targetBySku.get(row.sku.code)||0;item.achieved+=days.reduce((sum,day)=>sum+(dailySku.get(day.date)?.get(row.sku.code)||0),0);item.totalSku++;map.set(name,item);}
+      return [...map.entries()].map(([name,item])=>{const achievementPct=item.target>0?Number((item.achieved/item.target*100).toFixed(1)):null;const timePct=timePassRate===null?null:Number((timePassRate*100).toFixed(1));const status=achievementPct===null||timePct===null?'RED':achievementPct===timePct?'GREEN':achievementPct>timePct?'ORANGE':'RED';return {name,status,totalSku:item.totalSku,target:item.target,achieved:item.achieved};});
+    };
+    addStatusSheet('SKU Status Analysis',skuStatusRows);
+    addStatusSheet('Category Status Analysis',makeStatusGroups('category'));
+    addStatusSheet('Sub Category Status Analysis',makeStatusGroups('subcategory'));
+    XLSX.writeFile(workbook,'self-monitoring-analysis-'+month+'-complete.xlsx');
   };
 
   return <main className="secondary-page sma-page">
@@ -353,7 +446,7 @@ export default function SelfMonitoringAnalysis() {
 
     <nav className="sma-sheet-tabs" style={{display:reportReady?"":"none",gap:5,overflowX:"auto",padding:"7px 8px 0",borderBottom:"1px solid #d7dee8"}} aria-label="SKU analysis sheets">{(['REGISTER','SUB CATEGORY','CATEGORY'] as const).map(tab => <button key={tab} type="button" onClick={() => setSheetView(tab)} aria-pressed={sheetView===tab} style={{whiteSpace:'nowrap',fontSize:10,fontWeight:700,padding:'7px 12px',border:'1px solid '+(sheetView===tab?'#2563eb':'#cbd5e1'),borderBottom:sheetView===tab?'2px solid #2563eb':'1px solid #cbd5e1',borderRadius:'6px 6px 0 0',background:sheetView===tab?'linear-gradient(180deg,#eff6ff,#dbeafe)':'#f8fafc',color:sheetView===tab?'#1d4ed8':'#475569',boxShadow:sheetView===tab?'0 2px 4px rgba(37,99,235,.16)':'none'}}>{tab==='REGISTER'?'SKU-WISE DAILY ANALYSIS · 60 SKU REGISTER':tab}</button>)}</nav>
     <section className="sma-table-panel" style={{display:reportReady?"":"none"}}>
-      <header><div><strong>{sheetView==='REGISTER'?'SKU-WISE DAILY ANALYSIS · 60 SKU REGISTER':sheetView==='SUB CATEGORY'?'SUB CATEGORY SUMMARY':'CATEGORY SUMMARY'}</strong><span>{sheetView==='REGISTER' ? displayAnalysis.length + ' SKU · ' + days.length + ' days · ' + safeDate : groupSkuSummary.length + ' groups · ' + assessedAnalysis.length + ' total SKU · ' + days.length + ' days · ' + safeDate}</span></div><ReportExportActions onExcel={exportExcel} onPdf={()=>window.print()}/></header>
+      <header><div><strong>{sheetView==='REGISTER'?'SKU-WISE DAILY ANALYSIS · 60 SKU REGISTER':sheetView==='SUB CATEGORY'?'SUB CATEGORY SUMMARY':'CATEGORY SUMMARY'}</strong><span>{sheetView==='REGISTER' ? displayAnalysis.length + ' SKU · ' + days.length + ' days · ' + safeDate : groupSkuSummary.length + ' groups · ' + assessedAnalysis.length + ' total SKU · ' + days.length + ' days · ' + safeDate}</span></div><ReportExportActions onExcel={exportExcel} onDownloadExcel={downloadWorkbook} onPdf={()=>window.print()}/></header>
       <div className="sma-table-scroll">
         {sheetView === 'REGISTER' ? <table className="sma-table">
           <thead><tr><th className="sma-fixed sma-category">Category</th><th className="sma-fixed sma-subcategory">Sub Category</th><th className="sma-fixed sma-sku">SKU Name</th><th className="sma-fixed sma-target">Target ({displayUnitLabel})</th><th className="sma-fixed sma-adt">ADT ({displayUnitLabel})</th><th className="sma-metric">Details</th>{days.map(d => <th key={d.date} className={d.off ? 'sma-off-day' : d.date === safeDate ? 'sma-current-day' : ''}>{dateLabel(d.date)}{d.off && <small>NO WORKING DAY</small>}</th>)}</tr></thead>
