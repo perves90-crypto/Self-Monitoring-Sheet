@@ -14,6 +14,7 @@ type Props = {
   loading?: boolean;
   children?: ReactNode;
   summaryText?: string;
+  defaultCollapsed?: boolean;
 };
 type FilterField = { key: keyof ExportScopeSelection; label: string; source: keyof ExportScopeRow };
 const fields: FilterField[] = [
@@ -29,8 +30,8 @@ const fields: FilterField[] = [
 const normalized = (value: unknown) => String(value ?? '').trim().toLocaleUpperCase('en-US');
 const inSelection = (selected: string[], value: unknown) => !selected.length || selected.includes(normalized(value));
 
-export default function ExportScopeFilters({ rows, optionRows, value, onChange, className = '', onShow, loading = false, children, summaryText = '' }: Props) {
-  const [collapsed, setCollapsed] = useState(false);
+export default function ExportScopeFilters({ rows, optionRows, value, onChange, className = '', onShow, loading = false, children, summaryText = '', defaultCollapsed = false }: Props) {
+  const [collapsed, setCollapsed] = useState(defaultCollapsed);
   const directoryRows = optionRows ?? rows;
   const optionSource = useMemo(() => [...directoryRows, ...rows], [directoryRows, rows]);
   const options = useMemo(() => {
