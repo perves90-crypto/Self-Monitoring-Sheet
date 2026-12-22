@@ -1572,3 +1572,46 @@ table td, table th { -webkit-user-select: text; user-select: text; }
 .menu-category-option span{color:#71e0a2;font-weight:900}
 .menu-category-notice{margin:0 3px 8px;padding:7px 8px;border-left:3px solid #e5a23c;border-radius:4px;background:#2b2418;color:#f1d7a8;font-size:8px;line-height:1.45}
 @media(max-width:600px){.menu-category-filter-trigger{min-height:39px}.menu-category-option{min-height:34px;font-size:9px}}
+
+
+/* Supply Chain Management */
+.supply-chain-page{display:flex;flex-direction:column;gap:16px}
+.supply-chain-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:20px 22px;border:1px solid #dbe5ef;border-radius:16px;background:linear-gradient(120deg,#f0fdfa,#f8fbff)}
+.supply-chain-heading h2{margin:4px 0 6px;font-size:22px;color:#123047}
+.supply-chain-heading p{margin:0;color:#5c6c7b;font-size:13px}
+.supply-chain-eyebrow{font-size:10px;font-weight:800;letter-spacing:1.4px;color:#0f766e}
+.supply-chain-heading>button{display:flex;align-items:center;gap:8px;padding:10px 14px;border:1px solid #b7d6d2;border-radius:10px;background:#fff;color:#0f766e;font-weight:700;cursor:pointer}
+.supply-chain-heading>button:disabled{opacity:.55;cursor:wait}
+.supply-chain-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.supply-chain-summary article{display:flex;flex-direction:column;gap:8px;padding:16px;border:1px solid #e0e8f0;border-radius:13px;background:#fff;box-shadow:0 2px 8px rgba(15,35,55,.035)}
+.supply-chain-summary article span{font-size:10px;font-weight:800;letter-spacing:.7px;color:#708090}
+.supply-chain-summary article strong{font-size:22px;color:#18364d;overflow-wrap:anywhere}
+.supply-chain-register{overflow:hidden;border:1px solid #dfe7ef;border-radius:15px;background:#fff}
+.supply-chain-register-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;padding:18px;border-bottom:1px solid #e8eef4}
+.supply-chain-register-head h3{margin:0 0 5px;font-size:16px;color:#1e3448}
+.supply-chain-register-head p{margin:0;color:#718096;font-size:12px}
+.supply-chain-filters{display:flex;gap:8px;min-width:min(100%,460px)}
+.supply-chain-filters input,.supply-chain-filters select{min-width:0;padding:10px 11px;border:1px solid #d5e0ea;border-radius:9px;background:#fff;color:#24384a;font-size:12px}
+.supply-chain-filters input{flex:1}
+.supply-chain-filters select{max-width:190px}
+.supply-chain-table-wrap{overflow:auto}
+.supply-chain-table{width:100%;border-collapse:collapse;min-width:850px}
+.supply-chain-table th{padding:12px 14px;text-align:left;background:#f5f8fb;color:#617487;font-size:10px;letter-spacing:.5px;white-space:nowrap}
+.supply-chain-table td{padding:13px 14px;border-top:1px solid #edf1f5;color:#33495c;font-size:12px;vertical-align:middle}
+.supply-chain-table td strong{display:block;color:#173b55;font-size:12px}
+.supply-chain-table td small{display:block;margin-top:4px;color:#8392a1;font-size:10px}
+.supply-chain-status{display:inline-flex;padding:5px 8px;border-radius:20px;background:#edf3f8;color:#35536c;font-size:10px;font-weight:800;white-space:nowrap}
+.supply-chain-status.status-pending_finance,.supply-chain-status.status-pending_distribution_manager{background:#fff4dd;color:#9a5a05}
+.supply-chain-status.status-delivery_pending{background:#e4f7ee;color:#08764b}
+.supply-chain-status.status-cancelled{background:#feecec;color:#b42318}
+.supply-chain-empty{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;min-height:170px;padding:24px;color:#8090a0;text-align:center;font-size:12px}
+.supply-chain-empty strong{color:#38546a;font-size:14px}
+.supply-chain-error,.supply-chain-notice{display:flex;align-items:flex-start;gap:10px;padding:14px 16px;border:1px solid #f1d3a3;border-radius:11px;background:#fff9ed;color:#85520b;font-size:12px}
+.supply-chain-error{margin:14px;color:#9b3c20;border-color:#f0c8bd;background:#fff5f2}
+.supply-chain-notice p{margin:5px 0 0;line-height:1.55}
+.supply-chain-security-note{display:flex;align-items:flex-start;gap:9px;padding:12px 14px;border-radius:10px;background:#f1f6fa;color:#607588;font-size:11px;line-height:1.5}
+.supply-chain-security-note svg{flex:0 0 auto;color:#0f766e}
+.supply-chain-heading .spin{animation:supply-chain-spin 1s linear infinite}
+@keyframes supply-chain-spin{to{transform:rotate(360deg)}}
+@media(max-width:760px){.supply-chain-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.supply-chain-register-head{align-items:stretch;flex-direction:column}.supply-chain-filters{min-width:0}.supply-chain-heading{align-items:flex-start}.supply-chain-heading h2{font-size:19px}}
+@media(max-width:420px){.supply-chain-summary article{padding:12px}.supply-chain-summary article strong{font-size:18px}.supply-chain-filters{flex-direction:column}.supply-chain-filters select{max-width:none}}
