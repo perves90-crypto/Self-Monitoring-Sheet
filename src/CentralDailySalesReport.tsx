@@ -201,7 +201,7 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
   const scopedReports = useMemo(() => filterExportRows(reports.map(report => {
     const so = soById.get(report.so_unit_id);
     const member = teamDirectory.find((row:any) => String(row.employeeId) === String(so?.code || ''));
-    return { ...report, employeeId:so?.code || '', employeeName:so?.name || '', designation:'SO', zone:member?.zone || '', division:member?.division || '', region:member?.region || '', area:member?.area || '' };
+    return { ...report, employeeId:so?.code || '', employeeName:so?.name || '', designation:member?.designation||'SO', zone:member?.zone || '', division:member?.division || '', region:member?.region || '', area:member?.area || '' };
   }), scope), [reports, soById, teamDirectory, scope]);
   const visibleReports = scopedReports as Report[];
   const pending = visibleReports.filter(r => r.status === 'pending_approval' || r.status === 'pending_correction');
@@ -209,13 +209,14 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
   const selectedSo = soById.get(soUnitId);
   const exportVisibleReport = () => {
     const rows = tab === 'Approval Inbox' ? pending : history;
-    const headers = ['Report Date', 'Sales Officer', 'Employee ID', 'Order Quantity', 'Order Value (BDT)', 'IMS Quantity', 'IMS Value (BDT)', 'Status'];
+    const headers = ['Report Date', 'Employee Name', 'Employee ID', 'Designation', 'Order Quantity', 'Order Value (BDT)', 'IMS Quantity', 'IMS Value (BDT)', 'Status'];
     const data = rows.map(report => {
       const so = soById.get(report.so_unit_id);
       return [
         report.report_date,
         so?.name || so?.code || report.so_unit_id,
         so?.code || '',
+        teamDirectory.find((member:any)=>String(member.employeeId)===String(so?.code||''))?.designation || 'SO',
         report.sales_entry_lines.reduce((sum, line) => sum + number(line.order_qty), 0),
         report.sales_entry_lines.reduce((sum, line) => sum + number(line.order_value), 0),
         report.sales_entry_lines.reduce((sum, line) => sum + number(line.ims_qty), 0),
@@ -234,7 +235,7 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
         'Areas': scope.areas.join(', '),
         'Zones': scope.zones.join(', '),
         'Divisions': scope.divisions.join(', '),
-        'SO / Employee IDs': scope.employees.join(', '),
+        'Employee IDs': scope.employees.join(', '),
         'Categories': scope.categories.join(', '),
         'Sub Categories': scope.subcategories.join(', '),
         'SKUs': scope.skus.join(', '),
@@ -243,8 +244,8 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
   };
   const filteredSoUnits = useMemo(() => {
     const q = soSearch.trim().toLocaleLowerCase();
-    const rows = soUnits.map(so => { const member=teamDirectory.find((row:any)=>String(row.employeeId)===String(so.code)); return {...so,employeeId:so.code,employeeName:so.name,designation:'SO',zone:member?.zone||'',division:member?.division||'',region:member?.region||'',area:member?.area||''}; });
-    return filterExportRows(rows, scope).filter(so => !q || `${so.name} ${so.code}`.toLocaleLowerCase().includes(q));
+    const rows = soUnits.map(so => { const member=teamDirectory.find((row:any)=>String(row.employeeId)===String(so.code)); return {...so,employeeId:so.code,employeeName:so.name,designation:member?.designation||'SO',zone:member?.zone||'',division:member?.division||'',region:member?.region||'',area:member?.area||''}; });
+    return filterExportRows(rows, scope).filter(so => !q || `${so.employeeName} ${so.employeeId}`.toLocaleLowerCase().includes(q));
   }, [soUnits, teamDirectory, scope, soSearch]);
 
   if (loading) return <section className="oe-history"><p>Loading central Sales Entry…</p></section>;
@@ -260,16 +261,16 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
     {tab === 'Entry' ? <>
       <section className="oe-meta">
         <label>Reporting Date<input type="date" value={date} disabled readOnly aria-label="Reporting Date (automatically set to previous day)"/></label>
-        {actorRole === 'so' ? <label>Sales Officer<input value={selectedSo ? selectedSo.name + ' (' + selectedSo.code + ')' : actorName} readOnly/></label> :
+        {actorRole === 'so' ? <><label>Employee Name (Designation)<input value={selectedSo ? selectedSo.name + ' (' + (teamDirectory.find((member:any)=>String(member.employeeId)===String(selectedSo.code))?.designation||'SO') + ')' : actorName + ' (' + actorRole.toUpperCase() + ')'} readOnly/></label><label>Employee ID<input value={selectedSo?.code || actorEmployeeCode} readOnly/></label></> :
           <>
-          <label>Search Sales Officer<input type="search" value={soSearch} disabled={!!editingReportId} onChange={e => setSoSearch(e.target.value)} placeholder="Search by SO name or employee code" /></label><label>Sales Officer<select value={soUnitId} disabled={!!editingReportId} onChange={e => { setSoUnitId(e.target.value); setQuantities({}); }}><option value="">Select SO</option>{filteredSoUnits.map(so => <option key={so.id} value={so.id}>{so.name} ({so.code})</option>)}</select></label>
+          <label>Search Employee Name / Employee ID<input type="search" value={soSearch} disabled={!!editingReportId} onChange={e => setSoSearch(e.target.value)} placeholder="Search Employee Name or Employee ID" /></label><label>Employee Name (Designation)<select value={soUnitId} disabled={!!editingReportId} onChange={e => { setSoUnitId(e.target.value); setQuantities({}); }}><option value="">Select Employee</option>{filteredSoUnits.map(so => <option key={so.id} value={so.id}>{so.name} ({so.designation}) — {so.code}</option>)}</select></label>
         </>}
 
         <div className="oe-master-count"><b>{skus.length}</b><span>Active Central SKUs</span></div>
       </section>
-      {actorRole !== 'so' && !editingReportId && <section className="oe-meta"><label>Delegated Entry Reason<input value={entryReason} onChange={e => setEntryReason(e.target.value)} placeholder="Required when entering for an SO"/></label></section>}
+      {actorRole !== 'so' && !editingReportId && <section className="oe-meta"><label>Delegated Entry Reason<input value={entryReason} onChange={e => setEntryReason(e.target.value)} placeholder="Required when entering for an Employee"/></label></section>}
       {editingReportId && <section className="oe-meta"><label>Edit Reason<input value={editReason} onChange={e => setEditReason(e.target.value)} placeholder="Required audit reason"/></label><button onClick={cancelEdit}>Cancel Edit</button></section>}
-      {!soUnitId ? <section className="oe-history"><p>Select an SO to begin.</p></section> : currentDateReport && !editingReportId ? <section className="oe-history"><p>A report already exists for this SO and date ({statusLabel(currentDateReport.status)}). Duplicate submissions are blocked.</p></section> : skus.length === 0 ? <section className="oe-history"><p>No active SKU records were found in the central SKU master. Sync SKU records to Supabase before submitting.</p></section> : <>
+      {!soUnitId ? <section className="oe-history"><p>Select an Employee to begin.</p></section> : currentDateReport && !editingReportId ? <section className="oe-history"><p>A report already exists for this Employee and date ({statusLabel(currentDateReport.status)}). Duplicate submissions are blocked.</p></section> : skus.length === 0 ? <section className="oe-history"><p>No active SKU records were found in the central SKU master. Sync SKU records to Supabase before submitting.</p></section> : <>
         <section className="oe-entry-grid"><article className="oe-card"><header><div><h3>ORDER ENTRY</h3><span>Enter quantities by SKU</span></div><b>{money(orderTotal)} Ctn</b></header>
           <div className="oe-lines"><div className="oe-line oe-line-head"><span>SKU</span><span>SKU NAME</span><span>TP RATE</span><span>CARTON</span><span>PIECE</span><span>VALUE</span></div>
           {skus.map(sku => { const q = quantities[sku.id] || emptyQuantity(); const ppc = Math.max(1, number(skuMaster.get(sku.sku_code)?.piecesPerCarton)); const qty = q.orderCartons + q.orderPieces / ppc; return <div className="oe-line" key={sku.id}><b>{sku.sku_code}</b><span>{sku.sku_name}</span><strong>{money(number(skuMaster.get(sku.sku_code)?.tpRate ?? skuMaster.get(sku.sku_code)?.price))}</strong><input aria-label={'Order carton ' + sku.sku_code} type="number" min="0" step="0.01" value={q.orderCartons || ''} onChange={e => setQty(sku.id, 'orderCartons', number(e.target.value))}/><input aria-label={'Order piece ' + sku.sku_code} type="number" min="0" step="1" max={ppc - 1} value={q.orderPieces || ''} onChange={e => setQty(sku.id, 'orderPieces', Math.min(ppc - 1, number(e.target.value)))}/><strong>{money(valueFor(sku, qty))}</strong></div>; })}
@@ -285,13 +286,13 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
         <div className="oe-actions"><button className="oe-submit" disabled={saving || (editingReportId ? !canEdit : !canCreate) || (!!currentDateReport && !editingReportId)} onClick={() => void submit()}>{editingReportId ? <Save size={13}/> : <Send size={13}/>} {saving ? 'Saving…' : editingReportId ? 'Save Changes' : 'Submit for Approval'}</button></div>
       </>}
     </> : tab === 'History' ? <section className="oe-history"><header><h3>Central Entry History</h3><div style={{display:"flex",alignItems:"center",gap:8}}>{canExport && <ReportExportActions onExcel={exportVisibleReport} onPdf={() => window.print()}/>}<button onClick={() => void load()}><RefreshCw size={12}/> Refresh</button></div></header>
-      <div className="oe-history-scroll"><table><thead><tr><th>Date</th><th>Sales Officer</th><th>Order {displayLabel}</th><th>IMS {displayLabel}</th><th>Status</th><th>Action</th></tr></thead><tbody>{history.map(r=>{const so=soById.get(r.so_unit_id);const o=r.sales_entry_lines.reduce((n,l)=>n+number(l.order_qty),0);const i=r.sales_entry_lines.reduce((n,l)=>n+number(l.ims_qty),0);return <tr key={r.id}><td>{r.report_date}</td><td>{so?.name||so?.code||r.so_unit_id}</td><td>{money(o)}</td><td>{money(i)}</td><td><span className="oe-status">{statusLabel(r.status)}</span></td><td>{canEdit&&(r.status==='pending_approval'||r.status==='pending_correction')?<button onClick={()=>startEdit(r)}>Edit</button>:<span>—</span>}</td></tr>;})}</tbody></table></div>
+      <div className="oe-history-scroll"><table><thead><tr><th>Date</th><th>Employee Name (Designation)</th><th>Employee ID</th><th>Order {displayLabel}</th><th>IMS {displayLabel}</th><th>Status</th><th>Action</th></tr></thead><tbody>{history.map(r=>{const so=soById.get(r.so_unit_id);const o=r.sales_entry_lines.reduce((n,l)=>n+number(l.order_qty),0);const i=r.sales_entry_lines.reduce((n,l)=>n+number(l.ims_qty),0);return <tr key={r.id}><td>{r.report_date}</td><td>{so?.name||so?.code||r.so_unit_id} ({teamDirectory.find((member:any)=>String(member.employeeId)===String(so?.code||''))?.designation||'SO'})</td><td>{so?.code||''}</td><td>{money(o)}</td><td>{money(i)}</td><td><span className="oe-status">{statusLabel(r.status)}</span></td><td>{canEdit&&(r.status==='pending_approval'||r.status==='pending_correction')?<button onClick={()=>startEdit(r)}>Edit</button>:<span>—</span>}</td></tr>;})}</tbody></table></div>
     </section> : <section className="oe-history"><header><h3>Shared Approval Inbox</h3><div style={{display:"flex",alignItems:"center",gap:8}}>{canExport && <ReportExportActions onExcel={exportVisibleReport} onPdf={() => window.print()}/>}<button onClick={() => void load()}><RefreshCw size={12}/> Refresh</button></div></header>
-      {pending.length===0?<p>No reports are waiting for approval.</p>:<div className="oe-history-scroll"><table><thead><tr><th>Date</th><th>Sales Officer</th><th>Order Qty</th><th>IMS Qty</th><th>Status</th><th>Actions</th></tr></thead><tbody>{pending.map(r=>{const so=soById.get(r.so_unit_id);const o=r.sales_entry_lines.reduce((n,l)=>n+number(l.order_qty),0);const i=r.sales_entry_lines.reduce((n,l)=>n+number(l.ims_qty),0);return <tr key={r.id}><td>{r.report_date}</td><td>{so?.name||so?.code||r.so_unit_id}</td><td>{money(o)}</td><td>{money(i)}</td><td><span className="oe-status">{statusLabel(r.status)}</span></td><td>
+      {pending.length===0?<p>No reports are waiting for approval.</p>:<div className="oe-history-scroll"><table><thead><tr><th>Date</th><th>Employee Name (Designation)</th><th>Employee ID</th><th>Order Qty</th><th>IMS Qty</th><th>Status</th><th>Actions</th></tr></thead><tbody>{pending.map(r=>{const so=soById.get(r.so_unit_id);const o=r.sales_entry_lines.reduce((n,l)=>n+number(l.order_qty),0);const i=r.sales_entry_lines.reduce((n,l)=>n+number(l.ims_qty),0);return <tr key={r.id}><td>{r.report_date}</td><td>{so?.name||so?.code||r.so_unit_id} ({teamDirectory.find((member:any)=>String(member.employeeId)===String(so?.code||''))?.designation||'SO'})</td><td>{so?.code||''}</td><td>{money(o)}</td><td>{money(i)}</td><td><span className="oe-status">{statusLabel(r.status)}</span></td><td>
         {canApprove&&<button disabled={saving} onClick={()=>void runReportAction(r,'approve')}><Check size={12}/> Approve</button>} {canEdit&&<button onClick={()=>startEdit(r)}>Edit</button>} {canDelete&&<button onClick={()=>{setActionReport(r.id);setActionReason('');}}><Trash2 size={12}/></button>}
       </td></tr>;})}</tbody></table></div>}
       {actionReport && <div className="oe-meta"><label>Delete Reason<input value={actionReason} onChange={e=>setActionReason(e.target.value)} placeholder="Required audit reason"/></label><button disabled={saving} onClick={()=>{const r=reports.find(x=>x.id===actionReport);if(r)void runReportAction(r,'delete');}}>Confirm Delete</button><button onClick={()=>setActionReport('')}>Cancel</button></div>}
-      {isAdmin && <><h3>Admin Rollback · Approved Reports</h3><div className="oe-history-scroll"><table><thead><tr><th>Date</th><th>Sales Officer</th><th>Status</th><th>Action</th></tr></thead><tbody>{visibleReports.filter(r=>r.status==='approved').map(r=><tr key={r.id}><td>{r.report_date}</td><td>{soById.get(r.so_unit_id)?.name||r.so_unit_id}</td><td>Approved</td><td><button onClick={()=>{setActionReport(r.id);setActionReason('');}}><RotateCcw size={12}/> Rollback</button></td></tr>)}</tbody></table></div>
+      {isAdmin && <><h3>Admin Rollback · Approved Reports</h3><div className="oe-history-scroll"><table><thead><tr><th>Date</th><th>Employee Name (Designation)</th><th>Employee ID</th><th>Status</th><th>Action</th></tr></thead><tbody>{visibleReports.filter(r=>r.status==='approved').map(r=><tr key={r.id}><td>{r.report_date}</td><td>{soById.get(r.so_unit_id)?.name||r.so_unit_id} ({teamDirectory.find((member:any)=>String(member.employeeId)===String(soById.get(r.so_unit_id)?.code||''))?.designation||'SO'})</td><td>{soById.get(r.so_unit_id)?.code||''}</td><td>Approved</td><td><button onClick={()=>{setActionReport(r.id);setActionReason('');}}><RotateCcw size={12}/> Rollback</button></td></tr>)}</tbody></table></div>
       {actionReport && visibleReports.some(r=>r.id===actionReport&&r.status==='approved') && <div className="oe-meta"><label>Rollback Reason<input value={actionReason} onChange={e=>setActionReason(e.target.value)} placeholder="Required rollback reason"/></label><button disabled={saving} onClick={()=>{const r=reports.find(x=>x.id===actionReport);if(r)void runReportAction(r,'rollback');}}>Confirm Rollback</button><button onClick={()=>setActionReport('')}>Cancel</button></div>}</>}
     </section>}
     <p className="oe-disclaimer">Live records and workflow actions are stored in Central Supabase. Date windows, hierarchy permissions, single approval and audit history are enforced by database functions.</p>

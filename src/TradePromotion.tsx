@@ -1,18 +1,19 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Plus, Save } from 'lucide-react';
 import { getCentralSkuMaster } from './domain/skuMaster';
 import { useDisplayUnit, convertCartons, unitLabel } from './domain/displayUnit';
+import { supabase } from './lib/supabase';
 
 type Offer={id:string;skuCode:string;buyQty:number;freeQty:number;startDate:string;endDate:string;scopeSoId:string;active:boolean;createdAt:string};
 type Activation={id:string;offerId:string;soId:string;dbCode:string;active:boolean;activatedAt:string;deactivatedAt?:string};
-type Lifting={id:string;date:string;soId:string;dbCode:string;skuCode:string;quantity:number;paidQty:number;freeQty:number;regularRate:number;effectiveRate:number;totalValue:number;offerId?:string};
+type Lifting={id:string;date:string;soId:string;soName?:string;designation?:string;dbCode:string;skuCode:string;quantity:number;paidQty:number;freeQty:number;regularRate:number;effectiveRate:number;totalValue:number;offerId?:string};
 type DBStock={dbCode:string;skuCode:string;openingQty:number;liftingQty:number;transferInQty?:number;transferOutQty?:number;salesOutQty?:number;salesOutValue?:number;salesOutUnvaluedQty?:number;quantity:number;updatedAt:string;source:string;liftingValue?:number;stockValue?:number};
 const OFFER_KEY='sms-trade-offers-v1',ACTIVATION_KEY='sms-trade-activations-v1',LIFTING_KEY='sms-db-lifting-entries-v1',DB_STOCK_KEY='sms-db-sku-stock-v1';
 const read=<T,>(key:string,fallback:T):T=>{try{const v=JSON.parse(localStorage.getItem(key)||'null');return v===null?fallback:v as T}catch{return fallback}};
 const money=(n:number)=>n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 const today=()=>new Date().toLocaleDateString('en-CA');
 
-export default function TradePromotion({role,accountName}:{role:string;accountName:string}){
+export default function TradePromotion({role,accountName,designation}:{role:string;accountName:string;designation?:string}){
  const [displayUnit] = useDisplayUnit();
  const displayLabel = unitLabel(displayUnit);
  const showQty = (quantity:number,skuCode:string) => convertCartons(quantity,skus.find(s=>s.code===skuCode),displayUnit);
@@ -25,6 +26,18 @@ export default function TradePromotion({role,accountName}:{role:string;accountNa
  const [tab,setTab]=useState<'Lifting Entry'|'Trade Offer Setup'|'Promotion History'>(admin?'Trade Offer Setup':'Lifting Entry');
  const [soId,setSoId]=useState('');
  const [soName,setSoName]=useState(accountName||'');
+ const [employeeDesignation,setEmployeeDesignation]=useState(designation||'');
+ useEffect(()=>{
+  const employeeId=soId.trim();
+  if(!employeeId||!supabase)return;
+  let active=true;
+  void supabase.from('team_directory').select('full_name,designation').eq('employee_id',employeeId).maybeSingle().then(({data,error})=>{
+   if(!active||error||!data)return;
+   setSoName(String(data.full_name||''));
+   setEmployeeDesignation(String(data.designation||''));
+  });
+  return ()=>{active=false};
+ },[soId]);
  const [dbCode,setDbCode]=useState('');
  const [skuFilter,setSkuFilter]=useState('');
  const [qty,setQty]=useState<Record<string,string>>({});
@@ -45,14 +58,14 @@ export default function TradePromotion({role,accountName}:{role:string;accountNa
  };
  const toggleOffer=(id:string)=>saveOffers(offers.map(o=>o.id===id?{...o,active:!o.active}:o));
  const activate=(offer:Offer)=>{
-  if(!soId.trim()||!dbCode.trim()){setMessage('Enter Sales Officer ID and Distributor Point before activating an offer.');return}
+  if(!soId.trim()||!dbCode.trim()){setMessage('Enter Employee ID and Distributor Point before activating an offer.');return}
   const found=activations.find(a=>a.offerId===offer.id&&a.soId===soId.trim()&&a.dbCode===dbCode.trim().toUpperCase());
   const next=found?activations.map(a=>a.id===found.id?{...a,active:!a.active,activatedAt:!a.active?new Date().toISOString():a.activatedAt,deactivatedAt:a.active?new Date().toISOString():undefined}:a):[{id:crypto.randomUUID(),offerId:offer.id,soId:soId.trim(),dbCode:dbCode.trim().toUpperCase(),active:true,activatedAt:new Date().toISOString()},...activations];
   saveActivations(next);setMessage(found?.active?'Promotion deactivated. Regular TP Rate will apply.':'Promotion activated for this Distributor Point.');
  };
  const saveLifting=()=>{
   const so=soId.trim(),db=dbCode.trim().toUpperCase();
-  if(!so||!db){setMessage('Enter Sales Officer ID and Distributor Point.');return}
+  if(!so||!db){setMessage('Enter Employee ID and Distributor Point.');return}
   const lines=skus.filter(s=>Number(qty[s.code])>0);
   if(!lines.length){setMessage('Enter at least one Carton/Bag quantity.');return}
   const now=new Date().toISOString();
@@ -60,7 +73,7 @@ export default function TradePromotion({role,accountName}:{role:string;accountNa
    const quantity=Number(qty[s.code]),offer=activeFor(s.code),regularRate=Number(s.tpRate??s.price??s.dpRate??0);
    const freeQty=offer?Math.floor(quantity/(offer.buyQty+offer.freeQty))*offer.freeQty:0;
    const paidQty=quantity-freeQty,totalValue=paidQty*regularRate,effectiveRate=quantity?totalValue/quantity:regularRate;
-   return {id:crypto.randomUUID(),date:today(),soId:so,dbCode,skuCode:s.code,quantity,paidQty,freeQty,regularRate,effectiveRate,totalValue,offerId:offer?.id};
+   return {id:crypto.randomUUID(),date:today(),soId:so,soName:soName.trim(),designation:employeeDesignation||'',dbCode,skuCode:s.code,quantity,paidQty,freeQty,regularRate,effectiveRate,totalValue,offerId:offer?.id};
   });
   const nextLift=[...records,...liftings],nextStock=[...stocks];
   records.forEach(r=>{const i=nextStock.findIndex(x=>x.dbCode===db&&x.skuCode===r.skuCode);const old=i>=0?nextStock[i]:{dbCode:db,skuCode:r.skuCode,openingQty:0,liftingQty:0,quantity:0,updatedAt:now,source:'Lifting Entry'};const openingQty=Number(old.openingQty||0),liftingQty=Number(old.liftingQty||0)+r.quantity,transferInQty=Number(old.transferInQty||0),transferOutQty=Number(old.transferOutQty||0),stockValue=Number(old.stockValue||0)+r.totalValue;const rec={...old,openingQty,liftingQty,transferInQty,transferOutQty,quantity:openingQty+liftingQty+transferInQty-transferOutQty-Number(old.salesOutQty||0),stockValue,liftingValue:Number(old.liftingValue||0)+r.totalValue,updatedAt:now,source:'Promotion-aware Lifting'};if(i>=0)nextStock[i]=rec;else nextStock.push(rec)});
@@ -78,18 +91,18 @@ export default function TradePromotion({role,accountName}:{role:string;accountNa
      <label className="tp-field">SKU<select value={form.skuCode} onChange={e=>setForm({...form,skuCode:e.target.value})}><option value="">Select SKU</option>{skus.map(s=><option key={s.code} value={s.code}>{s.code} · {s.name}</option>)}</select></label>
      <label className="tp-field">Buy Quantity (Carton/Bag)<input type="number" min="1" value={form.buyQty} onChange={e=>setForm({...form,buyQty:e.target.value})}/></label>
      <label className="tp-field">Free Quantity (Carton/Bag)<input type="number" min="1" value={form.freeQty} onChange={e=>setForm({...form,freeQty:e.target.value})}/></label>
-     <label className="tp-field">Applicable SO ID (blank = all eligible SOs)<input value={form.scopeSoId} onChange={e=>setForm({...form,scopeSoId:e.target.value})} placeholder="Employee ID or blank for all"/></label>
+     <label className="tp-field">Applicable Employee ID (blank = all eligible employees)<input value={form.scopeSoId} onChange={e=>setForm({...form,scopeSoId:e.target.value})} placeholder="Employee ID or blank for all"/></label>
      <label className="tp-field">Start Date<input type="date" value={form.startDate} onChange={e=>setForm({...form,startDate:e.target.value})}/></label>
      <label className="tp-field">End Date<input type="date" value={form.endDate} onChange={e=>setForm({...form,endDate:e.target.value})}/></label>
     </div>
     <button className="tp-btn primary" onClick={createOffer}><Plus size={11}/> Publish Offer</button>
-    <div className="tp-table-wrap"><table className="tp-table"><thead><tr><th>SKU</th><th>Offer</th><th>Start</th><th>End</th><th>Scope SO</th><th>Status</th><th>Action</th></tr></thead><tbody>{offers.map(o=><tr key={o.id}><td>{o.skuCode} · {skuMap.get(o.skuCode)?.name}</td><td>Buy {o.buyQty} + Free {o.freeQty}</td><td>{o.startDate}</td><td>{o.endDate||'—'}</td><td>{o.scopeSoId||'All'}</td><td>{o.active?'Active':'Inactive'}</td><td><button className="tp-btn" onClick={()=>toggleOffer(o.id)}>{o.active?'Deactivate':'Activate'}</button></td></tr>)}</tbody></table></div>
+    <div className="tp-table-wrap"><table className="tp-table"><thead><tr><th>SKU</th><th>Offer</th><th>Start</th><th>End</th><th>Employee ID Scope</th><th>Status</th><th>Action</th></tr></thead><tbody>{offers.map(o=><tr key={o.id}><td>{o.skuCode} · {skuMap.get(o.skuCode)?.name}</td><td>Buy {o.buyQty} + Free {o.freeQty}</td><td>{o.startDate}</td><td>{o.endDate||'—'}</td><td>{o.scopeSoId||'All'}</td><td>{o.active?'Active':'Inactive'}</td><td><button className="tp-btn" onClick={()=>toggleOffer(o.id)}>{o.active?'Deactivate':'Activate'}</button></td></tr>)}</tbody></table></div>
    </section>}
    {tab==='Lifting Entry'&&<section className="tp-panel">
-    <b>Sales Officer · Lifting Entry</b>
+    <b>Employee Lifting Entry</b>
     <div className="tp-grid">
-     <label className="tp-field">Sales Officer ID<input value={soId} onChange={e=>setSoId(e.target.value)} placeholder="Employee ID"/></label>
-     <label className="tp-field">Sales Officer Name<input value={soName} onChange={e=>setSoName(e.target.value)} placeholder="Name"/></label>
+     <label className="tp-field">Employee ID<input value={soId} onChange={e=>setSoId(e.target.value)} placeholder="Employee ID"/></label>
+     <label className="tp-field">Employee Name{employeeDesignation ? ' ('+employeeDesignation+')' : ''}<input value={soName} onChange={e=>setSoName(e.target.value)} placeholder="Name"/></label>
      <label className="tp-field">Distributor Point / DB Code<input value={dbCode} onChange={e=>setDbCode(e.target.value.toUpperCase())} placeholder="DB Code"/></label>
      <label className="tp-field">Search SKU<input value={skuFilter} onChange={e=>setSkuFilter(e.target.value)} placeholder="SKU code or product name"/></label>
     </div>
@@ -98,7 +111,7 @@ export default function TradePromotion({role,accountName}:{role:string;accountNa
     <div className="tp-head"><b>Total Lifting Value: ৳{money(filteredSkus.reduce((n,s)=>{const q=Number(qty[s.code]||0),o=activeFor(s.code),r=fmtRate(s),free=o?Math.floor(q/(o.buyQty+o.freeQty))*o.freeQty:0;return n+(q-free)*r},0))}</b><button className="tp-btn primary" onClick={saveLifting}><Save size={11}/> Save Lifting</button></div>
    </section>}
    {message&&<div className="tp-message" role="status" style={{background:message.startsWith('Successfully!')?'#dcfce7':'#fff1f2',color:message.startsWith('Successfully!')?'#166534':'#9f1239',border:'1px solid '+(message.startsWith('Successfully!')?'#86efac':'#fecdd3'),padding:'10px 12px',fontWeight:700,display:'flex',alignItems:'center',gap:8}}>{message.startsWith('Successfully!')&&<span aria-hidden="true" style={{display:'inline-flex',alignItems:'center',justifyContent:'center',width:22,height:22,borderRadius:'50%',background:'#16a34a',color:'#fff',fontSize:15,fontWeight:900}}>✓</span>}{message}</div>}
-   {tab==='Promotion History'&&<section className="tp-panel"><b>Promotion & Lifting History</b><div className="tp-table-wrap"><table className="tp-table"><thead><tr><th>Date</th><th>DB Point</th><th>SO ID</th><th>SKU</th><th>Total {displayLabel}</th><th>Paid {displayLabel}</th><th>Free {displayLabel}</th><th>Effective Rate</th><th>Value</th></tr></thead><tbody>{liftings.map(r=><tr key={r.id}><td>{r.date}</td><td>{r.dbCode}</td><td>{r.soId}</td><td>{r.skuCode}</td><td>{showQty(r.quantity,r.skuCode)}</td><td>{showQty(r.paidQty,r.skuCode)}</td><td>{showQty(r.freeQty,r.skuCode)}</td><td>{money(r.effectiveRate)}</td><td>{money(r.totalValue)}</td></tr>)}</tbody></table>{liftings.length===0&&<div className="tp-muted">No lifting records saved on this device.</div>}</div><b>DB Point Lifting Value History</b><div className="tp-table-wrap"><table className="tp-table"><thead><tr><th>DB Point</th><th>SKU</th><th>Stock {displayLabel}</th><th>IMS Sales Value (BDT)</th><th>Lifting Value (Historical BDT)</th></tr></thead><tbody>{stocks.map(r=><tr key={r.dbCode+'-'+r.skuCode}><td>{r.dbCode}</td><td>{r.skuCode}</td><td>{showQty(r.quantity,r.skuCode)}</td><td>{money(Number(r.salesOutValue||0))}</td><td>{money(Number(r.stockValue||0))}</td></tr>)}</tbody></table></div></section>}
+   {tab==='Promotion History'&&<section className="tp-panel"><b>Promotion & Lifting History</b><div className="tp-table-wrap"><table className="tp-table"><thead><tr><th>Date</th><th>DB Point</th><th>Employee Name (Designation)</th><th>Employee ID</th><th>SKU</th><th>Total {displayLabel}</th><th>Paid {displayLabel}</th><th>Free {displayLabel}</th><th>Effective Rate</th><th>Value</th></tr></thead><tbody>{liftings.map(r=><tr key={r.id}><td>{r.date}</td><td>{r.dbCode}</td><td>{r.soName||'—'}{r.designation?' ('+r.designation+')':''}</td><td>{r.soId}</td><td>{r.skuCode}</td><td>{showQty(r.quantity,r.skuCode)}</td><td>{showQty(r.paidQty,r.skuCode)}</td><td>{showQty(r.freeQty,r.skuCode)}</td><td>{money(r.effectiveRate)}</td><td>{money(r.totalValue)}</td></tr>)}</tbody></table>{liftings.length===0&&<div className="tp-muted">No lifting records saved on this device.</div>}</div><b>DB Point Lifting Value History</b><div className="tp-table-wrap"><table className="tp-table"><thead><tr><th>DB Point</th><th>SKU</th><th>Stock {displayLabel}</th><th>IMS Sales Value (BDT)</th><th>Lifting Value (Historical BDT)</th></tr></thead><tbody>{stocks.map(r=><tr key={r.dbCode+'-'+r.skuCode}><td>{r.dbCode}</td><td>{r.skuCode}</td><td>{showQty(r.quantity,r.skuCode)}</td><td>{money(Number(r.salesOutValue||0))}</td><td>{money(Number(r.stockValue||0))}</td></tr>)}</tbody></table></div></section>}
   </div>
  </main>
 }
