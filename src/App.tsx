@@ -64,6 +64,7 @@ const menuSections: MenuSection[] = [
     {label:"Admin Demand Review",page:"Supply Chain Management",color:"#0B8F75",roles:['admin_department']},
     {label:"Demand Routing",page:"Supply Chain Management",color:"#1672A8",roles:['admin_department']},
     {label:"Admin Audit History",page:"Supply Chain Management",color:"#64748B",roles:['admin_department']},
+    {label:"Master Data Import",page:"Supply Chain Management",color:"#0D9488",roles:['admin_department']},
     {label:"Order Review Queue",page:"Supply Chain Management",color:"#0B8F75",roles:['order_management']},
     {label:"Order Validation",page:"Supply Chain Management",color:"#1672A8",roles:['order_management']},
     {label:"Returned Orders",page:"Supply Chain Management",color:"#C26B19",roles:['order_management']},
