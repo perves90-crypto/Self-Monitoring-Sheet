@@ -1194,14 +1194,12 @@
 @media(prefers-reduced-motion:reduce){.dashboard-status-led{animation:none;opacity:1}}
 @media print{.dashboard-status-led{animation:none;opacity:1}}
 
-/* Data-copy protection: reports remain viewable/exportable, but copying is restricted. */
-.app-shell, .secondary-page { -webkit-user-select: none; user-select: none; }
-.app-shell input, .app-shell textarea, .app-shell select,
-.secondary-page input, .secondary-page textarea, .secondary-page select,
-.team-page, .team-page *, [data-copy-allowed], [data-copy-allowed] * {
-  -webkit-user-select: text; user-select: text;
+/* Copying is enabled throughout the application. */
+html, body, #root, .app-shell, .app-shell *, .secondary-page, .secondary-page * {
+  -webkit-user-select: text;
+  user-select: text;
 }
-table td, table th { -webkit-user-select: text; user-select: text; }
+
 
 
 /* Clickable dashboard SKU status details */
