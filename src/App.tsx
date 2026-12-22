@@ -647,6 +647,9 @@ export default function App() {
   const dashboardTargetDisplay = convertTargetTotal('targetCartons');
   const dashboardAchievedDisplay = convertTargetTotal('achievedCartons');
   const dashboardBalanceDisplay = convertTargetTotal('balanceCartons');
+  const dashboardLandingPct = dashboardTargetDisplay > 0 && dashboardTargetPerformance.elapsedWorkingDays > 0 && dashboardTargetPerformance.totalWorkingDays > 0
+    ? ((dashboardAchievedDisplay / dashboardTargetPerformance.elapsedWorkingDays) * dashboardTargetPerformance.totalWorkingDays / dashboardTargetDisplay) * 100
+    : null;
   const dashboardKpis = [
     { label: 'TARGET', value: dashboardQty(dashboardTargetDisplay) + ' ' + dashboardUnit, tone: 'blue' },
     { label: 'SALES', value: dashboardQty(dashboardAchievedDisplay) + ' ' + dashboardUnit, tone: 'green' },
@@ -655,7 +658,7 @@ export default function App() {
     { label: 'ADT', value: dashboardQty(dashboardTargetPerformance.totalWorkingDays > 0 ? dashboardTargetDisplay / dashboardTargetPerformance.totalWorkingDays : null) + ' ' + dashboardUnit, tone: 'blue' },
     { label: 'ADS', value: dashboardQty(dashboardTargetPerformance.elapsedWorkingDays > 0 ? dashboardAchievedDisplay / dashboardTargetPerformance.elapsedWorkingDays : null) + ' ' + dashboardUnit, tone: 'green' },
     { label: 'RDT', value: dashboardQty(dashboardTargetPerformance.remainingWorkingDays > 0 ? Math.ceil(dashboardBalanceDisplay / dashboardTargetPerformance.remainingWorkingDays) : null) + ' ' + dashboardUnit + '/Day', tone: 'slate' },
-    { label: 'LANDING', value: '—', tone: 'violet' }
+    { label: 'LANDING', value: dashboardLandingPct === null || !Number.isFinite(dashboardLandingPct) ? '—' : dashboardLandingPct.toFixed(1) + '%', tone: 'violet' }
   ];
   const chartAxisLabels = [1, 0.75, 0.5, 0.25, 0].map(ratio => Math.round(chartMax * ratio).toLocaleString('en-US'));
   const isDashboard = page === 'Dashboard';
