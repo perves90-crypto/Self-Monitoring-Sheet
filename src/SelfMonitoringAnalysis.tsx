@@ -138,7 +138,7 @@ export default function SelfMonitoringAnalysis() {
   const levelOptions = useMemo(() => {
     if (level === 'National') return [{ id: 'ALL', name: 'National Total' }];
     return activeTeam.filter(m => normalizeRole(m.role) === level)
-      .map(m => ({ id: m.employeeId, name: m.name + ' · ' + m.employeeId }))
+      .map(m => ({ id: m.employeeId, name: m.name + (m.role ? ' (' + m.role + ')' : '') + ' — ' + m.employeeId }))
       .sort((a, b) => sortText(a.name, b.name));
   }, [team, level]);
   const activeOwner = level === 'National' ? 'ALL' : selectedOwner || levelOptions[0]?.id || '';
@@ -281,7 +281,7 @@ export default function SelfMonitoringAnalysis() {
       return { name, totalSku, targetQty, adt, values, current, assessmentStatus };
     }).sort((a, b) => sortText(a.name, b.name));
   }, [assessedAnalysis, sheetView, days, safeDate, calendarComplete, totalWorking, timePassRate]);
-  const ownerName = level === 'National' ? 'National Total' : ownerMember?.name || levelOptions.find(x => x.id === activeOwner)?.name || '—';
+  const ownerName = level === 'National' ? 'National Total' : ownerMember ? ownerMember.name + (ownerMember.role ? ' (' + ownerMember.role + ')' : '') : levelOptions.find(x => x.id === activeOwner)?.name || '—';
   const displayAnalysis = useMemo(() => assessedAnalysis.slice().sort((a, b) => {
     if (sheetView === 'SUB CATEGORY') return sortText(a.sku.subcategory || 'Uncategorized', b.sku.subcategory || 'Uncategorized') || sortText(a.sku.category || '', b.sku.category || '') || sortText(a.sku.code, b.sku.code);
     if (sheetView === 'CATEGORY') return sortText(a.sku.category || 'Uncategorized', b.sku.category || 'Uncategorized') || sortText(a.sku.subcategory || '', b.sku.subcategory || '') || sortText(a.sku.code, b.sku.code);
@@ -306,7 +306,7 @@ export default function SelfMonitoringAnalysis() {
         metric === 'RDT' ? (v.rdt ?? '') : metric === 'Ach in%' ? (v.achievement === null ? '' : v.achievement * 100) :
         (v.landing === null ? '' : v.landing * 100))
     ]));
-    rows.unshift(['REPORT FILTERS','SELECTED VALUE'],['Level',level],['Selected Owner',ownerName],['Zones',scope.zones.join(', ')],['Divisions',scope.divisions.join(', ')],['Regions',scope.regions.join(', ')],['Areas',scope.areas.join(', ')],['SO / Employee IDs',scope.employees.join(', ')],['Categories',scope.categories.join(', ')],['Sub Categories',scope.subcategories.join(', ')],['SKUs',scope.skus.join(', ')],['Display Unit',selectedUnit],[]);
+    rows.unshift(['REPORT FILTERS','SELECTED VALUE'],['Level',level],['Selected Owner',ownerName],['Zones',scope.zones.join(', ')],['Divisions',scope.divisions.join(', ')],['Regions',scope.regions.join(', ')],['Areas',scope.areas.join(', ')],['Employee IDs',scope.employees.join(', ')],['Categories',scope.categories.join(', ')],['Sub Categories',scope.subcategories.join(', ')],['SKUs',scope.skus.join(', ')],['Display Unit',selectedUnit],[]);
     const worksheet = XLSX.utils.aoa_to_sheet(rows);
     worksheet['!cols'] = groupedView ? [{ wch: 28 }, { wch: 14 }] : [{ wch: 16 }, { wch: 18 }, { wch: 28 }, { wch: 18 }, { wch: 11 }, { wch: 10 }, { wch: 19 }, ...days.map(() => ({ wch: 13 }))];
     const workbook = XLSX.utils.book_new();
@@ -320,7 +320,7 @@ export default function SelfMonitoringAnalysis() {
       ['REPORT FILTERS', 'SELECTED VALUE'], ['Month', month], ['Report Date', safeDate],
       ['Level', level], ['Selected Owner', ownerName], ['Zones', scope.zones.join(', ')],
       ['Divisions', scope.divisions.join(', ')], ['Regions', scope.regions.join(', ')],
-      ['Areas', scope.areas.join(', ')], ['SO / Employee IDs', scope.employees.join(', ')],
+      ['Areas', scope.areas.join(', ')], ['Employee IDs', scope.employees.join(', ')],
       ['Categories', scope.categories.join(', ')], ['Sub Categories', scope.subcategories.join(', ')],
       ['SKUs', scope.skus.join(', ')], []
     ];
