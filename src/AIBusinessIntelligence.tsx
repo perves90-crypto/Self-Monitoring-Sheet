@@ -4,6 +4,7 @@ import type { LocalOrderImsEntry } from './domain/dashboardLocal';
 import type { MonthlyTargetRow } from './domain/monthlyTargets';
 import type { CentralSkuRecord } from './domain/skuMaster';
 import './ai-business-intelligence.css';
+import AIStockLiftingPlanner from './AIStockLiftingPlanner';
 
 type DirectoryRow = { employeeId: string; employeeName: string; designation: string; zone: string; division: string; region: string; area: string };
 type Props = { entries: LocalOrderImsEntry[]; targets: MonthlyTargetRow[]; skus: CentralSkuRecord[]; directory: DirectoryRow[]; role: string; accountName: string };
@@ -17,7 +18,7 @@ export default function AIBusinessIntelligence({ entries, targets, skus, directo
   const today = new Date().toLocaleDateString('en-CA');
   const month = today.slice(0, 7);
   const [period, setPeriod] = useState<'month' | '30days' | 'all'>('month');
-  const [section, setSection] = useState<'overview' | 'sku' | 'team' | 'daily'>('overview');
+  const [section, setSection] = useState<'overview' | 'sku' | 'team' | 'daily' | 'points'>('overview');
   const [refreshKey, setRefreshKey] = useState(0);
 
   const rangeStart = period === 'month' ? month + '-01' : period === '30days' ? new Date(Date.now() - 29 * 86400000).toLocaleDateString('en-CA') : '0000-01-01';
@@ -101,7 +102,7 @@ export default function AIBusinessIntelligence({ entries, targets, skus, directo
       <button type="button" onClick={()=>setRefreshKey(v=>v+1)}><RefreshCw size={13}/> REFRESH ANALYSIS</button>
     </section>
     <nav className="ai-bi-tabs" aria-label="AI report sections">
-      {([{id:'overview',label:'OVERVIEW',icon:ChartNoAxesCombined},{id:'sku',label:'SKU INTELLIGENCE',icon:Package},{id:'team',label:'TEAM PERFORMANCE',icon:Users},{id:'daily',label:'DAILY TREND',icon:CalendarDays}] as const).map(tab=>{const Icon=tab.icon;return <button key={tab.id} className={section===tab.id?'active':''} onClick={()=>setSection(tab.id)}><Icon size={13}/>{tab.label}</button>;})}
+      {([{id:'overview',label:'OVERVIEW',icon:ChartNoAxesCombined},{id:'sku',label:'SKU INTELLIGENCE',icon:Package},{id:'team',label:'TEAM PERFORMANCE',icon:Users},{id:'daily',label:'DAILY TREND',icon:CalendarDays},{id:'points',label:'POINT & LIFTING',icon:Package}] as const).map(tab=>{const Icon=tab.icon;return <button key={tab.id} className={section===tab.id?'active':''} onClick={()=>setSection(tab.id)}><Icon size={13}/>{tab.label}</button>;})}
     </nav>
     <section className="ai-bi-kpis">
       {[{label:'MONTHLY TARGET',value:money(analysis.totalTarget),icon:Target},{label:'IMS ACHIEVED',value:money(analysis.ims),icon:Activity},{label:'ACHIEVEMENT',value:pct(analysis.achievement),icon:TrendingUp},{label:'MONTH LANDING',value:pct(analysis.landingPct),icon:ChartNoAxesCombined},{label:'ORDER → IMS GAP',value:money(Math.max(0,analysis.order-analysis.ims)),icon:AlertTriangle}].map(item=>{const Icon=item.icon;return <article key={item.label}><span><Icon size={14}/>{item.label}</span><strong>{item.value}</strong><small>Carton equivalent · approved data</small></article>;})}
@@ -113,6 +114,7 @@ export default function AIBusinessIntelligence({ entries, targets, skus, directo
     {section==='sku' && <section className="ai-bi-panel"><header><div><Package size={15}/><h3>SKU PERFORMANCE & RISK</h3></div><span>{analysis.skuRows.length} ACTIVE SKU</span></header><div className="ai-bi-table-wrap"><table><thead><tr><th>SKU NAME</th><th>TARGET</th><th>IMS TILL NOW</th><th>ACHIEVEMENT</th><th>MONTH LANDING</th><th>STATUS</th></tr></thead><tbody>{analysis.skuRows.map(row=><tr key={row.code}><td><strong>{row.name}</strong><small>{row.code}</small></td><td>{money(row.target)}</td><td>{money(row.achieved)}</td><td>{pct(row.achievement)}</td><td>{pct(row.landing)}</td><td><b className={'ai-bi-status '+(row.landing>=1?'good':row.achievement>=analysis.elapsedDays/analysis.daysInMonth?'watch':'risk')}>{row.landing>=1?'ON TRACK':row.achievement>=analysis.elapsedDays/analysis.daysInMonth?'WATCH':'AT RISK'}</b></td></tr>)}</tbody></table>{!analysis.skuRows.length&&<p className="ai-bi-empty">No active SKU master records available.</p>}</div></section>}
     {section==='team' && <section className="ai-bi-panel"><header><div><Users size={15}/><h3>TEAM PERFORMANCE ANALYSIS</h3></div><span>{analysis.teamRows.length} TEAM MEMBERS</span></header><div className="ai-bi-table-wrap"><table><thead><tr><th>EMPLOYEE NAME (DESIGNATION)</th><th>EMPLOYEE ID</th><th>AREA</th><th>REGION</th><th>IMS</th><th>TARGET</th><th>ACHIEVEMENT</th></tr></thead><tbody>{analysis.teamRows.map(row=><tr key={row.id}><td><strong>{row.name}{row.designation?' ('+row.designation+')':''}</strong></td><td>{row.id}</td><td>{row.area}</td><td>{row.region}</td><td>{money(row.ims)}</td><td>{money(row.target)}</td><td><b className={'ai-bi-status '+(row.achievement>=1?'good':row.achievement>=analysis.elapsedDays/analysis.daysInMonth?'watch':'risk')}>{pct(row.achievement)}</b></td></tr>)}</tbody></table>{!analysis.teamRows.length&&<p className="ai-bi-empty">No approved team performance records found.</p>}</div></section>}
     {section==='daily' && <section className="ai-bi-panel"><header><div><CalendarDays size={15}/><h3>DAILY ORDER & IMS TREND</h3></div><span>{analysis.dailyRows.length} REPORTING DAYS</span></header><div className="ai-bi-table-wrap"><table><thead><tr><th>DATE</th><th>ORDER</th><th>IMS</th><th>GAP</th><th>IMS / ORDER</th></tr></thead><tbody>{analysis.dailyRows.map(row=><tr key={row.date}><td>{row.date}</td><td>{money(row.order)}</td><td>{money(row.ims)}</td><td>{money(Math.max(0,row.order-row.ims))}</td><td>{row.order?pct(row.ims/row.order):'—'}</td></tr>)}</tbody></table>{!analysis.dailyRows.length&&<p className="ai-bi-empty">No daily records found for this period.</p>}</div></section>}
+    {section==='points' && <AIStockLiftingPlanner />}
     <footer className="ai-bi-footnote"><Lightbulb size={13}/> Insights are calculated from approved records returned by the existing account data permissions. AI-style recommendations are currently explainable rule-based analysis; connecting a secure language-model service is a separate backend step and no API key is exposed in the browser.</footer>
   </div>;
 }
