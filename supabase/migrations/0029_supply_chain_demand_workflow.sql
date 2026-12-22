@@ -142,7 +142,7 @@ returns boolean
 language sql stable security definer set search_path=public as $$
   select exists (
     select 1 from public.supply_chain_role_assignments a
-    where a.user_id=p_user_id and a.role_key=p_role and a.is_active
+    where a.user_id=p_user_id and a.role_key=p_role and a.is_active and a.is_primary
   );
 $$;
 
@@ -195,6 +195,7 @@ $$;
 
 create or replace function public.supply_chain_demand_submit(
   p_distributor_location_id uuid,
+  p_depot_location_id uuid,
   p_initial_asm_user_id uuid,
   p_bank_name text,
   p_bank_branch text,
@@ -211,6 +212,7 @@ declare
   actor_role text;
   actor_assignment public.supply_chain_role_assignments%rowtype;
   distributor_row public.supply_chain_locations%rowtype;
+  depot_row public.supply_chain_locations%rowtype;
   asm_assignment public.supply_chain_role_assignments%rowtype;
   demand_id uuid;
   demand_no text;
@@ -225,6 +227,9 @@ begin
   select * into distributor_row from public.supply_chain_locations
     where id=p_distributor_location_id and location_type='distributor' and is_active;
   if not found then raise exception 'Select a valid active Distributor'; end if;
+  select * into depot_row from public.supply_chain_locations
+    where id=p_depot_location_id and location_type='depot' and is_active;
+  if not found then raise exception 'Select a valid active Distribution Depot'; end if;
   if actor_role='distributor' and actor_assignment.location_id<>p_distributor_location_id then
     raise exception 'Distributor account can submit demand only for its assigned Distributor Point';
   end if;
@@ -239,6 +244,7 @@ begin
     order by is_primary desc,created_at desc limit 1;
   if not found then raise exception 'A valid assigned ASM is required'; end if;
   if nullif(btrim(coalesce(p_idempotency_key,'')),'') is null then raise exception 'Submission key is required'; end if;
+  perform pg_advisory_xact_lock(hashtextextended(auth.uid()::text||':'||p_idempotency_key,0));
   if nullif(btrim(coalesce(p_bank_name,'')),'') is null
     or nullif(btrim(coalesce(p_bank_branch,'')),'') is null
     or nullif(btrim(coalesce(p_deposit_reference,'')),'') is null
@@ -253,11 +259,11 @@ begin
   if demand_id is not null then return demand_id; end if;
   demand_no:='DM-'||to_char(now() at time zone 'Asia/Dhaka','YYMM')||'-'||lpad(nextval('public.supply_chain_demand_number_seq')::text,7,'0');
   insert into public.supply_chain_demands(
-    demand_number,idempotency_key,distributor_location_id,submitted_by,submitted_as_role,
+    demand_number,idempotency_key,distributor_location_id,depot_location_id,submitted_by,submitted_as_role,
     assigned_role,assigned_user_id,workflow_status,current_stage_rank,
     bank_name,bank_branch,deposit_date,deposit_amount,deposit_reference,deposit_proof_path,remarks
   ) values (
-    demand_no,p_idempotency_key,p_distributor_location_id,auth.uid(),actor_role,
+    demand_no,p_idempotency_key,p_distributor_location_id,p_depot_location_id,auth.uid(),actor_role,
     'asm',p_initial_asm_user_id,'pending_asm',1,
     btrim(p_bank_name),btrim(p_bank_branch),p_deposit_date,p_deposit_amount,
     btrim(p_deposit_reference),nullif(btrim(coalesce(p_deposit_proof_path,'')),''),coalesce(p_remarks,'')
@@ -352,6 +358,7 @@ begin
   if not public.supply_chain_has_role(p_next_assignee_user_id,next_role) then
     raise exception 'Selected recipient does not have the required next-stage role';
   end if;
+  if next_role='depot' and d.depot_location_id is null then raise exception 'Demand must have an assigned Depot before final approval'; end if;
   if next_role='depot' and not exists (
     select 1 from public.supply_chain_role_assignments a
     where a.user_id=p_next_assignee_user_id and a.role_key='depot' and a.is_active
@@ -413,6 +420,52 @@ begin
 end;
 $$;
 
+
+-- Recipient lookup is scoped to the demand and only exposes valid next/rollback recipients.
+create or replace function public.supply_chain_list_demand_recipients(
+  p_demand_id uuid,p_target_role text
+) returns table(user_id uuid,display_name text,employee_code text,role_key text)
+language plpgsql stable security definer set search_path=public as $
+declare d public.supply_chain_demands%rowtype; actor_role text; allowed boolean;
+begin
+  select * into d from public.supply_chain_demands where id=p_demand_id;
+  if not found or d.assigned_user_id<>auth.uid() then raise exception 'Demand is not assigned to you'; end if;
+  actor_role:=public.supply_chain_actor_role();
+  if actor_role<>d.assigned_role then raise exception 'Your active role does not match this demand stage'; end if;
+  allowed:=case
+    when p_target_role=case d.current_stage_rank
+      when 1 then 'rsm' when 2 then 'admin_department' when 3 then 'order_management'
+      when 4 then 'finance' when 5 then 'distribution_manager' when 6 then 'depot' else '' end
+      then true
+    when d.current_stage_rank>1 and p_target_role in (
+      case when d.current_stage_rank>1 then 'asm' else '' end,
+      case when d.current_stage_rank>2 then 'rsm' else '' end,
+      case when d.current_stage_rank>3 then 'admin_department' else '' end,
+      case when d.current_stage_rank>4 then 'order_management' else '' end,
+      case when d.current_stage_rank>5 then 'finance' else '' end,
+      case when d.current_stage_rank>6 then 'distribution_manager' else '' end
+    ) then true
+    else false end;
+  if not allowed then raise exception 'Recipient role is not valid for this workflow stage'; end if;
+  return query
+  select a.user_id,coalesce(p.display_name,'Employee'),p.employee_code,a.role_key
+  from public.supply_chain_role_assignments a
+  left join public.user_profiles p on p.user_id=a.user_id
+  where a.role_key=p_target_role and a.is_active and a.is_primary
+    and (
+      (p_target_role='depot' and a.location_id=d.depot_location_id)
+      or (p_target_role<>'depot' and (
+        a.org_unit_id is null
+        or (select l.org_unit_id from public.supply_chain_locations l where l.id=d.distributor_location_id) is not null
+          and public.org_unit_is_descendant(
+            (select l.org_unit_id from public.supply_chain_locations l where l.id=d.distributor_location_id),a.org_unit_id
+          )
+      ))
+    )
+  order by p.display_name;
+end;
+$;
+
 alter table public.supply_chain_locations enable row level security;
 alter table public.supply_chain_role_assignments enable row level security;
 alter table public.supply_chain_demands enable row level security;
@@ -449,18 +502,20 @@ revoke all on function public.supply_chain_actor_role() from public,anon;
 revoke all on function public.supply_chain_has_role(uuid,text) from public,anon;
 revoke all on function public.supply_chain_can_view_demand(uuid) from public,anon;
 revoke all on function public.supply_chain_write_event(uuid,text,text,text,text,uuid,uuid,text,jsonb,jsonb) from public,anon,authenticated;
-revoke all on function public.supply_chain_demand_submit(uuid,uuid,text,text,date,numeric,text,text,text,jsonb,text) from public,anon;
+revoke all on function public.supply_chain_demand_submit(uuid,uuid,uuid,text,text,date,numeric,text,text,text,jsonb,text) from public,anon;
 revoke all on function public.supply_chain_demand_edit(uuid,text,text,date,numeric,text,text,text,jsonb,text) from public,anon;
 revoke all on function public.supply_chain_demand_forward(uuid,uuid,text) from public,anon;
 revoke all on function public.supply_chain_demand_rollback(uuid,uuid,text) from public,anon;
+revoke all on function public.supply_chain_list_demand_recipients(uuid,text) from public,anon;
 
 grant execute on function public.supply_chain_actor_role() to authenticated;
 grant execute on function public.supply_chain_has_role(uuid,text) to authenticated;
 grant execute on function public.supply_chain_can_view_demand(uuid) to authenticated;
-grant execute on function public.supply_chain_demand_submit(uuid,uuid,text,text,date,numeric,text,text,text,jsonb,text) to authenticated;
+grant execute on function public.supply_chain_demand_submit(uuid,uuid,uuid,text,text,date,numeric,text,text,text,jsonb,text) to authenticated;
 grant execute on function public.supply_chain_demand_edit(uuid,text,text,date,numeric,text,text,text,jsonb,text) to authenticated;
 grant execute on function public.supply_chain_demand_forward(uuid,uuid,text) to authenticated;
 grant execute on function public.supply_chain_demand_rollback(uuid,uuid,text) to authenticated;
+grant execute on function public.supply_chain_list_demand_recipients(uuid,text) to authenticated;
 
 comment on table public.supply_chain_demands is
   'Central demand approval record. All mutations are performed by transactional SECURITY DEFINER RPCs; submitted records are never hard-deleted.';
