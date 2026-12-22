@@ -4,7 +4,7 @@ import { supabase } from './lib/supabase';
 import './ai-stock-lifting.css';
 
 type OrgUnit = { id: string; code: string; name: string; unit_type: 'so' | 'db_point'; parent_id: string | null };
-type SalesReport = { id: string; report_date: string; so_unit_id: string; db_point_unit_id: string | null };
+type SalesReport = { id: string; report_date: string; so_unit_id: string; db_point_unit_id: string | null; status: string };
 type SalesLine = { report_id: string; sku_id: string; order_qty: number | string; ims_qty: number | string };
 type Sku = { id: string; sku_code: string; sku_name: string; category: string | null; sub_category: string | null };
 type StockDocument = { document_key: string; scope_db_code: string; payload: unknown; updated_at: string };
@@ -59,7 +59,7 @@ export default function AIStockLiftingPlanner() {
       const fromDate = dateOffset(180);
       const [unitResult, reportResult, skuResult, stockResult, demandResult, locationResult] = await Promise.all([
         supabase.from('org_units').select('id,code,name,unit_type,parent_id').eq('is_active', true).in('unit_type', ['so', 'db_point']),
-        supabase.from('sales_entry_reports').select('id,report_date,so_unit_id,db_point_unit_id').eq('status', 'approved').is('deleted_at', null).gte('report_date', fromDate).lte('report_date', today).order('report_date', { ascending: false }).limit(5000),
+        supabase.from('sales_entry_reports').select('id,report_date,so_unit_id,db_point_unit_id,status').in('status', ['approved', 'pending_approval', 'pending_correction']).is('deleted_at', null).gte('report_date', fromDate).lte('report_date', today).order('report_date', { ascending: false }).limit(5000),
         supabase.from('sku_items').select('id,sku_code,sku_name,category,sub_category').eq('is_active', true).order('sku_code'),
         supabase.from('sku_stock_documents').select('document_key,scope_db_code,payload,updated_at').eq('document_type', 'db_stock'),
         supabase.from('supply_chain_demands').select('id,workflow_status,distributor_location_id').neq('workflow_status', 'cancelled').limit(5000),
@@ -110,7 +110,7 @@ export default function AIStockLiftingPlanner() {
     return soUnits.map(so => {
       const db = dbPoints.find(point => point.id === so.parent_id);
       let lastOrder: string | null = null, lastIms: string | null = null, orderQty = 0, imsQty = 0;
-      for (const report of reports.filter(row => row.so_unit_id === so.id)) {
+      for (const report of reports.filter(row => row.status === 'approved' && row.so_unit_id === so.id)) {
         const reportLines = linesByReport.get(report.id) || [];
         const orderForDay = reportLines.reduce((sum, line) => sum + quantity(line.order_qty), 0);
         const imsForDay = reportLines.reduce((sum, line) => sum + quantity(line.ims_qty), 0);
@@ -135,9 +135,14 @@ export default function AIStockLiftingPlanner() {
   const planRows = useMemo(() => {
     if (!selectedPoint) return [];
     const historyStart = dateOffset(historyDays);
-    const reportIds = new Set(reports.filter(report => report.db_point_unit_id === selectedPoint.id && report.report_date >= historyStart && report.report_date <= today).map(report => report.id));
+    const reportIds = new Set(reports.filter(report => report.status === 'approved' && report.db_point_unit_id === selectedPoint.id && report.report_date >= historyStart && report.report_date <= today).map(report => report.id));
+    const pendingReportIds = new Set(reports.filter(report => ['pending_approval', 'pending_correction'].includes(report.status) && report.db_point_unit_id === selectedPoint.id).map(report => report.id));
     const skuSales = new Map<string, number>();
-    for (const line of lines) if (reportIds.has(line.report_id)) skuSales.set(line.sku_id, (skuSales.get(line.sku_id) || 0) + quantity(line.ims_qty));
+    const pendingSoOrderBySku = new Map<string, number>();
+    for (const line of lines) {
+      if (reportIds.has(line.report_id)) skuSales.set(line.sku_id, (skuSales.get(line.sku_id) || 0) + quantity(line.ims_qty));
+      if (pendingReportIds.has(line.report_id)) pendingSoOrderBySku.set(line.sku_id, (pendingSoOrderBySku.get(line.sku_id) || 0) + quantity(line.order_qty));
+    }
     const locationIds = new Set(locations.filter(location => location.org_unit_id === selectedPoint.id).map(location => location.id));
     const selectedDemands = demands.filter(demand => locationIds.has(demand.distributor_location_id));
     const pendingDemandIds = new Set(selectedDemands.filter(demand => demand.workflow_status !== 'delivery_pending').map(demand => demand.id));
@@ -155,6 +160,7 @@ export default function AIStockLiftingPlanner() {
       const averageDaily = (skuSales.get(sku.id) || 0) / historyDays;
       const currentStock = stockDoc ? (stock.get(sku.sku_code.toUpperCase()) ?? 0) : null;
       const demandPending = pendingDemandBySku.get(sku.id) || 0;
+      const pendingSoOrder = pendingSoOrderBySku.get(sku.id) || 0;
       const deliveryPending = deliveryQueueBySku.get(sku.id) || 0;
       const requirement = averageDaily * planningDays;
       const safety = averageDaily * safetyDays;
@@ -163,7 +169,7 @@ export default function AIStockLiftingPlanner() {
       const maxAllowed = maximumStock > 0 && currentStock !== null ? Math.max(0, maximumStock - currentStock - deliveryPending) : rawSuggested;
       const suggested = currentStock === null ? 0 : Math.ceil(Math.min(rawSuggested, maxAllowed) / cartonStep) * cartonStep;
       const coverageDays = averageDaily > 0 && currentStock !== null ? currentStock / averageDaily : null;
-      return { skuId: sku.id, code: sku.sku_code, name: sku.sku_name, category: sku.category || '', averageDaily, currentStock, demandPending, deliveryPending, requirement, safety, suggested, coverageDays, edited: editedQuantities[sku.sku_code] };
+      return { skuId: sku.id, code: sku.sku_code, name: sku.sku_name, category: sku.category || '', averageDaily, currentStock, demandPending, pendingSoOrder, deliveryPending, requirement, safety, suggested, coverageDays, edited: editedQuantities[sku.sku_code] };
     });
     const positiveSales = allRows.filter(row => row.averageDaily > 0).sort((a, b) => a.averageDaily - b.averageDaily);
     const slowCut = positiveSales.length ? positiveSales[Math.floor((positiveSales.length - 1) * 0.25)].averageDaily : 0;
@@ -181,8 +187,8 @@ export default function AIStockLiftingPlanner() {
   const canCalculate = salesReady && demandReady && stockReady && !!selectedPoint && planRows.length > 0;
   const exportPlan = () => {
     if (!canCalculate) return;
-    const headers = ['DB Code','DB Point','SKU Code','SKU Name','Average Daily IMS','Current Stock','Pending Demand','Approved Delivery Queue','Planning Days','Safety Stock','Stock Coverage Days','Movement','Stock Risk','Recommended Lifting'];
-    const rows = planRows.map(row => [selectedPoint?.code, selectedPoint?.name, row.code, row.name, row.averageDaily, row.currentStock, row.demandPending, row.deliveryPending, planningDays, row.safety, row.coverageDays, row.movement, row.risk, Number(row.edited ?? row.suggested)]);
+    const headers = ['DB Code','DB Point','SKU Code','SKU Name','Average Daily IMS','Current Stock','Pending SO Order','Pending Distributor Demand','Approved Delivery Queue','Planning Days','Safety Stock','Stock Coverage Days','Movement','Stock Risk','Recommended Lifting'];
+    const rows = planRows.map(row => [selectedPoint?.code, selectedPoint?.name, row.code, row.name, row.averageDaily, row.currentStock, row.pendingSoOrder, row.demandPending, row.deliveryPending, planningDays, row.safety, row.coverageDays, row.movement, row.risk, Number(row.edited ?? row.suggested)]);
     const csv = [headers, ...rows].map(row => row.map(value => '"' + String(value ?? '').replace(/"/g, '""') + '"').join(',')).join('\r\n');
     const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -228,10 +234,10 @@ export default function AIStockLiftingPlanner() {
         <span className={demandReady ? 'ready' : 'blocked'}>{demandReady ? 'PENDING DEMAND SOURCE CHECKED' : 'PENDING DEMAND UNAVAILABLE'}</span>
         <span className={salesReady ? 'ready' : 'blocked'}>{salesReady ? 'APPROVED SALES SOURCE CHECKED' : 'SALES SOURCE UNAVAILABLE'}</span>
       </div>
-      <div className="ai-stock-table-wrap"><table><thead><tr><th>SKU</th><th>AVG DAILY IMS</th><th>CURRENT STOCK</th><th>PENDING DEMAND</th><th>APPROVED DELIVERY QUEUE</th><th>PERIOD NEED</th><th>SAFETY STOCK</th><th>STOCK COVERAGE</th><th>MOVEMENT</th><th>STOCK RISK</th><th>AI LIFTING</th><th>EDIT</th></tr></thead><tbody>
-        {planRows.map(row => <tr key={row.skuId}><td><strong>{row.name}</strong><small>{row.code}</small></td><td>{fmt(row.averageDaily)}</td><td>{row.currentStock === null ? '—' : fmt(row.currentStock)}</td><td>{demandReady ? fmt(row.demandPending) : '—'}</td><td>{demandReady ? fmt(row.deliveryPending) : '—'}</td><td>{salesReady ? fmt(row.requirement) : '—'}</td><td>{salesReady ? fmt(row.safety) : '—'}</td><td>{row.coverageDays === null ? '—' : fmt(row.coverageDays) + ' days'}</td><td>{row.movement}</td><td>{row.risk}</td><td><strong>{canCalculate ? fmt(row.edited === undefined ? row.suggested : quantity(row.edited)) : '—'}</strong></td><td><input className="ai-stock-qty-edit" type="number" min="0" step="0.01" value={row.edited ?? String(row.suggested)} onChange={event => setEditedQuantities(current => ({ ...current, [row.code]: event.target.value }))}/></td></tr>)}
+      <div className="ai-stock-table-wrap"><table><thead><tr><th>SKU</th><th>AVG DAILY IMS</th><th>CURRENT STOCK</th><th>PENDING SO ORDER</th><th>PENDING DB DEMAND</th><th>APPROVED DELIVERY QUEUE</th><th>PERIOD NEED</th><th>SAFETY STOCK</th><th>STOCK COVERAGE</th><th>MOVEMENT</th><th>STOCK RISK</th><th>AI LIFTING</th><th>EDIT</th></tr></thead><tbody>
+        {planRows.map(row => <tr key={row.skuId}><td><strong>{row.name}</strong><small>{row.code}</small></td><td>{fmt(row.averageDaily)}</td><td>{row.currentStock === null ? '—' : fmt(row.currentStock)}</td><td>{fmt(row.pendingSoOrder)}</td><td>{demandReady ? fmt(row.demandPending) : '—'}</td><td>{demandReady ? fmt(row.deliveryPending) : '—'}</td><td>{salesReady ? fmt(row.requirement) : '—'}</td><td>{salesReady ? fmt(row.safety) : '—'}</td><td>{row.coverageDays === null ? '—' : fmt(row.coverageDays) + ' days'}</td><td>{row.movement}</td><td>{row.risk}</td><td><strong>{canCalculate ? fmt(row.edited === undefined ? row.suggested : quantity(row.edited)) : '—'}</strong></td><td><input className="ai-stock-qty-edit" type="number" min="0" step="0.01" value={row.edited ?? String(row.suggested)} onChange={event => setEditedQuantities(current => ({ ...current, [row.code]: event.target.value }))}/></td></tr>)}
       </tbody></table>{!selectedPoint && <p className="ai-stock-empty">No accessible Distributor / DB Point is available for this account.</p>}{selectedPoint && !stockReady && <p className="ai-stock-empty">No central stock snapshot exists for {selectedPoint.name}. Upload or synchronize a verified DB stock snapshot before using the lifting calculation.</p>}{selectedPoint && stockReady && !planRows.length && <p className="ai-stock-empty">No active SKU master records are available.</p>}</div>
-      <div className="ai-stock-plan-footer"><div><strong>Calculation:</strong> Max(Period Need + Safety Stock, Minimum Stock) − Current Stock − Approved Delivery Queue, capped by Maximum Stock and rounded to the selected Carton step. Pending unapproved demand is displayed separately and is not treated as available stock.</div><button type="button" onClick={exportPlan} disabled={!canCalculate}><Download size={13}/> EXPORT PROVISIONAL PLAN</button></div>
+      <div className="ai-stock-plan-footer"><div><strong>Calculation:</strong> Max(Period Need + Safety Stock, Minimum Stock) − Current Stock − Approved Delivery Queue, capped by Maximum Stock and rounded to the selected Carton step. Pending SO Order and Distributor Demand are displayed separately; neither is treated as received stock.</div><button type="button" onClick={exportPlan} disabled={!canCalculate}><Download size={13}/> EXPORT PROVISIONAL PLAN</button></div>
       <div className="ai-stock-warning compact"><AlertTriangle size={15}/><div><strong>Final submission is locked until dispatch and receipt tracking is available.</strong><p>The current Demand workflow records approval status but does not record SKU-wise dispatch, partial delivery, in-transit quantity or confirmed receipt. The displayed lifting quantity is provisional; do not submit it as a final demand until those pending supply stages are reconciled.</p></div></div>
     </section>
     <p className="ai-stock-note">All quantities are in Cartons. Stock and demand are read from central, scope-controlled sources. No localStorage stock is used for this analysis.</p>
