@@ -101,7 +101,6 @@ export default function AIStockLiftingPlanner() {
   const dbPoints = useMemo(() => units.filter(unit => unit.unit_type === 'db_point').sort((a, b) => a.name.localeCompare(b.name)), [units]);
   const soUnits = useMemo(() => units.filter(unit => unit.unit_type === 'so'), [units]);
   const pointActivity = useMemo(() => {
-    const reportById = new Map(reports.map(report => [report.id, report]));
     const linesByReport = new Map<string, SalesLine[]>();
     for (const line of lines) linesByReport.set(line.report_id, [...(linesByReport.get(line.report_id) || []), line]);
     return soUnits.map(so => {
