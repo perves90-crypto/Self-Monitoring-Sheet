@@ -1549,3 +1549,10 @@ table td, table th { -webkit-user-select: text; user-select: text; }
 .profile-crop-horizontal input{grid-column:auto;min-width:0}
 .profile-crop-horizontal button{padding:5px 7px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#334155;font-size:8px;font-weight:800;white-space:nowrap;cursor:pointer}
 @media(max-width:520px){.profile-crop-horizontal{grid-template-columns:1fr 1fr}.profile-crop-horizontal input{grid-column:1/-1;grid-row:1}.profile-crop-horizontal button{grid-row:2}}
+
+/* Direct finger and mouse interaction for profile photo crop positioning. */
+.profile-crop-stage{touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;overscroll-behavior:contain}
+.profile-crop-stage:active{cursor:grabbing}
+.profile-crop-stage img{pointer-events:none;-webkit-user-drag:none}
+.profile-crop-drag-hint{position:absolute;left:50%;bottom:10%;transform:translateX(-50%);padding:4px 8px;border-radius:20px;background:#10243dcc;color:#fff;font-size:8px;font-weight:800;white-space:nowrap;pointer-events:none;text-shadow:0 1px 2px #0008}
+@media(hover:hover){.profile-crop-stage:hover .profile-crop-drag-hint{opacity:.72}}
