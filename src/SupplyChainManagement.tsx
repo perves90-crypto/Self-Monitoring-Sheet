@@ -122,7 +122,7 @@ export default function SupplyChainManagement({ role, canManageMasterData = fals
       <article><span>VISIBLE DEMANDS</span><strong>{rows.length}</strong></article>
       <article><span>AWAITING REVIEW</span><strong>{rows.filter(row => row.workflow_status.startsWith('pending_')).length}</strong></article>
       <article><span>DELIVERY PENDING</span><strong>{rows.filter(row => row.workflow_status === 'delivery_pending').length}</strong></article>
-      <article><span>MY ROLE</span><strong>{roleLabels[role] || role}</strong></article>
+      <article><span>MY ROLE</span><strong>{role ? (roleLabels[role] || role) : 'Admin Setup'}</strong></article>
     </section>
     {isMasterImport && (role === 'admin_department' || canManageMasterData) ? <SupplyChainMasterDataImport /> : isEntry ? <section className="supply-chain-notice"><AlertCircle size={18}/><div><strong>Demand entry is not enabled yet</strong><p>Before accepting bank deposits, the secure private proof-upload bucket and scoped initial ASM recipient lookup must be completed and validated. This screen is intentionally not accepting or storing payment information until those controls are ready.</p></div></section> :
       <section className="supply-chain-register">
