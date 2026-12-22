@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, ClipboardList, RefreshCw, RotateCcw, Save, Send, Trash2 } from 'lucide-react';
 import { supabase } from './lib/supabase';
-import { getCentralSkuMaster } from './domain/skuMaster';
+import { getCentralSkuMaster, sortCentralSkusByCompanyMasterOrder } from './domain/skuMaster';
+import { getPreviousReportingDate, getReportingDate } from './domain/reportingDate';
 import { useDisplayUnit, unitLabel } from './domain/displayUnit';
 import ExportScopeFilters from './ExportScopeFilters';
 import ReportExportActions from './ReportExportActions';
@@ -10,7 +11,7 @@ import { emptyExportScope, exportSingleSheetXlsx, filterExportRows, type ExportS
 type Role = 'so' | 'asm' | 'rsm' | 'division_manager' | 'admin' | 'other';
 type ActionPermissions = Partial<Record<'create' | 'edit' | 'delete' | 'approve' | 'return' | 'export' | 'download', boolean>>;
 type OrgUnit = { id: string; code: string; name: string; unit_type: string };
-type Sku = { id: string; sku_code: string; sku_name: string; category: string | null; is_active: boolean };
+type Sku = { id: string; sku_code: string; sku_name: string; category: string | null; sub_category: string | null; is_active: boolean };
 type Line = { id?: string; sku_id: string; order_qty: number; order_value: number; ims_qty: number; ims_value: number };
 type Report = {
   id: string; so_unit_id: string; report_date: string; status: 'pending_approval' | 'approved' | 'pending_correction' | 'deleted';
@@ -18,18 +19,6 @@ type Report = {
   rollback_reason: string | null; sales_entry_lines: Line[];
 };
 type Quantity = { orderCartons: number; orderPieces: number; imsCartons: number; imsPieces: number };
-const previousDhakaDate = () => {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Dhaka',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(new Date());
-  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
-  const dhakaToday = new Date(Date.UTC(Number(values.year), Number(values.month) - 1, Number(values.day)));
-  dhakaToday.setUTCDate(dhakaToday.getUTCDate() - 1);
-  return dhakaToday.toISOString().slice(0, 10);
-};
 const number = (value: unknown) => Number(value || 0);
 const money = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: 2 });
 const emptyQuantity = (): Quantity => ({ orderCartons: 0, orderPieces: 0, imsCartons: 0, imsPieces: 0 });
@@ -55,7 +44,7 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
   const [teamDirectory, setTeamDirectory] = useState<any[]>([]);
   const [scope, setScope] = useState<ExportScopeSelection>(emptyExportScope);
   const [isAdmin, setIsAdmin] = useState(false);
-  const [date, setDate] = useState(previousDhakaDate());
+  const [date, setDate] = useState(() => getReportingDate());
   const [soUnitId, setSoUnitId] = useState('');
   const [soSearch, setSoSearch] = useState('');
   const [quantities, setQuantities] = useState<Record<string, Quantity>>({});
@@ -67,12 +56,17 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
   const [actionReport, setActionReport] = useState('');
 
   const skuMaster = useMemo(() => new Map(getCentralSkuMaster().map(s => [s.code, s])), []);
+  const orderedSkus = useMemo(() => sortCentralSkusByCompanyMasterOrder(skus), [skus]);
+  const previousDate = useMemo(() => getPreviousReportingDate(date), [date]);
+  const editingReport = useMemo(() => reports.find(r => r.id === editingReportId), [reports, editingReportId]);
   const soById = useMemo(() => new Map(soUnits.map(s => [s.id, s])), [soUnits]);
-  const previousReport = useMemo(() => reports.find(r => r.so_unit_id === soUnitId && r.report_date < date && r.status !== 'deleted' && r.sales_entry_lines.some(line => number(line.order_qty) > 0)), [reports, soUnitId, date]);
+  const previousReport = useMemo(() => reports.find(r => r.so_unit_id === soUnitId && r.report_date === previousDate && r.status !== 'deleted' && r.sales_entry_lines.some(line => number(line.order_qty) > 0)), [reports, soUnitId, previousDate]);
   const currentDateReport = useMemo(() => reports.find(r => r.so_unit_id === soUnitId && r.report_date === date && r.status !== 'deleted'), [reports, soUnitId, date]);
   const previousSkuIds = useMemo(() => new Set((previousReport?.sales_entry_lines || []).filter(l => number(l.order_qty) > 0).map(l => l.sku_id)), [previousReport]);
+  const imsSkuIds = useMemo(() => new Set([...previousSkuIds, ...(editingReport?.sales_entry_lines || []).filter(line => number(line.ims_qty) > 0).map(line => line.sku_id)]), [previousSkuIds, editingReport]);
+  const imsSkus = useMemo(() => orderedSkus.filter(sku => imsSkuIds.has(sku.id)), [orderedSkus, imsSkuIds]);
   const orderTotal = useMemo(() => skus.reduce((sum, sku) => sum + number(quantities[sku.id]?.orderCartons) + number(quantities[sku.id]?.orderPieces) / Math.max(1, number(skuMaster.get(sku.sku_code)?.piecesPerCarton)), 0), [skus, quantities, skuMaster]);
-  const imsTotal = useMemo(() => skus.filter(sku => previousSkuIds.has(sku.id)).reduce((sum, sku) => sum + number(quantities[sku.id]?.imsCartons) + number(quantities[sku.id]?.imsPieces) / Math.max(1, number(skuMaster.get(sku.sku_code)?.piecesPerCarton)), 0), [skus, quantities, skuMaster, previousSkuIds]);
+  const imsTotal = useMemo(() => imsSkus.reduce((sum, sku) => sum + number(quantities[sku.id]?.imsCartons) + number(quantities[sku.id]?.imsPieces) / Math.max(1, number(skuMaster.get(sku.sku_code)?.piecesPerCarton)), 0), [imsSkus, quantities, skuMaster]);
   const previousOrderTotal = useMemo(() => (previousReport?.sales_entry_lines || []).reduce((sum, line) => sum + number(line.order_qty), 0), [previousReport]);
   const nonExecutionQty = Math.max(0, previousOrderTotal - imsTotal);
   const nonExecutionRate = previousOrderTotal ? nonExecutionQty / previousOrderTotal * 100 : 0;
@@ -90,7 +84,7 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
         client.from('user_profiles').select('display_name,employee_code,is_active').eq('user_id', userId).maybeSingle(),
         client.from('user_scope_assignments').select('role,org_unit_id').eq('user_id', userId).eq('is_active', true).eq('is_primary', true).maybeSingle(),
         client.from('org_units').select('id,code,name,unit_type').eq('unit_type', 'so').eq('is_active', true).order('name'),
-        client.from('sku_items').select('id,sku_code,sku_name,category,is_active').eq('is_active', true).order('sku_code'),
+        client.from('sku_items').select('id,sku_code,sku_name,category,sub_category,is_active').eq('is_active', true).order('sku_code'),
         client.rpc('sales_entry_is_admin'),
         client.from('team_directory').select('employee_id,full_name,designation,zone,division,region,area').order('employee_id')
       ]);
@@ -129,6 +123,24 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
 
   useEffect(() => { void load(); }, [load]);
 
+  // Follow the live 09:00 Asia/Dhaka reporting-day boundary. Freeze the date while correcting a returned report.
+  useEffect(() => {
+    const syncReportingDate = () => {
+      if (editingReportId) return;
+      const nextDate = getReportingDate();
+      setDate(current => {
+        if (current !== nextDate) {
+          setQuantities({});
+          setNotice('Reporting date automatically changed at 09:00 AM Bangladesh time.');
+        }
+        return nextDate;
+      });
+    };
+    const timer = window.setInterval(syncReportingDate, 10000);
+    window.addEventListener('focus', syncReportingDate);
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', syncReportingDate); };
+  }, [editingReportId]);
+
   const setQty = (skuId: string, field: keyof Quantity, value: number) => {
     setQuantities(current => ({ ...current, [skuId]: { ...(current[skuId] || emptyQuantity()), [field]: Math.max(0, value) } }));
   };
@@ -142,10 +154,10 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
       const orderQty = number(line.order_qty), imsQty = number(line.ims_qty);
       next[line.sku_id] = { orderCartons: Math.floor(orderQty), orderPieces: Math.round((orderQty % 1) * ppc), imsCartons: Math.floor(imsQty), imsPieces: Math.round((imsQty % 1) * ppc) };
     });
-    setQuantities(next); setEditReason(''); setTab('Entry'); setNotice('Editing pending report. Enter a reason before saving.');
+    setQuantities(next); setEditReason(''); setTab('Entry'); setNotice('Correction mode: this opens the existing report for editing. Saving will update the same report, not create a New Entry.');
   };
 
-  const cancelEdit = () => { setEditingReportId(''); setQuantities({}); setEditReason(''); setEntryReason(''); };
+  const cancelEdit = () => { setEditingReportId(''); setQuantities({}); setEditReason(''); setEntryReason(''); setDate(getReportingDate()); setTab('History'); };
 
   const submit = async () => {
     if (!supabase || !soUnitId) { setError('Select the Sales Officer.'); return; }
@@ -252,15 +264,16 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
   if (error && !actorName) return <section className="oe-history"><h3>Central Sales Entry unavailable</h3><p role="alert">{error}</p><button onClick={() => void load()}>Retry</button></section>;
 
   return <main className="secondary-page oe-page central-sales-entry">
-    <section className="oe-titlebar"><div><div className="oe-title"><ClipboardList size={16}/><h2>Order & IMS Entry SKU Wise</h2></div><p>Central Supabase workflow · {actorName} {actorEmployeeCode ? '· ' + actorEmployeeCode : ''}</p></div>
-      <div className="oe-tabs"><button className={tab === 'Entry' ? 'active' : ''} onClick={() => setTab('Entry')}>New Entry</button><button className={tab === 'History' ? 'active' : ''} onClick={() => setTab('History')}>Entry History ({history.length})</button><button className={tab === 'Approval Inbox' ? 'active' : ''} onClick={() => setTab('Approval Inbox')}>Approval Inbox ({pending.length})</button></div>
+    <section className="oe-titlebar"><div><div className="oe-title"><ClipboardList size={16}/><h2>{editingReportId ? 'Edit Returned Sales Report' : 'Order & IMS Entry SKU Wise'}</h2></div><p>Central Supabase workflow · {actorName} {actorEmployeeCode ? '· ' + actorEmployeeCode : ''}</p></div>
+      <div className="oe-tabs"><button className={tab === 'Entry' ? 'active' : ''} onClick={() => setTab('Entry')}>{editingReportId ? 'Edit Entry' : 'New Entry'}</button><button className={tab === 'History' ? 'active' : ''} onClick={() => setTab('History')}>Entry History ({history.length})</button><button className={tab === 'Approval Inbox' ? 'active' : ''} onClick={() => setTab('Approval Inbox')}>Approval Inbox ({pending.length})</button></div>
     </section>
     {error && <p className="oe-notice" role="alert">{error}</p>}
+    {editingReportId && <section className="oe-correction-banner"><strong>EDIT / ROLLBACK CORRECTION MODE</strong><span>Report date: {editingReport?.report_date || date} · Status: {editingReport ? statusLabel(editingReport.status) : 'Pending Correction'}</span><small>You are editing the returned report. Save Corrections updates this existing report; it will not create a new entry.</small></section>}
     {notice && <p className="oe-notice" role="status">{notice}</p>}
     <ExportScopeFilters rows={scopedReports as any[]} optionRows={teamDirectory} value={scope} onChange={setScope} />
     {tab === 'Entry' ? <>
       <section className="oe-meta">
-        <label>Reporting Date<input type="date" value={date} disabled readOnly aria-label="Reporting Date (automatically set to previous day)"/></label>
+        <label>Reporting Date · Auto 9:00 AM<input type="date" value={date} disabled readOnly aria-label="Reporting Date (automatically set at 9 AM Bangladesh time)"/></label>
         {actorRole === 'so' ? <><label>Employee Name (Designation)<input value={selectedSo ? selectedSo.name + ' (' + (teamDirectory.find((member:any)=>String(member.employeeId)===String(selectedSo.code))?.designation||'SO') + ')' : actorName + ' (' + actorRole.toUpperCase() + ')'} readOnly/></label><label>Employee ID<input value={selectedSo?.code || actorEmployeeCode} readOnly/></label></> :
           <>
           <label>Search Employee Name / Employee ID<input type="search" value={soSearch} disabled={!!editingReportId} onChange={e => setSoSearch(e.target.value)} placeholder="Search Employee Name or Employee ID" /></label><label>Employee Name (Designation)<select value={soUnitId} disabled={!!editingReportId} onChange={e => { setSoUnitId(e.target.value); setQuantities({}); }}><option value="">Select Employee</option>{filteredSoUnits.map(so => <option key={so.id} value={so.id}>{so.name} ({so.designation}) — {so.code}</option>)}</select></label>
@@ -271,19 +284,18 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
       {actorRole !== 'so' && !editingReportId && <section className="oe-meta"><label>Delegated Entry Reason<input value={entryReason} onChange={e => setEntryReason(e.target.value)} placeholder="Required when entering for an Employee"/></label></section>}
       {editingReportId && <section className="oe-meta"><label>Edit Reason<input value={editReason} onChange={e => setEditReason(e.target.value)} placeholder="Required audit reason"/></label><button onClick={cancelEdit}>Cancel Edit</button></section>}
       {!soUnitId ? <section className="oe-history"><p>Select an Employee to begin.</p></section> : currentDateReport && !editingReportId ? <section className="oe-history"><p>A report already exists for this Employee and date ({statusLabel(currentDateReport.status)}). Duplicate submissions are blocked.</p></section> : skus.length === 0 ? <section className="oe-history"><p>No active SKU records were found in the central SKU master. Sync SKU records to Supabase before submitting.</p></section> : <>
-        <section className="oe-entry-grid"><article className="oe-card"><header><div><h3>ORDER ENTRY</h3><span>Enter quantities by SKU</span></div><b>{money(orderTotal)} Ctn</b></header>
+        <section className="oe-entry-grid"><article className="oe-card"><header><div><h3>ORDER ENTRY</h3><span>{editingReportId ? 'Correct existing order · ' + date : 'Order report date: ' + date}</span></div><b>{money(orderTotal)} Ctn</b></header>
           <div className="oe-lines"><div className="oe-line oe-line-head"><span>SKU</span><span>SKU NAME</span><span>TP RATE</span><span>CARTON</span><span>PIECE</span><span>VALUE</span></div>
-          {skus.map(sku => { const q = quantities[sku.id] || emptyQuantity(); const ppc = Math.max(1, number(skuMaster.get(sku.sku_code)?.piecesPerCarton)); const qty = q.orderCartons + q.orderPieces / ppc; return <div className="oe-line" key={sku.id}><b>{sku.sku_code}</b><span>{sku.sku_name}</span><strong>{money(number(skuMaster.get(sku.sku_code)?.tpRate ?? skuMaster.get(sku.sku_code)?.price))}</strong><input aria-label={'Order carton ' + sku.sku_code} type="number" min="0" step="0.01" value={q.orderCartons || ''} onChange={e => setQty(sku.id, 'orderCartons', number(e.target.value))}/><input aria-label={'Order piece ' + sku.sku_code} type="number" min="0" step="1" max={ppc - 1} value={q.orderPieces || ''} onChange={e => setQty(sku.id, 'orderPieces', Math.min(ppc - 1, number(e.target.value)))}/><strong>{money(valueFor(sku, qty))}</strong></div>; })}
+          {orderedSkus.map((sku,index) => { const q = quantities[sku.id] || emptyQuantity(); const ppc = Math.max(1, number(skuMaster.get(sku.sku_code)?.piecesPerCarton)); const qty = q.orderCartons + q.orderPieces / ppc; const priorSku = orderedSkus[index - 1]; const showCategory = !priorSku || priorSku.category !== sku.category; const showSubcategory = showCategory || priorSku?.sub_category !== sku.sub_category; return <div className="oe-sku-group-block" key={sku.id}>{showCategory && <div className="oe-sku-category-heading">{sku.category || 'Uncategorized'}</div>}{showSubcategory && <div className="oe-sku-subcategory-heading">{sku.sub_category || 'Uncategorized'}</div>}<div className="oe-line"><b>{sku.sku_code}</b><span>{sku.sku_name}</span><strong>{money(number(skuMaster.get(sku.sku_code)?.tpRate ?? skuMaster.get(sku.sku_code)?.price))}</strong><input aria-label={'Order carton ' + sku.sku_code} type="number" min="0" step="0.01" value={q.orderCartons || ''} onChange={e => setQty(sku.id, 'orderCartons', number(e.target.value))}/><input aria-label={'Order piece ' + sku.sku_code} type="number" min="0" step="1" max={ppc - 1} value={q.orderPieces || ''} onChange={e => setQty(sku.id, 'orderPieces', Math.min(ppc - 1, number(e.target.value)))}/><strong>{money(valueFor(sku, qty))}</strong></div></div>; })}
           </div><footer><span>ORDER TOTAL</span><strong>{money(orderTotal)} Ctn · BDT {money(skus.reduce((n,s) => {const q=quantities[s.id]||emptyQuantity();return n+valueFor(s,q.orderCartons+q.orderPieces/Math.max(1,number(skuMaster.get(s.sku_code)?.piecesPerCarton)));},0))}</strong></footer>
         </article>
-        <article className="oe-card ims"><header><div><h3>IMS ENTRY</h3><span>Most recent prior working report · {previousReport?.report_date || '—'}</span></div><b>{money(imsTotal)} Ctn</b></header>
-          {!previousReport ? <p className="oe-sku-empty">No previous-date Order Entry is available for this SO. IMS quantity entry is not available.</p> :
-          <div className="oe-lines oe-ims-register"><div className="oe-line oe-line-head"><span>SKU</span><span>SKU NAME</span><span>ORDER CARTON</span><span>ORDER PIECE</span><span>IMS CARTON</span><span>IMS PIECE</span><span>IMS VALUE</span></div>
-          {skus.filter(s => previousSkuIds.has(s.id)).map(sku => {const q=quantities[sku.id]||emptyQuantity();const ppc=Math.max(1,number(skuMaster.get(sku.sku_code)?.piecesPerCarton));const qty=q.imsCartons+q.imsPieces/ppc;const source=previousReport.sales_entry_lines.find(l=>l.sku_id===sku.id);const orderQty=number(source?.order_qty);const orderCartons=Math.floor(orderQty);const orderPieces=Math.round((orderQty-orderCartons)*ppc);return <div className="oe-line" key={'ims-'+sku.id}><b>{sku.sku_code}</b><span>{sku.sku_name}</span><output className="oe-locked-qty" aria-label={'Locked order carton '+sku.sku_code}>{orderCartons||0}</output><output className="oe-locked-qty" aria-label={'Locked order piece '+sku.sku_code}>{orderPieces||0}</output><input aria-label={'IMS carton '+sku.sku_code} type="number" min="0" step="0.01" value={q.imsCartons||''} onChange={e=>setQty(sku.id,'imsCartons',number(e.target.value))}/><input aria-label={'IMS piece '+sku.sku_code} type="number" min="0" step="1" max={ppc-1} value={q.imsPieces||''} onChange={e=>setQty(sku.id,'imsPieces',Math.min(ppc-1,number(e.target.value)))}/><strong>{money(valueFor(sku,qty))}</strong></div>;})}</div>}
+        <article className="oe-card ims"><header><div><h3>IMS ENTRY</h3><span>Against {previousDate} Order · {editingReportId ? 'Correction of saved IMS' : 'Previous-day IMS'}</span></div><b>{money(imsTotal)} Ctn</b></header>
+          {imsSkus.length === 0 ? <p className="oe-sku-empty">IMS is unavailable because no {previousDate} Order Report with ordered SKU quantities was found for this SO. Check the previous-day report in Entry History. IMS becomes available when that report exists.</p> : <>{!previousReport && editingReportId && <p className="oe-sku-empty">No previous-day Order Report was found. The saved IMS rows from this returned report are loaded below so you can correct the existing values.</p>}<div className="oe-lines oe-ims-register"><div className="oe-line oe-line-head"><span>SKU</span><span>SKU NAME</span><span>ORDER CARTON</span><span>ORDER PIECE</span><span>IMS CARTON</span><span>IMS PIECE</span><span>IMS VALUE</span></div>
+          {imsSkus.map((sku,index) => {const q=quantities[sku.id]||emptyQuantity();const ppc=Math.max(1,number(skuMaster.get(sku.sku_code)?.piecesPerCarton));const qty=q.imsCartons+q.imsPieces/ppc;const source=previousReport?.sales_entry_lines.find(l=>l.sku_id===sku.id);const orderQty=number(source?.order_qty);const orderCartons=Math.floor(orderQty);const orderPieces=Math.round((orderQty-orderCartons)*ppc);const priorSku = imsSkus[index - 1]; const showCategory = !priorSku || priorSku.category !== sku.category; const showSubcategory = showCategory || priorSku?.sub_category !== sku.sub_category; return <div className="oe-sku-group-block" key={'ims-'+sku.id}>{showCategory && <div className="oe-sku-category-heading">{sku.category || 'Uncategorized'}</div>}{showSubcategory && <div className="oe-sku-subcategory-heading">{sku.sub_category || 'Uncategorized'}</div>}<div className="oe-line"><b>{sku.sku_code}</b><span>{sku.sku_name}</span><output className="oe-locked-qty" aria-label={'Locked order carton '+sku.sku_code}>{orderCartons||0}</output><output className="oe-locked-qty" aria-label={'Locked order piece '+sku.sku_code}>{orderPieces||0}</output><input aria-label={'IMS carton '+sku.sku_code} type="number" min="0" step="0.01" value={q.imsCartons||''} onChange={e=>setQty(sku.id,'imsCartons',number(e.target.value))}/><input aria-label={'IMS piece '+sku.sku_code} type="number" min="0" step="1" max={ppc-1} value={q.imsPieces||''} onChange={e=>setQty(sku.id,'imsPieces',Math.min(ppc-1,number(e.target.value)))}/><strong>{money(valueFor(sku,qty))}</strong></div></div>;})}</div></>}
           <footer><span>PREVIOUS ORDER TOTAL / IMS TOTAL</span><strong>{money(previousOrderTotal)} / {money(imsTotal)} Ctn</strong></footer>
         </article></section>
         <section className="oe-bounce"><div><span>PREVIOUS ORDER NON-EXECUTION</span><strong>{money(nonExecutionQty)} Ctn</strong></div><div><span>NON-EXECUTION %</span><strong>{nonExecutionRate.toFixed(2)}%</strong></div></section>
-        <div className="oe-actions"><button className="oe-submit" disabled={saving || (editingReportId ? !canEdit : !canCreate) || (!!currentDateReport && !editingReportId)} onClick={() => void submit()}>{editingReportId ? <Save size={13}/> : <Send size={13}/>} {saving ? 'Saving…' : editingReportId ? 'Save Changes' : 'Submit for Approval'}</button></div>
+        <div className="oe-actions"><button className="oe-submit" disabled={saving || (editingReportId ? !canEdit : !canCreate) || (!!currentDateReport && !editingReportId)} onClick={() => void submit()}>{editingReportId ? <Save size={13}/> : <Send size={13}/>} {saving ? 'Saving…' : editingReportId ? 'Save Corrections' : 'Submit for Approval'}</button></div>
       </>}
     </> : tab === 'History' ? <section className="oe-history"><header><h3>Central Entry History</h3><div style={{display:"flex",alignItems:"center",gap:8}}>{canExport && <ReportExportActions onExcel={exportVisibleReport} onPdf={() => window.print()}/>}<button onClick={() => void load()}><RefreshCw size={12}/> Refresh</button></div></header>
       <div className="oe-history-scroll"><table><thead><tr><th>Date</th><th>Employee Name (Designation)</th><th>Employee ID</th><th>Order {displayLabel}</th><th>IMS {displayLabel}</th><th>Status</th><th>Action</th></tr></thead><tbody>{history.map(r=>{const so=soById.get(r.so_unit_id);const o=r.sales_entry_lines.reduce((n,l)=>n+number(l.order_qty),0);const i=r.sales_entry_lines.reduce((n,l)=>n+number(l.ims_qty),0);return <tr key={r.id}><td>{r.report_date}</td><td>{so?.name||so?.code||r.so_unit_id} ({teamDirectory.find((member:any)=>String(member.employeeId)===String(so?.code||''))?.designation||'SO'})</td><td>{so?.code||''}</td><td>{money(o)}</td><td>{money(i)}</td><td><span className="oe-status">{statusLabel(r.status)}</span></td><td>{canEdit&&(r.status==='pending_approval'||r.status==='pending_correction')?<button onClick={()=>startEdit(r)}>Edit</button>:<span>—</span>}</td></tr>;})}</tbody></table></div>
@@ -296,5 +308,14 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
       {actionReport && visibleReports.some(r=>r.id===actionReport&&r.status==='approved') && <div className="oe-meta"><label>Rollback Reason<input value={actionReason} onChange={e=>setActionReason(e.target.value)} placeholder="Required rollback reason"/></label><button disabled={saving} onClick={()=>{const r=reports.find(x=>x.id===actionReport);if(r)void runReportAction(r,'rollback');}}>Confirm Rollback</button><button onClick={()=>setActionReport('')}>Cancel</button></div>}</>}
     </section>}
     <p className="oe-disclaimer">Live records and workflow actions are stored in Central Supabase. Date windows, hierarchy permissions, single approval and audit history are enforced by database functions.</p>
+
+    <style>{`
+      .oe-correction-banner{display:flex;flex-direction:column;gap:4px;margin:8px 0;padding:10px 12px;border:1px solid #d97706;border-left:4px solid #d97706;border-radius:6px;background:#fff8e8;color:#7c2d12;font-size:11px}
+      .oe-correction-banner small{font-size:9px;color:#92400e}
+      .oe-sku-group-block{display:block;min-width:0}
+      .oe-sku-category-heading{padding:6px 8px;background:#eaf1fb;color:#173b70;font-size:9px;font-weight:800;border-top:1px solid #cbd5e1;position:sticky;top:0;z-index:1}
+      .oe-sku-subcategory-heading{padding:4px 10px;background:#f4f7fb;color:#52677f;font-size:8px;font-weight:750;border-top:1px solid #e5ebf2}
+      .central-sales-entry .oe-lines{max-height:65vh;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;scrollbar-width:thin}
+    `}</style>
   </main>;
 }
