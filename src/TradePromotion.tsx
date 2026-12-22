@@ -140,7 +140,7 @@ export default function TradePromotion({role,accountName}:{role:string;accountNa
     <div className="tp-table-wrap"><table className="tp-table"><thead><tr><th>SKU</th><th>Offer</th><th>Start</th><th>End</th><th>Scope SO</th><th>Status</th><th>Action</th></tr></thead><tbody>{offers.map(o=><tr key={o.id}><td>{o.skuCode} · {skuMap.get(o.skuCode)?.name}</td><td>Buy {o.buyQty} + Free {o.freeQty}</td><td>{o.startDate}</td><td>{o.endDate||'—'}</td><td>{o.scopeSoId||'All'}</td><td>{o.active?'Active':'Inactive'}</td><td><button className="tp-btn" onClick={()=>toggleOffer(o.id)}>{o.active?'Deactivate':'Activate'}</button></td></tr>)}</tbody></table></div>
    </section>}
    {tab==='Lifting Entry'&&<section className="tp-panel">
-    <b>{entryContext?.role==='distributor'?'Distributor · Stock Challan Entry':'Sales Officer · Stock Challan Entry'}</b>
+    <b>{entryContext?.role==='distributor'?'Distributor · Stock Challan Entry':entryContext?.role==='so'?'Sales Officer · Stock Challan Entry':'Promotion / Lifting Tools'}</b>
     {contextLoading&&<div className="tp-muted">Loading your assigned Distributor Point…</div>}
     <div className="tp-grid">
      <label className="tp-field">Challan Number<input value={challanNumber} onChange={e=>setChallanNumber(e.target.value)} placeholder="Enter company challan number" maxLength={100} required disabled={!entryContext||saving}/></label>
