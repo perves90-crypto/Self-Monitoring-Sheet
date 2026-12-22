@@ -1385,3 +1385,59 @@ table td, table th { -webkit-user-select: text; user-select: text; }
 .team-page>.team-stats article svg{width:16px;height:16px}
 @media(max-width:650px){.team-page>.team-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.team-page>.team-stats article{min-height:52px;padding:6px}.team-page>.team-head{padding:9px;gap:8px}.team-page>.team-head .team-action-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.team-page>.team-head .team-action-card{min-height:33px;padding:6px 5px;font-size:8px}}
 @media(prefers-reduced-motion:reduce){.team-page>.team-head .team-action-card{transition:none}}
+
+
+/* Improve Team Management header readability and keep every action tile equal-sized. */
+.team-page>.team-head{
+  gap:12px;
+  padding:15px 14px;
+  margin:10px 0 12px;
+  border-radius:12px;
+}
+.team-page>.team-head .team-head-copy{
+  width:100%;
+  text-align:center;
+  padding:2px 4px 4px;
+}
+.team-page>.team-head .team-head-copy h2{
+  font-size:16px;
+  line-height:1.3;
+  letter-spacing:.2px;
+}
+.team-page>.team-head .team-head-copy p{
+  margin-top:5px;
+  font-size:11px;
+  line-height:1.45;
+  font-weight:650;
+}
+.team-page>.team-head .team-action-cards{
+  grid-auto-rows:minmax(44px,auto);
+  gap:9px;
+}
+.team-page>.team-head .team-action-card{
+  min-height:44px;
+  height:100%;
+  padding:9px 8px;
+  gap:7px;
+  font-size:10px;
+  line-height:1.25;
+  border-radius:9px;
+}
+@media(max-width:650px){
+  .team-page>.team-head{
+    padding:13px 11px;
+    gap:10px;
+  }
+  .team-page>.team-head .team-head-copy h2{font-size:15px}
+  .team-page>.team-head .team-head-copy p{font-size:10px}
+  .team-page>.team-head .team-action-cards{
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    grid-auto-rows:minmax(43px,auto);
+    gap:8px;
+  }
+  .team-page>.team-head .team-action-card{
+    min-height:43px;
+    padding:8px 6px;
+    font-size:10px;
+  }
+}
