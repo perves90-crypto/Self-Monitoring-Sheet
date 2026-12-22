@@ -6,7 +6,10 @@ alter table public.user_scope_assignments
   drop constraint if exists user_scope_assignments_role_check;
 alter table public.user_scope_assignments
   add constraint user_scope_assignments_role_check
-  check (role in ('so','distributor','asm','rsm','zone_manager','national_admin','system_admin','admin','division_manager','mis','it'));
+  check (role in (
+    'so','distributor','asm','rsm','region_manager','zone_manager',
+    'division_manager','national_admin','system_admin','admin','mis','it'
+  ));
 
 alter table public.user_scope_assignments
   drop constraint if exists user_scope_assignments_scope_check;
@@ -39,6 +42,7 @@ begin
     when 'distributor' then 'db_point'
     when 'asm' then 'asm_area'
     when 'rsm' then 'region'
+    when 'region_manager' then 'region'
     when 'division_manager' then 'division'
     when 'zone_manager' then 'zone'
     else null
@@ -228,7 +232,7 @@ declare
   assigned_unit public.org_units%rowtype;
   db_unit public.org_units%rowtype;
   so_code text;
-  so_rows jsonb;
+  so_rows jsonb := '[]'::jsonb;
 begin
   if auth.uid() is null then raise exception 'Authentication required'; end if;
 
@@ -246,7 +250,8 @@ begin
   if actor_role = 'so' then
     if assigned_unit.unit_type <> 'so' then raise exception 'Invalid Sales Officer assignment'; end if;
     so_code := assigned_unit.code;
-    select * into db_unit from public.org_units where id = assigned_unit.parent_id and unit_type = 'db_point' and is_active;
+    select * into db_unit from public.org_units
+    where id = assigned_unit.parent_id and unit_type = 'db_point' and is_active;
   else
     if assigned_unit.unit_type <> 'db_point' then raise exception 'Invalid Distributor assignment'; end if;
     select * into db_unit from public.org_units where id = assigned_unit.id and is_active;
@@ -257,13 +262,16 @@ begin
   end if;
 
   if db_unit.id is null then raise exception 'Assigned Distributor Point is inactive or missing'; end if;
+  if not public.sku_stock_can_access_db_code(db_unit.code) then
+    raise exception 'You do not have access to the assigned Distributor Point';
+  end if;
 
   return jsonb_build_object(
     'role', actor_role,
     'db_code', db_unit.code,
     'db_name', db_unit.name,
     'sales_officer_id', so_code,
-    'sales_officers', coalesce(so_rows,'[]'::jsonb)
+    'sales_officers', so_rows
   );
 end;
 $$;
@@ -291,8 +299,8 @@ declare
   normalized_number text;
   challan_id uuid;
   duplicate_row record;
-  current_snapshot jsonb := '[]'::jsonb;
-  next_snapshot jsonb := '[]'::jsonb;
+  current_snapshot jsonb;
+  next_snapshot jsonb;
   item jsonb;
   sku_code_value text;
   quantity_value numeric;
@@ -301,8 +309,12 @@ declare
   source_value text;
 begin
   if actor is null then raise exception 'Authentication required'; end if;
-  if not public.has_role_permission('Lifting Entry','create') then
-    raise exception 'Permission denied: Lifting Entry / Create';
+
+  if jsonb_typeof(p_items) is distinct from 'array' then
+    raise exception 'Challan items must be a JSON array';
+  end if;
+  if jsonb_array_length(p_items) = 0 or jsonb_array_length(p_items) > 200 then
+    raise exception 'Add between 1 and 200 valid SKU lines';
   end if;
 
   normalized_number := upper(regexp_replace(btrim(coalesce(p_challan_number,'')), '\s+', ' ', 'g'));
@@ -310,13 +322,7 @@ begin
     raise exception 'Enter a valid Challan Number (maximum 100 characters)';
   end if;
 
-  if jsonb_typeof(p_items) is distinct from 'array'
-     or jsonb_array_length(p_items) = 0
-     or jsonb_array_length(p_items) > 200 then
-    raise exception 'Add between 1 and 200 valid SKU lines';
-  end if;
-
-  select a.role, u.*
+  select a.role, u
     into actor_role, assigned_unit
   from public.user_scope_assignments a
   join public.org_units u on u.id = a.org_unit_id
@@ -326,11 +332,15 @@ begin
   if actor_role not in ('so','distributor') then
     raise exception 'Only a Sales Officer or assigned Distributor may submit stock challans';
   end if;
+  if not public.has_role_permission('Lifting Entry','create') then
+    raise exception 'Permission denied: Lifting Entry / Create';
+  end if;
 
   if actor_role = 'so' then
     if assigned_unit.unit_type <> 'so' then raise exception 'Invalid Sales Officer assignment'; end if;
     so_code := assigned_unit.code;
-    select * into db_unit from public.org_units where id = assigned_unit.parent_id and unit_type = 'db_point' and is_active;
+    select * into db_unit from public.org_units
+    where id = assigned_unit.parent_id and unit_type = 'db_point' and is_active;
   else
     if assigned_unit.unit_type <> 'db_point' then raise exception 'Invalid Distributor assignment'; end if;
     select * into db_unit from public.org_units where id = assigned_unit.id and is_active;
@@ -344,22 +354,36 @@ begin
   end if;
 
   if db_unit.id is null then raise exception 'Assigned Distributor Point is inactive or missing'; end if;
+  if not public.sku_stock_can_access_db_code(db_unit.code) then
+    raise exception 'You do not have access to the assigned Distributor Point';
+  end if;
+
   select display_name into actor_name from public.user_profiles where user_id = actor;
   if nullif(btrim(actor_name),'') is null then actor_name := 'Unknown User'; end if;
   source_value := case actor_role when 'distributor' then 'Distributor Entry' else 'Sales Officer Entry' end;
 
   if exists (
-    select 1 from jsonb_array_elements(p_items) x(value)
+    select 1
+    from jsonb_array_elements(p_items) x(value)
     where jsonb_typeof(x.value) is distinct from 'object'
        or nullif(btrim(coalesce(x.value->>'sku_code','')),'') is null
-       or coalesce((x.value->>'quantity') ~ '^[0-9]+([.][0-9]+)?$',false) = false
-       or case when coalesce((x.value->>'quantity') ~ '^[0-9]+([.][0-9]+)?
+       or case
+            when coalesce((x.value->>'quantity') ~ '^[0-9]+([.][0-9]+)?$',false)
+              then (x.value->>'quantity')::numeric <= 0
+            else true
+          end
+       or (x.value ? 'line_value' and case
+            when coalesce((x.value->>'line_value') ~ '^[0-9]+([.][0-9]+)?$',false)
+              then (x.value->>'line_value')::numeric < 0
+            else true
+          end)
   ) then
-    raise exception 'Each SKU line requires a valid SKU Code and quantity greater than zero';
+    raise exception 'Each SKU line requires a valid SKU Code, positive quantity and non-negative line value';
   end if;
 
   if exists (
-    select 1 from jsonb_array_elements(p_items) x(value)
+    select 1
+    from jsonb_array_elements(p_items) x(value)
     group by upper(btrim(x.value->>'sku_code'))
     having count(*) > 1
   ) then
@@ -367,8 +391,10 @@ begin
   end if;
 
   if exists (
-    select 1 from jsonb_array_elements(p_items) x(value)
-    left join public.sku_items s on s.sku_code = upper(btrim(x.value->>'sku_code')) and s.is_active
+    select 1
+    from jsonb_array_elements(p_items) x(value)
+    left join public.sku_items s
+      on upper(btrim(s.sku_code)) = upper(btrim(x.value->>'sku_code')) and s.is_active
     where s.sku_code is null
   ) then
     raise exception 'One or more SKU Codes are not active in the central SKU Master';
@@ -422,22 +448,25 @@ begin
     end if;
 
     select exists (
-      select 1 from jsonb_array_elements(current_snapshot) row_data
+      select 1
+      from jsonb_array_elements(current_snapshot) row_data
       where upper(btrim(coalesce(row_data->>'skuCode',''))) = sku_code_value
     ) into existing_found;
 
     if existing_found then
       select coalesce(jsonb_agg(
-        case when upper(btrim(coalesce(row_data->>'skuCode',''))) = sku_code_value then
-          row_data || jsonb_build_object(
-            'quantity', coalesce(nullif(row_data->>'quantity','')::numeric,0) + quantity_value,
-            'liftingQty', coalesce(nullif(row_data->>'liftingQty','')::numeric,0) + quantity_value,
-            'liftingValue', coalesce(nullif(row_data->>'liftingValue','')::numeric,0) + value_value,
-            'stockValue', coalesce(nullif(row_data->>'stockValue','')::numeric,0) + value_value,
-            'updatedAt', now()::text,
-            'source', source_value
-          )
-        else row_data end
+        case
+          when upper(btrim(coalesce(row_data->>'skuCode',''))) = sku_code_value then
+            row_data || jsonb_build_object(
+              'quantity', coalesce(nullif(row_data->>'quantity','')::numeric,0) + quantity_value,
+              'liftingQty', coalesce(nullif(row_data->>'liftingQty','')::numeric,0) + quantity_value,
+              'liftingValue', coalesce(nullif(row_data->>'liftingValue','')::numeric,0) + value_value,
+              'stockValue', coalesce(nullif(row_data->>'stockValue','')::numeric,0) + value_value,
+              'updatedAt', now()::text,
+              'source', source_value
+            )
+          else row_data
+        end
       ), '[]'::jsonb)
       into next_snapshot
       from jsonb_array_elements(current_snapshot) row_data;
@@ -449,139 +478,6 @@ begin
         'liftingQty', quantity_value,
         'liftingValue', value_value,
         'stockValue', value_value,
-        'transferInQty', 0,
-        'transferOutQty', 0,
-        'salesOutQty', 0,
-        'quantity', quantity_value,
-        'updatedAt', now()::text,
-        'source', source_value
-      ));
-    end if;
-
-    insert into public.sku_stock_documents(
-      document_type, document_key, scope_db_code, payload, updated_by, updated_at
-    )
-    values ('db_stock', upper(btrim(db_unit.code)), upper(btrim(db_unit.code)), next_snapshot, actor, now())
-    on conflict (document_type, document_key, scope_db_code)
-    do update set payload=excluded.payload, updated_by=excluded.updated_by, updated_at=excluded.updated_at;
-
-    current_snapshot := next_snapshot;
-  end loop;
-
-  return jsonb_build_object(
-    'status','submitted',
-    'challan_id',challan_id,
-    'challan_number',btrim(p_challan_number),
-    'submitted_at',now(),
-    'submitted_by_name',actor_name,
-    'submitter_role',actor_role,
-    'db_code',db_unit.code
-  );
-end;
-$$;
-
-revoke all on function public.sku_stock_check_challan(text) from public, anon;
-revoke all on function public.sku_stock_get_entry_context() from public, anon;
-revoke all on function public.sku_stock_submit_challan(text,text,jsonb,text) from public, anon;
-grant execute on function public.sku_stock_check_challan(text) to authenticated;
-grant execute on function public.sku_stock_get_entry_context() to authenticated;
-grant execute on function public.sku_stock_submit_challan(text,text,jsonb,text) to authenticated;
-
-comment on table public.sku_stock_challans is
-  'Global unique challan registry for Distributor and Sales Officer stock receipts. A challan and its stock update commit atomically.';
-comment on function public.sku_stock_submit_challan(text,text,jsonb,text) is
-  'Atomically registers a globally unique challan, records its SKU lines and updates the assigned DB Point stock snapshot. Concurrent duplicate submissions are rejected by a database unique index.';
-,false) then (x.value->>'quantity')::numeric <= 0 else true end
-  ) then
-    raise exception 'Each SKU line requires a valid SKU Code and quantity greater than zero';
-  end if;
-
-  if exists (
-    select 1 from jsonb_array_elements(p_items) x(value)
-    group by upper(btrim(x.value->>'sku_code'))
-    having count(*) > 1
-  ) then
-    raise exception 'A challan cannot contain the same SKU more than once';
-  end if;
-
-  if exists (
-    select 1 from jsonb_array_elements(p_items) x(value)
-    left join public.sku_items s on s.sku_code = upper(btrim(x.value->>'sku_code')) and s.is_active
-    where s.sku_code is null
-  ) then
-    raise exception 'One or more SKU Codes are not active in the central SKU Master';
-  end if;
-
-  insert into public.sku_stock_challans(
-    challan_number, challan_number_normalized, db_code, sales_officer_id,
-    submitted_by, submitted_by_name, submitter_role, note
-  )
-  values (
-    btrim(p_challan_number), normalized_number, db_unit.code, so_code,
-    actor, actor_name, actor_role, nullif(btrim(coalesce(p_note,'')),'')
-  )
-  on conflict (challan_number_normalized) do nothing
-  returning id into challan_id;
-
-  if challan_id is null then
-    select c.challan_number, c.submitted_at, c.submitted_by_name, c.submitter_role
-      into duplicate_row
-    from public.sku_stock_challans c
-    where c.challan_number_normalized = normalized_number
-    limit 1;
-    return jsonb_build_object(
-      'status','duplicate',
-      'challan_number',duplicate_row.challan_number,
-      'submitted_at',duplicate_row.submitted_at,
-      'submitted_by_name',duplicate_row.submitted_by_name,
-      'submitter_role',duplicate_row.submitter_role
-    );
-  end if;
-
-  for item in select value from jsonb_array_elements(p_items)
-  loop
-    sku_code_value := upper(btrim(item->>'sku_code'));
-    quantity_value := (item->>'quantity')::numeric;
-
-    insert into public.sku_stock_challan_items(challan_id, sku_code, quantity)
-    values (challan_id, sku_code_value, quantity_value);
-
-    select payload into current_snapshot
-    from public.sku_stock_documents
-    where document_type='db_stock'
-      and document_key=upper(btrim(db_unit.code))
-      and scope_db_code=upper(btrim(db_unit.code))
-    for update;
-
-    if current_snapshot is null then current_snapshot := '[]'::jsonb; end if;
-    if jsonb_typeof(current_snapshot) is distinct from 'array' then
-      raise exception 'Central DB stock snapshot is invalid; no challan was committed';
-    end if;
-
-    select exists (
-      select 1 from jsonb_array_elements(current_snapshot) row_data
-      where upper(btrim(coalesce(row_data->>'skuCode',''))) = sku_code_value
-    ) into existing_found;
-
-    if existing_found then
-      select coalesce(jsonb_agg(
-        case when upper(btrim(coalesce(row_data->>'skuCode',''))) = sku_code_value then
-          row_data || jsonb_build_object(
-            'quantity', coalesce(nullif(row_data->>'quantity','')::numeric,0) + quantity_value,
-            'liftingQty', coalesce(nullif(row_data->>'liftingQty','')::numeric,0) + quantity_value,
-            'updatedAt', now()::text,
-            'source', source_value
-          )
-        else row_data end
-      ), '[]'::jsonb)
-      into next_snapshot
-      from jsonb_array_elements(current_snapshot) row_data;
-    else
-      next_snapshot := current_snapshot || jsonb_build_array(jsonb_build_object(
-        'dbCode', upper(btrim(db_unit.code)),
-        'skuCode', sku_code_value,
-        'openingQty', 0,
-        'liftingQty', quantity_value,
         'transferInQty', 0,
         'transferOutQty', 0,
         'salesOutQty', 0,
