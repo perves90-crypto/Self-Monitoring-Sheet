@@ -30,6 +30,11 @@ const themes = [
 
 export default function Settings({ fontSize, onFontSizeChange, theme, onThemeChange, customColor, onCustomColorChange, canManageTeam = false, activeSection = 'My Profile', onSectionChange, onNavigateTeam }: SettingsProps) {
   const [photo, setPhoto] = useState<string>(() => localStorage.getItem('sms-profile-photo') || '');
+  const [cropSource, setCropSource] = useState('');
+  const [cropZoom, setCropZoom] = useState(1);
+  const [cropX, setCropX] = useState(50);
+  const [cropY, setCropY] = useState(50);
+  const [cropError, setCropError] = useState('');
   const [profileName, setProfileName] = useState(() => localStorage.getItem('sms-profile-name') || '');
   const [designation, setDesignation] = useState(() => localStorage.getItem('sms-profile-designation') || '');
   const [contact, setContact] = useState(() => localStorage.getItem('sms-profile-contact') || '');
@@ -45,19 +50,45 @@ export default function Settings({ fontSize, onFontSizeChange, theme, onThemeCha
   const [commonPasswordMessage, setCommonPasswordMessage] = useState('');
 
   const handlePhoto = (file?: File) => {
-    if (!file) return;
-    if (!file.type.startsWith('image/')) return;
-    if (file.size > 3 * 1024 * 1024) {
-      window.alert('Please select an image smaller than 3 MB.');
-      return;
-    }
+    if (!file || !file.type.startsWith('image/')) return;
+    if (file.size > 3 * 1024 * 1024) { window.alert('Please select an image smaller than 3 MB.'); return; }
     const reader = new FileReader();
     reader.onload = () => {
-      const value = String(reader.result || '');
-      setPhoto(value);
-      try { localStorage.setItem('sms-profile-photo', value); } catch { window.alert('This image is too large to save on this device. Please choose a smaller image.'); }
+      setCropSource(String(reader.result || ''));
+      setCropZoom(1);
+      setCropX(50);
+      setCropY(50);
+      setCropError('');
     };
     reader.readAsDataURL(file);
+  };
+
+  const saveCroppedPhoto = () => {
+    if (!cropSource) return;
+    const image = new Image();
+    image.onload = () => {
+      const size = 640;
+      const scale = Math.max(size / image.naturalWidth, size / image.naturalHeight) * cropZoom;
+      const width = image.naturalWidth * scale;
+      const height = image.naturalHeight * scale;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const context = canvas.getContext('2d');
+      if (!context) { setCropError('Unable to crop this image.'); return; }
+      context.drawImage(image, (size - width) * cropX / 100, (size - height) * cropY / 100, width, height);
+      const value = canvas.toDataURL('image/jpeg', 0.9);
+      try {
+        localStorage.setItem('sms-profile-photo', value);
+        setPhoto(value);
+        setCropSource('');
+        setCropError('');
+      } catch {
+        setCropError('This image is too large to save on this device.');
+      }
+    };
+    image.onerror = () => setCropError('Unable to read this image.');
+    image.src = cropSource;
   };
 
   const saveProfile = () => {
@@ -81,16 +112,27 @@ export default function Settings({ fontSize, onFontSizeChange, theme, onThemeCha
       <article className="settings-card profile-settings-card" style={{display: activeSection === 'My Profile' ? undefined : 'none'}}>
         <div className="settings-card-title"><UserRound size={15}/><h3>My Profile</h3><span className="theme-count">PERSONAL DETAILS</span></div>
         <div className="profile-photo-row">
-          <div className="profile-avatar">{photo ? <img src={photo} alt="Profile" /> : <UserRound size={30}/>}</div>
+          <div className="profile-avatar profile-avatar-large">{photo ? <img src={photo} alt="Profile" /> : <UserRound size={42}/>}</div>
           <div className="profile-photo-actions">
             <strong>Profile Photo</strong>
             <span>JPG, PNG or WEBP · Maximum 3 MB</span>
             <div className="profile-photo-buttons">
-              <label className="profile-upload-button"><Camera size={13}/> Upload Photo<input type="file" accept="image/*" onChange={event => handlePhoto(event.target.files?.[0])}/></label>
+              <label className="profile-upload-button"><Camera size={13}/> Upload Photo<input type="file" accept="image/*" onChange={event => { handlePhoto(event.target.files?.[0]); event.currentTarget.value = ''; }}/></label>
               {photo && <button type="button" className="profile-remove-button" onClick={() => { setPhoto(''); localStorage.removeItem('sms-profile-photo'); }}><Trash2 size={12}/> Remove</button>}
             </div>
           </div>
         </div>
+        {cropSource && <div className="profile-crop-editor" role="dialog" aria-modal="true" aria-label="Resize and crop profile photo">
+          <div className="profile-crop-heading"><strong>Resize & Crop Photo</strong><span>Adjust your photo inside the circular frame.</span></div>
+          <div className="profile-crop-stage"><img src={cropSource} alt="Crop preview" style={{objectFit:'cover',transform:'scale(' + cropZoom + ')',objectPosition:cropX + '% ' + cropY + '%'}}/><span className="profile-crop-guide"/></div>
+          <div className="profile-crop-controls">
+            <label>Zoom <strong>{Math.round(cropZoom * 100)}%</strong><input aria-label="Photo zoom" type="range" min="1" max="3" step="0.01" value={cropZoom} onChange={event=>setCropZoom(Number(event.target.value))}/></label>
+            <label>Horizontal position <strong>{cropX}%</strong><input aria-label="Horizontal crop position" type="range" min="0" max="100" value={cropX} onChange={event=>setCropX(Number(event.target.value))}/></label>
+            <label>Vertical position <strong>{cropY}%</strong><input aria-label="Vertical crop position" type="range" min="0" max="100" value={cropY} onChange={event=>setCropY(Number(event.target.value))}/></label>
+          </div>
+          {cropError && <p className="profile-crop-error" role="alert">{cropError}</p>}
+          <div className="profile-crop-actions"><button type="button" className="profile-crop-cancel" onClick={()=>{setCropSource('');setCropError('');}}>Cancel</button><button type="button" className="profile-crop-save" onClick={saveCroppedPhoto}><Check size={13}/> Save Photo</button></div>
+        </div>}
         <div className="profile-fields-grid">
           <label>Full Name<input value={profileName} onChange={event => setProfileName(event.target.value)} placeholder="Enter your full name"/></label>
           <label>Designation<input value={designation} onChange={event => setDesignation(event.target.value)} placeholder="Your designation"/></label>
