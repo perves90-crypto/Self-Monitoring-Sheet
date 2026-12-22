@@ -1924,3 +1924,49 @@ html, body, #root, .app-shell, .app-shell *, .secondary-page, .secondary-page * 
     max-height: none !important;
   }
 }
+
+
+/* Keep every submenu item visible within the single scrolling menu list. */
+.main-dropdown .menu-sections-list {
+  display: block !important;
+  flex: 0 1 auto !important;
+  min-height: 0 !important;
+  height: auto !important;
+  max-height: calc(100vh - 190px) !important;
+  max-height: calc(100dvh - 190px) !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch !important;
+  overscroll-behavior-y: contain !important;
+  touch-action: pan-y !important;
+}
+.main-dropdown .menu-section {
+  display: block !important;
+  flex: 0 0 auto !important;
+  min-height: 0 !important;
+}
+.main-dropdown .menu-section.expanded .menu-subitems {
+  display: block !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow: visible !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+.main-dropdown .menu-subitem {
+  display: flex !important;
+  min-height: 30px !important;
+  height: auto !important;
+  visibility: visible !important;
+}
+@media (max-width: 600px) {
+  .main-dropdown .menu-sections-list {
+    max-height: calc(100vh - 170px) !important;
+    max-height: calc(100dvh - 170px) !important;
+  }
+  .main-dropdown .menu-section.expanded .menu-subitems {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+}
