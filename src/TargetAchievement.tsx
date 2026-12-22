@@ -183,7 +183,7 @@ export default function TargetAchievement({canView=true,permissions={}}:Props){
       <header><strong>{editingId?'Edit SKU Target':'Add Monthly Targets'}</strong><button onClick={()=>{setFormOpen(false);setEditingId('')}} aria-label="Close"><X size={13}/></button></header>
       <div className="mt-owner-fields">
         <label>DB Point <b>*</b><select value={dbPoint} onChange={e=>{setDbPoint(e.target.value);setSoId('')}}><option value="">Select DB Point</option>{dbPointOptions.map(o=><option key={o.id} value={o.id}>{o.name} ({o.code})</option>)}</select></label>
-        <label>SO Owner <small>Optional for DB Point Target</small><select value={soId} onChange={e=>setSoId(e.target.value)}><option value="">DB Point Target</option>{soOptions.map(o=><option key={o.id} value={o.id}>{o.code} - {o.name} ({teamDirectory.find((m:any)=>String(m.employeeId)===String(o.code))?.designation||'SO'})</option>)}</select></label>
+        <label>Employee Name (Designation) <small>Optional for DB Point Target</small><select value={soId} onChange={e=>setSoId(e.target.value)}><option value="">DB Point Target</option>{soOptions.map(o=><option key={o.id} value={o.id}>{o.code} - {o.name} ({teamDirectory.find((m:any)=>String(m.employeeId)===String(o.code))?.designation||'SO'})</option>)}</select></label>
         <label>Target Month <input value={month} readOnly/></label>
       </div>
       <div className="mt-sku-register-heading"><strong>SKU Target Register</strong><span>Enter Target Cartons in the small box beside each SKU. Blank rows are ignored.</span></div>
