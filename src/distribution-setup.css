@@ -15,3 +15,9 @@
 .distribution-dialog>footer button{border:0;border-radius:9px;padding:11px 16px;background:#0f766e;color:#fff;font-weight:800}
 .distribution-dialog>footer .secondary-action{background:#e2e8f0;color:#334155}
 @media(max-width:620px){.distribution-dialog{padding:15px}.distribution-form-grid{grid-template-columns:1fr}.distribution-dialog-backdrop{padding:8px}}
+
+.distribution-action-group{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.distribution-setup-page .supply-chain-register-head .distribution-config-button{background:#334155}
+.distribution-form-grid label>span{display:flex;align-items:center;gap:6px}
+.distribution-form-grid label small{line-height:1.45}
+@media(max-width:620px){.distribution-action-group{width:100%}.distribution-action-group button{flex:1;justify-content:center}}
