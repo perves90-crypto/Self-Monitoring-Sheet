@@ -1556,3 +1556,19 @@ table td, table th { -webkit-user-select: text; user-select: text; }
 .profile-crop-stage img{pointer-events:none;-webkit-user-drag:none}
 .profile-crop-drag-hint{position:absolute;left:50%;bottom:10%;transform:translateX(-50%);padding:4px 8px;border-radius:20px;background:#10243dcc;color:#fff;font-size:8px;font-weight:800;white-space:nowrap;pointer-events:none;text-shadow:0 1px 2px #0008}
 @media(hover:hover){.profile-crop-stage:hover .profile-crop-drag-hint{opacity:.72}}
+
+
+/* Main menu category filter */
+.menu-category-filter{position:relative;margin:8px 2px 9px;z-index:5}
+.menu-category-filter-trigger{display:flex;align-items:center;gap:8px;width:100%;min-height:37px;padding:7px 10px;border:1px solid #40516a;border-radius:8px;background:linear-gradient(110deg,#17283d,#111a28);color:#dce9f7;text-align:left;font-size:9px;font-weight:850;cursor:pointer;box-shadow:0 2px 7px #0004,inset 0 1px #ffffff12}
+.menu-category-filter-trigger>span{color:#9fb3ca;letter-spacing:.55px}
+.menu-category-filter-trigger strong{flex:1;min-width:0;color:#fff;font-size:10px;text-align:right}
+.menu-category-filter-trigger svg{flex:none;color:#73b7ff}
+.menu-category-filter-trigger .filter-chevron{transition:transform .18s ease}
+.menu-category-filter-trigger .filter-chevron.open{transform:rotate(180deg)}
+.menu-category-options{position:absolute;top:calc(100% + 5px);left:0;right:0;display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:7px;border:1px solid #3b4b60;border-radius:9px;background:#0c121c;box-shadow:0 10px 24px #0009;z-index:20}
+.menu-category-option{display:flex;align-items:center;justify-content:space-between;gap:5px;min-height:31px;padding:6px 8px;border:1px solid #2b394b;border-radius:6px;background:#151f2d;color:#c8d6e6;text-align:left;font-size:9px;font-weight:750;cursor:pointer}
+.menu-category-option:hover,.menu-category-option.active{border-color:#2686e8;background:linear-gradient(120deg,#164c7b,#17375a);color:#fff}
+.menu-category-option span{color:#71e0a2;font-weight:900}
+.menu-category-notice{margin:0 3px 8px;padding:7px 8px;border-left:3px solid #e5a23c;border-radius:4px;background:#2b2418;color:#f1d7a8;font-size:8px;line-height:1.45}
+@media(max-width:600px){.menu-category-filter-trigger{min-height:39px}.menu-category-option{min-height:34px;font-size:9px}}
