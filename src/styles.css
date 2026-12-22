@@ -1679,3 +1679,75 @@ table td, table th { -webkit-user-select: text; user-select: text; }
 .company-setup-dialog footer small{max-width:390px;color:#718096;font-size:9px;line-height:1.5}
 .company-setup-dialog footer button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:9px 13px;border:0;border-radius:8px;background:#0f766e;color:#fff;font-size:10px;font-weight:850;white-space:nowrap;cursor:pointer}
 @media(max-width:560px){.company-setup-grid{grid-template-columns:1fr}.company-setup-wide{grid-column:auto}.company-setup-dialog>header,.company-setup-dialog form{padding:14px}.company-setup-dialog footer{align-items:stretch;flex-direction:column}.company-setup-dialog footer button{width:100%}}
+
+
+/* Unified menu typography, white text, and reliable touch scrolling */
+.main-dropdown,
+.main-dropdown .menu-parent,
+.main-dropdown .menu-parent-label,
+.main-dropdown .menu-parent-icon,
+.main-dropdown .menu-parent-chevron,
+.main-dropdown .menu-subitem,
+.main-dropdown .menu-subitem > span,
+.main-dropdown .menu-subitem-arrow,
+.main-dropdown .dropdown-heading,
+.main-dropdown .dropdown-heading small,
+.main-dropdown .menu-category-filter-trigger,
+.main-dropdown .menu-category-filter-trigger > span,
+.main-dropdown .menu-category-filter-trigger strong,
+.main-dropdown .menu-category-option,
+.main-dropdown .menu-category-option span,
+.main-dropdown .menu-utility-actions button {
+  color: #fff !important;
+}
+.main-dropdown .menu-parent { font-size: 10px !important; }
+.main-dropdown .menu-parent-label { font-size: 10px !important; }
+.main-dropdown .menu-subitem { font-size: 8px !important; }
+.main-dropdown .menu-subitem > span:nth-child(2) { font-size: 8px !important; }
+.main-dropdown .menu-subitem .menu-subitem-arrow { font-size: 12px !important; }
+.main-dropdown .menu-subitem .menu-subitem-child,
+.main-dropdown .menu-subitem [data-menu-level="3"] { font-size: 6px !important; }
+.main-dropdown .menu-parent-icon svg,
+.main-dropdown .menu-parent-chevron,
+.main-dropdown .menu-category-filter-trigger svg { color: #fff !important; }
+.main-dropdown .menu-subitem-dot {
+  background: #fff !important;
+  box-shadow: 0 0 5px #ffffff70 !important;
+}
+.main-dropdown .menu-sections-list {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  max-height: calc(100dvh - 190px) !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch !important;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y;
+  scrollbar-width: auto;
+}
+.main-dropdown .menu-subitems,
+.main-dropdown .menu-category-options,
+.main-dropdown .menu-utility-actions {
+  min-height: 0;
+  max-height: min(46dvh, 420px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y;
+  scrollbar-width: auto;
+}
+.main-dropdown .menu-subitems { display: block; }
+.main-dropdown .menu-subitem { width: 100%; }
+@media (max-width: 600px) {
+  .main-dropdown {
+    max-height: calc(100dvh - 16px) !important;
+    max-height: calc(100vh - 16px) !important;
+    overflow: hidden !important;
+  }
+  .main-dropdown .menu-sections-list {
+    max-height: calc(100dvh - 160px) !important;
+    max-height: calc(100vh - 160px) !important;
+  }
+  .main-dropdown .menu-subitems { max-height: 45vh; }
+}
