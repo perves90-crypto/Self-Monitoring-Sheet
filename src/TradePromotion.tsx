@@ -74,7 +74,7 @@ export default function TradePromotion({role,accountName}:{role:string;accountNa
    const so=soId.trim(),db=dbCode.trim().toUpperCase();
    if(!challanNumber.trim()){setMessage('Enter the Challan Number before submitting.');return}
    if(!db||!entryContext||(entryContext.role==='so'&&!so)){setMessage('Your assigned Sales Officer / Distributor Point is not available. Contact Admin.');return}
-   const lines=skus.filter(s=>Number(qty[s.code])>0);
+   const lines=skus.filter(s=>Number.isFinite(Number(qty[s.code]))&&Number(qty[s.code])>0);
    if(!lines.length){setMessage('Enter at least one Carton/Bag quantity.');return}
    if(!supabase){setMessage('Central database connection is required. Local-only challan submission is disabled.');return}
    const records:Lifting[]=lines.map(s=>{
