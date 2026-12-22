@@ -51,6 +51,7 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
   const [entryReason, setEntryReason] = useState('');
   const [editReason, setEditReason] = useState('');
   const [editingReportId, setEditingReportId] = useState('');
+  const [editOriginTab, setEditOriginTab] = useState<'Entry' | 'History' | 'Approval Inbox'>('History');
   const [tab, setTab] = useState<'Entry' | 'History' | 'Approval Inbox'>('Entry');
   const [actionReason, setActionReason] = useState('');
   const [actionReport, setActionReport] = useState('');
@@ -146,6 +147,7 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
   };
 
   const startEdit = (report: Report) => {
+    setEditOriginTab(tab);
     setEditingReportId(report.id); setDate(report.report_date); setSoUnitId(report.so_unit_id);
     const next: Record<string, Quantity> = {};
     report.sales_entry_lines.forEach(line => {
@@ -154,10 +156,10 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
       const orderQty = number(line.order_qty), imsQty = number(line.ims_qty);
       next[line.sku_id] = { orderCartons: Math.floor(orderQty), orderPieces: Math.round((orderQty % 1) * ppc), imsCartons: Math.floor(imsQty), imsPieces: Math.round((imsQty % 1) * ppc) };
     });
-    setQuantities(next); setEditReason(''); setTab('Entry'); setNotice('Correction mode: this opens the existing report for editing. Saving will update the same report, not create a New Entry.');
+    setQuantities(next); setEditReason(''); setTab('Entry'); setNotice('');
   };
 
-  const cancelEdit = () => { setEditingReportId(''); setQuantities({}); setEditReason(''); setEntryReason(''); setDate(getReportingDate()); setTab('History'); };
+  const cancelEdit = () => { const returnTab = editOriginTab === 'Approval Inbox' ? 'Approval Inbox' : 'History'; setEditingReportId(''); setQuantities({}); setEditReason(''); setEntryReason(''); setDate(getReportingDate()); setTab(returnTab); setEditOriginTab('History'); };
 
   const submit = async () => {
     if (!supabase || !soUnitId) { setError('Select the Sales Officer.'); return; }
@@ -264,11 +266,11 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
   if (error && !actorName) return <section className="oe-history"><h3>Central Sales Entry unavailable</h3><p role="alert">{error}</p><button onClick={() => void load()}>Retry</button></section>;
 
   return <main className="secondary-page oe-page central-sales-entry">
-    <section className="oe-titlebar"><div><div className="oe-title"><ClipboardList size={16}/><h2>{editingReportId ? 'Edit Returned Sales Report' : 'Order & IMS Entry SKU Wise'}</h2></div><p>Central Supabase workflow · {actorName} {actorEmployeeCode ? '· ' + actorEmployeeCode : ''}</p></div>
+    <section className="oe-titlebar"><div><div className="oe-title"><ClipboardList size={16}/><h2>{editingReportId ? 'Edit Order & IMS for Approval' : 'Order & IMS Entry SKU Wise'}</h2></div><p>Central Supabase workflow · {actorName} {actorEmployeeCode ? '· ' + actorEmployeeCode : ''}</p></div>
       <div className="oe-tabs"><button className={tab === 'Entry' ? 'active' : ''} onClick={() => setTab('Entry')}>{editingReportId ? 'Edit Entry' : 'New Entry'}</button><button className={tab === 'History' ? 'active' : ''} onClick={() => setTab('History')}>Entry History ({history.length})</button><button className={tab === 'Approval Inbox' ? 'active' : ''} onClick={() => setTab('Approval Inbox')}>Approval Inbox ({pending.length})</button></div>
     </section>
     {error && <p className="oe-notice" role="alert">{error}</p>}
-    {editingReportId && <section className="oe-correction-banner"><strong>EDIT / ROLLBACK CORRECTION MODE</strong><span>Report date: {editingReport?.report_date || date} · Status: {editingReport ? statusLabel(editingReport.status) : 'Pending Correction'}</span><small>You are editing the returned report. Save Corrections updates this existing report; it will not create a new entry.</small></section>}
+    {editingReportId && editOriginTab !== 'Approval Inbox' && <section className="oe-correction-banner"><strong>EDIT / ROLLBACK CORRECTION MODE</strong><span>Report date: {editingReport?.report_date || date} · Status: {editingReport ? statusLabel(editingReport.status) : 'Pending Correction'}</span><small>You are editing the returned report. Save Corrections updates this existing report; it will not create a new entry.</small></section>}
     {notice && <p className="oe-notice" role="status">{notice}</p>}
     <ExportScopeFilters rows={scopedReports as any[]} optionRows={teamDirectory} value={scope} onChange={setScope} />
     {tab === 'Entry' ? <>
