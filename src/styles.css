@@ -1491,3 +1491,27 @@ table td, table th { -webkit-user-select: text; user-select: text; }
 @media(max-width:350px){
   .team-page>.team-head .team-action-card{font-size:9px;gap:5px;padding-inline:4px}
 }
+
+/* Compact black main navigation panel */
+.main-dropdown{
+  width: min(300px, calc(100vw - 44px));
+  background: #080b10;
+  --panel: #10151d;
+  --border: #303a48;
+  --text: #edf3fa;
+  color: #edf3fa;
+  border-color: #303a48;
+}
+.dropdown-heading{color:#aab6c5}
+.dropdown-heading small{color:#8794a4}
+.menu-sections-list{padding-left:1px;padding-right:1px}
+.menu-section{background:color-mix(in srgb,var(--menu-color) 10%,#10151d);box-shadow:0 2px 8px #0005}
+.menu-parent{background:linear-gradient(105deg,color-mix(in srgb,var(--menu-color) 22%,#10151d),color-mix(in srgb,var(--menu-color) 8%,#10151d))}
+.menu-subitems{background:color-mix(in srgb,var(--menu-color) 8%,#10151d)}
+.menu-subitem{background:color-mix(in srgb,var(--submenu-color) 13%,#10151d)}
+.menu-utility-actions{border-top-color:#303a48}
+.menu-utility-actions button{background:#151c26;border-color:#3b4655;color:#edf3fa}
+.menu-utility-actions button.logout-item{background:#2a171b;border-color:#8b4249;color:#ffb7bd}
+@media(max-width:600px){
+  .main-dropdown{width:min(300px,calc(100vw - 44px));right:0}
+}
