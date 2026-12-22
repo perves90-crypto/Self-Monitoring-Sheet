@@ -30,6 +30,11 @@ const themes = [
 
 export default function Settings({ fontSize, onFontSizeChange, theme, onThemeChange, customColor, onCustomColorChange, canManageTeam = false, activeSection = 'My Profile', onSectionChange, onNavigateTeam }: SettingsProps) {
   const [photo, setPhoto] = useState<string>(() => localStorage.getItem('sms-profile-photo') || '');
+  const [cropSource, setCropSource] = useState('');
+  const [cropZoom, setCropZoom] = useState(1);
+  const [cropX, setCropX] = useState(50);
+  const [cropY, setCropY] = useState(50);
+  const [cropError, setCropError] = useState('');
   const [profileName, setProfileName] = useState(() => localStorage.getItem('sms-profile-name') || '');
   const [designation, setDesignation] = useState(() => localStorage.getItem('sms-profile-designation') || '');
   const [contact, setContact] = useState(() => localStorage.getItem('sms-profile-contact') || '');
@@ -45,19 +50,45 @@ export default function Settings({ fontSize, onFontSizeChange, theme, onThemeCha
   const [commonPasswordMessage, setCommonPasswordMessage] = useState('');
 
   const handlePhoto = (file?: File) => {
-    if (!file) return;
-    if (!file.type.startsWith('image/')) return;
-    if (file.size > 3 * 1024 * 1024) {
-      window.alert('Please select an image smaller than 3 MB.');
-      return;
-    }
+    if (!file || !file.type.startsWith('image/')) return;
+    if (file.size > 3 * 1024 * 1024) { window.alert('Please select an image smaller than 3 MB.'); return; }
     const reader = new FileReader();
     reader.onload = () => {
-      const value = String(reader.result || '');
-      setPhoto(value);
-      try { localStorage.setItem('sms-profile-photo', value); } catch { window.alert('This image is too large to save on this device. Please choose a smaller image.'); }
+      setCropSource(String(reader.result || ''));
+      setCropZoom(1);
+      setCropX(50);
+      setCropY(50);
+      setCropError('');
     };
     reader.readAsDataURL(file);
+  };
+
+  const saveCroppedPhoto = () => {
+    if (!cropSource) return;
+    const image = new Image();
+    image.onload = () => {
+      const size = 640;
+      const scale = Math.max(size / image.naturalWidth, size / image.naturalHeight) * cropZoom;
+      const width = image.naturalWidth * scale;
+      const height = image.naturalHeight * scale;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const context = canvas.getContext('2d');
+      if (!context) { setCropError('Unable to crop this image.'); return; }
+      context.drawImage(image, (size - width) * cropX / 100, (size - height) * cropY / 100, width, height);
+      const value = canvas.toDataURL('image/jpeg', 0.9);
+      try {
+        localStorage.setItem('sms-profile-photo', value);
+        setPhoto(value);
+        setCropSource('');
+        setCropError('');
+      } catch {
+        setCropError('This image is too large to save on this device.');
+      }
+    };
+    image.onerror = () => setCropError('Unable to read this image.');
+    image.src = cropSource;
   };
 
   const saveProfile = () => {
