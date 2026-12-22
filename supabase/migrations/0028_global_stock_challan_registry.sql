@@ -231,7 +231,7 @@ declare
 begin
   if auth.uid() is null then raise exception 'Authentication required'; end if;
 
-  select a.role, u.*
+  select a.role, u
     into actor_role, assigned_unit
   from public.user_scope_assignments a
   join public.org_units u on u.id = a.org_unit_id
@@ -351,7 +351,140 @@ begin
     where jsonb_typeof(x.value) is distinct from 'object'
        or nullif(btrim(coalesce(x.value->>'sku_code','')),'') is null
        or coalesce((x.value->>'quantity') ~ '^[0-9]+([.][0-9]+)?$',false) = false
-       or coalesce((x.value->>'quantity')::numeric,0) <= 0
+       or case when coalesce((x.value->>'quantity') ~ '^[0-9]+([.][0-9]+)?
+  ) then
+    raise exception 'Each SKU line requires a valid SKU Code and quantity greater than zero';
+  end if;
+
+  if exists (
+    select 1 from jsonb_array_elements(p_items) x(value)
+    group by upper(btrim(x.value->>'sku_code'))
+    having count(*) > 1
+  ) then
+    raise exception 'A challan cannot contain the same SKU more than once';
+  end if;
+
+  if exists (
+    select 1 from jsonb_array_elements(p_items) x(value)
+    left join public.sku_items s on s.sku_code = upper(btrim(x.value->>'sku_code')) and s.is_active
+    where s.sku_code is null
+  ) then
+    raise exception 'One or more SKU Codes are not active in the central SKU Master';
+  end if;
+
+  insert into public.sku_stock_challans(
+    challan_number, challan_number_normalized, db_code, sales_officer_id,
+    submitted_by, submitted_by_name, submitter_role, note
+  )
+  values (
+    btrim(p_challan_number), normalized_number, db_unit.code, so_code,
+    actor, actor_name, actor_role, nullif(btrim(coalesce(p_note,'')),'')
+  )
+  on conflict (challan_number_normalized) do nothing
+  returning id into challan_id;
+
+  if challan_id is null then
+    select c.challan_number, c.submitted_at, c.submitted_by_name, c.submitter_role
+      into duplicate_row
+    from public.sku_stock_challans c
+    where c.challan_number_normalized = normalized_number
+    limit 1;
+    return jsonb_build_object(
+      'status','duplicate',
+      'challan_number',duplicate_row.challan_number,
+      'submitted_at',duplicate_row.submitted_at,
+      'submitted_by_name',duplicate_row.submitted_by_name,
+      'submitter_role',duplicate_row.submitter_role
+    );
+  end if;
+
+  for item in select value from jsonb_array_elements(p_items)
+  loop
+    sku_code_value := upper(btrim(item->>'sku_code'));
+    quantity_value := (item->>'quantity')::numeric;
+
+    insert into public.sku_stock_challan_items(challan_id, sku_code, quantity)
+    values (challan_id, sku_code_value, quantity_value);
+
+    select payload into current_snapshot
+    from public.sku_stock_documents
+    where document_type='db_stock'
+      and document_key=upper(btrim(db_unit.code))
+      and scope_db_code=upper(btrim(db_unit.code))
+    for update;
+
+    if current_snapshot is null then current_snapshot := '[]'::jsonb; end if;
+    if jsonb_typeof(current_snapshot) is distinct from 'array' then
+      raise exception 'Central DB stock snapshot is invalid; no challan was committed';
+    end if;
+
+    select exists (
+      select 1 from jsonb_array_elements(current_snapshot) row_data
+      where upper(btrim(coalesce(row_data->>'skuCode',''))) = sku_code_value
+    ) into existing_found;
+
+    if existing_found then
+      select coalesce(jsonb_agg(
+        case when upper(btrim(coalesce(row_data->>'skuCode',''))) = sku_code_value then
+          row_data || jsonb_build_object(
+            'quantity', coalesce(nullif(row_data->>'quantity','')::numeric,0) + quantity_value,
+            'liftingQty', coalesce(nullif(row_data->>'liftingQty','')::numeric,0) + quantity_value,
+            'updatedAt', now()::text,
+            'source', source_value
+          )
+        else row_data end
+      ), '[]'::jsonb)
+      into next_snapshot
+      from jsonb_array_elements(current_snapshot) row_data;
+    else
+      next_snapshot := current_snapshot || jsonb_build_array(jsonb_build_object(
+        'dbCode', upper(btrim(db_unit.code)),
+        'skuCode', sku_code_value,
+        'openingQty', 0,
+        'liftingQty', quantity_value,
+        'transferInQty', 0,
+        'transferOutQty', 0,
+        'salesOutQty', 0,
+        'quantity', quantity_value,
+        'updatedAt', now()::text,
+        'source', source_value
+      ));
+    end if;
+
+    insert into public.sku_stock_documents(
+      document_type, document_key, scope_db_code, payload, updated_by, updated_at
+    )
+    values ('db_stock', upper(btrim(db_unit.code)), upper(btrim(db_unit.code)), next_snapshot, actor, now())
+    on conflict (document_type, document_key, scope_db_code)
+    do update set payload=excluded.payload, updated_by=excluded.updated_by, updated_at=excluded.updated_at;
+
+    current_snapshot := next_snapshot;
+  end loop;
+
+  return jsonb_build_object(
+    'status','submitted',
+    'challan_id',challan_id,
+    'challan_number',btrim(p_challan_number),
+    'submitted_at',now(),
+    'submitted_by_name',actor_name,
+    'submitter_role',actor_role,
+    'db_code',db_unit.code
+  );
+end;
+$$;
+
+revoke all on function public.sku_stock_check_challan(text) from public, anon;
+revoke all on function public.sku_stock_get_entry_context() from public, anon;
+revoke all on function public.sku_stock_submit_challan(text,text,jsonb,text) from public, anon;
+grant execute on function public.sku_stock_check_challan(text) to authenticated;
+grant execute on function public.sku_stock_get_entry_context() to authenticated;
+grant execute on function public.sku_stock_submit_challan(text,text,jsonb,text) to authenticated;
+
+comment on table public.sku_stock_challans is
+  'Global unique challan registry for Distributor and Sales Officer stock receipts. A challan and its stock update commit atomically.';
+comment on function public.sku_stock_submit_challan(text,text,jsonb,text) is
+  'Atomically registers a globally unique challan, records its SKU lines and updates the assigned DB Point stock snapshot. Concurrent duplicate submissions are rejected by a database unique index.';
+,false) then (x.value->>'quantity')::numeric <= 0 else true end
   ) then
     raise exception 'Each SKU line requires a valid SKU Code and quantity greater than zero';
   end if;
