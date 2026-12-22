@@ -525,7 +525,7 @@ export default function App() {
       setDashboardDataLoading(true);
       setDashboardDataError('');
       try {
-        const [reportsResult, unitsResult, skusResult, directoryResult] = await Promise.all([
+        const [reportsResult, unitsResult, skusResult, directoryResult, targetResult] = await Promise.all([
           client.from('sales_entry_reports').select('id,so_unit_id,report_date,status,approved_at,entered_at,sales_entry_lines(sku_id,order_qty,order_value,ims_qty,ims_value)').eq('status','approved').order('report_date',{ascending:true}),
           client.from('org_units').select('id,code,name').eq('unit_type','so').eq('is_active',true),
           client.from('sku_items').select('id,sku_code'),
