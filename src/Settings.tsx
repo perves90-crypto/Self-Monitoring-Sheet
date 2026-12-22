@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { supabase } from './lib/supabase';
 import { RotateCcw, Type, Palette, Sun, Moon, Monitor, Check, Pipette, Sparkles, UserRound, Camera, ShieldCheck, LockKeyhole, Eye, EyeOff, Save, Trash2 } from 'lucide-react';
 
@@ -29,16 +29,35 @@ const themes = [
 ];
 
 export default function Settings({ fontSize, onFontSizeChange, theme, onThemeChange, customColor, onCustomColorChange, canManageTeam = false, activeSection = 'My Profile', onSectionChange, onNavigateTeam }: SettingsProps) {
-  const [photo, setPhoto] = useState<string>(() => localStorage.getItem('sms-profile-photo') || '');
+  const [profileStoragePrefix, setProfileStoragePrefix] = useState('');
+  const [photo, setPhoto] = useState<string>('');
+
   const [cropSource, setCropSource] = useState('');
   const [cropZoom, setCropZoom] = useState(1);
   const [cropX, setCropX] = useState(50);
   const [cropY, setCropY] = useState(50);
   const [cropError, setCropError] = useState('');
   const cropDragRef = useRef<{ x: number; y: number } | null>(null);
-  const [profileName, setProfileName] = useState(() => localStorage.getItem('sms-profile-name') || '');
-  const [designation, setDesignation] = useState(() => localStorage.getItem('sms-profile-designation') || '');
-  const [contact, setContact] = useState(() => localStorage.getItem('sms-profile-contact') || '');
+  const [profileName, setProfileName] = useState('');
+  const [designation, setDesignation] = useState('');
+  const [contact, setContact] = useState('');
+  useEffect(() => {
+    let active = true;
+    const loadAccountProfile = async () => {
+      if (!supabase) return;
+      const { data, error } = await supabase.auth.getUser();
+      if (!active || error || !data.user?.id) return;
+      const prefix = 'sms-profile:' + data.user.id + ':';
+      setProfileStoragePrefix(prefix);
+      setPhoto(localStorage.getItem(prefix + 'photo') || '');
+      setProfileName(localStorage.getItem(prefix + 'name') || '');
+      setDesignation(localStorage.getItem(prefix + 'designation') || '');
+      setContact(localStorage.getItem(prefix + 'contact') || '');
+    };
+    void loadAccountProfile();
+    return () => { active = false; };
+  }, []);
+
   const [showPassword, setShowPassword] = useState(false);
   const [profileSaved, setProfileSaved] = useState(false);
   const [ownPassword, setOwnPassword] = useState('');
@@ -80,7 +99,8 @@ export default function Settings({ fontSize, onFontSizeChange, theme, onThemeCha
       context.drawImage(image, (size - width) * cropX / 100, (size - height) * cropY / 100, width, height);
       const value = canvas.toDataURL('image/jpeg', 0.9);
       try {
-        localStorage.setItem('sms-profile-photo', value);
+        if (!profileStoragePrefix) { setCropError('Your account is not ready. Please reopen My Profile.'); return; }
+        localStorage.setItem(profileStoragePrefix + 'photo', value);
         setPhoto(value);
         setCropSource('');
         setCropError('');
@@ -93,9 +113,10 @@ export default function Settings({ fontSize, onFontSizeChange, theme, onThemeCha
   };
 
   const saveProfile = () => {
-    localStorage.setItem('sms-profile-name', profileName);
-    localStorage.setItem('sms-profile-designation', designation);
-    localStorage.setItem('sms-profile-contact', contact);
+    if (!profileStoragePrefix) { window.alert('Your account is not ready. Please reopen My Profile.'); return; }
+    localStorage.setItem(profileStoragePrefix + 'name', profileName);
+    localStorage.setItem(profileStoragePrefix + 'designation', designation);
+    localStorage.setItem(profileStoragePrefix + 'contact', contact);
     setProfileSaved(true);
     window.setTimeout(() => setProfileSaved(false), 1800);
   };
@@ -120,7 +141,7 @@ export default function Settings({ fontSize, onFontSizeChange, theme, onThemeCha
             <div className="profile-photo-buttons">
               <label className="profile-upload-button"><Camera size={13}/> Upload Photo<input type="file" accept="image/*" onChange={event => { handlePhoto(event.target.files?.[0]); event.currentTarget.value = ''; }}/></label>
               {photo && <button type="button" className="profile-edit-button" onClick={() => { setCropSource(photo); setCropZoom(1); setCropX(50); setCropY(50); setCropError(''); }}><Pipette size={12}/> Edit Photo</button>}
-              {photo && <button type="button" className="profile-remove-button" onClick={() => { setPhoto(''); localStorage.removeItem('sms-profile-photo'); setCropSource(''); }}><Trash2 size={12}/> Remove</button>}
+              {photo && <button type="button" className="profile-remove-button" onClick={() => { setPhoto(''); if (profileStoragePrefix) localStorage.removeItem(profileStoragePrefix + 'photo'); setCropSource(''); }}><Trash2 size={12}/> Remove</button>}
             </div>
           </div>
         </div>
