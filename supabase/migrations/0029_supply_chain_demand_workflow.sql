@@ -358,6 +358,16 @@ begin
   if not public.supply_chain_has_role(p_next_assignee_user_id,next_role) then
     raise exception 'Selected recipient does not have the required next-stage role';
   end if;
+  if next_role<>'depot' and not exists (
+    select 1 from public.supply_chain_role_assignments a
+    where a.user_id=p_next_assignee_user_id and a.role_key=next_role and a.is_active and a.is_primary
+      and (a.org_unit_id is null or (
+        (select l.org_unit_id from public.supply_chain_locations l where l.id=d.distributor_location_id) is not null
+        and public.org_unit_is_descendant(
+          (select l.org_unit_id from public.supply_chain_locations l where l.id=d.distributor_location_id),a.org_unit_id
+        )
+      ))
+  ) then raise exception 'Selected next-stage user is outside this Distributor scope'; end if;
   if next_role='depot' and d.depot_location_id is null then raise exception 'Demand must have an assigned Depot before final approval'; end if;
   if next_role='depot' and not exists (
     select 1 from public.supply_chain_role_assignments a
@@ -399,12 +409,16 @@ begin
   if recipient_rank<1 or recipient_rank>=d.current_stage_rank then
     raise exception 'Rollback recipient must be an earlier approval role, not below ASM and never Distributor/DB';
   end if;
-  if recipient_rank=1 and not exists (
+  if not exists (
     select 1 from public.supply_chain_role_assignments a
-    where a.user_id=p_recipient_user_id and a.role_key='asm' and a.is_active
-      and (a.org_unit_id is null or public.org_unit_is_descendant(
-        (select l.org_unit_id from public.supply_chain_locations l where l.id=d.distributor_location_id),a.org_unit_id))
-  ) then raise exception 'Selected ASM is outside this Distributor scope'; end if;
+    where a.user_id=p_recipient_user_id and a.role_key=recipient_role and a.is_active and a.is_primary
+      and (a.org_unit_id is null or (
+        (select l.org_unit_id from public.supply_chain_locations l where l.id=d.distributor_location_id) is not null
+        and public.org_unit_is_descendant(
+          (select l.org_unit_id from public.supply_chain_locations l where l.id=d.distributor_location_id),a.org_unit_id
+        )
+      ))
+  ) then raise exception 'Rollback recipient is outside this Distributor scope'; end if;
   update public.supply_chain_demands set assigned_role=recipient_role,assigned_user_id=p_recipient_user_id,
     workflow_status=case recipient_rank when 1 then 'pending_asm' when 2 then 'pending_rsm'
       when 3 then 'pending_admin' when 4 then 'pending_order_management'
