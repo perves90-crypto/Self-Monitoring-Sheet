@@ -439,7 +439,7 @@ $$;
 create or replace function public.supply_chain_list_demand_recipients(
   p_demand_id uuid,p_target_role text
 ) returns table(user_id uuid,display_name text,employee_code text,role_key text)
-language plpgsql stable security definer set search_path=public as $
+language plpgsql stable security definer set search_path=public as $$
 declare d public.supply_chain_demands%rowtype; actor_role text; allowed boolean;
 begin
   select * into d from public.supply_chain_demands where id=p_demand_id;
@@ -478,7 +478,7 @@ begin
     )
   order by p.display_name;
 end;
-$;
+$$;
 alter table public.supply_chain_locations enable row level security;
 alter table public.supply_chain_role_assignments enable row level security;
 alter table public.supply_chain_demands enable row level security;
