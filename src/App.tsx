@@ -376,6 +376,7 @@ export default function App() {
         ? [...new Set([...(panelAccess.sales_officer || ['Dashboard','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry']), 'Daily Sales Report', ...((panelAccess.sales_officer || ['Dashboard','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry']).includes('Self Monitoring Analysis') ? ['AI Business Intelligence'] : [])])]
         : [...new Set([...(panelAccess[roleKey] || ['Dashboard']), ...((panelAccess[roleKey] || []).includes('Self Monitoring Analysis') ? ['AI Business Intelligence'] : [])])];
   const canManageTeam = roleKey === 'admin' || roleKey === 'development_admin_preview';
+  useEffect(() => { if (roleKey === 'distributor' && page !== 'Lifting Entry') setPage('Lifting Entry'); }, [roleKey, page]);
   const canManageCalendar = roleKey === 'admin' || roleKey === 'development_admin_preview' || Boolean(permissionMatrix[roleKey]?.['Work Calendar']?.edit);
   const persistRolePermission = async (role:string, panels:string[], actions:PermissionMatrix) => {
     if (!supabase) {
