@@ -118,7 +118,8 @@ export default function Settings({ fontSize, onFontSizeChange, theme, onThemeCha
             <span>JPG, PNG or WEBP · Maximum 3 MB</span>
             <div className="profile-photo-buttons">
               <label className="profile-upload-button"><Camera size={13}/> Upload Photo<input type="file" accept="image/*" onChange={event => { handlePhoto(event.target.files?.[0]); event.currentTarget.value = ''; }}/></label>
-              {photo && <button type="button" className="profile-remove-button" onClick={() => { setPhoto(''); localStorage.removeItem('sms-profile-photo'); }}><Trash2 size={12}/> Remove</button>}
+              {photo && <button type="button" className="profile-edit-button" onClick={() => { setCropSource(photo); setCropZoom(1); setCropX(50); setCropY(50); setCropError(''); }}><Pipette size={12}/> Edit Photo</button>}
+              {photo && <button type="button" className="profile-remove-button" onClick={() => { setPhoto(''); localStorage.removeItem('sms-profile-photo'); setCropSource(''); }}><Trash2 size={12}/> Remove</button>}
             </div>
           </div>
         </div>
@@ -127,7 +128,11 @@ export default function Settings({ fontSize, onFontSizeChange, theme, onThemeCha
           <div className="profile-crop-stage"><img src={cropSource} alt="Crop preview" style={{objectFit:'cover',transform:'scale(' + cropZoom + ')',objectPosition:cropX + '% ' + cropY + '%'}}/><span className="profile-crop-guide"/></div>
           <div className="profile-crop-controls">
             <label>Zoom <strong>{Math.round(cropZoom * 100)}%</strong><input aria-label="Photo zoom" type="range" min="1" max="3" step="0.01" value={cropZoom} onChange={event=>setCropZoom(Number(event.target.value))}/></label>
-            <label>Horizontal position <strong>{cropX}%</strong><input aria-label="Horizontal crop position" type="range" min="0" max="100" value={cropX} onChange={event=>setCropX(Number(event.target.value))}/></label>
+            <label>Horizontal position <strong>{cropX}%</strong><div className="profile-crop-horizontal">
+              <button type="button" aria-label="Move photo left" onClick={()=>setCropX(value=>Math.max(0,value-5))}>← Move Left</button>
+              <input aria-label="Horizontal crop position" type="range" min="0" max="100" value={cropX} onChange={event=>setCropX(Number(event.target.value))}/>
+              <button type="button" aria-label="Move photo right" onClick={()=>setCropX(value=>Math.min(100,value+5))}>Move Right →</button>
+            </div></label>
             <label>Vertical position <strong>{cropY}%</strong><input aria-label="Vertical crop position" type="range" min="0" max="100" value={cropY} onChange={event=>setCropY(Number(event.target.value))}/></label>
           </div>
           {cropError && <p className="profile-crop-error" role="alert">{cropError}</p>}
