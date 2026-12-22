@@ -51,6 +51,8 @@ using (exists (
   where a.user_id=auth.uid() and a.is_active
     and a.role in ('system_admin','admin_department','admin')
 ));
+revoke all on public.supply_chain_distributors from anon,authenticated;
+grant select on public.supply_chain_distributors to authenticated;
 
 create or replace function public.admin_create_distributor_setup(p_user_id uuid,p_actor_user_id uuid,p_data jsonb)
 returns uuid
@@ -143,4 +145,4 @@ end;
 $$;
 
 revoke all on function public.admin_create_distributor_setup(uuid,uuid,jsonb) from public,anon,authenticated;
-grant execute on function public.admin_create_distributor_setup(uuid,jsonb) to service_role;
+grant execute on function public.admin_create_distributor_setup(uuid,uuid,jsonb) to service_role;
