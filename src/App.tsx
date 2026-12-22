@@ -55,13 +55,14 @@ const menuSections: MenuSection[] = [
   {label:"Admin & System Control",icon:ShieldCheck,color:"#334155",children:[{label:"User Access Control",page:"Panel Access",color:"#7E0C5C"},{label:"Audit Logs",page:"Audit Trail",color:"#3F850F"},{label:"Data Rollback & Restore",page:"Settings",color:"#0B1B93"},{label:"System Configuration",page:"Settings",color:"#751E0B"},{label:"Data Management",page:"Settings",color:"#0E7C41"}]}
 ];
 
-type MenuCategory = 'Primary' | 'Secondary' | 'Distributor' | 'Distribution Admin' | 'Factory' | 'Production' | 'Audit Team';
-const menuCategories: MenuCategory[] = ['Primary','Secondary','Distributor','Distribution Admin','Factory','Production','Audit Team'];
+type MenuCategory = 'Primary' | 'Secondary' | 'Distributor' | 'Admin Department' | 'Human Resource Department' | 'Factory' | 'Production' | 'Audit Team';
+const menuCategories: MenuCategory[] = ['Primary','Secondary','Distributor','Admin Department','Human Resource Department','Factory','Production','Audit Team'];
 const categorySectionMap: Record<MenuCategory, string[]> = {
   Primary: [],
   Secondary: menuSections.map(section => section.label),
   Distributor: [],
-  'Distribution Admin': [],
+  'Admin Department': [],
+  'Human Resource Department': [],
   Factory: [],
   Production: [],
   'Audit Team': []
