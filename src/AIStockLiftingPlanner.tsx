@@ -190,11 +190,11 @@ export default function AIStockLiftingPlanner() {
       <div className="ai-stock-table-wrap"><table><thead><tr><th>SO / SALES POINT</th><th>DB POINT</th><th>LAST ORDER</th><th>NO ORDER DAYS</th><th>LAST IMS</th><th>NO IMS DAYS</th><th>STATUS</th></tr></thead><tbody>
         {visiblePoints.map(row => {
           const alert = row.orderDays === null || row.imsDays === null || row.orderDays >= activityDays || row.imsDays >= activityDays;
-          const status = row.orderDays === null && row.imsDays === null ? 'NO HISTORY' : alert ? 'ACTION REQUIRED' : 'ACTIVE';
-          return <tr key={row.so.id}><td><strong>{row.so.name || row.so.code}</strong><small>{row.so.code}</small></td><td>{row.dbName}</td><td>{row.lastOrder || 'No record'}</td><td>{row.orderDays === null ? '—' : row.orderDays}</td><td>{row.lastIms || 'No record'}</td><td>{row.imsDays === null ? '—' : row.imsDays}</td><td><b className={'ai-stock-status ' + (status === 'ACTIVE' ? 'good' : status === 'NO HISTORY' ? 'neutral' : 'risk')}>{status}</b></td></tr>;
+          const status = row.orderDays === null && row.imsDays === null ? 'NO RECENT HISTORY' : alert ? 'ACTION REQUIRED' : 'ACTIVE';
+          return <tr key={row.so.id}><td><strong>{row.so.name || row.so.code}</strong><small>{row.so.code}</small></td><td>{row.dbName}</td><td>{row.lastOrder || 'No record'}</td><td>{row.orderDays === null ? '—' : row.orderDays}</td><td>{row.lastIms || 'No record'}</td><td>{row.imsDays === null ? '—' : row.imsDays}</td><td><b className={'ai-stock-status ' + (status === 'ACTIVE' ? 'good' : status === 'NO RECENT HISTORY' ? 'neutral' : 'risk')}>{status}</b></td></tr>;
         })}
       </tbody></table>{loading && <p className="ai-stock-empty">Loading central activity data…</p>}{!loading && !visiblePoints.length && <p className="ai-stock-empty">No sales points match the selected alert threshold.</p>}</div>
-      <p className="ai-stock-note">Activity is calculated per active SO from approved Order and IMS lines. No approved history is shown separately and is not mislabelled as a recent sales stoppage.</p>
+      <p className="ai-stock-note">Activity is calculated per active SO from approved Order and IMS lines. No approved activity in the last 180 days is shown separately and is not mislabelled as a recent sales stoppage.</p>
     </section>
     <section className="ai-stock-panel">
       <header><div><PackageIcon/><h3>AI DISTRIBUTOR DEMAND & LIFTING PLAN</h3></div><span>PROVISIONAL ANALYSIS</span></header>
