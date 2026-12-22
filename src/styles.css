@@ -1360,3 +1360,28 @@ table td, table th { -webkit-user-select: text; user-select: text; }
 @media(prefers-reduced-motion:reduce){
   .team-page>.team-stats article{transition:none}
 }
+
+/* Team Management action controls — compact colorful 3D tiles below summary cards. */
+.team-page>.team-head{display:flex;flex-direction:column;align-items:stretch;gap:9px;margin:8px 0 10px;padding:10px 11px;border:1px solid #d6e1ed;border-radius:10px;background:linear-gradient(145deg,#f8fbff,#edf4fb);box-shadow:0 3px 0 #cbd8e6,0 7px 14px rgba(33,65,99,.09),inset 0 1px 0 #fff}
+.team-page>.team-head .team-head-copy h2{margin:0;color:#173b60;font-size:13px;font-weight:900;letter-spacing:.15px}
+.team-page>.team-head .team-head-copy p{margin:3px 0 0;color:#64788d;font-size:8px;font-weight:600}
+.team-page>.team-head .team-action-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;width:100%}
+.team-page>.team-head .team-action-card{min-width:0;min-height:34px;display:flex;align-items:center;justify-content:center;gap:5px;padding:6px 7px;border:1px solid rgba(255,255,255,.62);border-radius:8px;color:#fff;font-size:8px;font-weight:900;line-height:1.15;text-align:center;white-space:normal;cursor:pointer;box-shadow:0 3px 0 rgba(0,0,0,.22),0 5px 10px rgba(23,48,77,.15),inset 0 1px 0 rgba(255,255,255,.48);text-shadow:0 1px 2px rgba(0,0,0,.2);transition:transform .16s ease,filter .16s ease,box-shadow .16s ease}
+.team-page>.team-head .team-action-card svg{flex:none;filter:drop-shadow(0 1px 1px #0004)}
+.team-page>.team-head .team-action-card:hover:not(:disabled){transform:translateY(-2px);filter:brightness(1.08);box-shadow:0 5px 0 rgba(0,0,0,.2),0 8px 13px rgba(23,48,77,.18),inset 0 1px 0 #ffffff80}
+.team-page>.team-head .team-action-card:active:not(:disabled){transform:translateY(1px);box-shadow:0 1px 0 rgba(0,0,0,.2),inset 0 1px 2px #0002}
+.team-page>.team-head .team-action-card:disabled{opacity:.58;cursor:not-allowed}
+.team-page>.team-head .import-action{background:linear-gradient(145deg,#2999ef,#1760b5 65%,#12427e)}
+.team-page>.team-head .preflight-action{background:linear-gradient(145deg,#18b7a0,#087d78 65%,#075b61)}
+.team-page>.team-head .bulk-action{background:linear-gradient(145deg,#9b75f0,#6844bd 65%,#472d89)}
+.team-page>.team-head .refresh-action{background:linear-gradient(145deg,#f4b84b,#d17b1b 65%,#a44c12)}
+.team-page>.team-head .add-action{background:linear-gradient(145deg,#25b96c,#12814c 65%,#075c37)}
+.team-page>.team-stats article{min-height:57px;padding:7px;border-radius:9px;box-shadow:0 3px 0 #0d3268,0 6px 11px rgba(18,57,103,.17),inset 0 1px 0 rgba(255,255,255,.4)}
+.team-page>.team-stats article:nth-child(2){box-shadow:0 3px 0 #064b36,0 6px 11px rgba(8,105,73,.17),inset 0 1px 0 rgba(255,255,255,.4)}
+.team-page>.team-stats article:nth-child(3){box-shadow:0 3px 0 #85233a,0 6px 11px rgba(164,44,66,.17),inset 0 1px 0 rgba(255,255,255,.4)}
+.team-page>.team-stats article:nth-child(4){box-shadow:0 3px 0 #422781,0 6px 11px rgba(87,55,157,.18),inset 0 1px 0 rgba(255,255,255,.4)}
+.team-page>.team-stats article:nth-child(5){box-shadow:0 3px 0 #98450d,0 6px 11px rgba(177,91,15,.18),inset 0 1px 0 rgba(255,255,255,.4)}
+.team-page>.team-stats article strong{font-size:calc(max(19px,8px)*var(--font-scale,1));font-weight:950;letter-spacing:.25px}
+.team-page>.team-stats article svg{width:16px;height:16px}
+@media(max-width:650px){.team-page>.team-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.team-page>.team-stats article{min-height:52px;padding:6px}.team-page>.team-head{padding:9px;gap:8px}.team-page>.team-head .team-action-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.team-page>.team-head .team-action-card{min-height:33px;padding:6px 5px;font-size:8px}}
+@media(prefers-reduced-motion:reduce){.team-page>.team-head .team-action-card{transition:none}}
