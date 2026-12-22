@@ -479,7 +479,6 @@ begin
   order by p.display_name;
 end;
 $;
-
 alter table public.supply_chain_locations enable row level security;
 alter table public.supply_chain_role_assignments enable row level security;
 alter table public.supply_chain_demands enable row level security;
