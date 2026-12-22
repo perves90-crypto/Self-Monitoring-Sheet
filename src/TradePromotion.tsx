@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Plus, Save } from 'lucide-react';
 import { getCentralSkuMaster } from './domain/skuMaster';
 import { useDisplayUnit, convertCartons, unitLabel } from './domain/displayUnit';
+import { supabase } from './lib/supabase';
 
 type Offer={id:string;skuCode:string;buyQty:number;freeQty:number;startDate:string;endDate:string;scopeSoId:string;active:boolean;createdAt:string};
 type Activation={id:string;offerId:string;soId:string;dbCode:string;active:boolean;activatedAt:string;deactivatedAt?:string};
