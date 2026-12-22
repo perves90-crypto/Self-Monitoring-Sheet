@@ -261,7 +261,7 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
     {tab === 'Entry' ? <>
       <section className="oe-meta">
         <label>Reporting Date<input type="date" value={date} disabled readOnly aria-label="Reporting Date (automatically set to previous day)"/></label>
-        {actorRole === 'so' ? <label>Employee Name (Designation)<input value={selectedSo ? selectedSo.name + ' (' + (teamDirectory.find((member:any)=>String(member.employeeId)===String(selectedSo.code))?.designation||'SO') + ')' : actorName + ' (' + actorRole.toUpperCase() + ')'} readOnly/></label><label>Employee ID<input value={selectedSo?.code || actorEmployeeCode} readOnly/></label> :
+        {actorRole === 'so' ? <><label>Employee Name (Designation)<input value={selectedSo ? selectedSo.name + ' (' + (teamDirectory.find((member:any)=>String(member.employeeId)===String(selectedSo.code))?.designation||'SO') + ')' : actorName + ' (' + actorRole.toUpperCase() + ')'} readOnly/></label><label>Employee ID<input value={selectedSo?.code || actorEmployeeCode} readOnly/></label></> :
           <>
           <label>Search Employee Name / Employee ID<input type="search" value={soSearch} disabled={!!editingReportId} onChange={e => setSoSearch(e.target.value)} placeholder="Search Employee Name or Employee ID" /></label><label>Employee Name (Designation)<select value={soUnitId} disabled={!!editingReportId} onChange={e => { setSoUnitId(e.target.value); setQuantities({}); }}><option value="">Select Employee</option>{filteredSoUnits.map(so => <option key={so.id} value={so.id}>{so.name} ({so.designation}) — {so.code}</option>)}</select></label>
         </>}
