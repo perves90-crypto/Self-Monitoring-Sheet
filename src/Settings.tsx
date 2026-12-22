@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { supabase } from './lib/supabase';
 import { RotateCcw, Type, Palette, Sun, Moon, Monitor, Check, Pipette, Sparkles, UserRound, Camera, ShieldCheck, LockKeyhole, Eye, EyeOff, Save, Trash2 } from 'lucide-react';
 
@@ -35,6 +35,7 @@ export default function Settings({ fontSize, onFontSizeChange, theme, onThemeCha
   const [cropX, setCropX] = useState(50);
   const [cropY, setCropY] = useState(50);
   const [cropError, setCropError] = useState('');
+  const cropDragRef = useRef<{ x: number; y: number } | null>(null);
   const [profileName, setProfileName] = useState(() => localStorage.getItem('sms-profile-name') || '');
   const [designation, setDesignation] = useState(() => localStorage.getItem('sms-profile-designation') || '');
   const [contact, setContact] = useState(() => localStorage.getItem('sms-profile-contact') || '');
@@ -125,7 +126,7 @@ export default function Settings({ fontSize, onFontSizeChange, theme, onThemeCha
         </div>
         {cropSource && <div className="profile-crop-editor" role="dialog" aria-modal="true" aria-label="Resize and crop profile photo">
           <div className="profile-crop-heading"><strong>Resize & Crop Photo</strong><span>Adjust your photo inside the circular frame.</span></div>
-          <div className="profile-crop-stage"><img src={cropSource} alt="Crop preview" style={{objectFit:'cover',transform:'scale(' + cropZoom + ')',objectPosition:cropX + '% ' + cropY + '%'}}/><span className="profile-crop-guide"/></div>
+          <div className="profile-crop-stage" onPointerDown={event=>{event.preventDefault();event.currentTarget.setPointerCapture(event.pointerId);cropDragRef.current={x:event.clientX,y:event.clientY};}} onPointerMove={event=>{if(!cropDragRef.current)return;const rect=event.currentTarget.getBoundingClientRect();const dx=event.clientX-cropDragRef.current.x;const dy=event.clientY-cropDragRef.current.y;cropDragRef.current={x:event.clientX,y:event.clientY};setCropX(value=>Math.max(0,Math.min(100,value-(dx/Math.max(1,rect.width))*100)));setCropY(value=>Math.max(0,Math.min(100,value-(dy/Math.max(1,rect.height))*100)));}} onPointerUp={()=>{cropDragRef.current=null;}} onPointerCancel={()=>{cropDragRef.current=null;}} onLostPointerCapture={()=>{cropDragRef.current=null;}} role="slider" aria-label="Drag photo to reposition" aria-valuetext={`Horizontal ${Math.round(cropX)} percent, vertical ${Math.round(cropY)} percent`} tabIndex={0} onKeyDown={event=>{if(event.key==='ArrowLeft')setCropX(value=>Math.max(0,value-2));if(event.key==='ArrowRight')setCropX(value=>Math.min(100,value+2));if(event.key==='ArrowUp')setCropY(value=>Math.max(0,value-2));if(event.key==='ArrowDown')setCropY(value=>Math.min(100,value+2));}}><img draggable={false} src={cropSource} alt="Crop preview" style={{objectFit:'cover',transform:'scale('+cropZoom+')',objectPosition:cropX+'% '+cropY+'%'}}/><span className="profile-crop-guide"/><span className="profile-crop-drag-hint">Drag photo to move</span></div>
           <div className="profile-crop-controls">
             <label>Zoom <strong>{Math.round(cropZoom * 100)}%</strong><input aria-label="Photo zoom" type="range" min="1" max="3" step="0.01" value={cropZoom} onChange={event=>setCropZoom(Number(event.target.value))}/></label>
             <label>Horizontal position <strong>{cropX}%</strong><div className="profile-crop-horizontal">
