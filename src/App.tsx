@@ -449,7 +449,7 @@ export default function App() {
   useEffect(() => {
     if (!supabase || !authenticated) { setSupplyChainRole(supabase ? null : 'admin_department'); return; }
     let alive = true;
-    void supabase.rpc('supply_chain_actor_role').then(({ data, error }) => {
+    void Promise.resolve(supabase.rpc('supply_chain_actor_role')).then(({ data, error }) => {
       if (!alive) return;
       setSupplyChainRole(!error && typeof data === 'string' ? data : null);
     }).catch(() => { if (alive) setSupplyChainRole(null); });
