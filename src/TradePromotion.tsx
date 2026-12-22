@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Plus, Save } from 'lucide-react';
 import { getCentralSkuMaster } from './domain/skuMaster';
 import { useDisplayUnit, convertCartons, unitLabel } from './domain/displayUnit';
@@ -25,6 +25,18 @@ export default function TradePromotion({role,accountName,designation}:{role:stri
  const [tab,setTab]=useState<'Lifting Entry'|'Trade Offer Setup'|'Promotion History'>(admin?'Trade Offer Setup':'Lifting Entry');
  const [soId,setSoId]=useState('');
  const [soName,setSoName]=useState(accountName||'');
+ const [employeeDesignation,setEmployeeDesignation]=useState(designation||'');
+ useEffect(()=>{
+  const employeeId=soId.trim();
+  if(!employeeId||!supabase)return;
+  let active=true;
+  void supabase.from('team_directory').select('full_name,designation').eq('employee_id',employeeId).maybeSingle().then(({data,error})=>{
+   if(!active||error||!data)return;
+   setSoName(String(data.full_name||''));
+   setEmployeeDesignation(String(data.designation||''));
+  });
+  return ()=>{active=false};
+ },[soId]);
  const [dbCode,setDbCode]=useState('');
  const [skuFilter,setSkuFilter]=useState('');
  const [qty,setQty]=useState<Record<string,string>>({});
@@ -60,7 +72,7 @@ export default function TradePromotion({role,accountName,designation}:{role:stri
    const quantity=Number(qty[s.code]),offer=activeFor(s.code),regularRate=Number(s.tpRate??s.price??s.dpRate??0);
    const freeQty=offer?Math.floor(quantity/(offer.buyQty+offer.freeQty))*offer.freeQty:0;
    const paidQty=quantity-freeQty,totalValue=paidQty*regularRate,effectiveRate=quantity?totalValue/quantity:regularRate;
-   return {id:crypto.randomUUID(),date:today(),soId:so,soName:soName.trim(),designation:designation||'',dbCode,skuCode:s.code,quantity,paidQty,freeQty,regularRate,effectiveRate,totalValue,offerId:offer?.id};
+   return {id:crypto.randomUUID(),date:today(),soId:so,soName:soName.trim(),designation:employeeDesignation||'',dbCode,skuCode:s.code,quantity,paidQty,freeQty,regularRate,effectiveRate,totalValue,offerId:offer?.id};
   });
   const nextLift=[...records,...liftings],nextStock=[...stocks];
   records.forEach(r=>{const i=nextStock.findIndex(x=>x.dbCode===db&&x.skuCode===r.skuCode);const old=i>=0?nextStock[i]:{dbCode:db,skuCode:r.skuCode,openingQty:0,liftingQty:0,quantity:0,updatedAt:now,source:'Lifting Entry'};const openingQty=Number(old.openingQty||0),liftingQty=Number(old.liftingQty||0)+r.quantity,transferInQty=Number(old.transferInQty||0),transferOutQty=Number(old.transferOutQty||0),stockValue=Number(old.stockValue||0)+r.totalValue;const rec={...old,openingQty,liftingQty,transferInQty,transferOutQty,quantity:openingQty+liftingQty+transferInQty-transferOutQty-Number(old.salesOutQty||0),stockValue,liftingValue:Number(old.liftingValue||0)+r.totalValue,updatedAt:now,source:'Promotion-aware Lifting'};if(i>=0)nextStock[i]=rec;else nextStock.push(rec)});
@@ -89,7 +101,7 @@ export default function TradePromotion({role,accountName,designation}:{role:stri
     <b>Employee Lifting Entry</b>
     <div className="tp-grid">
      <label className="tp-field">Employee ID<input value={soId} onChange={e=>setSoId(e.target.value)} placeholder="Employee ID"/></label>
-     <label className="tp-field">Employee Name{designation ? ' ('+designation+')' : ''}<input value={soName} onChange={e=>setSoName(e.target.value)} placeholder="Name"/></label>
+     <label className="tp-field">Employee Name{employeeDesignation ? ' ('+employeeDesignation+')' : ''}<input value={soName} onChange={e=>setSoName(e.target.value)} placeholder="Name"/></label>
      <label className="tp-field">Distributor Point / DB Code<input value={dbCode} onChange={e=>setDbCode(e.target.value.toUpperCase())} placeholder="DB Code"/></label>
      <label className="tp-field">Search SKU<input value={skuFilter} onChange={e=>setSkuFilter(e.target.value)} placeholder="SKU code or product name"/></label>
     </div>
