@@ -66,6 +66,7 @@ export default function SelfMonitoringAnalysis() {
   const [targetLoading, setTargetLoading] = useState(Boolean(supabase));
   const [targetError, setTargetError] = useState('');
   const [entries, setEntries] = useState<LocalOrderImsEntry[]>(() => readLocalOrderImsEntries());
+  const [salesError, setSalesError] = useState('');
   const [calendar, setCalendar] = useState(() => readWorkCalendarStatuses());
   const [skus, setSkus] = useState<CentralSkuRecord[]>(() => getCentralSkuMaster().filter(s => s.active));
   const [team, setTeam] = useState<TeamMember[]>(readTeam);
@@ -109,10 +110,38 @@ export default function SelfMonitoringAnalysis() {
       setTargetError('');
       const cycle = getReportingCycle(month);
       const targetReportDate = reportDate < cycle.startDate ? cycle.startDate : reportDate > cycle.endDate ? cycle.endDate : reportDate;
-      const [teamResult, targetResult] = await Promise.all([
+      const [teamResult, targetResult, reportsResult, unitsResult, skuIdsResult] = await Promise.all([
         supabase.from('team_directory').select('id,full_name,employee_id,designation,zone,division,region,area,db_point,account_status').order('employee_id'),
         supabase.rpc('target_achievement_report', { p_target_month: month + '-01', p_report_date: targetReportDate }),
+        supabase.from('sales_entry_reports').select('id,so_unit_id,report_date,status,approved_at,entered_at,sales_entry_lines(sku_id,order_qty,ims_qty)').eq('status','approved').gte('report_date', cycle.startDate).lte('report_date', targetReportDate).order('report_date',{ascending:true}),
+        supabase.from('org_units').select('id,code,name').eq('unit_type','so').eq('is_active',true),
+        supabase.from('sku_items').select('id,sku_code'),
       ]);
+      if (reportsResult.error || unitsResult.error || skuIdsResult.error) {
+        setEntries([]);
+        setSalesError((reportsResult.error || unitsResult.error || skuIdsResult.error)?.message || 'Approved central Order/IMS reports could not be loaded.');
+      } else {
+        const unitById = new Map((unitsResult.data || []).map((unit:any) => [unit.id, unit]));
+        const skuById = new Map((skuIdsResult.data || []).map((sku:any) => [sku.id, sku.sku_code]));
+        const ppcByCode = new Map(getCentralSkuMaster().map(sku => [sku.code, Math.max(0, Number(sku.piecesPerCarton) || 0)]));
+        const approvedEntries: LocalOrderImsEntry[] = (reportsResult.data || []).flatMap((report:any) => {
+          const unit:any = unitById.get(report.so_unit_id);
+          if (!unit) return [];
+          const ims:{skuCode:string;cartons:number;pieces:number}[] = [];
+          for (const line of report.sales_entry_lines || []) {
+            const skuCode = skuById.get(line.sku_id);
+            if (!skuCode) continue;
+            const ppc = ppcByCode.get(skuCode) || 0;
+            const qty = Math.max(0, Number(line.ims_qty) || 0);
+            const cartons = Math.floor(qty + 1e-9);
+            const pieces = ppc > 0 ? Math.max(0, Math.round((qty - cartons) * ppc)) : 0;
+            if (cartons || pieces) ims.push({skuCode,cartons,pieces});
+          }
+          return [{id:report.id,date:report.report_date,employeeId:String(unit.code || unit.id),employeeName:String(unit.name || unit.code || 'Sales Officer'),order:[],ims,status:'Approved',createdAt:report.approved_at || report.entered_at || report.report_date,updatedAt:report.approved_at || report.entered_at || report.report_date}];
+        });
+        setEntries(approvedEntries);
+        setSalesError('');
+      }
       if (teamResult.error) {
         setTeam([]);
         setTeamError(teamResult.error.message || 'Central Team Directory could not be loaded.');
@@ -491,6 +520,7 @@ export default function SelfMonitoringAnalysis() {
 
     {teamLoading && <div role="status" style={{padding:'6px 8px',fontSize:8,color:'#475569'}}>Loading Central Team Directory and assigned hierarchy…</div>}
     {teamError && <div role="alert" style={{padding:'7px 8px',fontSize:8,color:'#b91c1c',background:'#fef2f2',border:'1px solid #fecaca',borderRadius:5}}>Central hierarchy unavailable: {teamError} Refresh after the administrator checks the Central Directory and your assigned scope.</div>}
+    {salesError && <div role="alert" style={{padding:'7px 8px',fontSize:8,color:'#b91c1c',background:'#fef2f2',border:'1px solid #fecaca',borderRadius:5}}>Approved central Order/IMS data unavailable: {salesError} Refresh after checking Sales Entry access.</div>}
     {targetError && <div role="alert" style={{padding:'7px 8px',fontSize:8,color:'#b91c1c',background:'#fef2f2',border:'1px solid #fecaca',borderRadius:5}}>Central monthly targets unavailable: {targetError} Check Target &amp; Achievement access and refresh.</div>}
     <ExportScopeFilters rows={[...team.map(member=>({zone:member.zone,division:member.division,region:member.region,area:member.area,employeeId:member.employeeId,employeeName:member.name,designation:normalizeRole(member.role)==='SO'?'SO':member.role,dbPoint:member.dbPoint})),...skus.map(sku=>({category:sku.category,subcategory:sku.subcategory,skuCode:sku.code}))] as any[]} optionRows={[...team.map(member=>({zone:member.zone,division:member.division,region:member.region,area:member.area,employeeId:member.employeeId,employeeName:member.name,designation:normalizeRole(member.role)==='SO'?'SO':member.role})),...skus.map(sku=>({category:sku.category,subcategory:sku.subcategory,skuCode:sku.code}))] as any[]} value={scope} onChange={next=>{setScope(next);setReportReady(false)}} onShow={showReport} loading={reportLoading || teamLoading} summaryText={month + ' · ' + safeDate + ' · ' + level + ': ' + ownerDisplayName}>
       <div className="sma-actions" style={{display:'flex',flexWrap:'wrap',gap:7,marginBottom:6}}>
