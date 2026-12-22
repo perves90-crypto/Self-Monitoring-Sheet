@@ -94,7 +94,7 @@ const categorySectionMap: Record<MenuCategory, string[]> = {
   Primary: [],
   Secondary: menuSections.map(section => section.label),
   Distributor: [],
-  'Admin Department': [],
+  'Admin Department': ['Admin & System Control'],
   'Human Resource Department': [],
   Factory: [],
   Production: [],
