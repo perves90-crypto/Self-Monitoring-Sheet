@@ -217,6 +217,7 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
    if(!clean.name)clean.name=clean.employeeId;
    if(members.some(m=>m.employeeId.toLowerCase()===clean.employeeId.toLowerCase()&&m.id!==clean.id)){setNotice('This Employee ID is already assigned to another team member.');return}
    if(clean.role.toUpperCase()==='SO'&&(!clean.region||!clean.area)){setNotice('For a Sales Officer, Region and Area are required. DB Point can be assigned later.');return}
+   if(['DISTRIBUTOR','DISTRIBUTOR POINT'].includes(clean.role.toUpperCase())&&(!clean.zone||!clean.division||!clean.region||!clean.area||!clean.dbPoint)){setNotice('For a Distributor, Zone, Division, Region, Area and DB Point are required.');return}
    setBusy(true);
    try{await persist([clean]);setModal(null);setNotice('Team member saved successfully.')}
    catch(e){setNotice(e instanceof Error?e.message:'Unable to save the team member.')}
