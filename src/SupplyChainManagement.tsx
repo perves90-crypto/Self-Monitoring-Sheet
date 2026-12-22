@@ -17,6 +17,7 @@ type DemandRow = {
   remarks: string | null;
 };
 type LocationRow = { id: string; location_name: string; location_code: string; location_type: string };
+type EventRow = { id: string; demand_id: string; action: string; actor_role: string; from_status: string | null; to_status: string; reason: string; created_at: string };
 
 const roleLabels: Record<string, string> = {
   primary: 'Primary', distributor: 'Distributor', asm: 'ASM', rsm: 'RSM',
@@ -33,6 +34,7 @@ const statusLabels: Record<string, string> = {
 export default function SupplyChainManagement({ role }: { role: string | null }) {
   const [rows, setRows] = useState<DemandRow[]>([]);
   const [locations, setLocations] = useState<LocationRow[]>([]);
+  const [events, setEvents] = useState<EventRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
@@ -59,20 +61,25 @@ export default function SupplyChainManagement({ role }: { role: string | null })
     if (manual) setRefreshing(true); else setLoading(true);
     setError('');
     try {
-      const [demandResult, locationResult] = await Promise.all([
+      const [demandResult, locationResult, eventResult] = await Promise.all([
         supabase.from('supply_chain_demands')
           .select('id,demand_number,workflow_status,assigned_role,created_at,updated_at,bank_name,deposit_amount,deposit_date,distributor_location_id,depot_location_id,remarks')
           .order('created_at', { ascending: false }).limit(500),
         supabase.from('supply_chain_locations')
-          .select('id,location_name,location_code,location_type').eq('is_active', true)
+          .select('id,location_name,location_code,location_type').eq('is_active', true),
+        supabase.from('supply_chain_demand_events')
+          .select('id,demand_id,action,actor_role,from_status,to_status,reason,created_at').order('created_at', { ascending: false }).limit(1000)
       ]);
       if (demandResult.error) throw demandResult.error;
       if (locationResult.error) throw locationResult.error;
+      if (eventResult.error) throw eventResult.error;
       setRows((demandResult.data || []) as DemandRow[]);
       setLocations((locationResult.data || []) as LocationRow[]);
+      setEvents((eventResult.data || []) as EventRow[]);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load Supply Chain demand records.');
       setRows([]);
+      setEvents([]);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -91,7 +98,15 @@ export default function SupplyChainManagement({ role }: { role: string | null })
   }), [rows, locationById, status, query]);
 
   const isEntry = section === 'Demand Entry' || section === 'Bank Deposit Details';
-  const isHistory = section === 'Approval History' || section === 'Finance History' || section === 'Depot Challan History';
+  const isHistory = section === 'Approval History' || section === 'Finance History' || section === 'Depot Challan History' || section === 'Admin Audit History';
+  const demandById = useMemo(() => new Map(rows.map(row => [row.id, row])), [rows]);
+  const filteredEvents = useMemo(() => events.filter(event => {
+    const demand = demandById.get(event.demand_id);
+    const distributor = demand ? locationById.get(demand.distributor_location_id) : null;
+    const haystack = [demand?.demand_number, distributor?.location_name, event.action, event.actor_role, event.reason]
+      .filter(Boolean).join(' ').toLowerCase();
+    return (status === 'all' || event.to_status === status) && haystack.includes(query.trim().toLowerCase());
+  }), [events, demandById, locationById, status, query]);
   const title = section || 'Demand Status & Tracking';
 
   if (!role) return <main className="secondary-page"><section className="coming-panel"><h2>Supply Chain Management</h2><p>No active Supply Chain role is assigned to this account. Ask the administrator to assign an approved Supply Chain role.</p></section></main>;
@@ -109,9 +124,9 @@ export default function SupplyChainManagement({ role }: { role: string | null })
     </section>
     {isEntry ? <section className="supply-chain-notice"><AlertCircle size={18}/><div><strong>Demand entry is not enabled yet</strong><p>Before accepting bank deposits, the secure private proof-upload bucket and scoped initial ASM recipient lookup must be completed and validated. This screen is intentionally not accepting or storing payment information until those controls are ready.</p></div></section> :
       <section className="supply-chain-register">
-        <div className="supply-chain-register-head"><div><h3>{isHistory ? 'Workflow History Register' : 'Demand Register'}</h3><p>Only records permitted by your active Supply Chain role are returned by the database.</p></div><div className="supply-chain-filters"><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search demand, distributor or depot"/><select value={status} onChange={e => setStatus(e.target.value)}><option value="all">All Statuses</option>{Object.entries(statusLabels).map(([key,label]) => <option key={key} value={key}>{label}</option>)}</select></div></div>
+        <div className="supply-chain-register-head"><div><h3>{isHistory ? 'Workflow Event History' : 'Demand Register'}</h3><p>Only records permitted by your active Supply Chain role are returned by the database.</p></div><div className="supply-chain-filters"><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search demand, distributor or depot"/><select value={status} onChange={e => setStatus(e.target.value)}><option value="all">All Statuses</option>{Object.entries(statusLabels).map(([key,label]) => <option key={key} value={key}>{label}</option>)}</select></div></div>
         {error && <div className="supply-chain-error"><AlertCircle size={16}/>{error}</div>}
-        {loading ? <div className="supply-chain-empty">Loading authorized demand records…</div> : filteredRows.length === 0 ? <div className="supply-chain-empty"><ClipboardList size={24}/><strong>No demand records found</strong><span>New records will appear here after an authorized user submits a demand.</span></div> :
+        {loading ? <div className="supply-chain-empty">Loading authorized demand records…</div> : isHistory ? (filteredEvents.length === 0 ? <div className="supply-chain-empty"><Clock3 size={24}/><strong>No workflow events found</strong><span>Recorded submissions, edits, forwards and rollbacks will appear here.</span></div> : <div className="supply-chain-table-wrap"><table className="supply-chain-table"><thead><tr><th>DATE & TIME</th><th>DEMAND NO.</th><th>ACTION</th><th>ACTOR ROLE</th><th>FROM STATUS</th><th>TO STATUS</th><th>REASON / NOTE</th></tr></thead><tbody>{filteredEvents.map(event => { const demand = demandById.get(event.demand_id); return <tr key={event.id}><td>{new Date(event.created_at).toLocaleString('en-GB')}</td><td><strong>{demand?.demand_number || 'Restricted demand'}</strong></td><td>{event.action.replace(/_/g,' ').toUpperCase()}</td><td>{roleLabels[event.actor_role] || event.actor_role}</td><td>{statusLabels[event.from_status || ''] || event.from_status || '—'}</td><td>{statusLabels[event.to_status] || event.to_status}</td><td>{event.reason || '—'}</td></tr>; })}</tbody></table></div>) : filteredRows.length === 0 ? <div className="supply-chain-empty"><ClipboardList size={24}/><strong>No demand records found</strong><span>New records will appear here after an authorized user submits a demand.</span></div> :
           <div className="supply-chain-table-wrap"><table className="supply-chain-table"><thead><tr><th>DEMAND NO.</th><th>DISTRIBUTOR</th><th>DEPOT</th><th>DEPOSIT</th><th>SUBMITTED</th><th>WORKFLOW STATUS</th><th>ASSIGNED TO</th></tr></thead><tbody>
             {filteredRows.map(row => {
               const distributor = locationById.get(row.distributor_location_id);
