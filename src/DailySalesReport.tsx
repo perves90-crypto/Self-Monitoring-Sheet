@@ -3,11 +3,11 @@ import { ClipboardList, CalendarDays, Save, Send, RefreshCw } from 'lucide-react
 import { getCentralSkuMaster, type CentralSkuRecord } from './domain/skuMaster';
 import { buildImsSkuRegister, buildOrderSkuRegister } from './domain/orderSkuRegister';
 import { useDisplayUnit, unitLabel } from './domain/displayUnit';
+import { getPreviousReportingDate, getReportingDate } from './domain/reportingDate';
 
 type Line = { skuCode:string; cartons:number; pieces?:number; rate?:number; value?:number };
 type Entry = { id:string; date:string; employeeId:string; employeeName:string; dbCode?:string; order:Line[]; ims:Line[]; imsSourceEntryId?:string; imsOrderSnapshot?:Line[]; status:'Draft'|'Pending ASM Approval'|'Pending RSM Approval'|'Approved'|'Returned to SO'; createdAt:string; updatedAt:string };
 const STORAGE_KEY='sms-order-ims-entries-v1';
-const today=()=>new Date().toLocaleDateString('en-CA');
 const readEntries=():Entry[]=>{try{const v=JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]');return Array.isArray(v)?v:[]}catch{return []}};
 const fmt=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:2});
 const emptyLine=():Line=>({skuCode:'',cartons:0,pieces:0});
@@ -16,7 +16,7 @@ export default function DailySalesReport(){
  const displayLabel = unitLabel(displayUnit);
  const [master,setMaster]=useState<CentralSkuRecord[]>(()=>getCentralSkuMaster().filter(s=>s.active));
  const [entries,setEntries]=useState<Entry[]>(readEntries);
- const [date,setDate]=useState(today());
+ const [date,setDate]=useState(()=>getReportingDate());
  const [employeeId,setEmployeeId]=useState('');
  const [employeeName,setEmployeeName]=useState('');
  const [dbCode,setDbCode]=useState('');
@@ -25,12 +25,15 @@ export default function DailySalesReport(){
  const [activeTab,setActiveTab]=useState<'Entry'|'History'|'Approval Inbox'>('Entry');
  const [notice,setNotice]=useState('');
  useEffect(()=>{const refresh=()=>setMaster(getCentralSkuMaster().filter(s=>s.active));window.addEventListener('storage',refresh);window.addEventListener('focus',refresh);return()=>{window.removeEventListener('storage',refresh);window.removeEventListener('focus',refresh)}},[]);
+ useEffect(()=>{const syncReportingDate=()=>setDate(current=>{const next=getReportingDate();return current===next?current:next;});const timer=window.setInterval(syncReportingDate,10000);window.addEventListener('focus',syncReportingDate);return()=>{window.clearInterval(timer);window.removeEventListener('focus',syncReportingDate)}},[]);
+ useEffect(()=>{setOrder([emptyLine()]);setNotice('');},[date]);
  const skuByCode=useMemo(()=>new Map(master.map(s=>[s.code,s])),[master]);
- const previousDate=useMemo(()=>{const d=new Date(date+'T12:00:00');d.setDate(d.getDate()-1);return d.toLocaleDateString('en-CA')},[date]);
+ const previousDate=useMemo(()=>getPreviousReportingDate(date),[date]);
+ const imsDeadline=useMemo(()=>{const d=new Date(date+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+1);return d.toISOString().slice(0,10)+' 09:00 AM'},[date]);
  const imsSource=useMemo(()=>entries.filter(e=>e.employeeId===employeeId.trim()&&e.date===previousDate&&e.order.length>0).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt))[0],[entries,employeeId,previousDate]);
  const existingToday=useMemo(()=>entries.find(e=>e.employeeId===employeeId.trim()&&e.date===date),[entries,employeeId,date]);
  useEffect(()=>{if(existingToday?.dbCode)setDbCode(existingToday.dbCode)},[existingToday?.id]);
- useEffect(()=>{if(!imsSource){setIms([]);return;}const saved=existingToday?.ims||[];setIms(buildImsSkuRegister(imsSource.order, master).map(sku=>({skuCode:sku.code,cartons:saved.find(x=>x.skuCode===sku.code)?.cartons||0,pieces:saved.find(x=>x.skuCode===sku.code)?.pieces||0})))},[imsSource?.id,existingToday?.id]);
+ useEffect(()=>{if(!imsSource){setIms([]);return;}const saved=existingToday?.ims||[];setIms(buildImsSkuRegister(imsSource.order, master).map(sku=>({skuCode:sku.code,cartons:saved.find(x=>x.skuCode===sku.code)?.cartons||0,pieces:saved.find(x=>x.skuCode===sku.code)?.pieces||0})))},[date,imsSource?.id,existingToday?.id]);
  const lineValue=(skuCode:string,quantity:number)=>{
   const sku=skuByCode.get(skuCode);const regular=Number(sku?.tpRate??sku?.price??sku?.dpRate??0)||0;
   if(quantity<=0||!dbCode.trim())return quantity*regular;
@@ -64,6 +67,8 @@ export default function DailySalesReport(){
  const displayLines=(lines:Line[])=>{const total=calc(lines);return displayTotal(total)};
  const orderTotal=calc(order);const imsTotal=calc(ims);const nonExecution=Math.max(0,orderTotal.cartons-imsTotal.cartons);const nonExecutionPct=orderTotal.cartons?nonExecution/orderTotal.cartons*100:0;
  const persist=(status:Entry['status'])=>{
+  const activeReportingDate=getReportingDate();
+  if(activeReportingDate!==date){setDate(activeReportingDate);setNotice('The reporting date has automatically changed at 9:00 AM Bangladesh time. Review the new date before submitting.');return;}
   if(!date){setNotice('Select the reporting date.');return}
   if(!employeeId.trim()||!employeeName.trim()){setNotice('Enter Employee ID and Employee Name.');return}
   if(!dbCode.trim()){setNotice('Enter the assigned Distributor Point DB Code.');return}
@@ -101,6 +106,7 @@ export default function DailySalesReport(){
    ? buildOrderSkuRegister(master).map(row=>row.sku)
    : buildImsSkuRegister(lines, master);
   let lastCategory='';
+  let lastSubcategory='';
   return <div className="oe-lines oe-full-sku-list">
    <div className="oe-line oe-line-head oe-full-sku-row"><span>SL</span><span>SKU CODE</span><span>SKU NAME</span><span>SUBCATEGORY</span><span>TP RATE</span><span>CARTON</span><span>PIECE</span><span>VALUE</span></div>
    {orderedSkus.map((sku,index)=>{
@@ -109,13 +115,15 @@ export default function DailySalesReport(){
     const rate=qty?lineValue(sku.code,qty)/qty:Number(sku.tpRate??sku.price??sku.dpRate??0)||0;
     const serial=index+1;
     const showCategory=kind==='order'&&sku.category!==lastCategory;
-    if(kind==='order')lastCategory=sku.category||'';
+    const showSubcategory=kind==='order'&&(sku.category!==lastCategory||sku.subcategory!==lastSubcategory);
+    if(kind==='order'){lastCategory=sku.category||'';lastSubcategory=sku.subcategory||'';}
     const setQty=(field:'cartons'|'pieces',value:number)=>{
      const update=(current:Line[])=>current.some(x=>x.skuCode===sku.code)?current.map(x=>x.skuCode===sku.code?{...x,[field]:value}:x):[...current,{skuCode:sku.code,cartons:0,pieces:0,[field]:value}];
      if(kind==='order')setOrder(update);else setIms(update);
     };
     return <div key={kind+'-'+sku.code}>
      {showCategory&&<div className="oe-sku-category-heading">{sku.category||'Uncategorized'}</div>}
+     {showSubcategory&&<div className="oe-sku-subcategory-heading">{sku.subcategory||'Uncategorized'}</div>}
      <div className="oe-line oe-full-sku-row">
       <span className="oe-sku-serial">{serial}.</span><b className="oe-full-sku-code">{sku.code}</b><span className="oe-full-sku-product">{sku.name}</span><small className="oe-full-sku-subcategory">{sku.subcategory||'—'}</small>
       <strong className="oe-rate">{fmt(rate)}</strong>
@@ -132,9 +140,9 @@ export default function DailySalesReport(){
  return <main className="secondary-page oe-page">
   <section className="oe-titlebar"><div><div className="oe-title"><ClipboardList size={16}/><h2>Daily Sales Report · Order & IMS Entry</h2></div><p>SKU-wise Order and IMS carton + piece entry with automatic value calculation</p></div><div className="oe-tabs"><button className={activeTab==='Entry'?'active':''} onClick={()=>setActiveTab('Entry')}>New Entry</button><button className={activeTab==='History'?'active':''} onClick={()=>setActiveTab('History')}>Entry History ({entries.length})</button><button className={activeTab==='Approval Inbox'?'active':''} onClick={()=>setActiveTab('Approval Inbox')}>Approval Inbox ({entries.filter(e=>e.status==='Pending ASM Approval'||e.status==='Pending RSM Approval').length})</button></div></section>
   {activeTab==='Entry'?<>
-   <section className="oe-meta"><label><span><CalendarDays size={11}/> Reporting Date</span><input type="date" value={date} onChange={e=>setDate(e.target.value)}/></label><label>Employee ID<input value={employeeId} onChange={e=>setEmployeeId(e.target.value)} placeholder="Enter Employee ID"/></label><label>Employee Name<input value={employeeName} onChange={e=>setEmployeeName(e.target.value)} placeholder="Enter Employee Name"/></label><label>Distributor Point DB Code<input value={dbCode} onChange={e=>setDbCode(e.target.value.toUpperCase())} placeholder="Assigned DB Code"/></label><div className="oe-master-count"><b>{master.length}</b><span>Active SKUs in Master</span></div></section>
-   <section className="oe-entry-grid"><article className="oe-card"><header><div><h3>ORDER ENTRY</h3><span>Planned order by SKU</span></div><b>{fmt(displayTotal(orderTotal))} {displayLabel}</b></header>{skuRows('order',order)}<footer><span>ORDER TOTAL</span><strong>{fmt(displayTotal(orderTotal))} {displayLabel} · BDT {fmt(orderTotal.value)}</strong></footer></article>
-   <article className="oe-card ims"><header><div><h3>IMS ENTRY</h3><span>Previous day's ordered SKUs · Order quantity locked</span></div><b>{fmt(displayTotal(imsTotal))} {displayLabel}</b></header>
+   <section className="oe-meta"><label><span><CalendarDays size={11}/> Reporting Date · Auto 9:00 AM</span><input type="date" value={date} readOnly aria-label="Automatic reporting date"/></label><label>Employee ID<input value={employeeId} onChange={e=>setEmployeeId(e.target.value)} placeholder="Enter Employee ID"/></label><label>Employee Name<input value={employeeName} onChange={e=>setEmployeeName(e.target.value)} placeholder="Enter Employee Name"/></label><label>Distributor Point DB Code<input value={dbCode} onChange={e=>setDbCode(e.target.value.toUpperCase())} placeholder="Assigned DB Code"/></label><div className="oe-master-count"><b>{master.length}</b><span>Active SKUs in Master</span></div></section>
+   <section className="oe-entry-grid"><article className="oe-card"><header><div><h3>ORDER ENTRY</h3><span>Order report date: {date}</span></div><b>{fmt(displayTotal(orderTotal))} {displayLabel}</b></header>{skuRows('order',order)}<footer><span>ORDER TOTAL</span><strong>{fmt(displayTotal(orderTotal))} {displayLabel} · BDT {fmt(orderTotal.value)}</strong></footer></article>
+   <article className="oe-card ims"><header><div><h3>IMS ENTRY</h3><span>Against {previousDate} Order · available until {imsDeadline} Bangladesh time</span></div><b>{fmt(displayTotal(imsTotal))} {displayLabel}</b></header>
     {imsSource?<div className="oe-lines">
      <div className="oe-line oe-line-head oe-ims-line"><span>SKU CODE</span><span>SKU NAME</span><span>ORDER (LOCKED)</span><span>IMS CARTON</span><span>IMS PIECE</span><span>IMS VALUE</span></div>
      {ims.map((line,index)=>{const sku=skuByCode.get(line.skuCode);const orderedLine=imsSource.order.find(x=>x.skuCode===line.skuCode);const ordered=orderedLine?lineCartonQty(orderedLine):0;return <div className="oe-line oe-ims-line" key={line.skuCode}><b className="oe-ims-code">{sku?.code}</b><div className="oe-ims-sku">{sku?.name}<small>{sku?.category} / {sku?.subcategory}</small></div><strong className="oe-rate">{fmt(ordered)} Ctn</strong><input aria-label="IMS carton quantity" type="number" min="0" step="0.01" value={line.cartons||''} onChange={e=>setIms(current=>current.map((x,i)=>i===index?{...x,cartons:Math.max(0,Number(e.target.value)||0)}:x))} placeholder="0"/><input aria-label="IMS piece quantity" type="number" min="0" step="1" max={Math.max(0,(Number(sku?.piecesPerCarton)||1)-1)} value={line.pieces||''} onChange={e=>setIms(current=>current.map((x,i)=>i===index?{...x,pieces:Math.max(0,Math.floor(Number(e.target.value)||0))}:x))} placeholder="0"/><strong className="oe-value">{fmt(lineValue(line.skuCode,lineCartonQty(line)))}</strong></div>})}
@@ -148,6 +156,8 @@ export default function DailySalesReport(){
  <style>{`
 /* Flat serial SKU list */
 .oe-line-picker{align-items:start!important}
+ .oe-full-sku-list{max-height:min(65vh,560px);overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y pan-x;scrollbar-width:thin;}
+.oe-card.ims .oe-lines{max-height:min(48vh,390px);overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y pan-x;scrollbar-width:thin;}
 .oe-full-sku-row{grid-template-columns:24px 58px minmax(110px,1.5fr) minmax(75px,1fr) 58px 62px 54px 68px!important}
 .oe-ims-line{grid-template-columns:58px minmax(90px,1.4fr) 68px 60px 52px 65px!important}
 @media(max-width:520px){.oe-full-sku-row{grid-template-columns:18px 43px minmax(78px,1.2fr) minmax(60px,.9fr) 43px 48px 42px 52px!important}.oe-ims-line{grid-template-columns:48px minmax(72px,1.2fr) 54px 48px 42px 52px!important}}
@@ -157,7 +167,8 @@ export default function DailySalesReport(){
 .oe-sku-browser{position:absolute;top:calc(100% + 3px);left:0;width:min(620px,92vw);max-height:none;overflow:visible;background:#fff;border:1px solid #cbd5e1;border-radius:6px;box-shadow:0 8px 24px #0f172a22;padding:6px;z-index:30}
 .oe-sku-search{width:100%;box-sizing:border-box;padding:6px 7px;margin-bottom:5px;border:1px solid #cbd5e1;border-radius:4px;font-size:8px}
 .oe-sku-list-heading,.oe-sku-flat-option{display:grid;grid-template-columns:28px 65px minmax(120px,1.4fr) minmax(95px,1fr) 55px;gap:6px;align-items:center}
-.oe-sku-list-heading{padding:5px 6px;background:#eff6ff;color:#1e40af;font-size:7px;font-weight:700}.oe-sku-category-heading{padding:5px 6px;background:#eaf1fb;color:#173b70;font-size:8px;font-weight:800;border-top:1px solid #cbd5e1}.oe-sku-code{font-weight:700;font-size:7px;color:#334155}.oe-ims-line{grid-template-columns:72px minmax(110px,1.5fr) 75px 75px 65px!important}.oe-ims-sku{font-size:8px;min-width:0;overflow-wrap:anywhere}.oe-ims-sku small{display:block;color:#64748b;font-size:7px}.oe-ims-source-note{padding:5px;color:#64748b;font-size:7px}
+.oe-sku-list-heading{padding:5px 6px;background:#eff6ff;color:#1e40af;font-size:7px;font-weight:700} .oe-sku-category-heading{padding:5px 6px;background:#eaf1fb;color:#173b70;font-size:8px;font-weight:800;border-top:1px solid #cbd5e1}
+.oe-sku-subcategory-heading{padding:4px 8px;background:#f4f7fb;color:#52677f;font-size:7px;font-weight:750;border-top:1px solid #e5ebf2}.oe-sku-code{font-weight:700;font-size:7px;color:#334155}.oe-ims-line{grid-template-columns:72px minmax(110px,1.5fr) 75px 75px 65px!important}.oe-ims-sku{font-size:8px;min-width:0;overflow-wrap:anywhere}.oe-ims-sku small{display:block;color:#64748b;font-size:7px}.oe-ims-source-note{padding:5px;color:#64748b;font-size:7px}
 .oe-sku-option.oe-sku-flat-option{width:100%;box-sizing:border-box;margin:0;padding:5px 6px;border:0;border-bottom:1px solid #edf2f7;border-radius:0;display:grid;text-align:left;font-size:8px}
 .oe-sku-serial,.oe-sku-flat-option small{font-size:7px;color:#64748b}
 .oe-sku-name{min-width:0;overflow-wrap:anywhere}

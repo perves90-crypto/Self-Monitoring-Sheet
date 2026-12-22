@@ -19,13 +19,7 @@ export function buildImsSkuRegister<T extends RegisterSku>(
   order: readonly PreviousOrderLine[],
   master: readonly T[],
 ) {
-  const byCode = new Map(master.map((sku) => [sku.code.trim().toUpperCase(), sku]));
-  const seen = new Set<string>();
-  return order.flatMap((line) => {
-    const key = line.skuCode.trim().toUpperCase();
-    const sku = byCode.get(key);
-    if (!sku || seen.has(key)) return [];
-    seen.add(key);
-    return [sku];
-  });
+  const requested = new Set(order.map((line) => line.skuCode.trim().toUpperCase()));
+  return buildOrderSkuRegister(master.filter((sku) => requested.has(sku.code.trim().toUpperCase())))
+    .map(({ sku }) => sku);
 }
