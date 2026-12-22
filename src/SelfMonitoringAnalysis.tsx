@@ -13,7 +13,6 @@ import { getReportingCycle, getWorkingDateBounds } from './domain/calculations';
 import { supabase } from './lib/supabase';
 
 type Metric = 'Today Sales' | 'Cumulative Sales' | 'RDT' | 'Ach in%' | 'Landing in%';
-type Level = 'SO' | 'DB Point' | 'ASM' | 'RSM' | 'Zone Manager' | 'National';
 type AnalysisTargetRow = MonthlyTargetRow & { soUnitId: string | null; dbPointUnitId: string; dbPointName: string; region: string; area: string; employeeId: string };
 type TeamMember = { id: string; name: string; employeeId: string; role: string; zone: string; division: string; region: string; area: string; dbPoint: string; status: string };
 const METRICS: Metric[] = ['Today Sales', 'Cumulative Sales', 'RDT', 'Ach in%', 'Landing in%'];
@@ -43,7 +42,7 @@ const readTeam = (): TeamMember[] => {
   try { const raw = localStorage.getItem(TEAM_KEY); if (!raw) return DEFAULT_TEAM; const value = JSON.parse(raw); return Array.isArray(value) ? value : DEFAULT_TEAM; }
   catch { return DEFAULT_TEAM; }
 };
-const normalizeRole = (role: string): Level | '' => {
+const normalizeRole = (role: string): string => {
   const value = role.toLowerCase().replace(/[_-]/g, ' ');
   if (value === 'so' || value.includes('sales officer')) return 'SO';
   if (value === 'asm' || value.includes('area sales')) return 'ASM';
@@ -57,8 +56,6 @@ const sortText = (a: string, b: string) => a.localeCompare(b);
 export default function SelfMonitoringAnalysis() {
   const [month, setMonth] = useState(today().slice(0, 7));
   const [reportDate, setReportDate] = useState(today());
-  const [level, setLevel] = useState<Level>('SO');
-  const [selectedOwner, setSelectedOwner] = useState('');
   const [selectedUnit] = useDisplayUnit();
   const displayQty = (cartons:number, sku:CentralSkuRecord) => convertCartons(cartons, sku, selectedUnit);
   const displayUnitLabel = unitLabel(selectedUnit);
@@ -203,32 +200,9 @@ export default function SelfMonitoringAnalysis() {
   }, [month]);
 
   const activeTeam = team.filter(m => m.status.toLowerCase() === 'active');
-  const levelOptions = useMemo(() => {
-    if (level === 'National') return [{ id: 'ALL', name: 'National Total' }];
-    if (level === 'DB Point') {
-      const points = new Map<string, string>();
-      for (const row of targets) if (row.dbPointUnitId) points.set(row.dbPointUnitId, row.dbPointName || row.dbPointUnitId);
-      return Array.from(points, ([id, name]) => ({ id, name })).sort((a, b) => sortText(a.name, b.name));
-    }
-    return activeTeam.filter(m => normalizeRole(m.role) === level)
-      .map(m => ({ id: m.employeeId, name: m.name + (m.role ? ' (' + m.role + ')' : '') + ' — ' + m.employeeId }))
-      .sort((a, b) => sortText(a.name, b.name));
-  }, [team, level, targets]);
-  const activeOwner = level === 'National' ? 'ALL' : selectedOwner || levelOptions[0]?.id || '';
-  const ownerMember = activeTeam.find(m => m.employeeId === activeOwner);
-  const ownerDbPoint = targets.find(row => row.dbPointUnitId === activeOwner);
-  const scopedMembers = useMemo(() => {
-    if (level === 'SO') return activeTeam.filter(m => m.employeeId === activeOwner);
-    if (level === 'DB Point') {
-      const targetSoIds = new Set(targets.filter(row => row.dbPointUnitId === activeOwner && !row.soId.startsWith('DBPOINT:')).map(row => row.soId.trim()));
-      return activeTeam.filter(m => normalizeRole(m.role) === 'SO' && (targetSoIds.has(m.employeeId.trim()) || (ownerDbPoint?.dbPointName && m.dbPoint.trim().toUpperCase() === ownerDbPoint.dbPointName.trim().toUpperCase())));
-    }
-    if (level === 'ASM') return activeTeam.filter(m => normalizeRole(m.role) === 'SO' && m.area === ownerMember?.area && m.region === ownerMember?.region);
-    if (level === 'RSM') return activeTeam.filter(m => normalizeRole(m.role) === 'SO' && m.region === ownerMember?.region);
-    if (level === 'Zone Manager') return activeTeam.filter(m => normalizeRole(m.role) === 'SO' && m.zone === ownerMember?.zone);
-    return activeTeam.filter(m => normalizeRole(m.role) === 'SO');
-  }, [team, level, activeOwner, ownerMember, ownerDbPoint, targets]);
-  const filteredScopedMembers = scopedMembers.filter(member =>
+  // The Report Filter is the only scope selector for this analysis.
+  const filteredScopedMembers = activeTeam.filter(member =>
+    normalizeRole(member.role) === 'SO' &&
     (!scope.zones.length || scope.zones.includes(member.zone)) &&
     (!scope.divisions.length || scope.divisions.includes(member.division)) &&
     (!scope.regions.length || scope.regions.includes(member.region)) &&
@@ -242,22 +216,15 @@ export default function SelfMonitoringAnalysis() {
       ? activeTeam.find(m => m.dbPoint.trim().toUpperCase() === row.dbPointName.trim().toUpperCase()) ||
         activeTeam.find(m => m.area === row.area && m.region === row.region)
       : activeTeam.find(m => m.employeeId.trim() === row.soId.trim());
-    let inLevel = level === 'National';
-    if (level === 'SO') inLevel = row.soId === activeOwner;
-    else if (level === 'DB Point') inLevel = row.dbPointUnitId === activeOwner;
-    else if (level === 'ASM') inLevel = row.area === ownerMember?.area && row.region === ownerMember?.region;
-    else if (level === 'RSM') inLevel = row.region === ownerMember?.region;
-    else if (level === 'Zone Manager') inLevel = targetMember?.zone === ownerMember?.zone;
     const zone = targetMember?.zone || '';
     const division = targetMember?.division || '';
     const region = row.region || targetMember?.region || '';
     const area = row.area || targetMember?.area || '';
-    return inLevel &&
-      (!scope.zones.length || scope.zones.includes(zone)) &&
+    return (!scope.zones.length || scope.zones.includes(zone)) &&
       (!scope.divisions.length || scope.divisions.includes(division)) &&
       (!scope.regions.length || scope.regions.includes(region)) &&
       (!scope.areas.length || scope.areas.includes(area)) &&
-      (!scope.employees.length || (row.employeeId && scope.employees.includes(row.employeeId)));
+      (!scope.employees.length || (!!row.employeeId && scope.employees.includes(row.employeeId)));
   });
   const activeEntries = entries.filter(entry => entry.date >= cycle.startDate && entry.date <= safeDate &&
     ['Approved', 'Approved by RSM', 'Approved by ASM'].includes(entry.status) &&
@@ -380,10 +347,6 @@ export default function SelfMonitoringAnalysis() {
       return { name, totalSku, targetQty, adt, values, current, assessmentStatus };
     }).sort((a, b) => sortText(a.name, b.name));
   }, [assessedAnalysis, sheetView, days, safeDate, calendarComplete, totalWorking, timePassRate]);
-  const ownerName = level === 'National' ? 'National Total' : level === 'DB Point' ? ownerDbPoint?.dbPointName || '—' : ownerMember?.name || '—';
-  const ownerDesignation = level === 'National' ? '' : level === 'DB Point' ? 'DB Point' : ownerMember?.role || '';
-  const ownerEmployeeId = level === 'National' || level === 'DB Point' ? '' : ownerMember?.employeeId || '';
-  const ownerDisplayName = ownerName + (ownerDesignation ? ' (' + ownerDesignation + ')' : '');
   const displayAnalysis = useMemo(() => assessedAnalysis.slice().sort((a, b) => {
     if (sheetView === 'SUB CATEGORY') return sortText(a.sku.subcategory || 'Uncategorized', b.sku.subcategory || 'Uncategorized') || sortText(a.sku.category || '', b.sku.category || '') || sortText(a.sku.code, b.sku.code);
     if (sheetView === 'CATEGORY') return sortText(a.sku.category || 'Uncategorized', b.sku.category || 'Uncategorized') || sortText(a.sku.subcategory || '', b.sku.subcategory || '') || sortText(a.sku.code, b.sku.code);
@@ -408,7 +371,7 @@ export default function SelfMonitoringAnalysis() {
         metric === 'RDT' ? (v.rdt ?? '') : metric === 'Ach in%' ? (v.achievement === null ? '' : v.achievement * 100) :
         (v.landing === null ? '' : v.landing * 100))
     ]));
-    rows.unshift(['REPORT FILTERS','SELECTED VALUE'],['Level',level],['Employee ID',ownerEmployeeId],['Employee Name',ownerName],['Designation',ownerDesignation],['Zones',scope.zones.join(', ')],['Divisions',scope.divisions.join(', ')],['Regions',scope.regions.join(', ')],['Areas',scope.areas.join(', ')],['Employee IDs',scope.employees.join(', ')],['Categories',scope.categories.join(', ')],['Sub Categories',scope.subcategories.join(', ')],['SKUs',scope.skus.join(', ')],['Display Unit',selectedUnit],[]);
+    rows.unshift(['REPORT FILTERS','SELECTED VALUE'],['Zones',scope.zones.join(', ')],['Divisions',scope.divisions.join(', ')],['Regions',scope.regions.join(', ')],['Areas',scope.areas.join(', ')],['Employee IDs',scope.employees.join(', ')],['Categories',scope.categories.join(', ')],['Sub Categories',scope.subcategories.join(', ')],['SKUs',scope.skus.join(', ')],['Display Unit',selectedUnit],[]);
     const worksheet = XLSX.utils.aoa_to_sheet(rows);
     worksheet['!cols'] = groupedView ? [{ wch: 28 }, { wch: 14 }] : [{ wch: 16 }, { wch: 18 }, { wch: 28 }, { wch: 18 }, { wch: 11 }, { wch: 10 }, { wch: 19 }, ...days.map(() => ({ wch: 13 }))];
     const workbook = XLSX.utils.book_new();
@@ -420,7 +383,7 @@ export default function SelfMonitoringAnalysis() {
     const workbook = XLSX.utils.book_new();
     const filters = [
       ['REPORT FILTERS', 'SELECTED VALUE'], ['Month', month], ['Report Date', safeDate],
-      ['Level', level], ['Employee ID', ownerEmployeeId], ['Employee Name', ownerName], ['Designation', ownerDesignation], ['Zones', scope.zones.join(', ')],
+      ['Zones', scope.zones.join(', ')],
       ['Divisions', scope.divisions.join(', ')], ['Regions', scope.regions.join(', ')],
       ['Areas', scope.areas.join(', ')], ['Employee IDs', scope.employees.join(', ')],
       ['Categories', scope.categories.join(', ')], ['Sub Categories', scope.subcategories.join(', ')],
@@ -522,18 +485,15 @@ export default function SelfMonitoringAnalysis() {
     {teamError && <div role="alert" style={{padding:'7px 8px',fontSize:8,color:'#b91c1c',background:'#fef2f2',border:'1px solid #fecaca',borderRadius:5}}>Central hierarchy unavailable: {teamError} Refresh after the administrator checks the Central Directory and your assigned scope.</div>}
     {salesError && <div role="alert" style={{padding:'7px 8px',fontSize:8,color:'#b91c1c',background:'#fef2f2',border:'1px solid #fecaca',borderRadius:5}}>Approved central Order/IMS data unavailable: {salesError} Refresh after checking Sales Entry access.</div>}
     {targetError && <div role="alert" style={{padding:'7px 8px',fontSize:8,color:'#b91c1c',background:'#fef2f2',border:'1px solid #fecaca',borderRadius:5}}>Central monthly targets unavailable: {targetError} Check Target &amp; Achievement access and refresh.</div>}
-    <ExportScopeFilters rows={[...team.map(member=>({zone:member.zone,division:member.division,region:member.region,area:member.area,employeeId:member.employeeId,employeeName:member.name,designation:normalizeRole(member.role)==='SO'?'SO':member.role,dbPoint:member.dbPoint})),...skus.map(sku=>({category:sku.category,subcategory:sku.subcategory,skuCode:sku.code}))] as any[]} optionRows={[...team.map(member=>({zone:member.zone,division:member.division,region:member.region,area:member.area,employeeId:member.employeeId,employeeName:member.name,designation:normalizeRole(member.role)==='SO'?'SO':member.role})),...skus.map(sku=>({category:sku.category,subcategory:sku.subcategory,skuCode:sku.code}))] as any[]} value={scope} onChange={next=>{setScope(next);setReportReady(false)}} onShow={showReport} loading={reportLoading || teamLoading} summaryText={month + ' · ' + safeDate + ' · ' + level + ': ' + ownerDisplayName}>
+    <ExportScopeFilters rows={[...team.map(member=>({zone:member.zone,division:member.division,region:member.region,area:member.area,employeeId:member.employeeId,employeeName:member.name,designation:normalizeRole(member.role)==='SO'?'SO':member.role,dbPoint:member.dbPoint})),...skus.map(sku=>({category:sku.category,subcategory:sku.subcategory,skuCode:sku.code}))] as any[]} optionRows={[...team.map(member=>({zone:member.zone,division:member.division,region:member.region,area:member.area,employeeId:member.employeeId,employeeName:member.name,designation:normalizeRole(member.role)==='SO'?'SO':member.role})),...skus.map(sku=>({category:sku.category,subcategory:sku.subcategory,skuCode:sku.code}))] as any[]} value={scope} onChange={next=>{setScope(next);setReportReady(false)}} onShow={showReport} loading={reportLoading || teamLoading} summaryText={month + ' · ' + safeDate}>
       <div className="sma-actions" style={{display:'flex',flexWrap:'wrap',gap:7,marginBottom:6}}>
-        <label>Month <input type="month" value={month} onChange={e => { const nextMonth=e.target.value; setMonth(nextMonth); setReportReady(false); const nextCycle = getReportingCycle(nextMonth); const nextBounds = getWorkingDateBounds(nextCycle.startDate, nextCycle.endDate, calendar); setReportDate(nextBounds.startDate); setSelectedOwner(''); }}/></label>
+        <label>Month <input type="month" value={month} onChange={e => { const nextMonth=e.target.value; setMonth(nextMonth); setReportReady(false); const nextCycle = getReportingCycle(nextMonth); const nextBounds = getWorkingDateBounds(nextCycle.startDate, nextCycle.endDate, calendar); setReportDate(nextBounds.startDate); }}/></label>
         <label>Report Date <input type="date" min={monthStart} max={monthEnd} value={safeDate} onChange={e => { setReportDate(e.target.value); setReportReady(false); }}/></label>
-        <label>Level <select value={level} onChange={e => { setLevel(e.target.value as Level); setSelectedOwner(''); setReportReady(false); }}>{(['SO', 'DB Point', 'ASM', 'RSM', 'Zone Manager', 'National'] as Level[]).map(x => <option key={x}>{x}</option>)}</select></label>
-        <label>{level === 'National' ? 'Scope' : level + ' Name'} <select value={activeOwner} onChange={e => { setSelectedOwner(e.target.value); setReportReady(false); }}>{levelOptions.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
       </div>
     </ExportScopeFilters>
     {!reportReady && <div className="sma-report-placeholder" style={{padding:"7px 9px",fontSize:8,color:"#64748b",textAlign:"center"}}>{reportLoading ? "LOADING..." : "Select filters and click SHOW REPORT."}</div>}
     <section className="sma-summary" style={{display:reportReady?"":"none"}}>
       <div><span>REPORT MONTH</span><strong>{month}</strong></div><div><span>REPORT DATE</span><strong>{safeDate}</strong></div>
-      <div><span>SELECTED LEVEL</span><strong>{level}</strong></div><div><span>SELECTED NAME</span><strong>{ownerDisplayName}</strong></div>
       <div><span>TOTAL WORKING DAYS</span><strong>{calendarComplete ? totalWorking : '—'}</strong></div><div><span>ELAPSED WORKING DAYS</span><strong>{calendarComplete ? elapsedWorking : '—'}</strong></div>
       <div><span>REMAINING DAYS</span><strong>{calendarComplete ? remainingWorking : '—'}</strong></div><div><span>SELECTED UNIT</span><strong>{selectedUnit}</strong></div>
     </section>
