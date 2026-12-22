@@ -44,14 +44,21 @@ export default function TradePromotion({role,accountName}:{role:string;accountNa
   if(admin||!stockEntryRole){setContextLoading(false);return}
   if(!supabase){setContextLoading(false);setMessage('Central database connection is required for globally unique challan submission.');return}
   let alive=true;
-  void supabase.rpc('sku_stock_get_entry_context').then(({data,error})=>{
-   if(!alive)return;
-   if(error){setMessage('Unable to load your assigned Distributor Point: '+error.message);return}
-   const context=data as EntryContext;
-   setEntryContext(context);setDbCode(String(context.db_code||'').toUpperCase());
-   if(context.role==='so'){setSoId(context.sales_officer_id||'');setSoName(accountName||'');}
-   else {const selected=context.sales_officers?.[0];setSoId(selected?.employee_id||'');setSoName(selected?.name||'');}
-  }).finally(()=>{if(alive)setContextLoading(false)});
+  void (async()=>{
+   try{
+    const {data,error}=await supabase.rpc('sku_stock_get_entry_context');
+    if(!alive)return;
+    if(error){setMessage('Unable to load your assigned Distributor Point: '+error.message);return}
+    const context=data as EntryContext;
+    setEntryContext(context);setDbCode(String(context.db_code||'').toUpperCase());
+    if(context.role==='so'){setSoId(context.sales_officer_id||'');setSoName(accountName||'');}
+    else {const selected=context.sales_officers?.[0];setSoId(selected?.employee_id||'');setSoName(selected?.name||'');}
+   }catch(error){
+    if(alive)setMessage(error instanceof Error?error.message:'Unable to load stock entry context.');
+   }finally{
+    if(alive)setContextLoading(false);
+   }
+  })();
   return()=>{alive=false};
  },[admin,stockEntryRole,accountName]);
  const skuMap=useMemo(()=>new Map(skus.map(s=>[s.code,s])),[skus]);
