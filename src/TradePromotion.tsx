@@ -19,6 +19,7 @@ export default function TradePromotion({role,accountName}:{role:string;accountNa
  const displayLabel = unitLabel(displayUnit);
  const showQty = (quantity:number,skuCode:string) => convertCartons(quantity,skus.find(s=>s.code===skuCode),displayUnit);
  const admin=role.toLowerCase().includes('admin');
+ const stockEntryRole=['so','distributor'].includes(role.toLowerCase());
  const skus=useMemo(()=>getCentralSkuMaster().filter(s=>s.active),[]);
  const [offers,setOffers]=useState<Offer[]>(()=>read(OFFER_KEY,[]));
  const [activations,setActivations]=useState<Activation[]>(()=>read(ACTIVATION_KEY,[]));
@@ -29,7 +30,7 @@ export default function TradePromotion({role,accountName}:{role:string;accountNa
  const [soName,setSoName]=useState(accountName||'');
  const [dbCode,setDbCode]=useState('');
  const [entryContext,setEntryContext]=useState<EntryContext|null>(null);
- const [contextLoading,setContextLoading]=useState(!admin);
+ const [contextLoading,setContextLoading]=useState(stockEntryRole);
  const [challanNumber,setChallanNumber]=useState('');
  const [saving,setSaving]=useState(false);
  const [skuFilter,setSkuFilter]=useState('');
@@ -40,7 +41,7 @@ export default function TradePromotion({role,accountName}:{role:string;accountNa
  const saveActivations=(v:Activation[])=>{setActivations(v);localStorage.setItem(ACTIVATION_KEY,JSON.stringify(v))};
  const saveLiftings=(v:Lifting[])=>{setLiftings(v);localStorage.setItem(LIFTING_KEY,JSON.stringify(v))};
  useEffect(()=>{
-  if(admin){setContextLoading(false);return}
+  if(admin||!stockEntryRole){setContextLoading(false);return}
   if(!supabase){setContextLoading(false);setMessage('Central database connection is required for globally unique challan submission.');return}
   let alive=true;
   void supabase.rpc('sku_stock_get_entry_context').then(({data,error})=>{
@@ -52,7 +53,7 @@ export default function TradePromotion({role,accountName}:{role:string;accountNa
    else {const selected=context.sales_officers?.[0];setSoId(selected?.employee_id||'');setSoName(selected?.name||'');}
   }).finally(()=>{if(alive)setContextLoading(false)});
   return()=>{alive=false};
- },[admin,accountName]);
+ },[admin,stockEntryRole,accountName]);
  const skuMap=useMemo(()=>new Map(skus.map(s=>[s.code,s])),[skus]);
  const eligibleOffers=offers.filter(o=>o.active&&o.startDate<=today()&&(!o.endDate||o.endDate>=today())&&(!o.scopeSoId||o.scopeSoId===soId.trim()));
  const activeFor=(code:string)=>{const offer=eligibleOffers.find(o=>o.skuCode===code);if(!offer)return undefined;return activations.find(a=>a.offerId===offer.id&&a.soId===soId.trim()&&a.dbCode===dbCode.trim().toUpperCase()&&a.active)?offer:undefined};
@@ -143,9 +144,9 @@ export default function TradePromotion({role,accountName}:{role:string;accountNa
     {contextLoading&&<div className="tp-muted">Loading your assigned Distributor Point…</div>}
     <div className="tp-grid">
      <label className="tp-field">Challan Number<input value={challanNumber} onChange={e=>setChallanNumber(e.target.value)} placeholder="Enter company challan number" maxLength={100} required disabled={!entryContext||saving}/></label>
-     {entryContext?.role==='distributor'?<label className="tp-field">Sales Officer (Optional)<select value={soId} onChange={e=>{setSoId(e.target.value);setSoName(entryContext.sales_officers.find(x=>x.employee_id===e.target.value)?.name||'')}} disabled={saving}><option value="">No SO Selected</option>{entryContext.sales_officers.map(x=><option key={x.employee_id} value={x.employee_id}>{x.employee_id} · {x.name}</option>)}</select></label>:<label className="tp-field">Sales Officer ID<input value={soId} readOnly placeholder="Assigned by Admin"/></label>}
-      <label className="tp-field">Sales Officer Name<input value={soName} readOnly placeholder="Assigned by Admin"/></label>
-     <label className="tp-field">Distributor Point / DB Code<input value={dbCode?dbCode+' · '+(entryContext?.db_name||''):''} readOnly placeholder="Assigned by Admin"/></label>
+     {entryContext?.role==='distributor'?<label className="tp-field">Sales Officer (Optional)<select value={soId} onChange={e=>{setSoId(e.target.value);setSoName(entryContext.sales_officers.find(x=>x.employee_id===e.target.value)?.name||'')}} disabled={saving}><option value="">No SO Selected</option>{entryContext.sales_officers.map(x=><option key={x.employee_id} value={x.employee_id}>{x.employee_id} · {x.name}</option>)}</select></label>:entryContext?.role==='so'?<label className="tp-field">Sales Officer ID<input value={soId} readOnly placeholder="Assigned by Admin"/></label>:<label className="tp-field">Sales Officer ID<input value={soId} onChange={e=>setSoId(e.target.value)} placeholder="Employee ID"/></label>}
+     {entryContext?<label className="tp-field">Sales Officer Name<input value={soName} readOnly placeholder="Assigned by Admin"/></label>:<label className="tp-field">Sales Officer Name<input value={soName} onChange={e=>setSoName(e.target.value)} placeholder="Name"/></label>}
+     {entryContext?<label className="tp-field">Distributor Point / DB Code<input value={dbCode?dbCode+' · '+entryContext.db_name:''} readOnly placeholder="Assigned by Admin"/></label>:<label className="tp-field">Distributor Point / DB Code<input value={dbCode} onChange={e=>setDbCode(e.target.value.toUpperCase())} placeholder="DB Code"/></label>}
      <label className="tp-field">Search SKU<input value={skuFilter} onChange={e=>setSkuFilter(e.target.value)} placeholder="SKU code or product name"/></label>
     </div>
     <div className="tp-muted">Challan numbers are globally unique across the entire Self Monitoring System. A duplicate challan is blocked by the central database and shows its original submission date and submitter. Only Admin Active offers appear; activate an offer for this DB Point where applicable.</div>
