@@ -91,14 +91,14 @@ const menuSections: MenuSection[] = [
 type MenuCategory = 'Primary' | 'Secondary' | 'Distributor' | 'Admin Department' | 'Human Resource Department' | 'Factory' | 'Production' | 'Audit Team' | 'Supply Chain';
 const menuCategories: MenuCategory[] = ['Primary','Secondary','Distributor','Admin Department','Human Resource Department','Factory','Production','Audit Team','Supply Chain'];
 const categorySectionMap: Record<MenuCategory, string[]> = {
-  Primary: [],
+  Primary: ['Supply Chain Management'],
   Secondary: menuSections.map(section => section.label),
   Distributor: ['Supply Chain Management'],
-  'Admin Department': ['Admin & System Control'],
-  'Human Resource Department': [],
-  Factory: [],
-  Production: [],
-  'Audit Team': [],
+  'Admin Department': ['Admin & System Control', 'Supply Chain Management'],
+  'Human Resource Department': ['Team Management'],
+  Factory: ['Supply Chain Management'],
+  Production: ['Supply Chain Management'],
+  'Audit Team': ['Reports', 'Admin & System Control'],
   'Supply Chain': ['Supply Chain Management']
 };
 
