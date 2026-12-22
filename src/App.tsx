@@ -11,6 +11,8 @@ import TradePromotion from './TradePromotion';
 import CentralDailySalesReport from './CentralDailySalesReport';
 import AuditTrail from './AuditTrail';
 import SupplyChainManagement from './SupplyChainManagement';
+import DistributionSetup from './DistributionSetup';
+import './distribution-setup.css';
 import SelfMonitoringAnalysis from './SelfMonitoringAnalysis';
 import AIBusinessIntelligence from './AIBusinessIntelligence';
 import ExportScopeFilters from './ExportScopeFilters';
@@ -28,11 +30,11 @@ import {
   Target, UserRound, Users, Trophy
 } from 'lucide-react';
 type PageName =
-  | 'My Profile' | 'Dashboard' | 'Daily Sales Report' | 'Work Calendar' | 'Supply Chain Management'
+  | 'My Profile' | 'Dashboard' | 'Daily Sales Report' | 'Work Calendar' | 'Supply Chain Management' | 'Distribution Setup'
   | 'Target & Achievement' | 'Self Monitoring Analysis' | 'AI Business Intelligence' | 'SKU & Stock' | 'Lifting Entry' | 'Team Management' | 'Reports' | 'Audit Trail' | 'Panel Access' | 'Settings';
 
 
-const routablePages: PageName[] = ['My Profile','Dashboard','Daily Sales Report','Work Calendar','Supply Chain Management','Target & Achievement','Self Monitoring Analysis','AI Business Intelligence','SKU & Stock','Lifting Entry','Team Management','Reports','Audit Trail','Panel Access','Settings'];
+const routablePages: PageName[] = ['My Profile','Dashboard','Daily Sales Report','Work Calendar','Supply Chain Management','Distribution Setup','Target & Achievement','Self Monitoring Analysis','AI Business Intelligence','SKU & Stock','Lifting Entry','Team Management','Reports','Audit Trail','Panel Access','Settings'];
 function readPageFromHash(): PageName {
   if (typeof window === 'undefined') return 'Dashboard';
   const slug = decodeURIComponent(window.location.hash.replace(/^#/, '')).toLowerCase();
@@ -83,7 +85,7 @@ const menuSections: MenuSection[] = [
   ]},
   {label:"Team Management",icon:Users,color:"#16A34A",children:[{label:"Employee List",page:"Team Management",color:"#10738E"},{label:"Sales Officer Management",page:"Team Management",color:"#77093F"},{label:"ASM Management",page:"Team Management",color:"#237E0C"},{label:"RSM Management",page:"Team Management",color:"#1A0F85"},{label:"User Roles & Permissions",page:"Team Management",color:"#933F0B"},{label:"Area Assignment",page:"Team Management",color:"#0B7552"}]},
   {label:"Settings",icon:Settings,color:"#64748B",children:[{label:"My Profile",page:"Settings",color:"#780E7C"},{label:"Account Security",page:"Settings",color:"#698A0A"},{label:"Team",page:"Settings",color:"#0D4891"},{label:"Common Password Set",page:"Settings",color:"#730D1D"},{label:"Display Settings",page:"Settings",color:"#0A801A"},{label:"Theme Settings",page:"Settings",color:"#410D87"},{label:"Manual Color",page:"Settings",color:"#8E6B10"}]},
-  {label:"Admin & System Control",icon:ShieldCheck,color:"#334155",children:[{label:"User Access Control",page:"Panel Access",color:"#7E0C5C"},{label:"Audit Logs",page:"Audit Trail",color:"#3F850F"},{label:"Data Rollback & Restore",page:"Settings",color:"#0B1B93"},{label:"System Configuration",page:"Settings",color:"#751E0B"},{label:"Data Management",page:"Settings",color:"#0E7C41"}]}
+  {label:"Admin & System Control",icon:ShieldCheck,color:"#334155",children:[{label:"User Access Control",page:"Panel Access",color:"#7E0C5C"},{label:"Distribution Setup",page:"Distribution Setup",color:"#0B9488"},{label:"Audit Logs",page:"Audit Trail",color:"#3F850F"},{label:"Data Rollback & Restore",page:"Settings",color:"#0B1B93"},{label:"System Configuration",page:"Settings",color:"#751E0B"},{label:"Data Management",page:"Settings",color:"#0E7C41"}]}
 ];
 
 type MenuCategory = 'Primary' | 'Secondary' | 'Distributor' | 'Admin Department' | 'Human Resource Department' | 'Factory' | 'Production' | 'Audit Team' | 'Supply Chain';
@@ -91,8 +93,8 @@ const menuCategories: MenuCategory[] = ['Primary','Secondary','Distributor','Adm
 const categorySectionMap: Record<MenuCategory, string[]> = {
   Primary: [],
   Secondary: menuSections.map(section => section.label),
-  Distributor: [],
-  'Admin Department': [],
+  Distributor: ['Supply Chain Management'],
+  'Admin Department': ['Admin & System Control'],
   'Human Resource Department': [],
   Factory: [],
   Production: [],
@@ -407,6 +409,7 @@ export default function App() {
         ? [...new Set([...(panelAccess.sales_officer || ['Dashboard','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry']), 'Daily Sales Report', ...((panelAccess.sales_officer || ['Dashboard','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry']).includes('Self Monitoring Analysis') ? ['AI Business Intelligence'] : [])])]
         : [...new Set([...(panelAccess[roleKey] || ['Dashboard']), ...((panelAccess[roleKey] || []).includes('Self Monitoring Analysis') ? ['AI Business Intelligence'] : [])])];
   const canManageTeam = roleKey === 'admin' || roleKey === 'development_admin_preview';
+  const canManageDistributionSetup = ['system_admin','admin_department','admin','development_admin_preview'].includes(roleKey);
   const canManageCalendar = roleKey === 'admin' || roleKey === 'development_admin_preview' || Boolean(permissionMatrix[roleKey]?.['Work Calendar']?.edit);
   const persistRolePermission = async (role:string, panels:string[], actions:PermissionMatrix) => {
     if (!supabase) {
@@ -694,7 +697,7 @@ export default function App() {
               <div className="menu-sections-list">
                 {menuSections.filter(section => categorySectionMap[selectedMenuCategory].includes(section.label)).map(section => {
                   const SectionIcon = section.icon;
-                  const visibleChildren = section.children.filter(child => section.label === 'Supply Chain Management' ? Boolean((supplyChainRole && child.roles?.includes(supplyChainRole)) || (child.label === 'Master Data Import' && canManageTeam)) : child.page === 'Panel Access' ? canManagePermissions : child.page === 'Audit Trail' ? isAdminRole && allowedPanels.includes('Audit Trail') : allowedPanels.includes(child.page));
+                  const visibleChildren = section.children.filter(child => child.page === 'Distribution Setup' ? canManageDistributionSetup : section.label === 'Supply Chain Management' ? Boolean((supplyChainRole && child.roles?.includes(supplyChainRole)) || (child.label === 'Master Data Import' && canManageTeam)) : child.page === 'Panel Access' ? canManagePermissions : child.page === 'Audit Trail' ? isAdminRole && allowedPanels.includes('Audit Trail') : allowedPanels.includes(child.page));
                   if (!visibleChildren.length) return null;
                   const expanded = expandedMenu === section.label;
                   return <section className={'menu-section' + (expanded ? ' expanded' : '')} key={section.label} style={{'--menu-color':section.color} as React.CSSProperties}>
@@ -817,7 +820,7 @@ export default function App() {
         <footer className="dashboard-footer"><span>Self Monitoring System</span><span>© 2026 Self Monitoring System. All rights reserved.</span></footer>
         <p className="demo-note">{dashboardDataLoading ? 'Loading approved Order and IMS records from Central Supabase…' : dashboardDataError ? 'Dashboard data could not be refreshed: ' + dashboardDataError : 'Central Supabase · Approved records only. Pending drafts and unapproved submissions are excluded.'} Quantity cards and trends follow the selected global display unit; target input remains carton-based. ADT, ADS and RDT use the selected reporting calendar. {dashboardTargetPerformance.byTarget.length===0?'No monthly SO + SKU targets have been entered for this month yet.':''} {dashboardSnapshot.recordCount === 0 && !dashboardDataLoading && !dashboardDataError ? 'No approved entries are available for this month yet.' : ''}</p>
       </main> : <main className="secondary-page">
-        {page === 'Supply Chain Management' ? <SupplyChainManagement role={supplyChainRole} canManageMasterData={canManageTeam} /> : page === 'Daily Sales Report' ? <CentralDailySalesReport permissions={roleKey === 'admin' || roleKey === 'development_admin_preview' ? { create: true, edit: true, delete: true, approve: true, return: true, export: true, download: true } : (permissionMatrix[roleKey]?.['Daily Sales Report'] || {})} /> : page === 'Lifting Entry' ? <TradePromotion role={accountRole} accountName={accountName} /> : page === 'SKU & Stock' ? <><CentralSkuSync /><SKUStock /></> : page === 'Work Calendar' ? <WorkCalendar canManage={canManageCalendar} /> : page === 'Target & Achievement' ? <TargetAchievement canView={allowedPanels.includes('Target & Achievement')} permissions={roleKey === 'admin' ? {create:true,edit:true,delete:true,export:true,download:true} : (permissionMatrix[roleKey]?.['Target & Achievement'] || {})} /> : page === 'Self Monitoring Analysis' ? <SelfMonitoringAnalysis /> : page === 'AI Business Intelligence' ? <AIBusinessIntelligence entries={dashboardEntries} targets={readMonthlyTargets()} skus={dashboardSkus} directory={dashboardDirectory} role={accountRole} accountName={accountName} /> : page === 'Team Management' ? <TeamManagement canManage={canManageTeam} /> : page === 'Reports' ? <Reports /> : (page === 'Settings' || page === 'My Profile') ? <SettingsPage fontSize={fontSize} onFontSizeChange={setFontSize} theme={theme} onThemeChange={setTheme} customColor={customColor} onCustomColorChange={setCustomColor} canManageTeam={canManageTeam} activeSection={page === 'My Profile' ? 'My Profile' : settingsSection} onSectionChange={setSettingsSection} onNavigateTeam={() => setPage('Team Management')} /> : <section className="coming-panel"><h2>{page}</h2><p>This section will be implemented in its development step.</p><button onClick={() => setPage('Dashboard')}>Back to Dashboard</button></section>}
+        {page === 'Distribution Setup' ? (canManageDistributionSetup ? <DistributionSetup /> : <section className="coming-panel"><h2>Access Restricted</h2><p>Only System Admin and Admin Department can access Distribution Setup.</p></section>) : page === 'Supply Chain Management' ? <SupplyChainManagement role={supplyChainRole} canManageMasterData={canManageTeam} /> : page === 'Daily Sales Report' ? <CentralDailySalesReport permissions={roleKey === 'admin' || roleKey === 'development_admin_preview' ? { create: true, edit: true, delete: true, approve: true, return: true, export: true, download: true } : (permissionMatrix[roleKey]?.['Daily Sales Report'] || {})} /> : page === 'Lifting Entry' ? <TradePromotion role={accountRole} accountName={accountName} /> : page === 'SKU & Stock' ? <><CentralSkuSync /><SKUStock /></> : page === 'Work Calendar' ? <WorkCalendar canManage={canManageCalendar} /> : page === 'Target & Achievement' ? <TargetAchievement canView={allowedPanels.includes('Target & Achievement')} permissions={roleKey === 'admin' ? {create:true,edit:true,delete:true,export:true,download:true} : (permissionMatrix[roleKey]?.['Target & Achievement'] || {})} /> : page === 'Self Monitoring Analysis' ? <SelfMonitoringAnalysis /> : page === 'AI Business Intelligence' ? <AIBusinessIntelligence entries={dashboardEntries} targets={readMonthlyTargets()} skus={dashboardSkus} directory={dashboardDirectory} role={accountRole} accountName={accountName} /> : page === 'Team Management' ? <TeamManagement canManage={canManageTeam} /> : page === 'Reports' ? <Reports /> : (page === 'Settings' || page === 'My Profile') ? <SettingsPage fontSize={fontSize} onFontSizeChange={setFontSize} theme={theme} onThemeChange={setTheme} customColor={customColor} onCustomColorChange={setCustomColor} canManageTeam={canManageTeam} activeSection={page === 'My Profile' ? 'My Profile' : settingsSection} onSectionChange={setSettingsSection} onNavigateTeam={() => setPage('Team Management')} /> : <section className="coming-panel"><h2>{page}</h2><p>This section will be implemented in its development step.</p><button onClick={() => setPage('Dashboard')}>Back to Dashboard</button></section>}
       </main>}
       {showExitConfirm && <div className="sms-exit-overlay" role="dialog" aria-modal="true" aria-labelledby="sms-exit-title"><section className="sms-exit-dialog"><h2 id="sms-exit-title">Exit Self Monitoring System?</h2><p>Do you want to leave the app now?</p><div><button type="button" onClick={() => setShowExitConfirm(false)}>Cancel</button><button type="button" className="confirm-exit" onClick={confirmExit}>Exit App</button></div></section></div>}
       {exitNotice && <div className="sms-exit-notice" role="status">The browser may block automatic closing. You can now close this app tab/window.</div>}

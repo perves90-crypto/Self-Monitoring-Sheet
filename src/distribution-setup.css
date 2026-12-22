@@ -1,0 +1,17 @@
+/* Admin Distribution Setup */
+.distribution-setup-page{display:grid;gap:16px}
+.distribution-setup-page .supply-chain-register-head>button{display:inline-flex;align-items:center;gap:7px;border:0;border-radius:10px;padding:10px 14px;background:#0f766e;color:#fff;font-weight:800}
+.distribution-dialog-backdrop{position:fixed;inset:0;z-index:1000;background:rgba(15,23,42,.62);display:grid;place-items:center;padding:16px}
+.distribution-dialog{width:min(920px,100%);max-height:min(92vh,900px);overflow:auto;background:var(--panel,#fff);color:var(--text,#17212b);border:1px solid var(--border,#dbe3ec);border-radius:18px;padding:20px;box-shadow:0 24px 80px rgba(0,0,0,.28)}
+.distribution-dialog>header{display:flex;justify-content:space-between;gap:14px;align-items:flex-start;margin-bottom:18px}
+.distribution-dialog>header h3{margin:5px 0;font-size:20px}.distribution-dialog>header p{margin:0;color:var(--muted,#64748b);font-size:13px}
+.distribution-dialog>header>button{border:0;background:#eef2f7;border-radius:9px;width:34px;height:34px;font-size:24px;line-height:1}
+.distribution-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.distribution-form-grid label{display:grid;gap:6px;font-size:12px;font-weight:800;color:var(--muted,#64748b)}
+.distribution-form-grid input,.distribution-form-grid select{width:100%;min-width:0;border:1px solid var(--border,#cbd5e1);border-radius:9px;padding:11px 12px;background:var(--surface,#fff);color:var(--text,#17212b);font:inherit;font-size:14px}
+.distribution-form-grid select:disabled{opacity:.55}.distribution-form-grid small{font-size:11px;font-weight:500}
+.distribution-dialog-note{display:flex;gap:9px;align-items:flex-start;background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;border-radius:10px;padding:11px;margin-top:16px;font-size:12px}
+.distribution-dialog>footer{display:flex;justify-content:flex-end;gap:9px;margin-top:18px}
+.distribution-dialog>footer button{border:0;border-radius:9px;padding:11px 16px;background:#0f766e;color:#fff;font-weight:800}
+.distribution-dialog>footer .secondary-action{background:#e2e8f0;color:#334155}
+@media(max-width:620px){.distribution-dialog{padding:15px}.distribution-form-grid{grid-template-columns:1fr}.distribution-dialog-backdrop{padding:8px}}
