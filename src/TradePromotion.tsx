@@ -83,10 +83,10 @@ export default function TradePromotion({role,accountName,designation}:{role:stri
      <label className="tp-field">End Date<input type="date" value={form.endDate} onChange={e=>setForm({...form,endDate:e.target.value})}/></label>
     </div>
     <button className="tp-btn primary" onClick={createOffer}><Plus size={11}/> Publish Offer</button>
-    <div className="tp-table-wrap"><table className="tp-table"><thead><tr><th>SKU</th><th>Offer</th><th>Start</th><th>End</th><th>Scope SO</th><th>Status</th><th>Action</th></tr></thead><tbody>{offers.map(o=><tr key={o.id}><td>{o.skuCode} · {skuMap.get(o.skuCode)?.name}</td><td>Buy {o.buyQty} + Free {o.freeQty}</td><td>{o.startDate}</td><td>{o.endDate||'—'}</td><td>{o.scopeSoId||'All'}</td><td>{o.active?'Active':'Inactive'}</td><td><button className="tp-btn" onClick={()=>toggleOffer(o.id)}>{o.active?'Deactivate':'Activate'}</button></td></tr>)}</tbody></table></div>
+    <div className="tp-table-wrap"><table className="tp-table"><thead><tr><th>SKU</th><th>Offer</th><th>Start</th><th>End</th><th>Employee ID Scope</th><th>Status</th><th>Action</th></tr></thead><tbody>{offers.map(o=><tr key={o.id}><td>{o.skuCode} · {skuMap.get(o.skuCode)?.name}</td><td>Buy {o.buyQty} + Free {o.freeQty}</td><td>{o.startDate}</td><td>{o.endDate||'—'}</td><td>{o.scopeSoId||'All'}</td><td>{o.active?'Active':'Inactive'}</td><td><button className="tp-btn" onClick={()=>toggleOffer(o.id)}>{o.active?'Deactivate':'Activate'}</button></td></tr>)}</tbody></table></div>
    </section>}
    {tab==='Lifting Entry'&&<section className="tp-panel">
-    <b>Sales Officer · Lifting Entry</b>
+    <b>Employee Lifting Entry</b>
     <div className="tp-grid">
      <label className="tp-field">Employee ID<input value={soId} onChange={e=>setSoId(e.target.value)} placeholder="Employee ID"/></label>
      <label className="tp-field">Employee Name{designation ? ' ('+designation+')' : ''}<input value={soName} onChange={e=>setSoName(e.target.value)} placeholder="Name"/></label>
