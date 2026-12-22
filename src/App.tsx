@@ -24,7 +24,7 @@ import { supabase, isPhoneIdentifier, normalizeBangladeshPhone } from './lib/sup
 import {
   Activity, BarChart3, BrainCircuit, CalendarDays, ChevronDown, ClipboardList, FileText, ShieldCheck,
   Home, LogOut, MoreVertical, Package, Settings,
-  Target, UserRound, Users, TrendingUp, Trophy
+  Target, UserRound, Users, Trophy
 } from 'lucide-react';
 type PageName =
   | 'My Profile' | 'Dashboard' | 'Daily Sales Report' | 'Work Calendar'
