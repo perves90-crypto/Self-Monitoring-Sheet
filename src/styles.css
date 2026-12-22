@@ -1842,3 +1842,12 @@ html, body, #root, .app-shell, .app-shell *, .secondary-page, .secondary-page * 
     overflow-y: auto !important;
   }
 }
+
+
+/* Monthly target owner selection and DB Point master entry */
+.mt-owner-fields select{height:27px;min-width:0;width:100%;border:1px solid #d9e3ec;border-radius:5px;padding:0 7px;background:#fff;color:#2c4862;font-size:calc(max(8px, 8px) * var(--font-scale, 1))}
+.mt-owner-fields>div:first-child{min-width:0}
+.mt-inline-add{border:0;background:transparent;color:#1769aa;padding:3px 0;cursor:pointer;text-align:left;font-weight:750}
+.mt-new-dbpoint label{display:grid;gap:4px;color:#5c7187;font-size:calc(max(7px, 8px) * var(--font-scale, 1));font-weight:800}
+.mt-new-dbpoint input,.mt-new-dbpoint select{height:27px;min-width:0;width:100%;border:1px solid #d9e3ec;border-radius:5px;padding:0 7px;background:#fff;color:#2c4862;font-size:calc(max(8px, 8px) * var(--font-scale, 1))}
+.mt-owner-fields select:disabled{background:#f1f5f9;color:#94a3b8}
