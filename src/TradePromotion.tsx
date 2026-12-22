@@ -74,9 +74,18 @@ export default function TradePromotion({role,accountName}:{role:string;accountNa
    const so=soId.trim(),db=dbCode.trim().toUpperCase();
    if(!challanNumber.trim()){setMessage('Enter the Challan Number before submitting.');return}
    if(!db||!entryContext||(entryContext.role==='so'&&!so)){setMessage('Your assigned Sales Officer / Distributor Point is not available. Contact Admin.');return}
+   if(!supabase){setMessage('Central database connection is required. Local-only challan submission is disabled.');return}
+   const {data:precheck,error:precheckError}=await supabase.rpc('sku_stock_check_challan',{p_challan_number:challanNumber.trim()});
+   if(precheckError){setMessage(precheckError.message);return}
+   const duplicate=precheck as {status?:string;challan_number?:string;submitted_at?:string;submitted_by_name?:string;submitter_role?:string};
+   if(duplicate?.status==='duplicate'){
+    const submittedAt=duplicate.submitted_at?new Date(duplicate.submitted_at).toLocaleString('en-GB'):'Date unavailable';
+    const submittedRole=duplicate.submitter_role==='distributor'?'Distributor':'Sales Officer';
+    setMessage('Already Submitted This Challan · '+(duplicate.challan_number||challanNumber.trim())+' · '+submittedAt+' · Submitted by '+(duplicate.submitted_by_name||'Unknown User')+' ('+submittedRole+').');
+    return;
+   }
    const lines=skus.filter(s=>Number.isFinite(Number(qty[s.code]))&&Number(qty[s.code])>0);
    if(!lines.length){setMessage('Enter at least one Carton/Bag quantity.');return}
-   if(!supabase){setMessage('Central database connection is required. Local-only challan submission is disabled.');return}
    const records:Lifting[]=lines.map(s=>{
     const quantity=Number(qty[s.code]),offer=activeFor(s.code),regularRate=Number(s.tpRate??s.price??s.dpRate??0);
     const freeQty=offer?Math.floor(quantity/(offer.buyQty+offer.freeQty))*offer.freeQty:0;
