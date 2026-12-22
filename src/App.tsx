@@ -55,21 +55,17 @@ const menuSections: MenuSection[] = [
   {label:"Admin & System Control",icon:ShieldCheck,color:"#334155",children:[{label:"User Access Control",page:"Panel Access",color:"#7E0C5C"},{label:"Audit Logs",page:"Audit Trail",color:"#3F850F"},{label:"Data Rollback & Restore",page:"Settings",color:"#0B1B93"},{label:"System Configuration",page:"Settings",color:"#751E0B"},{label:"Data Management",page:"Settings",color:"#0E7C41"}]}
 ];
 
-type MenuCategory = 'Primary' | 'Secondary' | 'Distributor' | 'Distribution Admin' | 'Factory' | 'Production' | 'Audit Team';
-const menuCategories: MenuCategory[] = ['Primary','Secondary','Distributor','Distribution Admin','Factory','Production','Audit Team'];
+type MenuCategory = 'Primary' | 'Secondary' | 'Distributor' | 'Admin Department' | 'Human Resource Department' | 'Factory' | 'Production' | 'Audit Team';
+const menuCategories: MenuCategory[] = ['Primary','Secondary','Distributor','Admin Department','Human Resource Department','Factory','Production','Audit Team'];
 const categorySectionMap: Record<MenuCategory, string[]> = {
-  Primary: ['Dashboard','Daily Sales Management','Target & Achievement','Reports','AI Business Intelligence','Approval Management','Team Management','Settings'],
-  Secondary: ['Dashboard','Daily Sales Management','Self Monitoring Analysis','AI Business Intelligence','Target & Achievement','Reports','Distributor Management','Trade Promotion Management','Approval Management','Team Management','Settings'],
-  Distributor: ['Dashboard','Distributor Management','Trade Promotion Management','Reports','Settings'],
-  'Distribution Admin': ['Dashboard','Distributor Management','Trade Promotion Management','Approval Management','Team Management','Reports','Admin & System Control','Settings'],
-  Factory: ['Dashboard','Reports'],
-  Production: ['Dashboard','Reports'],
-  'Audit Team': ['Dashboard','Reports','Admin & System Control']
-};
-const categorySetupNotice: Partial<Record<MenuCategory, string>> = {
-  Factory: 'Factory-specific workflows are not configured yet. Available shared Dashboard and Reports menus are shown.',
-  Production: 'Production-specific workflows are not configured yet. Available shared Dashboard and Reports menus are shown.',
-  'Audit Team': 'Audit access follows your assigned role permissions. Restricted audit tools remain hidden.'
+  Primary: [],
+  Secondary: menuSections.map(section => section.label),
+  Distributor: [],
+  'Admin Department': [],
+  'Human Resource Department': [],
+  Factory: [],
+  Production: [],
+  'Audit Team': []
 };
 
 function getReadableTextColor(hex: string) {
@@ -649,7 +645,6 @@ export default function App() {
                   }}>{category}{selectedMenuCategory === category && <span>✓</span>}</button>)}
                 </div>}
               </div>
-              {categorySetupNotice[selectedMenuCategory] && <div className="menu-category-notice">{categorySetupNotice[selectedMenuCategory]}</div>}
               <div className="menu-sections-list">
                 {menuSections.filter(section => categorySectionMap[selectedMenuCategory].includes(section.label)).map(section => {
                   const SectionIcon = section.icon;
