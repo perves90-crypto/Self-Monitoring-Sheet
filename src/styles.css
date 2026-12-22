@@ -1255,3 +1255,23 @@ table td, table th { -webkit-user-select: text; user-select: text; }
 @media(max-width:600px){.main-dropdown{max-height:calc(100dvh - 78px);width:min(340px,calc(100vw - 18px))}.menu-parent{min-height:41px}.menu-subitem{min-height:33px;font-size:10px}}
 
 .settings-subnav{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 10px;padding:5px;background:#edf3f9;border:1px solid #dce6f0;border-radius:8px}.settings-subnav button{border:1px solid transparent;border-radius:6px;background:transparent;color:#405b76;padding:6px 9px;font-size:calc(max(8px, 8px) * var(--font-scale, 1));font-weight:700;cursor:pointer}.settings-subnav button.active{background:var(--accent-color,#1769aa);color:#fff;box-shadow:0 2px 7px #174e7a35}.settings-subnav button:focus-visible{outline:2px solid #f59e0b;outline-offset:2px}
+
+
+/* Team directory: expandable advanced filters and independently scrollable employee list. */
+.team-advanced-filters{margin:0 0 9px!important}
+.team-advanced-filters .export-scope-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.team-advanced-filters .team-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;align-items:center;margin:0 0 8px}
+.team-advanced-filters .team-search{grid-column:span 2;min-width:0}
+.team-advanced-filters .team-filters select{width:100%;min-width:0;height:29px;border:1px solid #cbd5e1;border-radius:5px;background:#fff;color:#26364a;padding:4px 7px;font-size:8px}
+.team-filter-reset{min-height:28px;border:1px solid #cbd5e1;border-radius:5px;background:#f8fafc;color:#475569;padding:5px 8px;font-size:8px;font-weight:700;cursor:pointer}
+.team-directory-scroll{width:100%;max-height:58vh;min-height:180px;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin;border:1px solid #e2e8f0;border-radius:6px}
+.team-directory-scroll .team-table{min-width:900px;margin:0}
+.team-directory-scroll .team-table thead th{position:sticky;top:0;z-index:4;box-shadow:0 1px 0 #d7e0e9}
+.team-directory-scroll .team-table tbody tr:last-child td{border-bottom:0}
+@media(max-width:650px){
+ .team-advanced-filters .export-scope-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .team-advanced-filters .team-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .team-advanced-filters .team-search{grid-column:1/-1}
+ .team-directory-scroll{max-height:62vh;min-height:160px}
+}
+@media(max-width:360px){.team-advanced-filters .export-scope-grid{grid-template-columns:1fr}}
