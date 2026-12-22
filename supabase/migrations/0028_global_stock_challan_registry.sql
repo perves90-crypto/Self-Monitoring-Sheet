@@ -151,6 +151,7 @@ create table if not exists public.sku_stock_challan_items (
   challan_id uuid not null references public.sku_stock_challans(id) on delete restrict,
   sku_code text not null references public.sku_items(sku_code) on update cascade on delete restrict,
   quantity numeric(18,3) not null check (quantity > 0),
+  line_value numeric(18,2) not null default 0 check (line_value >= 0),
   created_at timestamptz not null default now(),
   constraint sku_stock_challan_items_one_sku unique (challan_id, sku_code)
 );
@@ -295,6 +296,7 @@ declare
   item jsonb;
   sku_code_value text;
   quantity_value numeric;
+  value_value numeric;
   existing_found boolean;
   source_value text;
 begin
@@ -402,9 +404,10 @@ begin
   loop
     sku_code_value := upper(btrim(item->>'sku_code'));
     quantity_value := (item->>'quantity')::numeric;
+    value_value := coalesce(nullif(item->>'line_value','')::numeric, 0);
 
-    insert into public.sku_stock_challan_items(challan_id, sku_code, quantity)
-    values (challan_id, sku_code_value, quantity_value);
+    insert into public.sku_stock_challan_items(challan_id, sku_code, quantity, line_value)
+    values (challan_id, sku_code_value, quantity_value, value_value);
 
     select payload into current_snapshot
     from public.sku_stock_documents
@@ -429,6 +432,8 @@ begin
           row_data || jsonb_build_object(
             'quantity', coalesce(nullif(row_data->>'quantity','')::numeric,0) + quantity_value,
             'liftingQty', coalesce(nullif(row_data->>'liftingQty','')::numeric,0) + quantity_value,
+            'liftingValue', coalesce(nullif(row_data->>'liftingValue','')::numeric,0) + value_value,
+            'stockValue', coalesce(nullif(row_data->>'stockValue','')::numeric,0) + value_value,
             'updatedAt', now()::text,
             'source', source_value
           )
@@ -442,6 +447,8 @@ begin
         'skuCode', sku_code_value,
         'openingQty', 0,
         'liftingQty', quantity_value,
+        'liftingValue', value_value,
+        'stockValue', value_value,
         'transferInQty', 0,
         'transferOutQty', 0,
         'salesOutQty', 0,
