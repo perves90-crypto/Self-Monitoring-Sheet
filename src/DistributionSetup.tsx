@@ -5,7 +5,7 @@ import { supabase } from './lib/supabase';
 
 type OrgUnit = { id: string; parent_id: string | null; unit_type: string; name: string; code: string };
 type Depot = { id: string; location_code: string; location_name: string };
-type Distributor = { id: string; db_id: string; db_name: string; db_code: string; login_id: string; db_mobile_number: string; is_active: boolean; created_at: string };
+type Distributor = { id: string; db_id: string; db_name: string; db_code: string; login_id: string; db_mobile_number: string; assigned_depot_location_id: string; is_active: boolean; created_at: string };
 
 const blank = { division_unit_id:'',region_unit_id:'',area_unit_id:'',db_point_area_unit_id:'',assigned_depot_location_id:'',db_id:'',db_name:'',db_code:'',db_address:'',db_mobile_number:'',login_id:'',initial_password:'' };
 
@@ -31,7 +31,7 @@ export default function DistributionSetup() {
     const [u,d,r]=await Promise.all([
       supabase.from('org_units').select('id,parent_id,unit_type,name,code').eq('is_active',true).order('name'),
       supabase.from('supply_chain_locations').select('id,location_code,location_name').eq('location_type','depot').eq('is_active',true).order('location_name'),
-      supabase.from('supply_chain_distributors').select('id,db_id,db_name,db_code,login_id,db_mobile_number,is_active,created_at').order('created_at',{ascending:false}).limit(500)
+      supabase.from('supply_chain_distributors').select('id,db_id,db_name,db_code,login_id,db_mobile_number,assigned_depot_location_id,is_active,created_at').order('created_at',{ascending:false}).limit(500)
     ]);
     if(u.error||d.error||r.error){setError([u.error?.message,d.error?.message,r.error?.message].filter(Boolean).join(' · '));}
     else {setUnits((u.data||[]) as OrgUnit[]);setDepots((d.data||[]) as Depot[]);setRows((r.data||[]) as Distributor[]);}
@@ -62,7 +62,7 @@ export default function DistributionSetup() {
 
   return <main className="secondary-page distribution-setup-page">
     <section className="supply-chain-heading"><div><span className="supply-chain-eyebrow">ADMINISTRATION · DISTRIBUTOR MASTER</span><h2>Distribution Setup</h2><p>Assign each Distributor to its organization hierarchy and permanent Central Depot, then create its secure Login ID.</p></div><button type="button" onClick={()=>void load()} disabled={loading}><RefreshCw size={15}/> Refresh</button></section>
-    <section className="supply-chain-summary"><article><span>TOTAL DISTRIBUTORS</span><strong>{rows.length}</strong></article><article><span>ACTIVE ACCOUNTS</span><strong>{rows.filter(x=>x.is_active).length}</strong></article><article><span>ASSIGNED DEPOTS</span><strong>{new Set(rows.map(x=>x.id)).size}</strong></article><article><span>SETUP ACCESS</span><strong>ADMIN</strong></article></section>
+    <section className="supply-chain-summary"><article><span>TOTAL DISTRIBUTORS</span><strong>{rows.length}</strong></article><article><span>ACTIVE ACCOUNTS</span><strong>{rows.filter(x=>x.is_active).length}</strong></article><article><span>ASSIGNED DEPOTS</span><strong>{new Set(rows.map(x=>x.assigned_depot_location_id)).size}</strong></article><article><span>SETUP ACCESS</span><strong>ADMIN</strong></article></section>
     <section className="supply-chain-register">
       <div className="supply-chain-register-head"><div><h3>Distributor Directory</h3><p>Duplicate DB IDs, DB Codes and Login IDs are blocked centrally.</p></div><button type="button" onClick={()=>{setError('');setSuccess('');setShowForm(true);}}><Plus size={15}/> Add Distributor</button></div>
       {success&&<div className="supply-chain-notice"><CheckCircle2 size={17}/><strong>{success}</strong></div>}
