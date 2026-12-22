@@ -153,6 +153,7 @@ export default function SupplyChainMasterDataImport() {
       <button type="button" disabled={busy} onClick={() => fileRef.current?.click()}>{busy ? 'Reading Workbook…' : 'Choose Excel File'}</button>
     </div>
     {notice && <div className={errorCount ? 'supply-chain-error' : 'sc-import-notice'}>{errorCount ? <AlertCircle size={16}/> : <CheckCircle2 size={16}/>} {notice}</div>}
+    {fileName && <div className="sc-import-file-name"><FileSpreadsheet size={14}/> Loaded workbook: <strong>{fileName}</strong></div>}
     {sheets.length > 0 && <>
       <div className="sc-import-summary">
         <article><span>LOCATION ROWS</span><strong>{locationRows.length}</strong></article>
