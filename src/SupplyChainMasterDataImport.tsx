@@ -44,6 +44,10 @@ function downloadTemplate() {
   const instructions = [
     { Section: 'Purpose', Details: 'Prepare the Factory, Central Depot, Distributor and employee role master data. Upload is validation and preview only; it does not write to the live database.' },
     { Section: 'Central Depots sheet', Details: 'The seven requested Central Depots are prefilled. Review the suggested Depot Codes and edit them only if your official codes are different. Keep all seven depots.' },
+    { Section: 'Organization Structure sheet', Details: 'Enter the actual Zone, Division, Region, Area and DB Point Area hierarchy. Use unique Unit Codes and the exact Parent Unit Code.' },
+    { Section: 'SKU Master sheet', Details: 'Enter each active SKU once using its official code, name, category, subcategory, unit and pieces per carton.' },
+    { Section: 'Opening Stock sheet', Details: 'Enter verified stock by location, SKU and batch. Keep production date, expiry date and carton quantity accurate.' },
+    { Section: 'Production History sheet', Details: 'Optionally enter production history by Factory, SKU and Batch. Do not duplicate quantities already included in Opening Stock.' },
     { Section: 'Factories sheet', Details: 'Add one row for every Factory with its official unique Factory Code, name and address.' },
     { Section: 'Factory supply rule', Details: 'Every active Factory is allowed to send products to every active Central Depot. No restrictive Factory-to-Depot mapping is required.' },
     { Section: 'Distributor Master sheet', Details: 'Add one row per Distributor. Each Distributor must have exactly one Assigned Depot Code. That is the default and only depot for normal demand and delivery.' },
@@ -91,6 +95,31 @@ function downloadTemplate() {
     { 'Employee ID': 'SAMPLE-EMP-FIN', 'Employee Name': 'SAMPLE Finance User', 'Existing Designation': 'Finance', 'Supply Chain Role': 'finance', 'Org Unit Type': '', 'Org Unit Code': '', 'Location Code': '', 'Primary Assignment': 'YES', Active: 'YES' }
   ];
   XLSX.utils.book_append_sheet(workbook, makeSheet(assignments, [18, 28, 24, 24, 20, 22, 22, 20, 12]), 'Role Assignments');
+
+  const organization = [
+    { 'Unit Type': 'zone', 'Unit Code': 'SAMPLE-ZONE-001', 'Unit Name': 'SAMPLE Zone', 'Parent Unit Code': '', Active: 'YES' },
+    { 'Unit Type': 'division', 'Unit Code': 'SAMPLE-DIV-001', 'Unit Name': 'SAMPLE Division', 'Parent Unit Code': 'SAMPLE-ZONE-001', Active: 'YES' },
+    { 'Unit Type': 'region', 'Unit Code': 'SAMPLE-REG-001', 'Unit Name': 'SAMPLE Region', 'Parent Unit Code': 'SAMPLE-DIV-001', Active: 'YES' },
+    { 'Unit Type': 'area', 'Unit Code': 'SAMPLE-AREA-001', 'Unit Name': 'SAMPLE Area', 'Parent Unit Code': 'SAMPLE-REG-001', Active: 'YES' },
+    { 'Unit Type': 'db_point_area', 'Unit Code': 'SAMPLE-DBPA-001', 'Unit Name': 'SAMPLE DB Point Area', 'Parent Unit Code': 'SAMPLE-AREA-001', Active: 'YES' }
+  ];
+  XLSX.utils.book_append_sheet(workbook, makeSheet(organization, [20, 24, 34, 26, 12]), 'Organization Structure');
+
+  const skus = [
+    { 'SKU Code': 'SAMPLE-SKU-001', 'SKU Name': 'SAMPLE Product 500g', Category: 'SAMPLE Category', Subcategory: 'SAMPLE Subcategory', UOM: 'Carton', 'Pieces Per Carton': 12, Active: 'YES' }
+  ];
+  XLSX.utils.book_append_sheet(workbook, makeSheet(skus, [20, 34, 26, 28, 14, 22, 12]), 'SKU Master');
+
+  const openingStock = [
+    { 'Location Type': 'depot', 'Location Code': 'DEP-JSR', 'SKU Code': 'SAMPLE-SKU-001', 'Batch Number': 'SAMPLE-BATCH-001', 'Production Date': '2026-01-01', 'Expiry Date': '2026-12-31', 'Opening Cartons': 100, Remarks: 'SAMPLE ONLY — replace with verified physical stock' }
+  ];
+  XLSX.utils.book_append_sheet(workbook, makeSheet(openingStock, [18, 22, 20, 24, 20, 20, 20, 58]), 'Opening Stock');
+
+  const production = [
+    { 'Factory Code': 'SAMPLE-FAC-001', 'SKU Code': 'SAMPLE-SKU-001', 'Batch Number': 'SAMPLE-BATCH-002', 'Production Date': '2026-01-02', 'Expiry Date': '2026-12-31', 'Production Cartons': 250, Remarks: 'SAMPLE ONLY — do not duplicate in Opening Stock' }
+  ];
+  XLSX.utils.book_append_sheet(workbook, makeSheet(production, [22, 20, 24, 20, 20, 22, 58]), 'Production History');
+
   XLSX.writeFile(workbook, 'Supply_Chain_Master_Data_Import_Sample.xlsx');
 }
 
@@ -100,6 +129,10 @@ function validateSheets(sheets: ParsedSheet[]): Issue[] {
   const factories = sheets.find(sheet => sheet.name === 'Factories');
   const distributors = sheets.find(sheet => sheet.name === 'Distributor Master');
   const assignments = sheets.find(sheet => sheet.name === 'Role Assignments');
+  const organization = sheets.find(sheet => sheet.name === 'Organization Structure');
+  const skus = sheets.find(sheet => sheet.name === 'SKU Master');
+  const openingStock = sheets.find(sheet => sheet.name === 'Opening Stock');
+  const production = sheets.find(sheet => sheet.name === 'Production History');
   const required = [
     ['Central Depots', depots], ['Factories', factories],
     ['Distributor Master', distributors], ['Role Assignments', assignments]
@@ -179,6 +212,56 @@ function validateSheets(sheets: ParsedSheet[]): Issue[] {
     if (['primary', 'asm', 'rsm'].includes(role) && !orgCode) issues.push({ sheet: 'Role Assignments', row: rowNo, message: 'Add the correct organization scope for this role before final setup.', severity: 'warning' });
     if (employeeId.toUpperCase().startsWith('SAMPLE-')) issues.push({ sheet: 'Role Assignments', row: rowNo, message: 'Replace this fictional SAMPLE row with a real employee or delete it.', severity: 'warning' });
   });
+  const checkUnique = (rows: DataRow[], sheetName: string, field: string, label: string) => {
+    const seen = new Set<string>();
+    rows.forEach((row, index) => {
+      const value = read(row, field);
+      if (!value) issues.push({ sheet: sheetName, row: index + 2, message: label + ' is required.', severity: 'error' });
+      else if (seen.has(value.toLowerCase())) issues.push({ sheet: sheetName, row: index + 2, message: 'Duplicate ' + label + '.', severity: 'error' });
+      if (value) seen.add(value.toLowerCase());
+    });
+  };
+  if (organization) {
+    checkUnique(organization.rows, 'Organization Structure', 'Unit Code', 'Unit Code');
+    organization.rows.forEach((row, index) => {
+      const type = read(row, 'Unit Type').toLowerCase();
+      if (!['zone', 'division', 'region', 'area', 'db_point_area'].includes(type)) issues.push({ sheet: 'Organization Structure', row: index + 2, message: 'Invalid organization Unit Type.', severity: 'error' });
+      if (!read(row, 'Unit Name')) issues.push({ sheet: 'Organization Structure', row: index + 2, message: 'Unit Name is required.', severity: 'error' });
+      if (type !== 'zone' && !read(row, 'Parent Unit Code')) issues.push({ sheet: 'Organization Structure', row: index + 2, message: 'Parent Unit Code is required below Zone level.', severity: 'error' });
+      if (read(row, 'Unit Code').toUpperCase().startsWith('SAMPLE-')) issues.push({ sheet: 'Organization Structure', row: index + 2, message: 'Replace this fictional SAMPLE row or delete it.', severity: 'warning' });
+    });
+  }
+  if (skus) {
+    checkUnique(skus.rows, 'SKU Master', 'SKU Code', 'SKU Code');
+    skus.rows.forEach((row, index) => {
+      ['SKU Name', 'Category', 'Subcategory', 'UOM', 'Pieces Per Carton'].forEach(field => {
+        if (!read(row, field)) issues.push({ sheet: 'SKU Master', row: index + 2, message: field + ' is required.', severity: 'error' });
+      });
+      if (Number(read(row, 'Pieces Per Carton')) <= 0) issues.push({ sheet: 'SKU Master', row: index + 2, message: 'Pieces Per Carton must be greater than zero.', severity: 'error' });
+      if (read(row, 'SKU Code').toUpperCase().startsWith('SAMPLE-')) issues.push({ sheet: 'SKU Master', row: index + 2, message: 'Replace this fictional SAMPLE row or delete it.', severity: 'warning' });
+    });
+  }
+  const depotCodeSet = new Set(depots.rows.map(row => read(row, 'Depot Code').toLowerCase()));
+  const factoryCodeSet = new Set(factories.rows.map(row => read(row, 'Factory Code').toLowerCase()));
+  const skuCodeSet = new Set((skus?.rows || []).map(row => read(row, 'SKU Code').toLowerCase()));
+  if (openingStock) openingStock.rows.forEach((row, index) => {
+    const type = read(row, 'Location Type').toLowerCase();
+    const location = read(row, 'Location Code').toLowerCase();
+    if (!['factory', 'depot', 'distributor'].includes(type)) issues.push({ sheet: 'Opening Stock', row: index + 2, message: 'Location Type must be factory, depot or distributor.', severity: 'error' });
+    if (!read(row, 'Batch Number') || !read(row, 'SKU Code') || !read(row, 'Opening Cartons')) issues.push({ sheet: 'Opening Stock', row: index + 2, message: 'Batch Number, SKU Code and Opening Cartons are required.', severity: 'error' });
+    if (type === 'depot' && !depotCodeSet.has(location)) issues.push({ sheet: 'Opening Stock', row: index + 2, message: 'Location Code does not match a Central Depot.', severity: 'error' });
+    if (type === 'factory' && !factoryCodeSet.has(location)) issues.push({ sheet: 'Opening Stock', row: index + 2, message: 'Location Code does not match a Factory.', severity: 'error' });
+    if (skus && !skuCodeSet.has(read(row, 'SKU Code').toLowerCase())) issues.push({ sheet: 'Opening Stock', row: index + 2, message: 'SKU Code does not match SKU Master.', severity: 'error' });
+    if (Number(read(row, 'Opening Cartons')) < 0) issues.push({ sheet: 'Opening Stock', row: index + 2, message: 'Opening Cartons cannot be negative.', severity: 'error' });
+  });
+  if (production) production.rows.forEach((row, index) => {
+    if (!factoryCodeSet.has(read(row, 'Factory Code').toLowerCase())) issues.push({ sheet: 'Production History', row: index + 2, message: 'Factory Code does not match Factories.', severity: 'error' });
+    if (skus && !skuCodeSet.has(read(row, 'SKU Code').toLowerCase())) issues.push({ sheet: 'Production History', row: index + 2, message: 'SKU Code does not match SKU Master.', severity: 'error' });
+    ['Batch Number', 'Production Date', 'Expiry Date', 'Production Cartons'].forEach(field => {
+      if (!read(row, field)) issues.push({ sheet: 'Production History', row: index + 2, message: field + ' is required.', severity: 'error' });
+    });
+    if (Number(read(row, 'Production Cartons')) <= 0) issues.push({ sheet: 'Production History', row: index + 2, message: 'Production Cartons must be greater than zero.', severity: 'error' });
+  });
   return issues;
 }
 
@@ -217,7 +300,11 @@ export default function SupplyChainMasterDataImport() {
     { name: 'Central Depots', headers: depotHeaders },
     { name: 'Factories', headers: factoryHeaders },
     { name: 'Distributor Master', headers: distributorHeaders },
-    { name: 'Role Assignments', headers: roleHeaders }
+    { name: 'Role Assignments', headers: roleHeaders },
+    { name: 'Organization Structure', headers: ['Unit Type', 'Unit Code', 'Unit Name', 'Parent Unit Code', 'Active'] },
+    { name: 'SKU Master', headers: ['SKU Code', 'SKU Name', 'Category', 'Subcategory', 'UOM', 'Pieces Per Carton', 'Active'] },
+    { name: 'Opening Stock', headers: ['Location Type', 'Location Code', 'SKU Code', 'Batch Number', 'Production Date', 'Expiry Date', 'Opening Cartons', 'Remarks'] },
+    { name: 'Production History', headers: ['Factory Code', 'SKU Code', 'Batch Number', 'Production Date', 'Expiry Date', 'Production Cartons', 'Remarks'] }
   ];
   const rowCount = (name: string) => sheets.find(sheet => sheet.name === name)?.rows.length || 0;
 
@@ -240,6 +327,10 @@ export default function SupplyChainMasterDataImport() {
         <article><span>FACTORIES</span><strong>{rowCount('Factories')}</strong></article>
         <article><span>DISTRIBUTORS</span><strong>{rowCount('Distributor Master')}</strong></article>
         <article><span>ROLE ASSIGNMENTS</span><strong>{rowCount('Role Assignments')}</strong></article>
+        <article><span>ORG UNITS</span><strong>{rowCount('Organization Structure')}</strong></article>
+        <article><span>SKUs</span><strong>{rowCount('SKU Master')}</strong></article>
+        <article><span>OPENING STOCK</span><strong>{rowCount('Opening Stock')}</strong></article>
+        <article><span>PRODUCTION ROWS</span><strong>{rowCount('Production History')}</strong></article>
         <article><span>ERRORS</span><strong className={errorCount ? 'sc-import-error-count' : ''}>{errorCount}</strong></article>
         <article><span>WARNINGS</span><strong>{warningCount}</strong></article>
       </div>
