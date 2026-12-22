@@ -32,6 +32,11 @@ create table if not exists public.supply_chain_distributors (
   constraint supply_chain_distributors_login_id_key unique (login_id)
 );
 
+create unique index if not exists supply_chain_distributors_db_id_ci_idx on public.supply_chain_distributors(lower(db_id));
+create unique index if not exists supply_chain_distributors_db_code_ci_idx on public.supply_chain_distributors(lower(db_code));
+create unique index if not exists supply_chain_distributors_login_id_ci_idx on public.supply_chain_distributors(lower(login_id));
+create unique index if not exists user_profiles_employee_code_ci_idx on public.user_profiles(lower(employee_code)) where employee_code is not null;
+
 create index if not exists supply_chain_distributors_org_idx
   on public.supply_chain_distributors(division_unit_id,region_unit_id,area_unit_id,db_point_area_unit_id);
 create index if not exists supply_chain_distributors_depot_idx
@@ -47,7 +52,7 @@ using (exists (
     and a.role in ('system_admin','admin_department','admin')
 ));
 
-create or replace function public.admin_create_distributor_setup(p_user_id uuid,p_data jsonb)
+create or replace function public.admin_create_distributor_setup(p_user_id uuid,p_actor_user_id uuid,p_data jsonb)
 returns uuid
 language plpgsql
 security definer
@@ -69,7 +74,7 @@ begin
   if auth.role() <> 'service_role' then
     raise exception 'This operation is available only through the secured account provisioning service';
   end if;
-  if p_user_id is null then raise exception 'Authenticated administrator is required'; end if;
+  if p_user_id is null or p_actor_user_id is null then raise exception 'Authenticated administrator is required'; end if;
 
   v_code := upper(btrim(coalesce(p_data->>'db_code','')));
   v_name := btrim(coalesce(p_data->>'db_name',''));
@@ -115,7 +120,7 @@ begin
   ) values (
     p_user_id,v_location_id,v_db_id,v_name,v_code,btrim(p_data->>'db_address'),
     btrim(p_data->>'db_mobile_number'),v_login,v_division_id,v_region_id,v_area_id,v_db_point_id,
-    v_depot_id,auth.uid(),auth.uid()
+    v_depot_id,p_actor_user_id,p_actor_user_id
   ) returning id into v_result;
 
   insert into public.user_profiles(user_id,display_name,employee_code,phone,is_active)
@@ -128,7 +133,7 @@ begin
   values(p_user_id,'distributor',v_location_id,true,true);
 
   insert into public.audit_log(actor_user_id,entity_table,entity_id,action,old_data,new_data)
-  values(auth.uid(),'supply_chain_distributors',v_result::text,'created',null,
+  values(p_actor_user_id,'supply_chain_distributors',v_result::text,'created',null,
     jsonb_build_object('db_id',v_db_id,'db_code',v_code,'login_id',v_login,
       'division_unit_id',v_division_id,'region_unit_id',v_region_id,'area_unit_id',v_area_id,
       'db_point_area_unit_id',v_db_point_id,'assigned_depot_location_id',v_depot_id,
@@ -137,5 +142,5 @@ begin
 end;
 $$;
 
-revoke all on function public.admin_create_distributor_setup(uuid,jsonb) from public,anon,authenticated;
+revoke all on function public.admin_create_distributor_setup(uuid,uuid,jsonb) from public,anon,authenticated;
 grant execute on function public.admin_create_distributor_setup(uuid,jsonb) to service_role;
