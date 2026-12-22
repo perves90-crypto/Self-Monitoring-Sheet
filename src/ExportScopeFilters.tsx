@@ -23,7 +23,7 @@ const fields: FilterField[] = [
   { key: 'divisions', label: 'Divisions', source: 'division' },
   { key: 'regions', label: 'Regions', source: 'region' },
   { key: 'areas', label: 'Areas', source: 'area' },
-  { key: 'employees', label: 'SO / Employee', source: 'employeeId' },
+  { key: 'employees', label: 'Employee ID / Employee Name', source: 'employeeId' },
   { key: 'categories', label: 'Categories', source: 'category' },
   { key: 'subcategories', label: 'Sub Categories', source: 'subcategory' },
   { key: 'skus', label: 'SKUs', source: 'skuCode' },
@@ -62,7 +62,7 @@ export default function ExportScopeFilters({ rows, optionRows, value, onChange, 
     for (const row of directoryRows) {
       const id = String(row.employeeId ?? row.soId ?? '').trim();
       const name = String(row.employeeName ?? row.name ?? '').trim();
-      if (id) result.set(id, name ? name + ' (' + id + ')' : id);
+      if (id) result.set(id, name ? name + (String(row.designation ?? '').trim() ? ' (' + String(row.designation).trim() + ')' : '') + ' — ' + id : id);
     }
     return result;
   }, [directoryRows]);
