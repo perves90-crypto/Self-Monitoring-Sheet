@@ -1805,3 +1805,40 @@ html, body, #root, .app-shell, .app-shell *, .secondary-page, .secondary-page * 
 .main-dropdown .menu-utility-actions {
   flex: 0 0 auto !important;
 }
+
+
+/* Approval Inbox correction: keep the IMS register scrollable on touch devices. */
+.central-sales-entry .oe-card .oe-lines.oe-ims-register {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  max-height: 34dvh;
+  overflow-x: auto !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x pan-y;
+  scrollbar-width: thin;
+}
+.central-sales-entry .oe-ims-register .oe-line {
+  min-width: 680px !important;
+  grid-template-columns: 60px minmax(120px, 1.5fr) repeat(4, minmax(68px, .7fr)) minmax(88px, .85fr) !important;
+}
+.central-sales-entry .oe-ims-register .oe-line-head {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: #eff8f3;
+}
+.central-sales-entry .oe-ims-register input {
+  min-width: 68px;
+  width: 100%;
+  touch-action: manipulation;
+}
+@media (max-width: 430px) {
+  .central-sales-entry .oe-card .oe-lines.oe-ims-register {
+    max-height: 38dvh;
+    overflow-x: auto !important;
+    overflow-y: auto !important;
+  }
+}
