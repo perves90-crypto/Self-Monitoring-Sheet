@@ -60,7 +60,7 @@ export default function AIStockLiftingPlanner() {
       const { data: authData, error: authError } = await supabase.auth.getUser();
       const [unitResult, reportResult, skuResult, stockResult, demandResult, locationResult, roleResult] = await Promise.all([
         supabase.from('org_units').select('id,code,name,unit_type,parent_id').eq('is_active', true).in('unit_type', ['so', 'db_point']),
-        supabase.from('sales_entry_reports').select('id,report_date,so_unit_id,db_point_unit_id,status').in('status', ['approved', 'pending_approval', 'pending_correction']).is('deleted_at', null).gte('report_date', fromDate).lte('report_date', today).order('report_date', { ascending: false }).limit(5000),
+        supabase.from('sales_entry_reports').select('id,report_date,so_unit_id,db_point_unit_id,status').in('status', ['approved', 'pending_asm', 'pending_rsm', 'returned_to_so', 'returned_to_asm']).is('deleted_at', null).gte('report_date', fromDate).lte('report_date', today).order('report_date', { ascending: false }).limit(5000),
         supabase.from('sku_items').select('id,sku_code,sku_name,category,sub_category').eq('is_active', true).order('sku_code'),
         supabase.from('sku_stock_documents').select('document_key,scope_db_code,payload,updated_at').eq('document_type', 'db_stock'),
         supabase.from('supply_chain_demands').select('id,workflow_status,distributor_location_id').neq('workflow_status', 'cancelled').limit(5000),
@@ -140,7 +140,7 @@ export default function AIStockLiftingPlanner() {
     if (!selectedPoint) return [];
     const historyStart = dateOffset(historyDays);
     const reportIds = new Set(reports.filter(report => report.status === 'approved' && report.db_point_unit_id === selectedPoint.id && report.report_date >= historyStart && report.report_date <= today).map(report => report.id));
-    const pendingReportIds = new Set(reports.filter(report => ['pending_approval', 'pending_correction'].includes(report.status) && report.db_point_unit_id === selectedPoint.id).map(report => report.id));
+    const pendingReportIds = new Set(reports.filter(report => ['pending_asm', 'pending_rsm', 'returned_to_so', 'returned_to_asm'].includes(report.status) && report.db_point_unit_id === selectedPoint.id).map(report => report.id));
     const skuSales = new Map<string, number>();
     const pendingSoOrderBySku = new Map<string, number>();
     for (const line of lines) {
