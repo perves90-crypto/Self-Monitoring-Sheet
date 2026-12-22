@@ -235,6 +235,9 @@ declare
   so_rows jsonb := '[]'::jsonb;
 begin
   if auth.uid() is null then raise exception 'Authentication required'; end if;
+  if not exists (select 1 from public.user_profiles p where p.user_id=auth.uid() and p.is_active) then
+    raise exception 'Your account is inactive';
+  end if;
 
   select a.role, u
     into actor_role, assigned_unit
@@ -309,6 +312,9 @@ declare
   source_value text;
 begin
   if actor is null then raise exception 'Authentication required'; end if;
+  if not exists (select 1 from public.user_profiles p where p.user_id=actor and p.is_active) then
+    raise exception 'Your account is inactive';
+  end if;
 
   if jsonb_typeof(p_items) is distinct from 'array' then
     raise exception 'Challan items must be a JSON array';
@@ -425,6 +431,9 @@ begin
       'submitter_role',duplicate_row.submitter_role
     );
   end if;
+
+  -- Serialize all balance changes for this DB Point, including the first insert when no snapshot row exists.
+  perform pg_advisory_xact_lock(hashtextextended('sku_stock_db:' || upper(btrim(db_unit.code)), 0));
 
   for item in select value from jsonb_array_elements(p_items)
   loop
