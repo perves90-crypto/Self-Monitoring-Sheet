@@ -321,7 +321,7 @@ export default function SelfMonitoringAnalysis() {
     const workbook = XLSX.utils.book_new();
     const filters = [
       ['REPORT FILTERS', 'SELECTED VALUE'], ['Month', month], ['Report Date', safeDate],
-      ['Level', level], ['Selected Owner', ownerName], ['Zones', scope.zones.join(', ')],
+      ['Level', level], ['Employee ID', ownerEmployeeId], ['Employee Name', ownerName], ['Designation', ownerDesignation], ['Zones', scope.zones.join(', ')],
       ['Divisions', scope.divisions.join(', ')], ['Regions', scope.regions.join(', ')],
       ['Areas', scope.areas.join(', ')], ['Employee IDs', scope.employees.join(', ')],
       ['Categories', scope.categories.join(', ')], ['Sub Categories', scope.subcategories.join(', ')],
