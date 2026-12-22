@@ -93,7 +93,7 @@ begin
   v_db_point_id:=(p_data->>'db_point_area_unit_id')::uuid;
   v_depot_id:=(p_data->>'assigned_depot_location_id')::uuid;
 
-  if not exists(select 1 from public.org_units where id=v_division_id and unit_type='zone' and is_active) then raise exception 'Select a valid active Division'; end if;
+  if not exists(select 1 from public.org_units where id=v_division_id and unit_type='division' and is_active) then raise exception 'Select a valid active Division'; end if;
   if not exists(select 1 from public.org_units where id=v_region_id and unit_type='region' and parent_id=v_division_id and is_active) then raise exception 'Region does not belong to the selected Division'; end if;
   if not exists(select 1 from public.org_units where id=v_area_id and unit_type='asm_area' and parent_id=v_region_id and is_active) then raise exception 'Area does not belong to the selected Region'; end if;
   if not exists(select 1 from public.org_units where id=v_db_point_id and unit_type='db_point' and parent_id=v_area_id and is_active) then raise exception 'DB Point Area does not belong to the selected Area'; end if;

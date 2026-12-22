@@ -26,7 +26,7 @@ export default function DistributionSetup() {
   const [commonPassword,setCommonPassword]=useState('');
   const [configSaving,setConfigSaving]=useState(false);
 
-  const divisions=useMemo(()=>units.filter(x=>x.unit_type==='zone'),[units]);
+  const divisions=useMemo(()=>units.filter(x=>x.unit_type==='division'),[units]);
   const regions=useMemo(()=>units.filter(x=>x.unit_type==='region'&&x.parent_id===form.division_unit_id),[units,form.division_unit_id]);
   const areas=useMemo(()=>units.filter(x=>x.unit_type==='asm_area'&&x.parent_id===form.region_unit_id),[units,form.region_unit_id]);
   const dbPoints=useMemo(()=>units.filter(x=>x.unit_type==='db_point'&&x.parent_id===form.area_unit_id),[units,form.area_unit_id]);
