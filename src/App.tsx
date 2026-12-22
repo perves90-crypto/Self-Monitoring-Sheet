@@ -594,16 +594,20 @@ export default function App() {
   const dashboardSkus = getCentralSkuMaster();
   const convertTargetTotal = (field: 'targetCartons' | 'achievedCartons' | 'balanceCartons') => dashboardTargetPerformance.byTarget.reduce((sum, row) => sum + convertCartons(Number(row[field]) || 0, dashboardSkus.find(s => s.code === row.skuCode), displayUnit), 0);
   const dashboardUnit = unitLabel(displayUnit);
+  const dashboardTargetDisplay = convertTargetTotal('targetCartons');
+  const dashboardAchievedDisplay = convertTargetTotal('achievedCartons');
+  const dashboardBalanceDisplay = convertTargetTotal('balanceCartons');
   const dashboardKpis = [
-    { label: 'TARGET', value: dashboardQty(convertTargetTotal('targetCartons')) + ' ' + dashboardUnit, tone: 'blue' },
-    { label: 'SALES', value: dashboardQty(convertTargetTotal('achievedCartons')) + ' ' + dashboardUnit, tone: 'green' },
-    { label: 'BALANCE', value: dashboardQty(convertTargetTotal('balanceCartons')) + ' ' + dashboardUnit, tone: 'slate' },
-    { label: 'ACH %', value: (convertTargetTotal('targetCartons') ? convertTargetTotal('achievedCartons') / convertTargetTotal('targetCartons') * 100 : 0).toFixed(1) + '%', tone: 'violet' },
-    { label: 'ADT', value: dashboardQty(displayUnit === 'Value' ? (dashboardTargetPerformance.adt ?? 0) * (dashboardTargetPerformance.targetCartons ? convertTargetTotal('targetCartons') / dashboardTargetPerformance.targetCartons : 0) : convertTargetTotal('targetCartons') / Math.max(1,dashboardTargetPerformance.totalWorkingDays)) + ' ' + dashboardUnit, tone: 'blue' },
-    { label: 'ADS', value: dashboardQty(convertTargetTotal('achievedCartons') / Math.max(1,dashboardTargetPerformance.elapsedWorkingDays)) + ' ' + dashboardUnit, tone: 'green' },
-    { label: 'RDT', value: dashboardQty(convertTargetTotal('balanceCartons') / Math.max(1,dashboardTargetPerformance.remainingWorkingDays)) + ' ' + dashboardUnit + '/Day', tone: 'slate' },
+    { label: 'TARGET', value: dashboardQty(dashboardTargetDisplay) + ' ' + dashboardUnit, tone: 'blue' },
+    { label: 'SALES', value: dashboardQty(dashboardAchievedDisplay) + ' ' + dashboardUnit, tone: 'green' },
+    { label: 'BALANCE', value: dashboardQty(dashboardBalanceDisplay) + ' ' + dashboardUnit, tone: 'slate' },
+    { label: 'ACH %', value: (dashboardTargetDisplay ? dashboardAchievedDisplay / dashboardTargetDisplay * 100 : 0).toFixed(1) + '%', tone: 'violet' },
+    { label: 'ADT', value: dashboardQty(dashboardTargetPerformance.totalWorkingDays > 0 ? dashboardTargetDisplay / dashboardTargetPerformance.totalWorkingDays : null) + ' ' + dashboardUnit, tone: 'blue' },
+    { label: 'ADS', value: dashboardQty(dashboardTargetPerformance.elapsedWorkingDays > 0 ? dashboardAchievedDisplay / dashboardTargetPerformance.elapsedWorkingDays : null) + ' ' + dashboardUnit, tone: 'green' },
+    { label: 'RDT', value: dashboardQty(dashboardTargetPerformance.remainingWorkingDays > 0 ? Math.ceil(dashboardBalanceDisplay / dashboardTargetPerformance.remainingWorkingDays) : null) + ' ' + dashboardUnit + '/Day', tone: 'slate' },
     { label: 'LANDING', value: '—', tone: 'violet' }
   ];
+  const chartAxisLabels = [1, 0.75, 0.5, 0.25, 0].map(ratio => Math.round(chartMax * ratio).toLocaleString('en-US'));
   const isDashboard = page === 'Dashboard';
 
   if (!authReady) return <main className="login-screen"><div className="login-card">Loading secure session…</div></main>;
@@ -724,7 +728,7 @@ export default function App() {
           </div>
           <div className="chart-subtitle">Daily IMS {displayUnit === 'Value' ? 'Value (BDT)' : displayUnit === 'Piece' ? 'Pieces' : 'Cartons'} <span>· {dashboardSnapshot.recordCount} approved records</span></div>
           <div className="chart-area">
-            <div className="y-axis"><span>25k</span><span>20k</span><span>15k</span><span>10k</span><span>5k</span><span>0</span></div>
+            <div className="y-axis">{chartAxisLabels.map((label, index) => <span key={index}>{label}</span>)}</div>
             <div className="chart-scroll"><div className="bar-chart">
               {chartDays.map(d => <div className="bar-column" key={d.day}>
                 <span className="bar-value">{d.amount.toLocaleString('en-US')}</span>
