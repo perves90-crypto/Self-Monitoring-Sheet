@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import type { FormEvent } from 'react';
 import { AlertCircle, CheckCircle2, Plus, RefreshCw, ShieldCheck, Users } from 'lucide-react';
 import { supabase } from './lib/supabase';
 
@@ -45,7 +46,7 @@ export default function DistributionSetup() {
       ...(key==='area_unit_id'?{db_point_area_unit_id:''}:{})
     }));
   };
-  const submit=async(event:React.FormEvent)=>{
+  const submit=async(event:FormEvent)=>{
     event.preventDefault();setError('');setSuccess('');
     if(!supabase)return;
     setSaving(true);
