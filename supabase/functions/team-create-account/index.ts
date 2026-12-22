@@ -12,6 +12,7 @@ type Unit = { id: string; parent_id: string | null; unit_type: string; code: str
 function designationRole(value: unknown) {
   const d = String(value ?? "").trim().toUpperCase().replace(/[._-]+/g, " ").replace(/\s+/g, " ");
   if (["SO", "SALES OFFICER"].includes(d)) return { role: "so", unit: "so", field: "db_point", parent: "asm_area" };
+  if (["DISTRIBUTOR", "DB", "DISTRIBUTOR POINT"].includes(d)) return { role: "distributor", unit: "db_point", field: "db_point", parent: "asm_area" };
   if (["ASI", "ASM", "AREA SALES IN CHARGE", "AREA SALES MANAGER"].includes(d)) return { role: "asm", unit: "asm_area", field: "area", parent: "region" };
   if (["RSI", "RSM", "REGIONAL SALES IN CHARGE", "REGIONAL SALES MANAGER"].includes(d)) return { role: "rsm", unit: "region", field: "region", parent: "division" };
   if (["SM", "SALES MANAGER", "DSM", "DIVISIONAL SALES MANAGER"].includes(d)) return { role: "division_manager", unit: "division", field: "division", parent: "zone" };
@@ -90,6 +91,12 @@ Deno.serve(async (req) => {
         const division = findUnit("division", member.division, zone.id);
         const region = findUnit("region", member.region, division.id);
         assignedUnit = findUnit("asm_area", assignedName, region.id);
+      } else if (mapped.unit === "db_point") {
+        const zone = findUnit("zone", member.zone, null);
+        const division = findUnit("division", member.division, zone.id);
+        const region = findUnit("region", member.region, division.id);
+        const area = findUnit("asm_area", member.area, region.id);
+        assignedUnit = findUnit("db_point", assignedName, area.id);
       } else if (mapped.unit === "so") {
         const zone = findUnit("zone", member.zone, null);
         const division = findUnit("division", member.division, zone.id);

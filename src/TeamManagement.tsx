@@ -145,7 +145,7 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
  };
  const runBulkAccountSetup=async()=>{
    if(!supabase||!preflight)return;
-   const operational=/^(SO|SALES OFFICER|ASI|ASM|RSI|RSM|SM|SALES MANAGER|DSM|DIVISIONAL SALES MANAGER|AGM|NSM)$/i;
+   const operational=/^(SO|SALES OFFICER|DISTRIBUTOR|DISTRIBUTOR POINT|ASI|ASM|RSI|RSM|SM|SALES MANAGER|DSM|DIVISIONAL SALES MANAGER|AGM|NSM)$/i;
    const candidates=preflight.rows.filter(row=>{
      const member=members.find(m=>m.employeeId.trim().toLowerCase()===row.employee_id.trim().toLowerCase());
      return !!member&&member.status==='Active'&&row.validation_status==='Directory Ready'&&
@@ -192,10 +192,10 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
  const baseFiltered=useMemo(()=>members.filter(m=>(role==='All Designations'||m.role===role)&&(region==='All Regions'||m.region===region)&&(areaFilter==='All Areas'||m.area===areaFilter)&&(dbPointFilter==='All DB Points'||m.dbPoint===dbPointFilter)&&(status==='All Status'||m.status===status)&&[m.name,m.employeeId,m.area,m.dbPoint,m.mobile,m.email,m.role,m.region,m.zone,m.division,m.loginId].join(' ').toLowerCase().includes(query.trim().toLowerCase())),[members,role,region,areaFilter,dbPointFilter,status,query]);
  const filtered=useMemo(()=>filterExportRows(baseFiltered,scope),[baseFiltered,scope]);
  const active=members.filter(m=>m.status==='Active').length;
- const pendingDbPoint=members.filter(m=>m.status==='Active'&&m.role.trim().toUpperCase()==='SO'&&!m.dbPoint.trim()).length;
+ const pendingDbPoint=members.filter(m=>m.status==='Active'&&['SO','DISTRIBUTOR','DISTRIBUTOR POINT'].includes(m.role.trim().toUpperCase())&&!m.dbPoint.trim()).length;
  const zones=unique(members.map(m=>m.zone)),divisions=unique(members.map(m=>m.division));
  const regions=unique(members.map(m=>m.region)),areas=unique(members.map(m=>m.area)),dbPoints=unique(members.map(m=>m.dbPoint));
- const designations=unique([...members.map(m=>m.role),'SO','ASM','ASI','RSM','RSI','Sales Manager','DSM','AGM','NSM','GM','DGM','Head of Sales','MIS','Admin','IT']);
+ const designations=unique([...members.map(m=>m.role),'SO','DISTRIBUTOR','ASM','ASI','RSM','RSI','Sales Manager','DSM','AGM','NSM','GM','DGM','Head of Sales','MIS','Admin','IT']);
  const open=(kind:'add'|'edit'|'view',member?:Member)=>{setNotice('');setDraft(member?{...member}:{...empty,id:crypto.randomUUID()});setModal(kind)};
  const persist=async(rows:Member[])=>{
    if(supabase){
@@ -217,6 +217,7 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
    if(!clean.name)clean.name=clean.employeeId;
    if(members.some(m=>m.employeeId.toLowerCase()===clean.employeeId.toLowerCase()&&m.id!==clean.id)){setNotice('This Employee ID is already assigned to another team member.');return}
    if(clean.role.toUpperCase()==='SO'&&(!clean.region||!clean.area)){setNotice('For a Sales Officer, Region and Area are required. DB Point can be assigned later.');return}
+   if(['DISTRIBUTOR','DISTRIBUTOR POINT'].includes(clean.role.toUpperCase())&&(!clean.zone||!clean.division||!clean.region||!clean.area||!clean.dbPoint)){setNotice('For a Distributor, Zone, Division, Region, Area and DB Point are required.');return}
    setBusy(true);
    try{await persist([clean]);setModal(null);setNotice('Team member saved successfully.')}
    catch(e){setNotice(e instanceof Error?e.message:'Unable to save the team member.')}

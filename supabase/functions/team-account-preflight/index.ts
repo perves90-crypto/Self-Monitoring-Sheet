@@ -76,7 +76,7 @@ Deno.serve(async (req) => {
       if (!String(member.full_name || "").trim()) missing.push("Full Name");
       if (!designation) missing.push("Designation");
       const requiredByDesignation: Record<string, string[]> = {
-        "SO": ["zone","division","region","area","db_point"], "SALES OFFICER": ["zone","division","region","area","db_point"],
+        "SO": ["zone","division","region","area","db_point"], "SALES OFFICER": ["zone","division","region","area","db_point"], "DISTRIBUTOR": ["zone","division","region","area","db_point"], "DISTRIBUTOR POINT": ["zone","division","region","area","db_point"],
         "ASI": ["zone","division","region","area"], "ASM": ["zone","division","region","area"],
         "RSI": ["zone","division","region"], "RSM": ["zone","division","region"],
         "SM": ["zone","division"], "SALES MANAGER": ["zone","division"], "DSM": ["zone","division"], "DIVISIONAL SALES MANAGER": ["zone","division"],
@@ -84,7 +84,7 @@ Deno.serve(async (req) => {
       };
       if (active) for (const field of requiredByDesignation[designation] || []) if (!String((member as Record<string, unknown>)[field] || "").trim()) missing.push(field.replace("_"," "));
       const assignment = profile ? activeAssignmentByUser.get(profile.user_id) : undefined;
-      const dbPointPending = active && ["SO", "SALES OFFICER"].includes(designation) && !String(member.db_point || "").trim();
+      const dbPointPending = active && ["SO", "SALES OFFICER", "DISTRIBUTOR", "DISTRIBUTOR POINT"].includes(designation) && !String(member.db_point || "").trim();
       const assignmentStatus = !active ? "Not Applicable" : assignment ? "Assigned" : "Missing Assignment";
       return {
         employee_id: employeeId,

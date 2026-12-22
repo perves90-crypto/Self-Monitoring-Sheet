@@ -47,7 +47,7 @@ const menuSections: MenuSection[] = [
   {label:"AI Business Intelligence",icon:BrainCircuit,color:"#9333EA",children:[{label:"AI Overview",page:"AI Business Intelligence",color:"#75520B"},{label:"AI Daily Performance Analysis",page:"AI Business Intelligence",color:"#0E7C78"},{label:"AI SKU Intelligence",page:"AI Business Intelligence",color:"#8A0A69"},{label:"AI Team Performance",page:"AI Business Intelligence",color:"#49910D"},{label:"AI Area Performance",page:"AI Business Intelligence",color:"#0D1D73"},{label:"AI Distributor Analysis",page:"AI Business Intelligence",color:"#80190A"},{label:"AI Achievement Forecast",page:"AI Business Intelligence",color:"#0D8740"},{label:"AI Risk Detection",page:"AI Business Intelligence",color:"#6A108E"},{label:"AI Action Recommendations",page:"AI Business Intelligence",color:"#767709"}]},
   {label:"Target & Achievement",icon:Target,color:"#CA8A04",children:[{label:"Monthly Target",page:"Target & Achievement",color:"#0C5C7E"},{label:"Target vs Achievement",page:"Target & Achievement",color:"#850F40"},{label:"Daily Required Achievement",page:"Target & Achievement",color:"#1C930B"},{label:"Monthly Landing",page:"Target & Achievement",color:"#1D0B75"},{label:"Area-wise Achievement",page:"Target & Achievement",color:"#7C410E"},{label:"SO-wise Achievement",page:"Target & Achievement",color:"#0A8A6A"}]},
   {label:"Reports",icon:FileText,color:"#0284C7",children:[{label:"Daily Sales Report",page:"Reports",color:"#910D8B"},{label:"Order Report",page:"Reports",color:"#50730D"},{label:"IMS Report",page:"Reports",color:"#0A3680"},{label:"SKU-wise Report",page:"Reports",color:"#870D16"},{label:"SO-wise Report",page:"Reports",color:"#108E2B"},{label:"Area-wise Report",page:"Reports",color:"#400977"},{label:"Distributor-wise Report",page:"Reports",color:"#7E670C"},{label:"Monthly Report",page:"Reports",color:"#0F7B85"},{label:"Custom Report",page:"Reports",color:"#930B5F"}]},
-  {label:"Distributor Management",icon:Package,color:"#0D9488",children:[{label:"Distributor Point List",page:"SKU & Stock",color:"#2E750B"},{label:"Distributor Information",page:"SKU & Stock",color:"#0E127C"},{label:"Distributor Performance",page:"SKU & Stock",color:"#8A2B0A"},{label:"Distributor-wise Sales",page:"SKU & Stock",color:"#0D9155"},{label:"Distributor Stock",page:"SKU & Stock",color:"#620D73"},{label:"Stock Movement",page:"SKU & Stock",color:"#71800A"},{label:"Market Return",page:"SKU & Stock",color:"#0D5387"}]},
+  {label:"Distributor Management",icon:Package,color:"#0D9488",children:[{label:"Distributor Point List",page:"SKU & Stock",color:"#2E750B"},{label:"Distributor Information",page:"SKU & Stock",color:"#0E127C"},{label:"Distributor Performance",page:"SKU & Stock",color:"#8A2B0A"},{label:"Distributor-wise Sales",page:"SKU & Stock",color:"#0D9155"},{label:"Distributor Stock",page:"SKU & Stock",color:"#620D73"},{label:"Stock Challan Entry",page:"Lifting Entry",color:"#0B8A69"},{label:"Stock Movement",page:"SKU & Stock",color:"#71800A"},{label:"Market Return",page:"SKU & Stock",color:"#0D5387"}]},
   {label:"Trade Promotion Management",icon:Trophy,color:"#DB2777",children:[{label:"Promotion List",page:"Lifting Entry",color:"#8E1034"},{label:"Promotion Configuration",page:"Lifting Entry",color:"#09770A"},{label:"DB Point Promotion Activation",page:"Lifting Entry",color:"#2E0C7E"},{label:"Active Promotions",page:"Lifting Entry",color:"#85550F"},{label:"Promotion Stock",page:"Lifting Entry",color:"#0B9383"},{label:"Promotion Performance",page:"Lifting Entry",color:"#750B62"}]},
   {label:"Approval Management",icon:ShieldCheck,color:"#4F46E5",children:[{label:"SO Submission",page:"Daily Sales Report",color:"#497C0E"},{label:"ASM Approval",page:"Daily Sales Report",color:"#0A298A"},{label:"RSM Approval",page:"Daily Sales Report",color:"#91140D"},{label:"Returned Entries",page:"Daily Sales Report",color:"#0D7330"},{label:"Approved Entries",page:"Daily Sales Report",color:"#550A80"},{label:"Cancelled Entries",page:"Daily Sales Report",color:"#877E0D"}]},
   {label:"Team Management",icon:Users,color:"#16A34A",children:[{label:"Employee List",page:"Team Management",color:"#10738E"},{label:"Sales Officer Management",page:"Team Management",color:"#77093F"},{label:"ASM Management",page:"Team Management",color:"#237E0C"},{label:"RSM Management",page:"Team Management",color:"#1A0F85"},{label:"User Roles & Permissions",page:"Team Management",color:"#933F0B"},{label:"Area Assignment",page:"Team Management",color:"#0B7552"}]},
@@ -60,7 +60,7 @@ const menuCategories: MenuCategory[] = ['Primary','Secondary','Distributor','Adm
 const categorySectionMap: Record<MenuCategory, string[]> = {
   Primary: [],
   Secondary: menuSections.map(section => section.label),
-  Distributor: [],
+  Distributor: ['Distributor Management'],
   'Admin Department': [],
   'Human Resource Department': [],
   Factory: [],
@@ -159,6 +159,7 @@ type PermissionMatrix = Record<string,Record<string,Record<PermissionAction,bool
 const permissionActions:PermissionAction[]=['create','edit','delete','approve','return','export','download'];
 const roleScopes:Record<string,string>={
   sales_officer:'Own Records Only',
+  distributor:'Assigned Distributor Point Only',
   asm:'Assigned Area + Subordinate SOs',
   rsm:'Assigned Region + Areas + SOs',
   zone_manager:'Assigned Zone + Regions + Areas + SOs',
@@ -166,7 +167,7 @@ const roleScopes:Record<string,string>={
   system_admin:'Technical & Access Management Only',
 };
 function defaultPermissionMatrix():PermissionMatrix {
-  const roles=['sales_officer','asm','rsm','zone_manager','division_manager','national_admin','system_admin','mis'];
+  const roles=['sales_officer','distributor','asm','rsm','zone_manager','division_manager','national_admin','system_admin','mis'];
   const modules=['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','AI Business Intelligence','SKU & Stock','Lifting Entry','Team Management','Reports','Audit Trail','Settings'];
   const matrix:PermissionMatrix={};
   for(const role of roles){
@@ -178,6 +179,7 @@ function defaultPermissionMatrix():PermissionMatrix {
   const report:PermissionAction[]=['export','download'];
   grant('sales_officer','Daily Sales Report',[...readWrite,'delete',...report]);
   grant('sales_officer','Lifting Entry',readWrite);
+  grant('distributor','Lifting Entry',['create']);
   grant('sales_officer','Reports',report);
   grant('sales_officer','Self Monitoring Analysis',report);
   grant('sales_officer','AI Business Intelligence',report);
@@ -355,9 +357,9 @@ export default function App() {
     setExitNotice(true);
     try { window.close(); } catch { /* browser may block closing tabs not opened by script */ }
   };
-  const panelRoles = ['sales_officer','asm','rsm','zone_manager','division_manager','national_admin','mis','system_admin'];
+  const panelRoles = ['sales_officer','distributor','asm','rsm','zone_manager','division_manager','national_admin','mis','system_admin'];
   const panelNames: PageName[] = ['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','AI Business Intelligence','SKU & Stock','Lifting Entry','Team Management','Reports','Audit Trail','Settings'];
-  const [panelAccess,setPanelAccess] = useState<Record<string,string[]>>(() => { const defaults={sales_officer:['Dashboard','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry'],asm:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],rsm:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],zone_manager:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],division_manager:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Reports'],national_admin:['Dashboard','Reports','Self Monitoring Analysis','AI Business Intelligence'],mis:['Dashboard','Reports','Self Monitoring Analysis','AI Business Intelligence'],system_admin:['Team Management','Audit Trail','Settings']}; if(supabase) return defaults; try { return JSON.parse(localStorage.getItem('sms-panel-access-v1') || 'null') || defaults; } catch { return defaults; } });
+  const [panelAccess,setPanelAccess] = useState<Record<string,string[]>>(() => { const defaults={sales_officer:['Dashboard','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry'],distributor:['Lifting Entry'],asm:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],rsm:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],zone_manager:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],division_manager:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Reports'],national_admin:['Dashboard','Reports','Self Monitoring Analysis','AI Business Intelligence'],mis:['Dashboard','Reports','Self Monitoring Analysis','AI Business Intelligence'],system_admin:['Team Management','Audit Trail','Settings']}; if(supabase) return defaults; try { return JSON.parse(localStorage.getItem('sms-panel-access-v1') || 'null') || defaults; } catch { return defaults; } });
   const [permissionMatrix,setPermissionMatrix] = useState<PermissionMatrix>(readPermissionMatrix);
   const [selectedPermissionRole,setSelectedPermissionRole] = useState('asm');
   const rawRoleKey = accountRole.toLowerCase().replace(/ /g,'_');
@@ -374,6 +376,7 @@ export default function App() {
         ? [...new Set([...(panelAccess.sales_officer || ['Dashboard','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry']), 'Daily Sales Report', ...((panelAccess.sales_officer || ['Dashboard','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry']).includes('Self Monitoring Analysis') ? ['AI Business Intelligence'] : [])])]
         : [...new Set([...(panelAccess[roleKey] || ['Dashboard']), ...((panelAccess[roleKey] || []).includes('Self Monitoring Analysis') ? ['AI Business Intelligence'] : [])])];
   const canManageTeam = roleKey === 'admin' || roleKey === 'development_admin_preview';
+  useEffect(() => { if (roleKey === 'distributor' && page !== 'Lifting Entry') setPage('Lifting Entry'); }, [roleKey, page]);
   const canManageCalendar = roleKey === 'admin' || roleKey === 'development_admin_preview' || Boolean(permissionMatrix[roleKey]?.['Work Calendar']?.edit);
   const persistRolePermission = async (role:string, panels:string[], actions:PermissionMatrix) => {
     if (!supabase) {
@@ -423,6 +426,7 @@ export default function App() {
     } catch { return 'Secondary'; }
   });
   const [expandedMenu, setExpandedMenu] = useState<string | null>(null);
+  useEffect(() => { if (roleKey === 'distributor') setSelectedMenuCategory('Distributor'); }, [roleKey]);
   const [fontSize, setFontSize] = useState(() => { const saved = Number(localStorage.getItem('sms-font-size')); return !Number.isFinite(saved) || saved === 12 ? 8 : Math.min(36, Math.max(4, saved)); });
   const [theme, setTheme] = useState(() => localStorage.getItem('sms-theme') || 'ocean');
   const [customColor, setCustomColor] = useState(() => localStorage.getItem('sms-custom-color') || '#1769aa');
