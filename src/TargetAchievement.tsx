@@ -14,6 +14,7 @@ type SkuOption = {
   active: boolean; piecesPerCarton: number; tpRate?: number; price?: number; dpRate?: number;
 };
 type OwnerOption = { id: string; unit_type: 'db_point' | 'so'; parent_id: string | null; code: string; name: string };
+type AreaOption = { id: string; code: string; name: string };
 type TargetReportRow = {
   id: string; month: string; soId: string; soName: string; soDesignation: string; soUnitId: string | null;
   dbPointUnitId: string; dbPointName: string; skuId: string; skuCode: string; skuName: string;
@@ -40,6 +41,11 @@ export default function TargetAchievement({canView=true,permissions={}}:Props){
   const [targets,setTargets]=useState<TargetReportRow[]>([]);
   const [skus,setSkus]=useState<SkuOption[]>([]);
   const [owners,setOwners]=useState<OwnerOption[]>([]);
+  const [areas,setAreas]=useState<AreaOption[]>([]);
+  const [addDbPointOpen,setAddDbPointOpen]=useState(false);
+  const [newDbPointName,setNewDbPointName]=useState('');
+  const [newDbPointArea,setNewDbPointArea]=useState('');
+  const [creatingDbPoint,setCreatingDbPoint]=useState(false);
   const [teamDirectory,setTeamDirectory]=useState<any[]>([]);
   const [calendar,setCalendar]=useState<Record<string,'working'|'off'>>({});
   const [dbPoint,setDbPoint]=useState('');
@@ -60,14 +66,17 @@ export default function TargetAchievement({canView=true,permissions={}}:Props){
     if(!supabase) return;
     let alive=true;
     const loadBase=async()=>{
-      const [ownerResult,skuResult,teamResult]=await Promise.all([
+      const [ownerResult,areaResult,skuResult,teamResult]=await Promise.all([
         supabase!.rpc('target_achievement_owner_options'),
+        supabase!.rpc('target_achievement_area_options'),
         supabase!.from('sku_items').select('id,sku_code,sku_name,category,sub_category,is_active').eq('is_active',true).order('sku_code'),
         supabase!.from('team_directory').select('employee_id,full_name,designation,zone,division,region,area,account_status').order('employee_id')
       ]);
       if(!alive)return;
       if(ownerResult.error)setNotice('Could not load assigned DB Point / SO options: '+ownerResult.error.message);
       else setOwners((ownerResult.data||[]) as OwnerOption[]);
+      if(areaResult.error)setNotice('Could not load Area options: '+areaResult.error.message);
+      else setAreas((areaResult.data||[]) as AreaOption[]);
       if(teamResult.error)setNotice('Could not load authorized Central Team Directory filters: '+teamResult.error.message);
       else setTeamDirectory((teamResult.data||[]).map((m:any)=>({employeeId:String(m.employee_id||''),employeeName:String(m.full_name||''),name:String(m.full_name||''),designation:String(m.designation||''),zone:String(m.zone||'').trim().toUpperCase(),division:String(m.division||'').trim().toUpperCase(),region:String(m.region||'').trim().toUpperCase(),area:String(m.area||'').trim().toUpperCase(),status:String(m.account_status||'Active')})));
       if(skuResult.error)setNotice('Could not load Central SKU Master: '+skuResult.error.message);
@@ -85,7 +94,31 @@ export default function TargetAchievement({canView=true,permissions={}}:Props){
 
   const orderedSkus=useMemo(()=>skus.slice().sort((a,b)=>(a.category||'').localeCompare(b.category||'')||(a.subcategory||'').localeCompare(b.subcategory||'')||a.code.localeCompare(b.code)),[skus]);
   const dbPointOptions=useMemo(()=>owners.filter(o=>o.unit_type==='db_point'),[owners]);
-  const soOptions=useMemo(()=>owners.filter(o=>o.unit_type==='so'&&o.parent_id===dbPoint),[owners]);
+  const soOptions=useMemo(()=>owners.filter(o=>o.unit_type==='so'&&String(o.parent_id||'').toLowerCase()===String(dbPoint||'').toLowerCase()),[owners,dbPoint]);
+  const refreshOwners=async()=>{
+    if(!supabase)return [] as OwnerOption[];
+    const result=await supabase.rpc('target_achievement_owner_options');
+    if(result.error)throw result.error;
+    const next=(result.data||[]) as OwnerOption[];
+    setOwners(next);
+    return next;
+  };
+  const createDbPoint=async()=>{
+    if(!supabase)return;
+    if(!newDbPointArea){setNotice('Select the Area for this new DB Point.');return;}
+    if(!newDbPointName.trim()){setNotice('Enter the DB Point Area name.');return;}
+    setCreatingDbPoint(true);setNotice('');
+    const result=await supabase.rpc('target_achievement_create_db_point',{p_parent_area_unit_id:newDbPointArea,p_name:newDbPointName.trim()});
+    setCreatingDbPoint(false);
+    if(result.error){setNotice(result.error.message);return;}
+    const created=Array.isArray(result.data)?result.data[0]:result.data;
+    if(!created?.id){setNotice('DB Point was created but its master record could not be read. Refresh and check the DB Point list.');return;}
+    try{
+      const next=await refreshOwners();
+      setDbPoint(created.id);setSoId('');setNewDbPointName('');setNewDbPointArea('');setAddDbPointOpen(false);
+      setNotice(next.some(o=>o.unit_type==='so'&&o.parent_id===created.id)?'DB Point added to the Master. Select its assigned SO.':'DB Point added to the Master. No SO is currently assigned to this DB Point; assign an SO in Team Master before submitting its target.');
+    }catch(error:any){setNotice('DB Point was saved, but the list could not refresh: '+(error?.message||'Unknown error'));}
+  };
 
   const showReport=async()=>{
     if(!supabase){setNotice('Supabase connection is not configured. Central Target & Achievement is unavailable.');return;}
@@ -126,11 +159,13 @@ export default function TargetAchievement({canView=true,permissions={}}:Props){
 
   const openNew=()=>{setDbPoint('');setSoId('');setQuantities({});setEditingId('');setFormOpen(true);setNotice('')};
   const openEdit=(row:TargetReportRow)=>{
-    setDbPoint(row.dbPointUnitId);setSoId(row.soUnitId||'');setQuantities({[row.skuCode]:String(row.targetCartons)});setEditingId(row.id);setFormOpen(true);setNotice('');
+    if(!row.soUnitId){setNotice('This older target has no SO owner. Re-submit it with a mandatory SO selection.');return;}
+    setDbPoint(row.dbPointUnitId);setSoId(row.soUnitId);setQuantities({[row.skuCode]:String(row.targetCartons)});setEditingId(row.id);setFormOpen(true);setNotice('');
   };
   const save=async()=>{
     if(!supabase){setNotice('Supabase connection is not configured.');return;}
-    if(!dbPoint){setNotice('Select the mandatory DB Point.');return;}
+    if(!dbPoint){setNotice('Select the mandatory DB Point Area.');return;}
+    if(!soId){setNotice('Employee Name (SO) is mandatory. Select an SO assigned to this DB Point.');return;}
     const filled=orderedSkus.filter(s=>quantities[s.code]!==undefined&&quantities[s.code].trim()!=='');
     if(!filled.length){setNotice('Enter Target Cartons beside at least one SKU before submitting.');return;}
     if(filled.some(s=>!Number.isFinite(Number(quantities[s.code]))||Number(quantities[s.code])<0)){setNotice('Target Cartons must be valid non-negative numbers.');return;}
@@ -138,7 +173,7 @@ export default function TargetAchievement({canView=true,permissions={}}:Props){
     if(reason===null)return;
     setSaving(true);
     const result=await supabase.rpc('target_achievement_save',{
-      p_target_month:month+'-01',p_db_point_unit_id:dbPoint,p_so_unit_id:soId||null,
+      p_target_month:month+'-01',p_db_point_unit_id:dbPoint,p_so_unit_id:soId,
       p_lines:filled.map(s=>({sku_id:s.id,target_qty:Number(quantities[s.code])})),p_reason:reason.trim()
     });
     setSaving(false);
@@ -182,8 +217,9 @@ export default function TargetAchievement({canView=true,permissions={}}:Props){
     {formOpen&&<section className="mt-form-panel">
       <header><strong>{editingId?'Edit SKU Target':'Add Monthly Targets'}</strong><button onClick={()=>{setFormOpen(false);setEditingId('')}} aria-label="Close"><X size={13}/></button></header>
       <div className="mt-owner-fields">
-        <label>DB Point <b>*</b><select value={dbPoint} onChange={e=>{setDbPoint(e.target.value);setSoId('')}}><option value="">Select DB Point</option>{dbPointOptions.map(o=><option key={o.id} value={o.id}>{o.name} ({o.code})</option>)}</select></label>
-        <label>Employee Name (Designation) <small>Optional for DB Point Target</small><select value={soId} onChange={e=>setSoId(e.target.value)}><option value="">DB Point Target</option>{soOptions.map(o=><option key={o.id} value={o.id}>{o.code} - {o.name} ({teamDirectory.find((m:any)=>String(m.employeeId)===String(o.code))?.designation||'SO'})</option>)}</select></label>
+        <label>DB Point Area <b>*</b><select required value={dbPoint} onChange={e=>{setDbPoint(e.target.value);setSoId('')}}><option value="">Select DB Point Area</option>{dbPointOptions.map(o=><option key={o.id} value={o.id}>{o.name} ({o.code})</option>)}</select><button type="button" className="mt-inline-add" onClick={()=>{setAddDbPointOpen(v=>!v);setNewDbPointArea('');setNewDbPointName('')}}>{addDbPointOpen?'Cancel':'＋ Add New DB Point Area'}</button></label>
+        <label>Employee Name (Designation) <b>*</b><select required value={soId} onChange={e=>setSoId(e.target.value)} disabled={!dbPoint}><option value="">Select SO</option>{soOptions.map(o=>{const member=teamDirectory.find((m:any)=>String(m.employeeId)===String(o.code));return <option key={o.id} value={o.id}>{o.code} - {member?.employeeName||o.name} ({member?.designation||'SO'})</option>})}</select>{dbPoint&&soOptions.length===0&&<small>No active SO is assigned to this DB Point. Assign the SO in Team Master first.</small>}</label>
+        {addDbPointOpen&&<div className="mt-new-dbpoint" style={{gridColumn:'1 / -1',display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:8,padding:10,border:'1px solid #cbd5e1',borderRadius:8}}><label>Parent Area <b>*</b><select required value={newDbPointArea} onChange={e=>setNewDbPointArea(e.target.value)}><option value="">Select Area</option>{areas.map(a=><option key={a.id} value={a.id}>{a.name} ({a.code})</option>)}</select></label><label>New DB Point Area Name <b>*</b><input value={newDbPointName} onChange={e=>setNewDbPointName(e.target.value)} placeholder="Enter DB Point Area name" maxLength={120}/></label><div style={{display:'flex',alignItems:'end'}}><button type="button" onClick={createDbPoint} disabled={creatingDbPoint||!newDbPointArea||!newDbPointName.trim()}>{creatingDbPoint?'Saving...':'Save to DB Point Master'}</button></div></div>}
         <label>Target Month <input value={month} readOnly/></label>
       </div>
       <div className="mt-sku-register-heading"><strong>SKU Target Register</strong><span>Enter Target Cartons in the small box beside each SKU. Blank rows are ignored.</span></div>
