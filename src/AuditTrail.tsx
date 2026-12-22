@@ -42,7 +42,7 @@ export default function AuditTrail() {
   const exportExcel = () => {
     const headers = ['Audit ID','Date & Time','User','Role','Region','Area','Action','Module','Scope','Record','Previous Value','New Value','Change Details','Device ID','IMEI','Phone Model','Status'];
     const values = rows.map(r => [r.id,r.time,r.user,r.role,r.region,r.area,r.action,r.module,r.scope,r.record,r.before,r.after,r.detail,r.deviceId ?? '',r.imei ?? '',r.phoneModel ?? '',r.status]);
-    exportSingleSheetXlsx('audit-history.xlsx','Audit History',headers,values,{'Regions':scope.regions.join(', '),'Areas':scope.areas.join(', '),'SO / Employee IDs':scope.employees.join(', '),'Actions':action,'Modules':module});
+    exportSingleSheetXlsx('audit-history.xlsx','Audit History',headers,values,{'Regions':scope.regions.join(', '),'Areas':scope.areas.join(', '),'Employee IDs':scope.employees.join(', '),'Actions':action,'Modules':module});
   };
 
   return <main className="audit-page">
