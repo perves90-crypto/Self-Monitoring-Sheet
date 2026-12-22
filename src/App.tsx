@@ -298,3 +298,532 @@ export default function App() {
       data = { user: sessionData.user };
     }
     const authenticatedUser = data.user;
+    if (!authenticatedUser) throw new Error('Invalid Employee ID/Mobile Number or Password.');
+    const [{ data: profile, error: profileError }, { data: assignment, error: assignmentError }] = await Promise.all([
+      supabase.from('user_profiles').select('display_name,is_active').eq('user_id', authenticatedUser.id).maybeSingle(),
+      supabase.from('user_scope_assignments').select('role').eq('user_id', authenticatedUser.id).eq('is_active', true).eq('is_primary', true).maybeSingle()
+    ]);
+    if (profileError || assignmentError || !profile || !profile.is_active) {
+      await supabase.auth.signOut();
+      throw new Error('Account inactive or primary role missing. Contact the administrator.');
+    }
+    if (!assignment) {
+      const { data: canWait, error: pendingError } = await supabase.rpc('is_my_pending_db_point_assignment');
+      if (pendingError || canWait !== true) {
+        await supabase.auth.signOut();
+        throw new Error('Account inactive or primary role missing. Contact the administrator.');
+      }
+      setAccountName(profile.display_name);
+      setAccountRole('so');
+      setPendingAssignment(true);
+      setAuthenticated(true);
+      return;
+    }
+    setPendingAssignment(false);
+    setAccountName(profile.display_name); setAccountRole(assignment.role); setAuthenticated(true);
+  };
+  useEffect(() => {
+    const client = supabase;
+    if (!client) { setAuthReady(true); return; }
+    let alive = true;
+    client.auth.getSession().then(async ({ data }) => {
+      if (!alive) return;
+      const user = data.session?.user;
+      if (user) {
+        const [{ data: profile }, { data: assignment }] = await Promise.all([
+          client.from('user_profiles').select('display_name,is_active').eq('user_id', user.id).maybeSingle(),
+          client.from('user_scope_assignments').select('role').eq('user_id', user.id).eq('is_active', true).eq('is_primary', true).maybeSingle()
+        ]);
+        if (profile?.is_active && assignment) {
+          setPendingAssignment(false);
+          setAccountName(profile.display_name); setAccountRole(assignment.role); setAuthenticated(true);
+        } else if (profile?.is_active && !assignment) {
+          const { data: canWait, error: pendingError } = await client.rpc('is_my_pending_db_point_assignment');
+          if (pendingError || canWait !== true) await client.auth.signOut();
+          else { setPendingAssignment(true); setAccountName(profile.display_name); setAccountRole('so'); setAuthenticated(true); }
+        } else await client.auth.signOut();
+      }
+      setAuthReady(true);
+    }).catch(() => {
+      if (alive) setAuthenticated(false);
+    }).finally(() => {
+      if (alive) setAuthReady(true);
+    });
+    const { data: listener } = client.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') { setPasswordRecovery(true); setAuthenticated(false); return; }
+      if (!session) { setAuthenticated(false); setPendingAssignment(false); setAccountName(''); setAccountRole(''); }
+    });
+    return () => { alive = false; listener.subscription.unsubscribe(); };
+  }, []);
+  const logout = async () => { if (!supabase) { setAuthenticated(true); return; } await supabase.auth.signOut(); setAuthenticated(false); };
+  const [page, setPageState] = useState<PageName>(() => readPageFromHash());
+  const [pageStack, setPageStack] = useState<PageName[]>(() => [readPageFromHash()]);
+  const [settingsSection, setSettingsSection] = useState('My Profile');
+  const [showExitConfirm, setShowExitConfirm] = useState(false);
+  const [exitNotice, setExitNotice] = useState(false);
+  const setPage = (next: PageName) => {
+    if (next === page) return;
+    setPageStack(current => [...current, next]);
+    setPageState(next);
+    window.history.pushState({ smsPage: next }, '', window.location.pathname + window.location.search + '#' + encodeURIComponent(next.toLowerCase().replace(/[^a-z0-9]+/g, '-')));
+  };
+  const goBackOnePage = () => {
+    if (pageStack.length > 1) window.history.back();
+    else if (page !== 'Dashboard') { setPageStack(['Dashboard']); setPageState('Dashboard'); }
+  };
+  useEffect(() => {
+    const onPopState = (event: PopStateEvent) => {
+      const stateTarget = event.state?.smsPage as PageName | undefined;
+      const target = stateTarget && routablePages.includes(stateTarget) ? stateTarget : readPageFromHash();
+      setPageState(target);
+      setPageStack(current => current.length > 1 ? current.slice(0, -1) : [target]);
+      setMenuOpen(false);
+    };
+    const initialPage = readPageFromHash();
+    window.history.replaceState({ smsPage: initialPage }, '', window.location.pathname + window.location.search + window.location.hash);
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+  const requestExit = () => setShowExitConfirm(true);
+  const confirmExit = () => {
+    setShowExitConfirm(false);
+    setExitNotice(true);
+    try { window.close(); } catch { /* browser may block closing tabs not opened by script */ }
+  };
+  const panelRoles = ['sales_officer','asm','rsm','zone_manager','division_manager','national_admin','mis','system_admin'];
+  const panelNames: PageName[] = ['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','AI Business Intelligence','SKU & Stock','Lifting Entry','Team Management','Reports','Audit Trail','Settings'];
+  const [panelAccess,setPanelAccess] = useState<Record<string,string[]>>(() => { const defaults={sales_officer:['Dashboard','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry'],asm:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],rsm:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],zone_manager:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],division_manager:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Reports'],national_admin:['Dashboard','Reports','Self Monitoring Analysis','AI Business Intelligence'],mis:['Dashboard','Reports','Self Monitoring Analysis','AI Business Intelligence'],system_admin:['Team Management','Audit Trail','Settings']}; if(supabase) return defaults; try { return JSON.parse(localStorage.getItem('sms-panel-access-v1') || 'null') || defaults; } catch { return defaults; } });
+  const [permissionMatrix,setPermissionMatrix] = useState<PermissionMatrix>(readPermissionMatrix);
+  const [selectedPermissionRole,setSelectedPermissionRole] = useState('asm');
+  const rawRoleKey = accountRole.toLowerCase().replace(/ /g,'_');
+  const roleKey = rawRoleKey === 'so' ? 'sales_officer' : rawRoleKey === 'it' ? 'system_admin' : rawRoleKey;
+  const isAdminRole = roleKey === 'admin' || roleKey === 'system_admin' || roleKey === 'development_admin_preview';
+  const canManagePermissions = roleKey === 'admin' || roleKey === 'development_admin_preview';
+  const allowedPanels = roleKey === 'admin' || roleKey === 'development_admin_preview'
+    ? panelNames
+    : roleKey === 'system_admin'
+      ? (panelAccess.system_admin || ['Team Management','Audit Trail','Settings']).filter(panel => ['Team Management','Audit Trail','Settings'].includes(panel))
+      : roleKey === 'national_admin'
+        ? [...new Set([...(panelAccess.national_admin || ['Dashboard','Reports','Self Monitoring Analysis']), ...((panelAccess.national_admin || ['Dashboard','Reports','Self Monitoring Analysis']).includes('Self Monitoring Analysis') ? ['AI Business Intelligence'] : [])])]
+        : roleKey === 'sales_officer'
+        ? [...new Set([...(panelAccess.sales_officer || ['Dashboard','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry']), 'Daily Sales Report', ...((panelAccess.sales_officer || ['Dashboard','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry']).includes('Self Monitoring Analysis') ? ['AI Business Intelligence'] : [])])]
+        : [...new Set([...(panelAccess[roleKey] || ['Dashboard']), ...((panelAccess[roleKey] || []).includes('Self Monitoring Analysis') ? ['AI Business Intelligence'] : [])])];
+  const canManageTeam = roleKey === 'admin' || roleKey === 'development_admin_preview';
+  const canManageDistributionSetup = ['system_admin','admin_department','admin','development_admin_preview'].includes(roleKey);
+  const canManageCalendar = roleKey === 'admin' || roleKey === 'development_admin_preview' || Boolean(permissionMatrix[roleKey]?.['Work Calendar']?.edit);
+  const persistRolePermission = async (role:string, panels:string[], actions:PermissionMatrix) => {
+    if (!supabase) {
+      localStorage.setItem('sms-panel-access-v1',JSON.stringify({...panelAccess,[role]:panels}));
+      localStorage.setItem('sms-role-permissions-v1',JSON.stringify(actions));
+      return;
+    }
+    const { data: userData } = await supabase.auth.getUser();
+    if (!userData.user) throw new Error('Admin session is required to save permissions.');
+    const { error } = await supabase.from('role_permissions').upsert({
+      role_key: role,
+      panel_access: panels,
+      action_permissions: actions[role] || {},
+      updated_by: userData.user.id,
+      updated_at: new Date().toISOString()
+    }, { onConflict: 'role_key' });
+    if (error) throw new Error('Could not save role permissions: ' + error.message);
+  };
+  const savePanelAccess = (role:string,panel:string,enabled:boolean) => {
+    const next={...panelAccess,[role]:enabled?[...new Set([...(panelAccess[role]||[]),panel])]: (panelAccess[role]||[]).filter(x=>x!==panel)};
+    setPanelAccess(next);
+    void persistRolePermission(role,next[role],permissionMatrix).catch(error=>window.alert(error instanceof Error?error.message:'Permission save failed.'));
+  };
+  const saveActionPermission = (role:string,module:string,action:PermissionAction,enabled:boolean) => {
+    const next={...permissionMatrix,[role]:{...permissionMatrix[role],[module]:{...permissionMatrix[role]?.[module],[action]:enabled}}};
+    setPermissionMatrix(next);
+    void persistRolePermission(role,panelAccess[role]||[],next).catch(error=>window.alert(error instanceof Error?error.message:'Permission save failed.'));
+  };
+  useEffect(() => {
+    if (!supabase || !authenticated) return;
+    let alive = true;
+    void supabase.from('role_permissions').select('role_key,panel_access,action_permissions').then(({data,error}) => {
+      if (!alive) return;
+      if (error) { window.alert('Could not load central permissions. Ensure permission migrations 0017 and 0018 are applied. ' + error.message); return; }
+      if (!data?.length) return;
+      setPanelAccess(current => { const next={...current}; for(const row of data) next[row.role_key]=row.panel_access||[]; return next; });
+      setPermissionMatrix(current => { const next={...current}; for(const row of data) { const role=row.role_key; next[role]={...next[role]}; for(const module of Object.keys(next[role]||{})) { const stored=row.action_permissions?.[module]; if(stored&&typeof stored==='object') next[role][module]={...next[role][module],...stored}; } } return next; });
+    });
+    return () => { alive=false; };
+  }, [authenticated]);
+  useEffect(() => {
+    if (!supabase || !authenticated) { setSupplyChainRole(supabase ? null : 'admin_department'); return; }
+    let alive = true;
+    void Promise.resolve(supabase.rpc('supply_chain_actor_role')).then(({ data, error }) => {
+      if (!alive) return;
+      setSupplyChainRole(!error && typeof data === 'string' ? data : null);
+    }).catch(() => { if (alive) setSupplyChainRole(null); });
+    return () => { alive = false; };
+  }, [authenticated]);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [categoryFilterOpen, setCategoryFilterOpen] = useState(false);
+  const [selectedMenuCategory, setSelectedMenuCategory] = useState<MenuCategory>(() => {
+    try {
+      const saved = localStorage.getItem('sms-main-menu-category') as MenuCategory | null;
+      return saved && menuCategories.includes(saved) ? saved : 'Secondary';
+    } catch { return 'Secondary'; }
+  });
+  const [expandedMenu, setExpandedMenu] = useState<string | null>(null);
+  const [fontSize, setFontSize] = useState(() => { const saved = Number(localStorage.getItem('sms-font-size')); return !Number.isFinite(saved) || saved === 12 ? 8 : Math.min(36, Math.max(4, saved)); });
+  const [theme, setTheme] = useState(() => localStorage.getItem('sms-theme') || 'ocean');
+  const [customColor, setCustomColor] = useState(() => localStorage.getItem('sms-custom-color') || '#1769aa');
+  const [displayUnit, setDisplayUnit] = useDisplayUnit();
+  const [now, setNow] = useState(() => new Date());
+  const [usage, setUsage] = useState(() => readUsage(new Date().toLocaleDateString('en-CA')));
+  const [period, setPeriod] = useState(() => new Date().toLocaleDateString('en-US', { month: 'short', year: 'numeric' }));
+  const [dashboardRevision, setDashboardRevision] = useState(0);
+  const [selectedSkuStatus, setSelectedSkuStatus] = useState<'RED' | 'ORANGE' | 'GREEN' | null>(null);
+  const [centralDashboardEntries, setCentralDashboardEntries] = useState<LocalOrderImsEntry[]>([]);
+  const [dashboardDirectory, setDashboardDirectory] = useState<any[]>([]);
+  const [dashboardScope, setDashboardScope] = useState<ExportScopeSelection>(emptyExportScope);
+  const [appliedDashboardScope, setAppliedDashboardScope] = useState<ExportScopeSelection>(emptyExportScope);
+  const [dashboardFromDate, setDashboardFromDate] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1).toLocaleDateString('en-CA'));
+  const [dashboardToDate, setDashboardToDate] = useState(() => new Date().toLocaleDateString('en-CA'));
+  const [appliedDashboardFromDate, setAppliedDashboardFromDate] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1).toLocaleDateString('en-CA'));
+  const [appliedDashboardToDate, setAppliedDashboardToDate] = useState(() => new Date().toLocaleDateString('en-CA'));
+  const [dashboardDataLoading, setDashboardDataLoading] = useState(Boolean(supabase));
+  const [dashboardDataError, setDashboardDataError] = useState('');
+  const [reportDate, setReportDate] = useState(() => new Date().toLocaleDateString('en-CA'));
+  const periodMonth = useMemo(() => { const parsed = new Date(period + ' 1'); return parsed.getFullYear() + '-' + String(parsed.getMonth() + 1).padStart(2, '0'); }, [period]);
+  const monthStart = periodMonth + '-01';
+  const monthEnd = periodMonth + '-' + String(new Date(Number(periodMonth.slice(0,4)),Number(periodMonth.slice(5,7)),0).getDate()).padStart(2,'0');
+  const safeReportDate = reportDate < monthStart ? monthStart : reportDate > monthEnd ? monthEnd : reportDate;
+  const dashboardEntries = supabase ? centralDashboardEntries : readLocalOrderImsEntries();
+  const dashboardScopedRows = useMemo(() => filterExportRows(dashboardEntries.map(entry => {
+    const member = dashboardDirectory.find((row:any) => String(row.employeeId) === String(entry.employeeId));
+    return { ...entry, zone: member?.zone || '', division: member?.division || '', region: member?.region || '', area: member?.area || '' };
+  }), appliedDashboardScope).filter((entry:any) => String(entry.date || '') >= appliedDashboardFromDate && String(entry.date || '') <= appliedDashboardToDate), [dashboardEntries, dashboardDirectory, appliedDashboardScope, appliedDashboardFromDate, appliedDashboardToDate]);
+  const dashboardScopedTargets = useMemo(() => filterExportRows(readMonthlyTargets().map(target => {
+    const member = dashboardDirectory.find((row:any) => String(row.employeeId) === String(target.soId));
+    const sku = getCentralSkuMaster().find((item:any) => item.code === target.skuCode); return { ...target, employeeId:target.soId, zone:member?.zone || '', division:member?.division || '', region:member?.region || '', area:member?.area || '', category:sku?.category || '', subcategory:sku?.subcategory || '', skuCode:target.skuCode };
+  }), appliedDashboardScope), [dashboardDirectory, appliedDashboardScope, dashboardRevision]);
+  const dashboardSnapshot = useMemo(() => buildLocalDashboardSnapshot(dashboardScopedRows, getCentralSkuMaster().filter(s => s.active), periodMonth), [periodMonth, dashboardRevision, dashboardScopedRows]);
+  const dashboardTargetPerformance = useMemo(() => buildMonthlyTargetPerformance(dashboardScopedTargets, dashboardScopedRows, readWorkCalendarStatuses(), periodMonth, safeReportDate), [periodMonth, safeReportDate, dashboardRevision, dashboardScopedRows, dashboardScopedTargets]);
+  const dashboardSelfMonitoring = useMemo(() => buildSelfMonitoringStatusSnapshot({
+    skus: getCentralSkuMaster().filter(sku => sku.active),
+    targets: dashboardScopedTargets.filter((target:any) => target.month === periodMonth),
+    entries: dashboardScopedRows,
+    calendar: readWorkCalendarStatuses(),
+    startDate: appliedDashboardFromDate,
+    endDate: appliedDashboardToDate,
+    reportDate: appliedDashboardToDate,
+  }), [periodMonth, dashboardRevision, dashboardScopedRows, dashboardScopedTargets, appliedDashboardFromDate, appliedDashboardToDate]);
+  useEffect(() => {
+    const client = supabase;
+    if (!client || !authenticated) {
+      setDashboardDataLoading(false);
+      return;
+    }
+    let alive = true;
+    const loadApprovedDashboardEntries = async () => {
+      setDashboardDataLoading(true);
+      setDashboardDataError('');
+      try {
+        const [reportsResult, unitsResult, skusResult, directoryResult] = await Promise.all([
+          client.from('sales_entry_reports').select('id,so_unit_id,report_date,status,approved_at,entered_at,sales_entry_lines(sku_id,order_qty,order_value,ims_qty,ims_value)').eq('status','approved').order('report_date',{ascending:true}),
+          client.from('org_units').select('id,code,name').eq('unit_type','so').eq('is_active',true),
+          client.from('sku_items').select('id,sku_code'),
+          client.from('team_directory').select('employee_id,full_name,designation,zone,division,region,area').order('employee_id')
+        ]);
+        if (reportsResult.error) throw reportsResult.error;
+        if (unitsResult.error) throw unitsResult.error;
+        if (skusResult.error) throw skusResult.error;
+        if (!directoryResult.error) setDashboardDirectory((directoryResult.data || []).map((row:any) => ({ employeeId:String(row.employee_id || ''), employeeName:String(row.full_name || ''), designation:String(row.designation || ''), zone:String(row.zone || '').trim().toUpperCase(), division:String(row.division || '').trim().toUpperCase(), region:String(row.region || '').trim().toUpperCase(), area:String(row.area || '').trim().toUpperCase() })));
+        else setDashboardDirectory([]);
+        const unitById = new Map((unitsResult.data || []).map((unit: any) => [unit.id, unit]));
+        const skuById = new Map((skusResult.data || []).map((sku: any) => [sku.id, sku.sku_code]));
+        const ppcByCode = new Map(getCentralSkuMaster().map(sku => [sku.code, Math.max(0, Number(sku.piecesPerCarton) || 0)]));
+        const entries: LocalOrderImsEntry[] = (reportsResult.data || []).flatMap((report: any) => {
+          const unit: any = unitById.get(report.so_unit_id);
+          if (!unit) return [];
+          const order: {skuCode:string;cartons:number;pieces:number;value:number}[] = [];
+          const ims: {skuCode:string;cartons:number;pieces:number;value:number}[] = [];
+          for (const line of report.sales_entry_lines || []) {
+            const skuCode = skuById.get(line.sku_id);
+            if (!skuCode) continue;
+            const ppc = ppcByCode.get(skuCode) || 0;
+            const split = (raw: unknown) => {
+              const qty = Math.max(0, Number(raw) || 0);
+              const cartons = Math.floor(qty + 1e-9);
+              return { cartons, pieces: ppc > 0 ? Math.max(0, Math.round((qty - cartons) * ppc)) : 0 };
+            };
+            const orderQty = split(line.order_qty);
+            const imsQty = split(line.ims_qty);
+            if (orderQty.cartons || orderQty.pieces) order.push({skuCode, ...orderQty, value: Math.max(0, Number(line.order_value) || 0)});
+            if (imsQty.cartons || imsQty.pieces) ims.push({skuCode, ...imsQty, value: Math.max(0, Number(line.ims_value) || 0)});
+          }
+          return [{ id: report.id, date: report.report_date, employeeId: unit.code || unit.id, employeeName: unit.name || unit.code || 'Sales Officer', order, ims, status: 'Approved', createdAt: report.approved_at || report.entered_at || report.report_date, updatedAt: report.approved_at || report.entered_at || report.report_date }];
+        });
+        if (alive) setCentralDashboardEntries(entries);
+      } catch (error) {
+        if (alive) {
+          setCentralDashboardEntries([]);
+          setDashboardDataError(error instanceof Error ? error.message : 'Could not load approved Sales Entry records from Supabase.');
+        }
+      } finally {
+        if (alive) setDashboardDataLoading(false);
+      }
+    };
+    void loadApprovedDashboardEntries();
+    const channel = client.channel('dashboard-approved-sales-live')
+      .on('postgres_changes',{event:'*',schema:'public',table:'sales_entry_reports'},() => { void loadApprovedDashboardEntries(); })
+      .subscribe();
+    return () => { alive = false; void client.removeChannel(channel); };
+  }, [authenticated, dashboardRevision]);
+  useEffect(() => {
+    const refresh = () => setDashboardRevision(value => value + 1);
+    window.addEventListener('storage', refresh);
+    window.addEventListener('focus', refresh);
+    window.addEventListener('sms-work-calendar-updated', refresh);
+    window.addEventListener('sms-monthly-targets-updated', refresh);
+    return () => { window.removeEventListener('storage', refresh); window.removeEventListener('focus', refresh); window.removeEventListener('sms-work-calendar-updated', refresh); window.removeEventListener('sms-monthly-targets-updated', refresh); };
+  }, []);
+  useEffect(() => { setDashboardRevision(value => value + 1); }, [page]);
+
+  useEffect(() => {
+    const tick = () => {
+      const current = new Date();
+      const dateKey = current.toLocaleDateString('en-CA');
+      setNow(current);
+      if (document.visibilityState === 'visible') {
+        const next = readUsage(dateKey) + 1;
+        try {
+          const saved = JSON.parse(localStorage.getItem('sms-active-usage') || '{}');
+          saved[dateKey] = next;
+          localStorage.setItem('sms-active-usage', JSON.stringify(saved));
+        } catch { /* storage may be unavailable */ }
+        setUsage(next);
+      } else {
+        setUsage(readUsage(dateKey));
+      }
+    };
+    const timer = window.setInterval(tick, 1000);
+    const onVisibility = () => { setUsage(readUsage(new Date().toLocaleDateString('en-CA'))); };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem('sms-font-size', String(fontSize));
+  }, [fontSize]);
+
+  useEffect(() => {
+    localStorage.setItem('sms-theme', theme);
+  }, [theme]);
+
+  useEffect(() => {
+    localStorage.setItem('sms-custom-color', customColor);
+  }, [customColor]);
+
+  const chartDays = useMemo(() => {
+    const [year, month] = periodMonth.split('-').map(Number);
+    const count = new Date(year, month, 0).getDate();
+    const byDate = new Map(dashboardSnapshot.dailySales.map(row => [row.date, row]));
+    const statuses = readWorkCalendarStatuses();
+    return Array.from({ length: count }, (_, index) => {
+      const day = index + 1;
+      const date = periodMonth + '-' + String(day).padStart(2, '0');
+      const row = byDate.get(date);
+      return { day, date, amount: displayUnit === 'Value' ? (row?.value ?? 0) : displayUnit === 'Piece' ? (row?.pieces ?? 0) : (row?.cartons ?? 0), cartons: row?.cartons ?? 0, status: statuses[date] };
+    }).filter(day => day.status !== 'off');
+  }, [periodMonth, dashboardSnapshot, dashboardRevision, displayUnit]);
+  const chartMax = useMemo(() => Math.max(...chartDays.map(d => d.amount), 1), [chartDays]);
+  const dashboardQty = (value:number|null) => value === null ? '—' : value.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  const dashboardSkus = getCentralSkuMaster();
+  const convertTargetTotal = (field: 'targetCartons' | 'achievedCartons' | 'balanceCartons') => dashboardTargetPerformance.byTarget.reduce((sum, row) => sum + convertCartons(Number(row[field]) || 0, dashboardSkus.find(s => s.code === row.skuCode), displayUnit), 0);
+  const dashboardUnit = unitLabel(displayUnit);
+  const dashboardTargetDisplay = convertTargetTotal('targetCartons');
+  const dashboardAchievedDisplay = convertTargetTotal('achievedCartons');
+  const dashboardBalanceDisplay = convertTargetTotal('balanceCartons');
+  const dashboardKpis = [
+    { label: 'TARGET', value: dashboardQty(dashboardTargetDisplay) + ' ' + dashboardUnit, tone: 'blue' },
+    { label: 'SALES', value: dashboardQty(dashboardAchievedDisplay) + ' ' + dashboardUnit, tone: 'green' },
+    { label: 'BALANCE', value: dashboardQty(dashboardBalanceDisplay) + ' ' + dashboardUnit, tone: 'slate' },
+    { label: 'ACH %', value: (dashboardTargetDisplay ? dashboardAchievedDisplay / dashboardTargetDisplay * 100 : 0).toFixed(1) + '%', tone: 'violet' },
+    { label: 'ADT', value: dashboardQty(dashboardTargetPerformance.totalWorkingDays > 0 ? dashboardTargetDisplay / dashboardTargetPerformance.totalWorkingDays : null) + ' ' + dashboardUnit, tone: 'blue' },
+    { label: 'ADS', value: dashboardQty(dashboardTargetPerformance.elapsedWorkingDays > 0 ? dashboardAchievedDisplay / dashboardTargetPerformance.elapsedWorkingDays : null) + ' ' + dashboardUnit, tone: 'green' },
+    { label: 'RDT', value: dashboardQty(dashboardTargetPerformance.remainingWorkingDays > 0 ? Math.ceil(dashboardBalanceDisplay / dashboardTargetPerformance.remainingWorkingDays) : null) + ' ' + dashboardUnit + '/Day', tone: 'slate' },
+    { label: 'LANDING', value: '—', tone: 'violet' }
+  ];
+  const chartAxisLabels = [1, 0.75, 0.5, 0.25, 0].map(ratio => Math.round(chartMax * ratio).toLocaleString('en-US'));
+  const isDashboard = page === 'Dashboard';
+
+  if (!authReady) return <main className="login-screen"><div className="login-card">Loading secure session…</div></main>;
+  if (pendingAssignment && authenticated) return <main className="login-screen"><section className="login-card"><div className="login-mark"><Users size={25}/></div><h1>Account Pending Assignment</h1><p>Your login is active, but your DB Point has not been assigned yet.</p><p>Please contact your administrator. Once your DB Point and access scope are assigned, sign in again to access the dashboard.</p><button className="login-submit" type="button" onClick={() => void logout()}>Logout</button></section></main>;
+  if (passwordRecovery || !authenticated) return <LoginScreen recoveryMode={passwordRecovery} onPasswordUpdate={async password => { if (!supabase) throw new Error('Authentication is not configured.'); const { error } = await supabase.auth.updateUser({ password }); if (error) throw error; setPasswordRecovery(false); await supabase.auth.signOut(); }} onLogin={login} />;
+
+  return (
+    <div className="app-shell" data-theme={theme} style={{ '--app-font': fontSize + 'px', '--font-scale': String(fontSize / 8), '--accent-color': theme === 'custom' ? customColor : undefined, '--accent-contrast': getReadableTextColor(theme === 'custom' ? customColor : theme === 'rainbow' ? '#7952c7' : ({ ruby:'#d83b4b', emerald:'#159568', sunshine:'#d69b12', violet:'#7952c7', sunset:'#e87532', rose:'#d94f91', teal:'#078b91', midnight:'#344b70' } as Record<string,string>)[theme] || '#1769aa') } as React.CSSProperties}>
+      <header className="dashboard-header">
+        <div className="header-brand">
+          <div className="brand-symbol"><svg className="sms-brand-art" viewBox="0 0 64 64" role="img" aria-label="Self Monitoring System logo"><circle cx="32" cy="32" r="25" fill="#ed1c24"/><path d="M8 34a25 25 0 0 1 44-16M5 39a29 29 0 0 0 52 7" fill="none" stroke="#159447" strokeWidth="7" strokeLinecap="round"/><path d="M14 43l13-12 9 6 16-20" fill="none" stroke="#fff" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round"/><path d="M41 17h11v11" fill="none" stroke="#fff" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round"/></svg></div>
+          <div className="brand-copy"><h1>{page}</h1><span>{accountName} · {accountRole.replace(/_/g, " ")}{!supabase ? ' · LOCAL PREVIEW ONLY' : ''}</span></div>
+        </div>
+        <label className="global-unit-control header-unit-center">DISPLAY UNIT <select aria-label="Global display unit" value={displayUnit} onChange={e => setDisplayUnit(e.target.value as 'Carton' | 'Piece' | 'Value')}><option value="Carton">Carton</option><option value="Piece">Piece</option><option value="Value">Value</option></select></label>
+        <div className="header-right">
+          {isDashboard && <div className="time-block" aria-label="Daily timer">
+            <span className="time-label">TODAY TIME</span>
+            <strong>{formatTime(now)}</strong>
+            <span className="usage-label">TODAY USAGE <b>{formatDuration(usage)}</b></span>
+          </div>}
+          <div className="page-navigation">
+            <button type="button" className="page-back-button" onClick={goBackOnePage} disabled={pageStack.length <= 1 && page === 'Dashboard'} aria-label="Back to previous page">‹ Back</button>
+            <button type="button" className="page-exit-button" onClick={requestExit}>Exit</button>
+          </div>
+          <div className="menu-anchor">
+            <button className="menu-trigger" aria-label="Open main menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(v => !v)}><MoreVertical size={19}/></button>
+            {menuOpen && <><button className="menu-dismiss" aria-label="Close menu" onClick={() => setMenuOpen(false)} /><div className="main-dropdown">
+              <div className="dropdown-heading"><span>MAIN MENU</span><small>SELECT A SECTION</small></div>
+              <div className="menu-category-filter">
+                <button type="button" className="menu-category-filter-trigger" aria-expanded={categoryFilterOpen} onClick={() => setCategoryFilterOpen(value => !value)}>
+                  <Filter size={14}/><span>FILTER</span><strong>{selectedMenuCategory}</strong><ChevronDown size={14} className={categoryFilterOpen ? 'filter-chevron open' : 'filter-chevron'}/>
+                </button>
+                {categoryFilterOpen && <div className="menu-category-options" role="group" aria-label="Filter main menu by category">
+                  {menuCategories.filter(category => category !== 'Supply Chain' || Boolean(supplyChainRole || canManageTeam)).map(category => <button type="button" key={category} className={'menu-category-option' + (selectedMenuCategory === category ? ' active' : '')} aria-pressed={selectedMenuCategory === category} onClick={() => {
+                    setSelectedMenuCategory(category);
+                    try { window.localStorage.setItem('sms-main-menu-category', category); } catch {}
+                    setExpandedMenu(null);
+                    setCategoryFilterOpen(false);
+                  }}>{category}{selectedMenuCategory === category && <span>✓</span>}</button>)}
+                </div>}
+              </div>
+              <div className="menu-sections-list">
+                {menuSections.filter(section => categorySectionMap[selectedMenuCategory].includes(section.label)).map(section => {
+                  const SectionIcon = section.icon;
+                  const visibleChildren = section.children.filter(child => child.page === 'Distribution Setup' ? canManageDistributionSetup : section.label === 'Supply Chain Management' ? Boolean((supplyChainRole && child.roles?.includes(supplyChainRole)) || (child.label === 'Master Data Import' && canManageTeam)) : child.page === 'Panel Access' ? canManagePermissions : child.page === 'Audit Trail' ? isAdminRole && allowedPanels.includes('Audit Trail') : allowedPanels.includes(child.page));
+                  if (!visibleChildren.length) return null;
+                  const expanded = expandedMenu === section.label;
+                  return <section className={'menu-section' + (expanded ? ' expanded' : '')} key={section.label} style={{'--menu-color':section.color} as React.CSSProperties}>
+                    <button type="button" className="menu-parent" aria-expanded={expanded} onClick={() => setExpandedMenu(expanded ? null : section.label)}>
+                      <span className="menu-parent-icon"><SectionIcon size={16} strokeWidth={2.5}/></span><span className="menu-parent-label">{section.label}</span><ChevronDown className="menu-parent-chevron" size={15}/>
+                    </button>
+                    {expanded && <div className="menu-subitems">{visibleChildren.map(child => <button type="button" key={child.label} className="menu-subitem" style={{'--submenu-color':child.color} as React.CSSProperties} onClick={() => {try{window.localStorage.setItem('sms-active-submenu-name', child.label);}catch{}if(section.label === 'Settings') setSettingsSection(child.label);setMenuOpen(false);setExpandedMenu(null);setPage(child.page);}}>
+                      <span className="menu-subitem-dot"/><span>{child.label}</span><span className="menu-subitem-arrow">›</span>
+                    </button>)}</div>}
+                  </section>;
+                })}
+              </div>
+              <div className="menu-utility-actions">
+                <button type="button" onClick={() => {setSettingsSection('My Profile');setMenuOpen(false);setPage('Settings');}}><UserRound size={14}/><span>My Profile</span></button>
+                {canManagePermissions && <button type="button" onClick={() => {setMenuOpen(false);setPage('Panel Access');}}><ShieldCheck size={14}/><span>Panel Access</span></button>}
+                <button type="button" className="logout-item" onClick={() => {setMenuOpen(false);void logout();}}><LogOut size={14}/><span>Logout</span></button>
+              </div>
+            </div></>}
+          </div>
+        </div>
+      </header>
+
+      {page === 'Panel Access' && canManagePermissions ? <main className="secondary-page permission-page">
+        <section className="permission-head"><div><h2>Role Permission Management</h2><p>Configure panel access and permitted actions for each role. Changes are saved centrally for all users when connected to Supabase.</p></div><span className="permission-local-tag">{supabase ? "CENTRAL DATABASE CONFIGURATION" : "LOCAL PREVIEW CONFIGURATION"}</span></section>
+        <section className="permission-role-bar">
+          <label>SELECT ROLE<select value={selectedPermissionRole} onChange={e=>setSelectedPermissionRole(e.target.value)}>{panelRoles.map(role=><option key={role} value={role}>{role==='sales_officer'?'SO':role.replace(/_/g,' ').toUpperCase()}</option>)}</select></label>
+          <div className="permission-scope"><span>MAXIMUM DATA SCOPE</span><strong>{roleScopes[selectedPermissionRole]}</strong></div>
+        </section>
+        <section className="permission-table-panel">
+          <div className="permission-table-wrap"><table className="permission-table"><thead><tr><th>MODULE / PANEL</th><th>VIEW</th>{permissionActions.map(action=><th key={action}>{action.toUpperCase()}</th>)}<th>DATA SCOPE</th></tr></thead>
+            <tbody>{panelNames.map(panel=>{
+              const technicalLock=selectedPermissionRole==='system_admin'&&!['Team Management','Audit Trail','Settings'].includes(panel);
+              return <tr key={panel}>
+                <td><strong>{panel}</strong></td>
+                <td><input type="checkbox" aria-label={selectedPermissionRole+' '+panel+' view'} disabled={technicalLock} checked={(panelAccess[selectedPermissionRole]||[]).includes(panel) && !technicalLock} onChange={e=>savePanelAccess(selectedPermissionRole,panel,e.target.checked)}/></td>
+                {permissionActions.map(action=><td key={action}><input type="checkbox" aria-label={selectedPermissionRole+' '+panel+' '+action} disabled={technicalLock} checked={Boolean(permissionMatrix[selectedPermissionRole]?.[panel]?.[action])} onChange={e=>saveActionPermission(selectedPermissionRole,panel,action,e.target.checked)}/></td>)}
+                <td><span className="permission-scope-chip">{roleScopes[selectedPermissionRole]}</span></td>
+              </tr>;
+            })}</tbody>
+          </table></div>
+          <div className="permission-legend"><span><i className="permission-dot allowed"/> Enabled</span><span><i className="permission-dot denied"/> Disabled</span><span>System Admin is restricted to technical/access modules.</span></div>
+        </section>
+        <section className="permission-guidance"><strong>Hierarchy &amp; Team Management Rules</strong><ul>
+          <li>SO: own records only.</li><li>ASM: assigned Area and its subordinate SOs only.</li><li>RSM: assigned Region and its Areas only.</li><li>Zone Manager: assigned Zone and its Regions only.</li><li>National Admin: Bangladesh business data; System Admin: technical and access management only.</li>
+          <li>ASM may create or edit SO directory records only when those actions are enabled, and only inside the assigned Area. They cannot change role assignments, expand their scope or grant permissions to others.</li>
+        </ul></section>
+        <p className="permission-security-note">Permission settings are centrally stored. Action-level enforcement across every module and server-side data operation is a separate security phase; this screen alone is not a security boundary.</p>
+      </main> : page === 'Audit Trail' ? (isAdminRole ? <AuditTrail /> : <main className="dashboard-content"><section className="empty-state">Administrator access is required to view Audit Trail.</section></main>) : isDashboard ? <main className="dashboard-content">
+        <ExportScopeFilters rows={dashboardScopedRows} optionRows={dashboardDirectory} value={dashboardScope} onChange={setDashboardScope} onShow={() => { setAppliedDashboardScope(dashboardScope); setAppliedDashboardFromDate(dashboardFromDate); setAppliedDashboardToDate(dashboardToDate); }} summaryText={dashboardFromDate + " to " + dashboardToDate} defaultCollapsed><div className="dashboard-report-date-filters"><label>From Date<input type="date" value={dashboardFromDate} onChange={e=>setDashboardFromDate(e.target.value)} /></label><label>To Date<input type="date" value={dashboardToDate} min={dashboardFromDate} onChange={e=>setDashboardToDate(e.target.value)} /></label></div></ExportScopeFilters>
+        <section className="overview-section">
+          <div className="section-heading">
+            <div className="section-title"><CalendarDays size={16}/><h2>Monthly Overview</h2></div>
+            <div className="dashboard-period-controls"><label className="period-select"><select value={period} onChange={e => { const next=e.target.value; setPeriod(next); const d=new Date(next+' 1'); const ym=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); const end=ym+'-'+String(new Date(d.getFullYear(),d.getMonth()+1,0).getDate()).padStart(2,'0'); const today=new Date().toLocaleDateString('en-CA'); setReportDate(today<ym+'-01'?ym+'-01':today>end?end:today); }}>{[0,1,2,3,4,5,6].map(offset => { const date = new Date(); date.setMonth(date.getMonth() - offset); return <option key={offset}>{date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}</option>; })}</select><ChevronDown size={13}/></label><label className="dashboard-report-date">Report Date<input type="date" min={monthStart} max={monthEnd} value={safeReportDate} onChange={e=>setReportDate(e.target.value)}/></label></div>
+          </div>
+          <div className="kpi-grid">
+            {dashboardKpis.map(item => <article className={'kpi-card ' + item.tone} key={item.label}>
+              <span>{item.label}</span><strong>{item.value}</strong>
+            </article>)}
+          </div>
+        </section>
+
+        <section className="dashboard-activity-strip" aria-label="Approved Order and IMS summary">
+          <article><span>ORDER {dashboardUnit.toUpperCase()}</span><strong>{(displayUnit === 'Value' ? dashboardSnapshot.orderValue : displayUnit === 'Piece' ? dashboardSnapshot.orderPieces : dashboardSnapshot.orderCartons).toLocaleString('en-US',{maximumFractionDigits:2})}</strong><small>Approved Order quantity · {dashboardUnit}</small></article>
+          <article><span>ORDER VALUE</span><strong>৳ {dashboardSnapshot.orderValue.toLocaleString('en-US',{maximumFractionDigits:2})}</strong><small>TP Rate priority</small></article>
+          <article><span>IMS {dashboardUnit.toUpperCase()}</span><strong>{(displayUnit === 'Value' ? dashboardSnapshot.imsValue : displayUnit === 'Piece' ? dashboardSnapshot.imsPieces : dashboardSnapshot.imsCartons).toLocaleString('en-US',{maximumFractionDigits:2})}</strong><small>Approved IMS quantity · {dashboardUnit}</small></article>
+          <article><span>NON-EXECUTION</span><strong>{(displayUnit === 'Value' ? Math.max(0,dashboardSnapshot.orderValue-dashboardSnapshot.imsValue) : displayUnit === 'Piece' ? dashboardSnapshot.nonExecutionPieces : dashboardSnapshot.nonExecutionCartons).toLocaleString('en-US',{maximumFractionDigits:2})} {dashboardUnit}</strong><small>{dashboardSnapshot.nonExecutionRate.toFixed(2)}% of Order</small></article>
+        </section>
+
+        <section className="performance-section">
+          <div className="section-heading performance-heading">
+            <div className="section-title"><Activity size={17}/><h2>Daily Performance</h2></div>
+            <span className="chart-period">{period}</span>
+          </div>
+          <div className="chart-subtitle">Daily IMS {displayUnit === 'Value' ? 'Value (BDT)' : displayUnit === 'Piece' ? 'Pieces' : 'Cartons'} <span>· {dashboardSnapshot.recordCount} approved records</span></div>
+          <div className="chart-area">
+            <div className="y-axis">{chartAxisLabels.map((label, index) => <span key={index}>{label}</span>)}</div>
+            <div className="chart-scroll"><div className="bar-chart">
+              {chartDays.map(d => <div className="bar-column" key={d.day}>
+                <span className="bar-value">{d.amount.toLocaleString('en-US')}</span>
+                <div className="bar-track"><div className="sales-bar" style={{ height: (d.amount / chartMax * 100) + '%' }} /></div>
+                <span className="bar-day">{d.day}</span>
+              </div>)}
+            </div></div>
+          </div>
+        </section>
+
+        <section className="dashboard-self-monitoring" aria-label="Self Monitoring Analysis">
+          <div className="dashboard-self-monitoring-heading">
+            <div><strong>SELF MONITORING ANALYSIS</strong><span>SKU status overview · {appliedDashboardFromDate} to {appliedDashboardToDate}</span></div>
+            <button type="button" onClick={() => setPage("Self Monitoring Analysis")}>VIEW ANALYSIS</button>
+          </div>
+          <div className="dashboard-self-monitoring-grid">
+            {(['RED', 'ORANGE', 'GREEN'] as const).map(status => <button type="button" key={status} className={'dashboard-status-card status-' + status.toLowerCase()} aria-label={'View ' + status + ' SKU list'} aria-haspopup="dialog" onClick={() => setSelectedSkuStatus(status)}>
+              <span className="dashboard-status-led" aria-hidden="true"/><strong>{dashboardSelfMonitoring.sku[status]}</strong><b>{status}</b><small>SKU · VIEW LIST</small>
+            </button>)}
+          </div>
+          <div className="dashboard-status-subcounts">
+            <span>Category <b>R {dashboardSelfMonitoring.category.RED}</b> · <b>O {dashboardSelfMonitoring.category.ORANGE}</b> · <b>G {dashboardSelfMonitoring.category.GREEN}</b></span>
+            <span>Sub Category <b>R {dashboardSelfMonitoring.subcategory.RED}</b> · <b>O {dashboardSelfMonitoring.subcategory.ORANGE}</b> · <b>G {dashboardSelfMonitoring.subcategory.GREEN}</b></span>
+          </div>
+          <div className="dashboard-status-total">TOTAL SKU <strong>{dashboardSelfMonitoring.sku.TOTAL}</strong></div>
+        </section>
+        {selectedSkuStatus && <div className="dashboard-sku-list-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setSelectedSkuStatus(null); }}>
+            <section className={'dashboard-sku-list-dialog status-' + selectedSkuStatus.toLowerCase()} role="dialog" aria-modal="true" aria-labelledby="dashboard-sku-list-title">
+              <header><div><strong id="dashboard-sku-list-title">{selectedSkuStatus} SKU LIST</strong><span>{dashboardSelfMonitoring.skuItems.filter(item => item.status === selectedSkuStatus).length} matching SKUs · {appliedDashboardFromDate} to {appliedDashboardToDate}</span></div><button type="button" aria-label="Close SKU list" onClick={() => setSelectedSkuStatus(null)}>×</button></header>
+              <div className="dashboard-sku-list-scroll"><div className="dashboard-sku-list-columns"><span>SKU NAME</span><span>MONTHLY TARGET ({dashboardUnit.toUpperCase()})</span><span>IMS TILL NOW ({dashboardUnit.toUpperCase()})</span><span>ACHIEVEMENT IN %</span><span>MONTH LANDING IN %</span></div>
+              <div className="dashboard-sku-list-body">{dashboardSelfMonitoring.skuItems.filter(item => item.status === selectedSkuStatus).map(item => { const sku = dashboardSkus.find(row => row.code === item.code); return <div className="dashboard-sku-list-row" key={item.code}><strong>{item.name}</strong><span className="dashboard-sku-list-number">{dashboardQty(convertCartons(item.targetCartons, sku, displayUnit))}</span><span className="dashboard-sku-list-number">{dashboardQty(convertCartons(item.achievedCartons, sku, displayUnit))}</span><span className="dashboard-sku-list-number">{item.achievementPct === null ? "—" : item.achievementPct.toFixed(1) + "%"}</span><span className="dashboard-sku-list-number">{item.landingPct === null ? "—" : item.landingPct.toFixed(1) + "%"}</span></div>; })}{dashboardSelfMonitoring.skuItems.every(item => item.status !== selectedSkuStatus) && <p className="dashboard-sku-list-empty">No {selectedSkuStatus} SKUs found for the selected filters and date range.</p>}</div></div>
+            </section>
+          </div>}
+        <section className="sku-grid">
+          <article className="sku-panel top-sku">
+            <div className="sku-heading"><div><Trophy size={15}/><h2>TOP 10 SKU</h2></div><button onClick={() => setPage('Reports')}>View All <span>→</span></button></div>
+            {dashboardSnapshot.topSku.map((item, i) => <div className="sku-row" key={item.code}><span className="sku-rank">{i + 1}</span><span className="sku-name">{item.name}</span><strong>{(displayUnit === 'Value' ? item.value : displayUnit === 'Piece' ? item.pieces : item.cartons).toLocaleString('en-US')} {dashboardUnit}</strong></div>)}
+          </article>
+          <article className="sku-panel bottom-sku">
+            <div className="sku-heading"><div><Trophy size={15}/><h2>BOTTOM 10 SKU</h2></div><button onClick={() => setPage('Reports')}>View All <span>→</span></button></div>
+            {dashboardSnapshot.bottomSku.map((item, i) => <div className="sku-row" key={item.code}><span className="sku-rank">{i + 1}</span><span className="sku-name">{item.name}</span><strong>{(displayUnit === 'Value' ? item.value : displayUnit === 'Piece' ? item.pieces : item.cartons).toLocaleString('en-US')} {dashboardUnit}</strong></div>)}
+          </article>
+        </section>
+        <footer className="dashboard-footer"><span>Self Monitoring System</span><span>© 2026 Self Monitoring System. All rights reserved.</span></footer>
+        <p className="demo-note">{dashboardDataLoading ? 'Loading approved Order and IMS records from Central Supabase…' : dashboardDataError ? 'Dashboard data could not be refreshed: ' + dashboardDataError : 'Central Supabase · Approved records only. Pending drafts and unapproved submissions are excluded.'} Quantity cards and trends follow the selected global display unit; target input remains carton-based. ADT, ADS and RDT use the selected reporting calendar. {dashboardTargetPerformance.byTarget.length===0?'No monthly SO + SKU targets have been entered for this month yet.':''} {dashboardSnapshot.recordCount === 0 && !dashboardDataLoading && !dashboardDataError ? 'No approved entries are available for this month yet.' : ''}</p>
+      </main> : <main className="secondary-page">
+        {page === 'Distribution Setup' ? (canManageDistributionSetup ? <DistributionSetup /> : <section className="coming-panel"><h2>Access Restricted</h2><p>Only System Admin and Admin Department can access Distribution Setup.</p></section>) : page === 'Supply Chain Management' ? <SupplyChainManagement role={supplyChainRole} canManageMasterData={canManageTeam} /> : page === 'Daily Sales Report' ? <CentralDailySalesReport permissions={roleKey === 'admin' || roleKey === 'development_admin_preview' ? { create: true, edit: true, delete: true, approve: true, return: true, export: true, download: true } : (permissionMatrix[roleKey]?.['Daily Sales Report'] || {})} /> : page === 'Lifting Entry' ? <TradePromotion role={accountRole} accountName={accountName} /> : page === 'SKU & Stock' ? <><CentralSkuSync /><SKUStock /></> : page === 'Work Calendar' ? <WorkCalendar canManage={canManageCalendar} /> : page === 'Target & Achievement' ? <TargetAchievement canView={allowedPanels.includes('Target & Achievement')} permissions={roleKey === 'admin' ? {create:true,edit:true,delete:true,export:true,download:true} : (permissionMatrix[roleKey]?.['Target & Achievement'] || {})} /> : page === 'Self Monitoring Analysis' ? <SelfMonitoringAnalysis /> : page === 'AI Business Intelligence' ? <AIBusinessIntelligence entries={dashboardEntries} targets={readMonthlyTargets()} skus={dashboardSkus} directory={dashboardDirectory} role={accountRole} accountName={accountName} /> : page === 'Team Management' ? <TeamManagement canManage={canManageTeam} /> : page === 'Reports' ? <Reports /> : (page === 'Settings' || page === 'My Profile') ? <SettingsPage fontSize={fontSize} onFontSizeChange={setFontSize} theme={theme} onThemeChange={setTheme} customColor={customColor} onCustomColorChange={setCustomColor} canManageTeam={canManageTeam} activeSection={page === 'My Profile' ? 'My Profile' : settingsSection} onSectionChange={setSettingsSection} onNavigateTeam={() => setPage('Team Management')} /> : <section className="coming-panel"><h2>{page}</h2><p>This section will be implemented in its development step.</p><button onClick={() => setPage('Dashboard')}>Back to Dashboard</button></section>}
+      </main>}
+      {showExitConfirm && <div className="sms-exit-overlay" role="dialog" aria-modal="true" aria-labelledby="sms-exit-title"><section className="sms-exit-dialog"><h2 id="sms-exit-title">Exit Self Monitoring System?</h2><p>Do you want to leave the app now?</p><div><button type="button" onClick={() => setShowExitConfirm(false)}>Cancel</button><button type="button" className="confirm-exit" onClick={confirmExit}>Exit App</button></div></section></div>}
+      {exitNotice && <div className="sms-exit-notice" role="status">The browser may block automatic closing. You can now close this app tab/window.</div>}
+    </div>
+  );
+}
