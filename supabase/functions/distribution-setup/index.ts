@@ -53,9 +53,11 @@ Deno.serve(async (req) => {
     if (createError || !created.user) throw new Error(createError?.message || "Could not create Distributor login account.");
     createdUserId = created.user.id;
 
+    const { initial_password: _initialPassword, ...masterData } = body;
     const { data: distributorId, error: rpcError } = await admin.rpc("admin_create_distributor_setup", {
       p_user_id: createdUserId,
-      p_data: body,
+      p_actor_user_id: authData.user.id,
+      p_data: masterData,
     });
     if (rpcError || !distributorId) {
       await admin.auth.admin.deleteUser(createdUserId);
