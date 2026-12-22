@@ -1851,3 +1851,76 @@ html, body, #root, .app-shell, .app-shell *, .secondary-page, .secondary-page * 
 .mt-new-dbpoint label{display:grid;gap:4px;color:#5c7187;font-size:calc(max(7px, 8px) * var(--font-scale, 1));font-weight:800}
 .mt-new-dbpoint input,.mt-new-dbpoint select{height:27px;min-width:0;width:100%;border:1px solid #d9e3ec;border-radius:5px;padding:0 7px;background:#fff;color:#2c4862;font-size:calc(max(8px, 8px) * var(--font-scale, 1))}
 .mt-owner-fields select:disabled{background:#f1f5f9;color:#94a3b8}
+
+
+/* Final navigation scrolling fix: one dependable vertical scroll surface for all menu levels. */
+.main-dropdown {
+  display: flex !important;
+  flex-direction: column !important;
+  box-sizing: border-box !important;
+  height: auto !important;
+  max-height: calc(100vh - 92px) !important;
+  max-height: calc(100dvh - 92px) !important;
+  overflow: hidden !important;
+  overscroll-behavior: contain !important;
+}
+.main-dropdown > .dropdown-heading,
+.main-dropdown > .menu-category-filter,
+.main-dropdown > .menu-utility-actions {
+  flex: 0 0 auto !important;
+  min-height: 0 !important;
+}
+.main-dropdown .menu-category-options {
+  position: relative !important;
+  inset: auto !important;
+  max-height: min(22vh, 180px) !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch !important;
+  overscroll-behavior-y: contain !important;
+  touch-action: pan-y !important;
+}
+.main-dropdown .menu-sections-list {
+  display: block !important;
+  flex: 1 1 0 !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  height: auto !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch !important;
+  overscroll-behavior-y: contain !important;
+  touch-action: pan-y !important;
+  scrollbar-width: thin !important;
+  scrollbar-gutter: stable;
+  padding-bottom: 10px !important;
+}
+.main-dropdown .menu-section {
+  flex: 0 0 auto !important;
+}
+.main-dropdown .menu-subitems {
+  display: block !important;
+  max-height: none !important;
+  height: auto !important;
+  min-height: 0 !important;
+  overflow: visible !important;
+  touch-action: pan-y !important;
+}
+.main-dropdown .menu-subitem,
+.main-dropdown .menu-parent {
+  touch-action: pan-y !important;
+}
+.main-dropdown .menu-utility-actions {
+  max-height: none !important;
+  overflow: visible !important;
+}
+@media (max-width: 600px) {
+  .main-dropdown {
+    width: min(300px, calc(100vw - 20px)) !important;
+    max-height: calc(100vh - 92px) !important;
+    max-height: calc(100dvh - 92px) !important;
+  }
+  .main-dropdown .menu-sections-list {
+    max-height: none !important;
+  }
+}
