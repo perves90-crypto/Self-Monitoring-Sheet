@@ -1653,3 +1653,29 @@ table td, table th { -webkit-user-select: text; user-select: text; }
 
 .sc-import-file-name{display:flex;align-items:center;gap:6px;margin:8px 16px;color:#536a7e;font-size:10px}
 .sc-import-file-name strong{color:#173b55;overflow-wrap:anywhere}
+
+
+/* Initial company setup dialog */
+.company-setup-open{display:inline-flex;align-items:center;gap:7px;margin:14px 16px 0;padding:10px 14px;border:1px solid #0f766e;border-radius:9px;background:#0f766e;color:#fff;font-size:11px;font-weight:850;cursor:pointer}
+.company-setup-backdrop{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;padding:14px;background:#071525a8;backdrop-filter:blur(3px)}
+.company-setup-dialog{width:min(760px,100%);max-height:min(90vh,900px);overflow:auto;border:1px solid #d8e4ed;border-radius:16px;background:#fff;color:#193247;box-shadow:0 22px 70px #00172e55}
+.company-setup-dialog>header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:18px 20px;border-bottom:1px solid #e7edf2;background:linear-gradient(120deg,#effcf9,#f7fbff)}
+.company-setup-dialog>header span{font-size:9px;font-weight:900;letter-spacing:1.2px;color:#0f766e}
+.company-setup-dialog>header h3{margin:4px 0;font-size:18px}
+.company-setup-dialog>header p{margin:0;color:#718096;font-size:11px}
+.company-setup-dialog>header>button{display:grid;place-items:center;width:32px;height:32px;border:1px solid #d7e1e9;border-radius:8px;background:#fff;color:#526579;cursor:pointer}
+.company-setup-dialog form{padding:18px 20px}
+.company-setup-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.company-setup-field{display:flex;flex-direction:column;gap:6px;min-width:0;color:#31485b;font-size:10px;font-weight:850}
+.company-setup-field>span{display:flex;align-items:center;gap:5px}
+.company-setup-field input,.company-setup-field select{box-sizing:border-box;width:100%;min-height:38px;padding:8px 10px;border:1px solid #d4e0e9;border-radius:8px;background:#fff;color:#21394d;font:inherit;font-weight:600;outline:none}
+.company-setup-field input:focus,.company-setup-field select:focus{border-color:#0f9488;box-shadow:0 0 0 3px #0f94881a}
+.company-setup-required{color:#dc2626;font-size:13px;line-height:1}
+.company-setup-field em{color:#8997a5;font-size:9px;font-style:normal;font-weight:700}
+.company-setup-field small{color:#718096;font-size:9px;font-weight:600}
+.company-setup-wide{grid-column:1/-1}
+.company-setup-error{margin:12px 0 0;padding:9px 11px;border-radius:7px;background:#fff1f0;color:#b42318;font-size:10px}
+.company-setup-dialog footer{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:18px;padding-top:14px;border-top:1px solid #e8eef3}
+.company-setup-dialog footer small{max-width:390px;color:#718096;font-size:9px;line-height:1.5}
+.company-setup-dialog footer button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:9px 13px;border:0;border-radius:8px;background:#0f766e;color:#fff;font-size:10px;font-weight:850;white-space:nowrap;cursor:pointer}
+@media(max-width:560px){.company-setup-grid{grid-template-columns:1fr}.company-setup-wide{grid-column:auto}.company-setup-dialog>header,.company-setup-dialog form{padding:14px}.company-setup-dialog footer{align-items:stretch;flex-direction:column}.company-setup-dialog footer button{width:100%}}
