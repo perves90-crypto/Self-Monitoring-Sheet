@@ -196,6 +196,12 @@ declare
   found_row record;
 begin
   if auth.uid() is null then raise exception 'Authentication required'; end if;
+  if not exists (select 1 from public.user_profiles p where p.user_id=auth.uid() and p.is_active) then
+    raise exception 'Your account is inactive';
+  end if;
+  if coalesce(public.sales_entry_actor_role(),'') not in ('so','distributor') then
+    raise exception 'Only a Sales Officer or assigned Distributor may check challan numbers';
+  end if;
   normalized_number := upper(regexp_replace(btrim(coalesce(p_challan_number,'')), '\s+', ' ', 'g'));
   if normalized_number = '' then raise exception 'Challan Number is required'; end if;
 
@@ -205,7 +211,7 @@ begin
   where c.challan_number_normalized = normalized_number
   limit 1;
 
-  if found_row.challan_number is null then
+  if not found then
     return jsonb_build_object('status','available');
   end if;
 
