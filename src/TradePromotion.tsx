@@ -28,6 +28,10 @@ export default function TradePromotion({role,accountName}:{role:string;accountNa
  const [soId,setSoId]=useState('');
  const [soName,setSoName]=useState(accountName||'');
  const [dbCode,setDbCode]=useState('');
+ const [entryContext,setEntryContext]=useState<EntryContext|null>(null);
+ const [contextLoading,setContextLoading]=useState(!admin);
+ const [challanNumber,setChallanNumber]=useState('');
+ const [saving,setSaving]=useState(false);
  const [skuFilter,setSkuFilter]=useState('');
  const [qty,setQty]=useState<Record<string,string>>({});
  const [form,setForm]=useState({skuCode:'',buyQty:'12',freeQty:'1',startDate:today(),endDate:'',scopeSoId:''});
@@ -131,6 +135,7 @@ export default function TradePromotion({role,accountName}:{role:string;accountNa
     <div className="tp-grid">
      <label className="tp-field">Challan Number<input value={challanNumber} onChange={e=>setChallanNumber(e.target.value)} placeholder="Enter company challan number" maxLength={100} required disabled={!entryContext||saving}/></label>
      {entryContext?.role==='distributor'?<label className="tp-field">Sales Officer (Optional)<select value={soId} onChange={e=>{setSoId(e.target.value);setSoName(entryContext.sales_officers.find(x=>x.employee_id===e.target.value)?.name||'')}} disabled={saving}><option value="">No SO Selected</option>{entryContext.sales_officers.map(x=><option key={x.employee_id} value={x.employee_id}>{x.employee_id} · {x.name}</option>)}</select></label>:<label className="tp-field">Sales Officer ID<input value={soId} readOnly placeholder="Assigned by Admin"/></label>}
+      <label className="tp-field">Sales Officer Name<input value={soName} readOnly placeholder="Assigned by Admin"/></label>
      <label className="tp-field">Distributor Point / DB Code<input value={dbCode?dbCode+' · '+(entryContext?.db_name||''):''} readOnly placeholder="Assigned by Admin"/></label>
      <label className="tp-field">Search SKU<input value={skuFilter} onChange={e=>setSkuFilter(e.target.value)} placeholder="SKU code or product name"/></label>
     </div>
