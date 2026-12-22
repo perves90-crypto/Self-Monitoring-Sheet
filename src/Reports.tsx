@@ -23,6 +23,7 @@ export default function Reports(){
  const [centralRecords,setCentralRecords]=useState(Boolean(supabase));
  const [loadError,setLoadError]=useState('');
  const [skuMaster,setSkuMaster]=useState(()=>getCentralSkuMaster());
+ const [centralSkuMetadata,setCentralSkuMetadata]=useState<any[]>([]);
  const rowQty = (row:DetailRow,field:'order'|'ims') => displayUnit==='Value' ? (field==='order'?row.orderValue:row.imsValue) : displayUnit==='Piece' ? (field==='order'?row.orderPieces:row.imsPieces) : row[field];
  const [from,setFrom]=useState(()=>new Date().toLocaleDateString('en-CA').slice(0,8)+'01');
  const [to,setTo]=useState(()=>new Date().toLocaleDateString('en-CA'));
@@ -49,6 +50,7 @@ export default function Reports(){
   const skuById=new Map((skuResult.data||[]).map((x:any)=>[x.id,String(x.sku_code||'')]));
   const directory=(teamResult.data||[]).map((m:any)=>({employeeId:String(m.employee_id||''),employeeName:String(m.full_name||''),name:String(m.full_name||''),designation:String(m.designation||''),zone:String(m.zone||'').trim().toUpperCase(),division:String(m.division||'').trim().toUpperCase(),region:String(m.region||'').trim().toUpperCase(),area:String(m.area||'').trim().toUpperCase(),dbPoint:String(m.db_point||'').trim().toUpperCase(),status:String(m.account_status||'Active')}));
   setTeamDirectory(directory);
+  setCentralSkuMetadata(skuResult.data||[]);
   const toLines=(lines:any[],field:'order_qty'|'ims_qty'):Line[] => (lines||[]).flatMap(line=>{
    const skuCode=skuById.get(line.sku_id);if(!skuCode)return[];
    const qty=Math.max(0,Number(line[field])||0);if(!qty)return[];
@@ -66,7 +68,7 @@ export default function Reports(){
   setEntries(centralEntries);
  };
  useEffect(()=>{void refresh();const onRefresh=()=>{void refresh()};window.addEventListener('storage',onRefresh);window.addEventListener('focus',onRefresh);return()=>{window.removeEventListener('storage',onRefresh);window.removeEventListener('focus',onRefresh)}},[from,to]);
- const skuNames=useMemo(()=>new Map(skuMaster.map(s=>[s.code,{name:s.name,category:s.category,subcategory:s.subcategory||''}])),[skuMaster]);
+ const skuNames=useMemo(()=>new Map(centralSkuMetadata.map(s=>[String(s.sku_code||''),{name:String(s.sku_name||s.sku_code||''),category:String(s.category||''),subcategory:String(s.sub_category||'')} ])),[centralSkuMetadata]);
  const allRows=useMemo<DetailRow[]>(()=>entries.filter(e=>e.status==='approved'&&((e.order||[]).length>0||(e.ims||[]).length>0)).flatMap(e=>{
   const nextDayIms=entries.find(x=>x.imsSourceEntryId===e.id&&x.status!=='Draft'&&x.status!=='Cancelled');
   const orderValueMap=new Map((e.order||[]).filter(l=>l.value!==undefined).map(l=>[l.skuCode,Number(l.value)||0]));
