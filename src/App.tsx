@@ -22,7 +22,7 @@ import { buildMonthlyTargetPerformance, readMonthlyTargets, readWorkCalendarStat
 import { buildSelfMonitoringStatusSnapshot } from './domain/selfMonitoringStatus';
 import { supabase, isPhoneIdentifier, normalizeBangladeshPhone } from './lib/supabase';
 import {
-  Activity, BarChart3, BrainCircuit, CalendarDays, ChevronDown, ClipboardList, FileText, ShieldCheck,
+  Activity, BarChart3, BrainCircuit, CalendarDays, ChevronDown, ClipboardList, FileText, ShieldCheck, Filter,
   Home, LogOut, MoreVertical, Package, Settings,
   Target, UserRound, Users, Trophy
 } from 'lucide-react';
@@ -54,6 +54,23 @@ const menuSections: MenuSection[] = [
   {label:"Settings",icon:Settings,color:"#64748B",children:[{label:"My Profile",page:"Settings",color:"#780E7C"},{label:"Account Security",page:"Settings",color:"#698A0A"},{label:"Team",page:"Settings",color:"#0D4891"},{label:"Common Password Set",page:"Settings",color:"#730D1D"},{label:"Display Settings",page:"Settings",color:"#0A801A"},{label:"Theme Settings",page:"Settings",color:"#410D87"},{label:"Manual Color",page:"Settings",color:"#8E6B10"}]},
   {label:"Admin & System Control",icon:ShieldCheck,color:"#334155",children:[{label:"User Access Control",page:"Panel Access",color:"#7E0C5C"},{label:"Audit Logs",page:"Audit Trail",color:"#3F850F"},{label:"Data Rollback & Restore",page:"Settings",color:"#0B1B93"},{label:"System Configuration",page:"Settings",color:"#751E0B"},{label:"Data Management",page:"Settings",color:"#0E7C41"}]}
 ];
+
+type MenuCategory = 'Primary' | 'Secondary' | 'Distributor' | 'Distribution Admin' | 'Factory' | 'Production' | 'Audit Team';
+const menuCategories: MenuCategory[] = ['Primary','Secondary','Distributor','Distribution Admin','Factory','Production','Audit Team'];
+const categorySectionMap: Record<MenuCategory, string[]> = {
+  Primary: ['Dashboard','Daily Sales Management','Target & Achievement','Reports','AI Business Intelligence','Approval Management','Team Management','Settings'],
+  Secondary: ['Dashboard','Daily Sales Management','Self Monitoring Analysis','AI Business Intelligence','Target & Achievement','Reports','Distributor Management','Trade Promotion Management','Approval Management','Team Management','Settings'],
+  Distributor: ['Dashboard','Distributor Management','Trade Promotion Management','Reports','Settings'],
+  'Distribution Admin': ['Dashboard','Distributor Management','Trade Promotion Management','Approval Management','Team Management','Reports','Admin & System Control','Settings'],
+  Factory: ['Dashboard','Reports'],
+  Production: ['Dashboard','Reports'],
+  'Audit Team': ['Dashboard','Reports','Admin & System Control']
+};
+const categorySetupNotice: Partial<Record<MenuCategory, string>> = {
+  Factory: 'Factory-specific workflows are not configured yet. Available shared Dashboard and Reports menus are shown.',
+  Production: 'Production-specific workflows are not configured yet. Available shared Dashboard and Reports menus are shown.',
+  'Audit Team': 'Audit access follows your assigned role permissions. Restricted audit tools remain hidden.'
+};
 
 function getReadableTextColor(hex: string) {
   const clean = hex.replace('#', '');
@@ -402,6 +419,13 @@ export default function App() {
     return () => { alive=false; };
   }, [authenticated]);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [categoryFilterOpen, setCategoryFilterOpen] = useState(false);
+  const [selectedMenuCategory, setSelectedMenuCategory] = useState<MenuCategory>(() => {
+    try {
+      const saved = localStorage.getItem('sms-main-menu-category') as MenuCategory | null;
+      return saved && menuCategories.includes(saved) ? saved : 'Secondary';
+    } catch { return 'Secondary'; }
+  });
   const [expandedMenu, setExpandedMenu] = useState<string | null>(null);
   const [fontSize, setFontSize] = useState(() => { const saved = Number(localStorage.getItem('sms-font-size')); return !Number.isFinite(saved) || saved === 12 ? 8 : Math.min(36, Math.max(4, saved)); });
   const [theme, setTheme] = useState(() => localStorage.getItem('sms-theme') || 'ocean');
@@ -612,8 +636,22 @@ export default function App() {
             <button className="menu-trigger" aria-label="Open main menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(v => !v)}><MoreVertical size={19}/></button>
             {menuOpen && <><button className="menu-dismiss" aria-label="Close menu" onClick={() => setMenuOpen(false)} /><div className="main-dropdown">
               <div className="dropdown-heading"><span>MAIN MENU</span><small>SELECT A SECTION</small></div>
+              <div className="menu-category-filter">
+                <button type="button" className="menu-category-filter-trigger" aria-expanded={categoryFilterOpen} onClick={() => setCategoryFilterOpen(value => !value)}>
+                  <Filter size={14}/><span>FILTER</span><strong>{selectedMenuCategory}</strong><ChevronDown size={14} className={categoryFilterOpen ? 'filter-chevron open' : 'filter-chevron'}/>
+                </button>
+                {categoryFilterOpen && <div className="menu-category-options" role="group" aria-label="Filter main menu by category">
+                  {menuCategories.map(category => <button type="button" key={category} className={'menu-category-option' + (selectedMenuCategory === category ? ' active' : '')} aria-pressed={selectedMenuCategory === category} onClick={() => {
+                    setSelectedMenuCategory(category);
+                    try { window.localStorage.setItem('sms-main-menu-category', category); } catch {}
+                    setExpandedMenu(null);
+                    setCategoryFilterOpen(false);
+                  }}>{category}{selectedMenuCategory === category && <span>✓</span>}</button>)}
+                </div>}
+              </div>
+              {categorySetupNotice[selectedMenuCategory] && <div className="menu-category-notice">{categorySetupNotice[selectedMenuCategory]}</div>}
               <div className="menu-sections-list">
-                {menuSections.map(section => {
+                {menuSections.filter(section => categorySectionMap[selectedMenuCategory].includes(section.label)).map(section => {
                   const SectionIcon = section.icon;
                   const visibleChildren = section.children.filter(child => child.page === 'Panel Access' ? canManagePermissions : child.page === 'Audit Trail' ? isAdminRole && allowedPanels.includes('Audit Trail') : allowedPanels.includes(child.page));
                   if (!visibleChildren.length) return null;
