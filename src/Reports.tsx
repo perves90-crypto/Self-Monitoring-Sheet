@@ -35,7 +35,7 @@ export default function Reports(){
   if(supabase){
    setCentralRecords(true);setLoadError('');
    const [reportsResult,unitsResult,skuResult,teamResult]=await Promise.all([
-    supabase.from('sales_entry_reports').select('id,so_unit_id,report_date,status,approved_at,entered_at,sales_entry_lines(sku_id,order_qty,order_value,ims_qty,ims_value)').eq('status','approved').gte('report_date',from).lte('report_date',to).order('report_date',{ascending:false}),
+    supabase.from('sales_entry_reports').select('id,so_unit_id,report_date,status,approved_at,entered_at,sales_entry_lines(sku_id,order_qty,order_value,ims_qty,ims_value)').neq('status','deleted').gte('report_date',from).lte('report_date',to).order('report_date',{ascending:false}),
     supabase.from('org_units').select('id,code,name').eq('unit_type','so').eq('is_active',true),
     supabase.from('sku_items').select('id,sku_code'),
     supabase.from('team_directory').select('employee_id,full_name,designation,zone,division,region,area,account_status').order('employee_id')
@@ -56,7 +56,8 @@ export default function Reports(){
    });
    const centralEntries:Entry[]=(reportsResult.data||[]).flatMap((report:any)=>{
     const unit:any=unitById.get(report.so_unit_id);if(!unit)return[];
-    return [{id:String(report.id),date:String(report.report_date),employeeId:String(unit.code||unit.id),employeeName:String(unit.name||unit.code||'Sales Officer'),order:toLines(report.sales_entry_lines||[],'order_qty'),ims:toLines(report.sales_entry_lines||[],'ims_qty'),imsSourceEntryId:String(report.id),status:'Approved',createdAt:report.approved_at||report.entered_at||report.report_date}];
+    const member=directory.find((m:any)=>String(m.employeeId)===String(unit.code||''));
+    return [{id:String(report.id),date:String(report.report_date),employeeId:String(member?.employeeId||unit.code||unit.id),employeeName:String(member?.employeeName||unit.name||unit.code||'Sales Officer'),order:toLines(report.sales_entry_lines||[],'order_qty'),ims:toLines(report.sales_entry_lines||[],'ims_qty'),imsSourceEntryId:String(report.id),status:String(report.status||'Saved'),createdAt:report.approved_at||report.entered_at||report.report_date}];
    });
    setEntries(centralEntries);return;
   }
@@ -73,7 +74,7 @@ export default function Reports(){
   return codes.map(code=>{const sku=skuMaster.find(s=>s.code===code);const rate=Number(sku?.tpRate??sku?.price??sku?.dpRate??0)||0;const orderQty=orderMap.get(code)||0;const imsQty=imsMap.get(code)||0;const member=teamDirectory.find(m=>String(m.employeeId)===String(e.employeeId));return {id:e.id,date:e.date,zone:member?.zone||'',division:member?.division||'',region:member?.region||'Not assigned',area:member?.area||'Not assigned',employee:member?.employeeName||e.employeeName||'Unknown',employeeName:member?.employeeName||e.employeeName||'Unknown',designation:member?.designation||'SO',employeeId:e.employeeId||'',sku:skuNames.get(code)?.name||code,skuCode:code,category:skuNames.get(code)?.category||'',subcategory:skuNames.get(code)?.subcategory||'',order:orderQty,ims:imsQty,orderValue:orderQty*rate,imsValue:imsQty*rate,orderPieces:orderQty*(Number(sku?.piecesPerCarton)||0),imsPieces:imsQty*(Number(sku?.piecesPerCarton)||0)}});
  }),[entries,skuNames,skuMaster,teamDirectory]);
  const authorizedEmployeeIds=useMemo(()=>new Set(teamDirectory.map((member:any)=>String(member.employeeId||'').trim()).filter(Boolean)),[teamDirectory]);
- const dateSearchRows=useMemo(()=>allRows.filter(r=>(!supabase||authorizedEmployeeIds.has(String(r.employeeId||'').trim()))&&r.date>=from&&r.date<=to&&[r.employee,r.employeeId,r.sku,r.skuCode,r.area,r.region].join(' ').toLowerCase().includes(query.toLowerCase())),[allRows,from,to,query,authorizedEmployeeIds]);
+ const dateSearchRows=useMemo(()=>allRows.filter(r=>(!supabase||!centralRecords||authorizedEmployeeIds.has(String(r.employeeId||'').trim()))&&r.date>=from&&r.date<=to&&[r.employee,r.employeeId,r.sku,r.skuCode,r.area,r.region].join(' ').toLowerCase().includes(query.toLowerCase())),[allRows,from,to,query,authorizedEmployeeIds]);
  const rows=useMemo(()=>filterExportRows(dateSearchRows,scope),[dateSearchRows,scope]);
  const totals=useMemo(()=>rows.reduce((a,r)=>({order:a.order+r.order,ims:a.ims+r.ims,orderValue:a.orderValue+r.orderValue,imsValue:a.imsValue+r.imsValue}),{order:0,ims:0,orderValue:0,imsValue:0}),[rows]);
  const bounceValue=totals.orderValue-totals.imsValue;const displayedOrder=rows.reduce((n,r)=>n+rowQty(r,'order'),0);const displayedIms=rows.reduce((n,r)=>n+rowQty(r,'ims'),0);const bouncePct=displayedOrder?(displayedOrder-displayedIms)/displayedOrder*100:0;
