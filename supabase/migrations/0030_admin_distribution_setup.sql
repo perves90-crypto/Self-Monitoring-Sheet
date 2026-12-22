@@ -5,7 +5,7 @@ alter table public.user_scope_assignments
   drop constraint if exists user_scope_assignments_role_check;
 alter table public.user_scope_assignments
   add constraint user_scope_assignments_role_check
-  check (role in ('so','asm','region_manager','zone_manager','national_admin','system_admin','admin_department','admin','distributor'));
+  check (role in ('so','sales_officer','asm','rsm','region_manager','zone_manager','division_manager','national_admin','mis','system_admin','it','admin_department','admin','distributor'));
 
 create table if not exists public.supply_chain_distributors (
   id uuid primary key default gen_random_uuid(),
