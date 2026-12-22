@@ -64,7 +64,8 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
   const previousReport = useMemo(() => reports.find(r => r.so_unit_id === soUnitId && r.report_date === previousDate && r.status !== 'deleted' && r.sales_entry_lines.some(line => number(line.order_qty) > 0)), [reports, soUnitId, previousDate]);
   const currentDateReport = useMemo(() => reports.find(r => r.so_unit_id === soUnitId && r.report_date === date && r.status !== 'deleted'), [reports, soUnitId, date]);
   const previousSkuIds = useMemo(() => new Set((previousReport?.sales_entry_lines || []).filter(l => number(l.order_qty) > 0).map(l => l.sku_id)), [previousReport]);
-  const imsSkuIds = useMemo(() => new Set([...previousSkuIds, ...(editingReport?.sales_entry_lines || []).filter(line => number(line.ims_qty) > 0).map(line => line.sku_id)]), [previousSkuIds, editingReport]);
+  // During rollback correction, keep IMS editable from the existing report's SKU rows even when the previous-day order report is missing.
+  const imsSkuIds = useMemo(() => new Set([...previousSkuIds, ...(editingReport?.sales_entry_lines || []).filter(line => number(line.order_qty) > 0 || number(line.ims_qty) > 0).map(line => line.sku_id)]), [previousSkuIds, editingReport]);
   const imsSkus = useMemo(() => orderedSkus.filter(sku => imsSkuIds.has(sku.id)), [orderedSkus, imsSkuIds]);
   const orderTotal = useMemo(() => skus.reduce((sum, sku) => sum + number(quantities[sku.id]?.orderCartons) + number(quantities[sku.id]?.orderPieces) / Math.max(1, number(skuMaster.get(sku.sku_code)?.piecesPerCarton)), 0), [skus, quantities, skuMaster]);
   const imsTotal = useMemo(() => imsSkus.reduce((sum, sku) => sum + number(quantities[sku.id]?.imsCartons) + number(quantities[sku.id]?.imsPieces) / Math.max(1, number(skuMaster.get(sku.sku_code)?.piecesPerCarton)), 0), [imsSkus, quantities, skuMaster]);
