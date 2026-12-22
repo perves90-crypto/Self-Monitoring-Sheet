@@ -1751,3 +1751,59 @@ table td, table th { -webkit-user-select: text; user-select: text; }
   }
   .main-dropdown .menu-subitems { max-height: 45vh; }
 }
+
+
+/* Fix main menu category picker visibility and independent scrolling */
+.main-dropdown {
+  display: flex !important;
+  flex-direction: column !important;
+  max-height: calc(100dvh - 16px) !important;
+  max-height: calc(100vh - 16px) !important;
+  overflow: hidden !important;
+}
+.main-dropdown .menu-category-filter {
+  flex: 0 0 auto !important;
+  position: relative !important;
+  z-index: 6 !important;
+}
+.main-dropdown .menu-category-filter-trigger {
+  width: 100% !important;
+  min-height: 42px !important;
+  cursor: pointer !important;
+  touch-action: manipulation;
+}
+.main-dropdown .menu-category-options {
+  position: relative !important;
+  inset: auto !important;
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  max-height: min(36dvh, 260px) !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch !important;
+  overscroll-behavior-y: contain !important;
+  touch-action: pan-y !important;
+  scrollbar-width: thin;
+  margin-top: 5px;
+}
+.main-dropdown .menu-sections-list {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch !important;
+  overscroll-behavior-y: contain !important;
+  touch-action: pan-y !important;
+}
+.main-dropdown .menu-subitems {
+  max-height: min(42dvh, 320px) !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch !important;
+  overscroll-behavior-y: contain !important;
+  touch-action: pan-y !important;
+}
+.main-dropdown .menu-utility-actions {
+  flex: 0 0 auto !important;
+}
