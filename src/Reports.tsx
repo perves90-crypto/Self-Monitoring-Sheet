@@ -33,7 +33,7 @@ export default function Reports(){
  const [reportView,setReportView]=useState<ReportView>(()=>{try{const saved=localStorage.getItem('sms-active-submenu-name')||'';return reportViews.includes(saved as ReportView)?saved as ReportView:reportViews[0]}catch{return reportViews[0]}});
  const [customGroupBy,setCustomGroupBy]=useState<CustomGroupBy>('SKU');
  useEffect(()=>{const sync=(event:Event)=>{const detail=(event as CustomEvent<string>).detail||'';if(reportViews.includes(detail as ReportView)){setReportView(detail as ReportView);setReportReady(false)}};window.addEventListener('sms-active-submenu-updated',sync);return()=>window.removeEventListener('sms-active-submenu-updated',sync)},[]);
- const reportType:ReportType='Order & IMS'; const [query,setQuery]=useState('');
+ const [reportType]=useState<ReportType>('Order & IMS'); const [query,setQuery]=useState('');
  const refresh=async()=>{
   setSkuMaster(getCentralSkuMaster());
   if(!supabase){setCentralRecords(false);setEntries([]);setTeamDirectory([]);setLoadError('Central database connection is unavailable. Local records are not used for Reports.');return;}
