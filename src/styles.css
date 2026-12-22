@@ -1441,3 +1441,53 @@ table td, table th { -webkit-user-select: text; user-select: text; }
     font-size:10px;
   }
 }
+
+
+/* Team Management action buttons: prevent narrow vertical wrapping and keep a balanced grid. */
+.team-page>.team-head .team-action-cards{
+  display:grid;
+  width:100%;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  grid-auto-rows:minmax(46px,auto);
+  align-items:stretch;
+  gap:9px;
+}
+.team-page>.team-head .team-action-card{
+  box-sizing:border-box;
+  display:flex;
+  width:100%;
+  min-width:0;
+  min-height:46px;
+  height:100%;
+  flex-flow:row nowrap;
+  align-items:center;
+  justify-content:center;
+  gap:7px;
+  padding:9px 8px;
+  font-size:10px;
+  line-height:1.2;
+  white-space:nowrap;
+  word-break:normal;
+  overflow-wrap:normal;
+}
+.team-page>.team-head .team-action-card svg{
+  width:14px;
+  height:14px;
+  min-width:14px;
+  flex:0 0 14px;
+}
+@media(max-width:650px){
+  .team-page>.team-head .team-action-cards{
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    grid-auto-rows:minmax(48px,auto);
+    gap:8px;
+  }
+  .team-page>.team-head .team-action-card{
+    min-height:48px;
+    padding:9px 6px;
+    font-size:10px;
+  }
+}
+@media(max-width:350px){
+  .team-page>.team-head .team-action-card{font-size:9px;gap:5px;padding-inline:4px}
+}
