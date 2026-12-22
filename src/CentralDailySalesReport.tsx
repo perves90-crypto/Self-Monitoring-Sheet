@@ -201,7 +201,7 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
   const scopedReports = useMemo(() => filterExportRows(reports.map(report => {
     const so = soById.get(report.so_unit_id);
     const member = teamDirectory.find((row:any) => String(row.employeeId) === String(so?.code || ''));
-    return { ...report, employeeId:so?.code || '', employeeName:so?.name || '', designation:'SO', zone:member?.zone || '', division:member?.division || '', region:member?.region || '', area:member?.area || '' };
+    return { ...report, employeeId:so?.code || '', employeeName:so?.name || '', designation:member?.designation||'SO', zone:member?.zone || '', division:member?.division || '', region:member?.region || '', area:member?.area || '' };
   }), scope), [reports, soById, teamDirectory, scope]);
   const visibleReports = scopedReports as Report[];
   const pending = visibleReports.filter(r => r.status === 'pending_approval' || r.status === 'pending_correction');
@@ -209,13 +209,14 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
   const selectedSo = soById.get(soUnitId);
   const exportVisibleReport = () => {
     const rows = tab === 'Approval Inbox' ? pending : history;
-    const headers = ['Report Date', 'Sales Officer', 'Employee ID', 'Order Quantity', 'Order Value (BDT)', 'IMS Quantity', 'IMS Value (BDT)', 'Status'];
+    const headers = ['Report Date', 'Employee Name', 'Employee ID', 'Designation', 'Order Quantity', 'Order Value (BDT)', 'IMS Quantity', 'IMS Value (BDT)', 'Status'];
     const data = rows.map(report => {
       const so = soById.get(report.so_unit_id);
       return [
         report.report_date,
         so?.name || so?.code || report.so_unit_id,
         so?.code || '',
+        teamDirectory.find((member:any)=>String(member.employeeId)===String(so?.code||''))?.designation || 'SO',
         report.sales_entry_lines.reduce((sum, line) => sum + number(line.order_qty), 0),
         report.sales_entry_lines.reduce((sum, line) => sum + number(line.order_value), 0),
         report.sales_entry_lines.reduce((sum, line) => sum + number(line.ims_qty), 0),
@@ -234,7 +235,7 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
         'Areas': scope.areas.join(', '),
         'Zones': scope.zones.join(', '),
         'Divisions': scope.divisions.join(', '),
-        'SO / Employee IDs': scope.employees.join(', '),
+        'Employee IDs': scope.employees.join(', '),
         'Categories': scope.categories.join(', '),
         'Sub Categories': scope.subcategories.join(', '),
         'SKUs': scope.skus.join(', '),
@@ -243,8 +244,8 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
   };
   const filteredSoUnits = useMemo(() => {
     const q = soSearch.trim().toLocaleLowerCase();
-    const rows = soUnits.map(so => { const member=teamDirectory.find((row:any)=>String(row.employeeId)===String(so.code)); return {...so,employeeId:so.code,employeeName:so.name,designation:'SO',zone:member?.zone||'',division:member?.division||'',region:member?.region||'',area:member?.area||''}; });
-    return filterExportRows(rows, scope).filter(so => !q || `${so.name} ${so.code}`.toLocaleLowerCase().includes(q));
+    const rows = soUnits.map(so => { const member=teamDirectory.find((row:any)=>String(row.employeeId)===String(so.code)); return {...so,employeeId:so.code,employeeName:so.name,designation:member?.designation||'SO',zone:member?.zone||'',division:member?.division||'',region:member?.region||'',area:member?.area||''}; });
+    return filterExportRows(rows, scope).filter(so => !q || `${so.employeeName} ${so.employeeId}`.toLocaleLowerCase().includes(q));
   }, [soUnits, teamDirectory, scope, soSearch]);
 
   if (loading) return <section className="oe-history"><p>Loading central Sales Entry…</p></section>;
@@ -260,16 +261,16 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
     {tab === 'Entry' ? <>
       <section className="oe-meta">
         <label>Reporting Date<input type="date" value={date} disabled readOnly aria-label="Reporting Date (automatically set to previous day)"/></label>
-        {actorRole === 'so' ? <label>Sales Officer<input value={selectedSo ? selectedSo.name + ' (' + selectedSo.code + ')' : actorName} readOnly/></label> :
+        {actorRole === 'so' ? <label>Employee Name (Designation)<input value={selectedSo ? selectedSo.name + ' (' + (teamDirectory.find((member:any)=>String(member.employeeId)===String(selectedSo.code))?.designation||'SO') + ')' : actorName + ' (' + actorRole.toUpperCase() + ')'} readOnly/></label><label>Employee ID<input value={selectedSo?.code || actorEmployeeCode} readOnly/></label> :
           <>
-          <label>Search Sales Officer<input type="search" value={soSearch} disabled={!!editingReportId} onChange={e => setSoSearch(e.target.value)} placeholder="Search by SO name or employee code" /></label><label>Sales Officer<select value={soUnitId} disabled={!!editingReportId} onChange={e => { setSoUnitId(e.target.value); setQuantities({}); }}><option value="">Select SO</option>{filteredSoUnits.map(so => <option key={so.id} value={so.id}>{so.name} ({so.code})</option>)}</select></label>
+          <label>Search Employee Name / Employee ID<input type="search" value={soSearch} disabled={!!editingReportId} onChange={e => setSoSearch(e.target.value)} placeholder="Search Employee Name or Employee ID" /></label><label>Employee Name (Designation)<select value={soUnitId} disabled={!!editingReportId} onChange={e => { setSoUnitId(e.target.value); setQuantities({}); }}><option value="">Select SO</option>{filteredSoUnits.map(so => <option key={so.id} value={so.id}>{so.name} ({so.designation}) — {so.code}</option>)}</select></label>
         </>}
 
         <div className="oe-master-count"><b>{skus.length}</b><span>Active Central SKUs</span></div>
       </section>
-      {actorRole !== 'so' && !editingReportId && <section className="oe-meta"><label>Delegated Entry Reason<input value={entryReason} onChange={e => setEntryReason(e.target.value)} placeholder="Required when entering for an SO"/></label></section>}
+      {actorRole !== 'so' && !editingReportId && <section className="oe-meta"><label>Delegated Entry Reason<input value={entryReason} onChange={e => setEntryReason(e.target.value)} placeholder="Required when entering for an Employee"/></label></section>}
       {editingReportId && <section className="oe-meta"><label>Edit Reason<input value={editReason} onChange={e => setEditReason(e.target.value)} placeholder="Required audit reason"/></label><button onClick={cancelEdit}>Cancel Edit</button></section>}
-      {!soUnitId ? <section className="oe-history"><p>Select an SO to begin.</p></section> : currentDateReport && !editingReportId ? <section className="oe-history"><p>A report already exists for this SO and date ({statusLabel(currentDateReport.status)}). Duplicate submissions are blocked.</p></section> : skus.length === 0 ? <section className="oe-history"><p>No active SKU records were found in the central SKU master. Sync SKU records to Supabase before submitting.</p></section> : <>
+      {!soUnitId ? <section className="oe-history"><p>Select an Employee to begin.</p></section> : currentDateReport && !editingReportId ? <section className="oe-history"><p>A report already exists for this Employee and date ({statusLabel(currentDateReport.status)}). Duplicate submissions are blocked.</p></section> : skus.length === 0 ? <section className="oe-history"><p>No active SKU records were found in the central SKU master. Sync SKU records to Supabase before submitting.</p></section> : <>
         <section className="oe-entry-grid"><article className="oe-card"><header><div><h3>ORDER ENTRY</h3><span>Enter quantities by SKU</span></div><b>{money(orderTotal)} Ctn</b></header>
           <div className="oe-lines"><div className="oe-line oe-line-head"><span>SKU</span><span>SKU NAME</span><span>TP RATE</span><span>CARTON</span><span>PIECE</span><span>VALUE</span></div>
           {skus.map(sku => { const q = quantities[sku.id] || emptyQuantity(); const ppc = Math.max(1, number(skuMaster.get(sku.sku_code)?.piecesPerCarton)); const qty = q.orderCartons + q.orderPieces / ppc; return <div className="oe-line" key={sku.id}><b>{sku.sku_code}</b><span>{sku.sku_name}</span><strong>{money(number(skuMaster.get(sku.sku_code)?.tpRate ?? skuMaster.get(sku.sku_code)?.price))}</strong><input aria-label={'Order carton ' + sku.sku_code} type="number" min="0" step="0.01" value={q.orderCartons || ''} onChange={e => setQty(sku.id, 'orderCartons', number(e.target.value))}/><input aria-label={'Order piece ' + sku.sku_code} type="number" min="0" step="1" max={ppc - 1} value={q.orderPieces || ''} onChange={e => setQty(sku.id, 'orderPieces', Math.min(ppc - 1, number(e.target.value)))}/><strong>{money(valueFor(sku, qty))}</strong></div>; })}
