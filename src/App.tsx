@@ -712,7 +712,7 @@ export default function App() {
                     <button type="button" className="menu-parent" aria-expanded={expanded} onClick={() => setExpandedMenu(expanded ? null : section.label)}>
                       <span className="menu-parent-icon"><SectionIcon size={16} strokeWidth={2.5}/></span><span className="menu-parent-label">{section.label}</span><ChevronDown className="menu-parent-chevron" size={15}/>
                     </button>
-                    {expanded && <div className="menu-subitems">{visibleChildren.map(child => <button type="button" key={child.label} className="menu-subitem" style={{'--submenu-color':child.color} as React.CSSProperties} onClick={() => {try{window.localStorage.setItem('sms-active-submenu-name', child.label);}catch{}if(section.label === 'Settings') setSettingsSection(child.label);setMenuOpen(false);setExpandedMenu(null);setPage(child.page);}}>
+                    {expanded && <div className="menu-subitems">{visibleChildren.map(child => <button type="button" key={child.label} className="menu-subitem" style={{'--submenu-color':child.color} as React.CSSProperties} onClick={() => {try{window.localStorage.setItem('sms-active-submenu-name', child.label);}catch{}window.dispatchEvent(new CustomEvent('sms-active-submenu-updated',{detail:child.label}));if(section.label === 'Settings') setSettingsSection(child.label);setMenuOpen(false);setExpandedMenu(null);setPage(child.page);}}>
                       <span className="menu-subitem-dot"/><span>{child.label}</span><span className="menu-subitem-arrow">›</span>
                     </button>)}</div>}
                   </section>;

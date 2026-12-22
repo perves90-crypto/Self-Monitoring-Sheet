@@ -36,6 +36,21 @@ export default function TargetAchievement({canView=true,permissions={}}:Props){
   const canDelete = Boolean(permissions.delete);
   const canExport = Boolean(permissions.export);
   const canDownload = Boolean(permissions.download);
+  const [activeView,setActiveView]=useState(()=>{
+    try {
+      const saved=window.localStorage.getItem('sms-active-submenu-name')||'';
+      return ['Monthly Target','Target vs Achievement','Daily Required Achievement','Monthly Landing','Area-wise Achievement','SO-wise Achievement'].includes(saved)?saved:'Monthly Target';
+    } catch { return 'Monthly Target'; }
+  });
+  useEffect(()=>{
+    const syncView=(event:Event)=>{
+      const detail=(event as CustomEvent<string>).detail;
+      const saved=detail||(()=>{try{return window.localStorage.getItem('sms-active-submenu-name')||'';}catch{return '';}})();
+      if(['Monthly Target','Target vs Achievement','Daily Required Achievement','Monthly Landing','Area-wise Achievement','SO-wise Achievement'].includes(saved))setActiveView(saved);
+    };
+    window.addEventListener('sms-active-submenu-updated',syncView);
+    return ()=>window.removeEventListener('sms-active-submenu-updated',syncView);
+  },[]);
   const [month,setMonth]=useState(currentMonth);
   const [reportDate,setReportDate]=useState(currentDate);
   const [targets,setTargets]=useState<TargetReportRow[]>([]);
@@ -156,6 +171,48 @@ export default function TargetAchievement({canView=true,permissions={}}:Props){
   const elapsedWorkingDays=dayDates.filter(d=>d<=safeReportDate&&(calendar[d]||'working')==='working').length;
   const remainingWorkingDays=dayDates.filter(d=>d>safeReportDate&&(calendar[d]||'working')==='working').length;
   const kpis=calculateTargetKpis({target:displayTotal('targetCartons'),achieved:displayTotal('achievedCartons'),totalWorkingDays,elapsedWorkingDays,remainingWorkingDays});
+  const skuAchievementRows=useMemo(()=>{
+    const grouped=new Map<string,{skuCode:string;skuName:string;category:string;subcategory:string;target:number;achieved:number;balance:number}>();
+    rows.forEach(row=>{
+      const key=row.skuId||row.skuCode;
+      const item=grouped.get(key)||{skuCode:row.skuCode,skuName:row.skuName,category:row.category,subcategory:row.subcategory,target:0,achieved:0,balance:0};
+      item.target+=displayQuantity(row.targetCartons,row.skuCode);
+      item.achieved+=displayQuantity(row.achievedCartons,row.skuCode);
+      item.balance+=displayQuantity(row.balanceCartons,row.skuCode);
+      grouped.set(key,item);
+    });
+    return [...grouped.values()].sort((a,b)=>a.skuCode.localeCompare(b.skuCode,undefined,{numeric:true}));
+  },[rows,displayUnit,skus]);
+  const areaAchievementRows=useMemo(()=>{
+    const grouped=new Map<string,{region:string;area:string;target:number;achieved:number;balance:number}>();
+    rows.forEach(row=>{
+      const key=row.region+'|'+row.area;
+      const item=grouped.get(key)||{region:row.region,area:row.area,target:0,achieved:0,balance:0};
+      item.target+=displayQuantity(row.targetCartons,row.skuCode);
+      item.achieved+=displayQuantity(row.achievedCartons,row.skuCode);
+      item.balance+=displayQuantity(row.balanceCartons,row.skuCode);
+      grouped.set(key,item);
+    });
+    return [...grouped.values()].sort((a,b)=>(a.region+' '+a.area).localeCompare(b.region+' '+b.area));
+  },[rows,displayUnit,skus]);
+  const soAchievementRows=useMemo(()=>{
+    const grouped=new Map<string,{employeeId:string;employeeName:string;area:string;target:number;achieved:number;balance:number}>();
+    rows.forEach(row=>{
+      const key=row.soUnitId||('DBPOINT:'+row.dbPointUnitId);
+      const item=grouped.get(key)||{employeeId:row.soUnitId?row.employeeId:'—',employeeName:row.soUnitId?row.soName:'DB Point: '+row.dbPointName,area:row.area,target:0,achieved:0,balance:0};
+      item.target+=displayQuantity(row.targetCartons,row.skuCode);
+      item.achieved+=displayQuantity(row.achievedCartons,row.skuCode);
+      item.balance+=displayQuantity(row.balanceCartons,row.skuCode);
+      grouped.set(key,item);
+    });
+    return [...grouped.values()].sort((a,b)=>(a.employeeName+' '+a.employeeId).localeCompare(b.employeeName+' '+b.employeeId));
+  },[rows,displayUnit,skus]);
+  const landingRows=useMemo(()=>skuAchievementRows.map(row=>{
+    const projected=elapsedWorkingDays>0?row.achieved/elapsedWorkingDays*totalWorkingDays:null;
+    return {...row,projected,landingPct:projected!==null&&row.target>0?projected/row.target*100:null};
+  }),[skuAchievementRows,elapsedWorkingDays,totalWorkingDays]);
+  const requiredRows=useMemo(()=>skuAchievementRows.map(row=>({...row,requiredPerDay:remainingWorkingDays>0?row.balance/remainingWorkingDays:null})),[skuAchievementRows,remainingWorkingDays]);
+
 
   const openNew=()=>{setDbPoint('');setSoId('');setQuantities({});setEditingId('');setAddDbPointOpen(false);setNewDbPointName('');setNewDbPointArea('');setFormOpen(true);setNotice('')};
   const openEdit=(row:TargetReportRow)=>{
@@ -226,7 +283,18 @@ export default function TargetAchievement({canView=true,permissions={}}:Props){
       <div className="mt-target-sku-list">{orderedSkus.map((sku,index)=><div className="mt-target-sku-row" key={sku.code}><span className="mt-target-serial">{index+1}</span><b className="mt-target-code">{sku.code}</b><span className="mt-target-name">{sku.name}</span><small className="mt-target-subcategory">{sku.subcategory||'—'}</small><input aria-label={'Target Cartons for '+sku.name} type="number" min="0" step="0.01" inputMode="decimal" value={quantities[sku.code]??''} onChange={e=>setQuantities(current=>({...current,[sku.code]:e.target.value}))} placeholder="Target"/><small className="mt-target-value">৳{money((Number(quantities[sku.code])||0)*Number(sku.tpRate??sku.price??sku.dpRate??0))}</small></div>)}</div>
       <footer><span>{orderedSkus.length} active SKUs · Month: {month} · {Object.values(quantities).filter(v=>v.trim()!=='').length} target quantities entered<br/><b>Grand Total: {money(orderedSkus.reduce((sum,sku)=>sum+(Number(quantities[sku.code])||0),0))} Cartons · ৳{money(orderedSkus.reduce((sum,sku)=>sum+(Number(quantities[sku.code])||0)*Number(sku.tpRate??sku.price??sku.dpRate??0),0))}</b></span><button onClick={save} disabled={saving}><Save size={12}/> {saving?'Saving...':'Submit Targets'}</button></footer>
     </section>}
-    {reportReady && <section className="mt-table-panel">
+    {reportReady && activeView!=='Monthly Target' && <section className="mt-table-panel">
+      <header><div><strong>{activeView}</strong><small>{rows.length} central target rows · {displayLabel} · {month} through {safeReportDate}</small></div><div style={{display:'flex',alignItems:'center',gap:8}}>{(canDownload||canExport)&&<ReportExportActions onExcel={exportCsv} onPdf={()=>window.print()}/>}</div></header>
+      <div className="mt-table-wrap">
+        {activeView==='Target vs Achievement' && <table className="mt-table"><thead><tr><th>Category</th><th>Subcategory</th><th>SKU Code</th><th>SKU Name</th><th>Target {displayLabel}</th><th>Achievement {displayLabel}</th><th>Ach %</th><th>Balance {displayLabel}</th></tr></thead><tbody>{skuAchievementRows.map(row=><tr key={row.skuCode}><td>{row.category||'—'}</td><td>{row.subcategory||'—'}</td><td>{row.skuCode}</td><td>{row.skuName}</td><td>{money(row.target)}</td><td>{money(row.achieved)}</td><td>{percent(row.target?row.achieved/row.target:0)}</td><td>{money(row.balance)}</td></tr>)}</tbody></table>}
+        {activeView==='Daily Required Achievement' && <table className="mt-table"><thead><tr><th>SKU Code</th><th>SKU Name</th><th>Balance {displayLabel}</th><th>Remaining Working Days</th><th>Required / Day ({displayLabel})</th></tr></thead><tbody>{requiredRows.map(row=><tr key={row.skuCode}><td>{row.skuCode}</td><td>{row.skuName}</td><td>{money(row.balance)}</td><td>{remainingWorkingDays}</td><td>{row.requiredPerDay===null?'—':money(row.requiredPerDay)}</td></tr>)}</tbody></table>}
+        {activeView==='Monthly Landing' && <table className="mt-table"><thead><tr><th>SKU Code</th><th>SKU Name</th><th>Target {displayLabel}</th><th>Achievement {displayLabel}</th><th>Projected Landing {displayLabel}</th><th>Landing %</th></tr></thead><tbody>{landingRows.map(row=><tr key={row.skuCode}><td>{row.skuCode}</td><td>{row.skuName}</td><td>{money(row.target)}</td><td>{money(row.achieved)}</td><td>{row.projected===null?'—':money(row.projected)}</td><td>{row.landingPct===null?'—':row.landingPct.toFixed(1)+'%'}</td></tr>)}</tbody></table>}
+        {activeView==='Area-wise Achievement' && <table className="mt-table"><thead><tr><th>Region</th><th>Area</th><th>Target {displayLabel}</th><th>Achievement {displayLabel}</th><th>Ach %</th><th>Balance {displayLabel}</th></tr></thead><tbody>{areaAchievementRows.map(row=><tr key={row.region+'|'+row.area}><td>{row.region||'—'}</td><td>{row.area||'—'}</td><td>{money(row.target)}</td><td>{money(row.achieved)}</td><td>{percent(row.target?row.achieved/row.target:0)}</td><td>{money(row.balance)}</td></tr>)}</tbody></table>}
+        {activeView==='SO-wise Achievement' && <table className="mt-table"><thead><tr><th>Employee ID</th><th>Employee Name / Owner</th><th>Area</th><th>Target {displayLabel}</th><th>Achievement {displayLabel}</th><th>Ach %</th><th>Balance {displayLabel}</th></tr></thead><tbody>{soAchievementRows.map(row=><tr key={row.employeeId+'|'+row.employeeName}><td>{row.employeeId}</td><td>{row.employeeName}</td><td>{row.area||'—'}</td><td>{money(row.target)}</td><td>{money(row.achieved)}</td><td>{percent(row.target?row.achieved/row.target:0)}</td><td>{money(row.balance)}</td></tr>)}</tbody></table>}
+        {((activeView==='Target vs Achievement'&&skuAchievementRows.length===0)||(activeView==='Daily Required Achievement'&&requiredRows.length===0)||(activeView==='Monthly Landing'&&landingRows.length===0)||(activeView==='Area-wise Achievement'&&areaAchievementRows.length===0)||(activeView==='SO-wise Achievement'&&soAchievementRows.length===0))&&<div className="mt-empty">No central target or approved achievement data found for the selected month and filters.</div>}
+      </div>
+    </section>}
+    {reportReady && activeView==='Monthly Target' && <section className="mt-table-panel">
       <header><div><strong>Monthly Target Register</strong><small>{rows.length} target rows · Approved IMS through {safeReportDate}</small></div><div style={{display:'flex',alignItems:'center',gap:8}}>{(canDownload||canExport)&&<ReportExportActions onExcel={exportCsv} onPdf={()=>window.print()}/>}<label className="mt-search"><Search size={12}/><input value={query} onChange={e=>{setQuery(e.target.value);setReportReady(false)}} placeholder="Search DB Point, Employee ID, Employee Name or SKU"/></label></div></header>
       <div className="mt-table-wrap"><table className="mt-table"><thead><tr><th>Region</th><th>Area</th><th>DB Point</th><th>Owner Type</th><th>Employee ID</th><th>Employee Name (Designation)</th><th>SKU Code</th><th>SKU Name</th><th>Target {displayLabel}</th><th>Till Now {displayLabel}</th><th>Ach %</th><th>Balance {displayLabel}</th><th>RDT / Day</th><th>Action</th></tr></thead><tbody>{rows.map(row=><tr key={row.id}><td>{row.region||'—'}</td><td>{row.area||'—'}</td><td>{row.dbPointName||'—'}</td><td>{row.soUnitId?'SO Target':'DB Point Target'}</td><td><b>{row.soUnitId?row.soId:'—'}</b></td><td>{row.soUnitId?row.soName+(row.soDesignation?' ('+row.soDesignation+')':''):'—'}</td><td>{row.skuCode}</td><td>{row.skuName}</td><td>{money(displayQuantity(row.targetCartons,row.skuCode))}</td><td>{money(displayQuantity(row.achievedCartons,row.skuCode))}</td><td>{percent(row.achievementRate)}</td><td>{money(displayQuantity(row.balanceCartons,row.skuCode))}</td><td>{row.rdt===null?'—':money(displayQuantity(row.rdt,row.skuCode))}</td><td><div className="mt-row-actions">{canEdit&&<button title="Edit" onClick={()=>openEdit(row)}><Pencil size={12}/></button>}{canDelete&&<button title="Delete" onClick={()=>remove(row.id)}><Trash2 size={12}/></button>}</div></td></tr>)}</tbody></table>{rows.length===0&&<div className="mt-empty">No monthly targets found for the selected filters.</div>}</div>
     </section>}
