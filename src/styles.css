@@ -2068,7 +2068,7 @@ html, body, #root, .app-shell, .app-shell *, .secondary-page, .secondary-page * 
 
 /* Full-screen login bouquet: shown only while authentication is actively running (10s visual watchdog). */
 .sms-login-flower-overlay{position:fixed;inset:0;z-index:10000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;background:radial-gradient(circle at 50% 35%,#fff9f1 0%,#fce7ef 48%,#e8f5ed 100%);color:#214b35;text-align:center;animation:sms-flower-fade-in .28s ease-out both}
-.sms-login-flower-bouquet{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;max-width:92vw;gap:4px;font-size:clamp(54px,17vw,112px);line-height:1.15;filter:drop-shadow(0 12px 14px #69334a30);animation:sms-bouquet-float 1.8s ease-in-out infinite}
+.sms-login-flower-bouquet{display:flex;align-items:center;justify-content:center;width:min(78vw,360px);max-width:92vw;filter:drop-shadow(0 12px 14px #69334a30);animation:sms-bouquet-float 1.8s ease-in-out infinite}.sms-daily-flower-art{display:block;width:100%;height:auto;max-height:min(58vh,390px);overflow:visible}
 .sms-login-flower-overlay>strong{font-size:clamp(22px,6vw,32px);font-weight:900;letter-spacing:.03em}.sms-login-flower-overlay>span{font-size:14px;font-weight:700;color:#526b5c}
 @keyframes sms-flower-fade-in{from{opacity:0}to{opacity:1}}@keyframes sms-bouquet-float{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-9px) scale(1.025)}}
 /* Team Management welcomes and success celebrations are isolated to this page. */
