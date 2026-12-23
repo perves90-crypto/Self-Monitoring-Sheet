@@ -165,7 +165,7 @@ function BroadcastEmployeeDialog({ employee, rows, onClose }: { employee: Broadc
   </div>;
 }
 function BroadcastSkuPanel({ title, items, tone }: { title: string; items: {code:string;name:string;value:number;cartons:number;pieces:number}[]; tone: 'top'|'bottom' }) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(true);
   const total = items.reduce((sum, item) => sum + item.value, 0);
   return <article className={`sms-tv-sku-panel sms-tv-${tone}`}>
     <button type="button" className="sms-tv-panel-heading sms-tv-panel-toggle" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}><span>{title}</span><b>৳{total.toLocaleString('en-BD',{maximumFractionDigits:0})}</b><ChevronDown size={14} className={expanded ? 'is-expanded' : ''}/></button>
