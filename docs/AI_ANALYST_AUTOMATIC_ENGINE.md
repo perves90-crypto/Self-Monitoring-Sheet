@@ -20,14 +20,14 @@ The readiness table records the state per Company/Concern. If similarly named st
 ## Calculation rules
 - Only approved, non-deleted, non-rolled-back reports are included.
 - Target-to-date uses the reporting cycle's elapsed working days. A day is excluded only if explicitly marked in sales_work_calendar as weekly_off, holiday, or off_day; missing sales are never interpreted as an off day.
-- SKU and DB Point warnings compare approved cumulative IMS to the elapsed-working-day share of monthly target.
+- SKU and DB Point warnings compare approved cumulative IMS to the elapsed-working-day share of monthly target, but require at least three distinct approved report dates in the current cycle to avoid overreacting to sparse initial data.
 - Duplicate notification identity is stable per concern, DB Point, SKU/cycle or SO/last-report/threshold. Repeated runs update the same observation and do not create duplicate recipient assignments.
-- SO inactivity warnings require a previous approved report and count only explicitly working days. The message distinguishes missing approved reporting from zero sales.
+- SO inactivity warnings require at least three distinct approved report dates in the prior 30 days and count only explicitly working days. The message distinguishes missing approved reporting from zero sales.
 - Stockout, stock balance, pending supply, delivery and lifting calculations are not fabricated.
 
 ## Testing and rollout
 - Run the repository Vitest suite and TypeScript/Vite build.
 - Validate migration against the current Production schema before applying it.
 - After deployment, verify the cron job, trigger, readiness registry, RLS and dispatch function permissions.
-- Use isolated synthetic tests (never insert fixtures into live sales/stock tables) for duplicate keys, tenant separation, target pace, off-day handling and 3/6/10-day inactivity.
+- Run supabase/tests/ai_analyst_automatic_engine_contract.sql after migration. Use isolated synthetic tests (never insert fixtures into live sales/stock tables) for duplicate keys, tenant separation, target pace, off-day handling and 3/6/10-day inactivity.
 - Production notifications are generated only from real approved records after the migration is installed. No demo records are inserted.
