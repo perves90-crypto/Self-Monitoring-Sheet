@@ -15,11 +15,14 @@ Deno.serve(async (req: Request) => {
     if (!token) return Response.json({ error: "Sign-in is required." }, { status: 401, headers: corsHeaders });
 
     const body = await req.json();
-    const required = ["company_name", "company_address", "company_phone", "concern_code", "concern_name"] as const;
+    const required = ["company_name", "company_address", "company_phone", "company_email", "working_days", "working_hours", "concern_code", "concern_name", "brand_name"] as const;
     for (const field of required) {
       if (typeof body?.[field] !== "string" || !body[field].trim()) {
-        return Response.json({ error: "Please complete all Company and Concern fields." }, { status: 400, headers: corsHeaders });
+        return Response.json({ error: "Please complete all required Company, Concern and Brand fields." }, { status: 400, headers: corsHeaders });
       }
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.company_email.trim())) {
+      return Response.json({ error: "Enter a valid official company email address." }, { status: 400, headers: corsHeaders });
     }
 
     const url = Deno.env.get("SUPABASE_URL");
@@ -35,8 +38,12 @@ Deno.serve(async (req: Request) => {
       p_company_name: body.company_name.trim(),
       p_company_address: body.company_address.trim(),
       p_company_phone: body.company_phone.trim(),
+      p_company_email: body.company_email.trim(),
+      p_working_days: body.working_days.trim(),
+      p_working_hours: body.working_hours.trim(),
       p_concern_code: body.concern_code.trim(),
       p_concern_name: body.concern_name.trim(),
+      p_brand_name: body.brand_name.trim(),
     });
     if (error) {
       if (error.message?.includes("authorized platform administrator")) {
@@ -50,9 +57,10 @@ Deno.serve(async (req: Request) => {
       success: true,
       company_id: row?.company_id,
       concern_id: row?.concern_id,
-      message: "Company and first Concern created. You have been assigned as Concern Admin.",
+      brand_id: row?.brand_id,
+      message: "Company, first Concern and Brand created. You have been assigned as Concern Admin.",
     }, { headers: corsHeaders });
   } catch (error) {
-    return Response.json({ error: error instanceof Error ? error.message : "Unable to create Company and Concern." }, { status: 400, headers: corsHeaders });
+    return Response.json({ error: error instanceof Error ? error.message : "Unable to create Company, Concern and Brand." }, { status: 400, headers: corsHeaders });
   }
 });
