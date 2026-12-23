@@ -29,7 +29,7 @@ const themes = [
   { id: 'rainbow', name: 'Rainbow Seven', color: 'rainbow', description: 'Seven-color spectrum theme' },
 ];
 
-export default function Settings({ fontSize, onFontSizeChange, theme, onThemeChange, customColor, onCustomColorChange, canManageTeam = false, activeSection = 'My Profile', onSectionChange, onNavigateTeam }: SettingsProps) {
+export default function Settings({ fontSize, onFontSizeChange, theme, onThemeChange, customColor, onCustomColorChange, activeSection = 'My Profile', onSectionChange, onNavigateTeam }: SettingsProps) {
   const [profileStoragePrefix, setProfileStoragePrefix] = useState('');
   const [photo, setPhoto] = useState<string>('');
 
@@ -65,10 +65,6 @@ export default function Settings({ fontSize, onFontSizeChange, theme, onThemeCha
   const [confirmOwnPassword, setConfirmOwnPassword] = useState('');
   const [ownPasswordBusy, setOwnPasswordBusy] = useState(false);
   const [ownPasswordMessage, setOwnPasswordMessage] = useState('');
-  const [commonPassword, setCommonPassword] = useState('');
-  const [confirmCommonPassword, setConfirmCommonPassword] = useState('');
-  const [commonPasswordBusy, setCommonPasswordBusy] = useState(false);
-  const [commonPasswordMessage, setCommonPasswordMessage] = useState('');
 
   const handlePhoto = (file?: File) => {
     if (!file || !file.type.startsWith('image/')) return;
