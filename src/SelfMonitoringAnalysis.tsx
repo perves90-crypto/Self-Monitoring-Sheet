@@ -2,7 +2,7 @@ import { exportFileName } from './domain/exportFileName';
 import React, { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, RefreshCw } from 'lucide-react';
 import * as XLSX from 'xlsx';
-import { getCentralSkuMaster, type CentralSkuRecord } from './domain/skuMaster';
+import { mapCentralSkuItems, type CentralSkuRecord } from './domain/skuMaster';
 import type { MonthlyTargetRow } from './domain/monthlyTargets';
 import type { LocalOrderImsEntry } from './domain/dashboardLocal';
 import { useDisplayUnit, convertCartons, unitLabel } from './domain/displayUnit';
@@ -53,7 +53,7 @@ export default function SelfMonitoringAnalysis() {
   const [entries, setEntries] = useState<LocalOrderImsEntry[]>([]);
   const [salesError, setSalesError] = useState('');
   const [calendar, setCalendar] = useState<Record<string, 'working' | 'off'>>({});
-  const [skus, setSkus] = useState<CentralSkuRecord[]>(() => getCentralSkuMaster().filter(s => s.active));
+  const [skus, setSkus] = useState<CentralSkuRecord[]>([]);
   const [team, setTeam] = useState<TeamMember[]>([]);
   const [teamLoading, setTeamLoading] = useState(Boolean(supabase));
   const [teamError, setTeamError] = useState('');
@@ -87,7 +87,7 @@ export default function SelfMonitoringAnalysis() {
     setReportReady(false);
     setEntries([]);
     setCalendar({});
-    setSkus(getCentralSkuMaster().filter(s => s.active));
+    setSkus([]);
     if (supabase) {
       setTeamLoading(true);
       setTargetLoading(true);
@@ -100,7 +100,7 @@ export default function SelfMonitoringAnalysis() {
         supabase.rpc('target_achievement_report', { p_target_month: month + '-01', p_report_date: targetReportDate }),
         supabase.from('sales_entry_reports').select('id,so_unit_id,report_date,status,approved_at,entered_at,sales_entry_lines(sku_id,order_qty,ims_qty)').eq('status','approved').gte('report_date', cycle.startDate).lte('report_date', targetReportDate).order('report_date',{ascending:true}),
         supabase.from('org_units').select('id,code,name').eq('unit_type','so').eq('is_active',true),
-        supabase.from('sku_items').select('id,sku_code'),
+        supabase.from('sku_items').select('id,sku_code,sku_name,category,sub_category,unit,is_active'),
         supabase.from('sales_work_calendar').select('work_date,day_status').gte('work_date', cycle.startDate).lte('work_date', cycle.endDate),
       ]);
       if (reportsResult.error || unitsResult.error || skuIdsResult.error) {
@@ -109,7 +109,9 @@ export default function SelfMonitoringAnalysis() {
       } else {
         const unitById = new Map((unitsResult.data || []).map((unit:any) => [unit.id, unit]));
         const skuById = new Map((skuIdsResult.data || []).map((sku:any) => [sku.id, sku.sku_code]));
-        const ppcByCode = new Map(getCentralSkuMaster().map(sku => [sku.code, Math.max(0, Number(sku.piecesPerCarton) || 0)]));
+        const centralSkus = mapCentralSkuItems(skuIdsResult.data || []);
+        setSkus(centralSkus.filter(sku => sku.active));
+        const ppcByCode = new Map(centralSkus.map(sku => [sku.code, Math.max(0, Number(sku.piecesPerCarton) || 0)]));
         const approvedEntries: LocalOrderImsEntry[] = (reportsResult.data || []).flatMap((report:any) => {
           const unit:any = unitById.get(report.so_unit_id);
           if (!unit) return [];
