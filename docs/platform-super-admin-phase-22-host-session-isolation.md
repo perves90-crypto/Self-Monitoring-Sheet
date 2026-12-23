@@ -24,4 +24,4 @@ This SQL harness does **not** validate the actual HTTP ingress, trusted reverse-
 
 ## Safety boundary
 
-No Supabase migration, DDL/DML, Auth change, RLS change, grant, RPC, Edge Function deployment, or application deployment is performed by this phase. Existing T.K. Food records remain unmapped until owner-approved reconciliation. D13-02 through D13-05 remain pending until explicitly decided or verified. Market Return remains paused.
+No Supabase migration, DDL/DML, Auth change, RLS change, grant, RPC, Edge Function deployment, or application deployment is performed by this phase. Existing T.K. Food records remain unmapped until owner-approved reconciliation. D13-02 is approved: each Concern must have a 100% unique Common Password, with no sharing between any two Concerns, including within the same Company. D13-03 through D13-05 remain pending until explicitly decided or verified. Market Return remains paused.
