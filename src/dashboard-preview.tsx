@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Activity, CalendarDays, TrendingUp, Trophy } from 'lucide-react';
 import { buildLocalDashboardSnapshot, type LocalOrderImsEntry } from './domain/dashboardLocal';
-import { getCentralSkuMaster, type CentralSkuRecord } from './domain/skuMaster';
+import { mapCentralSkuItems, type CentralSkuRecord } from './domain/skuMaster';
 import { buildMonthlyTargetPerformance, type MonthlyTargetRow } from './domain/monthlyTargets';
 import { getReportingCycle } from './domain/calculations';
 import { supabase } from './lib/supabase';
@@ -11,7 +11,7 @@ import './styles.css';
 function DashboardPreview() {
   const [period, setPeriod] = useState(() => new Date().toLocaleDateString('en-US', { month: 'short', year: 'numeric' }));
   const [entries, setEntries] = useState<LocalOrderImsEntry[]>([]);
-  const [skuMaster] = useState<CentralSkuRecord[]>(() => getCentralSkuMaster().filter(s => s.active));
+  const [skuMaster, setSkuMaster] = useState<CentralSkuRecord[]>([]);
   const [targets, setTargets] = useState<MonthlyTargetRow[]>([]);
   const [calendar, setCalendar] = useState<Record<string, 'working' | 'off'>>({});
   const [reportDate, setReportDate] = useState(() => new Date().toLocaleDateString('en-CA'));
@@ -30,14 +30,15 @@ function DashboardPreview() {
         const [reportsResult, unitsResult, skuIdsResult, targetsResult, calendarResult] = await Promise.all([
           supabase.from('sales_entry_reports').select('id,so_unit_id,report_date,status,approved_at,entered_at,sales_entry_lines(sku_id,order_qty,order_value,ims_qty,ims_value)').eq('status','approved').gte('report_date',cycle.startDate).lte('report_date',safeReportDate).order('report_date',{ascending:true}),
           supabase.from('org_units').select('id,code,name').eq('unit_type','so').eq('is_active',true),
-          supabase.from('sku_items').select('id,sku_code'),
+          supabase.from('sku_items').select('id,sku_code,sku_name,category,sub_category,unit,is_active'),
           supabase.rpc('target_achievement_report',{p_target_month:month+'-01',p_report_date:safeReportDate}),
           supabase.from('sales_work_calendar').select('work_date,day_status').gte('work_date',cycle.startDate).lte('work_date',cycle.endDate)
         ]);
         for (const result of [reportsResult,unitsResult,skuIdsResult,targetsResult,calendarResult]) if (result.error) throw result.error;
         const unitById = new Map((unitsResult.data||[]).map((unit:any)=>[unit.id,unit]));
         const skuById = new Map((skuIdsResult.data||[]).map((sku:any)=>[sku.id,sku.sku_code]));
-        const ppcByCode = new Map(getCentralSkuMaster().map(sku=>[sku.code,Math.max(0,Number(sku.piecesPerCarton)||0)]));
+        const centralSkus=mapCentralSkuItems(skuIdsResult.data||[]);
+        const ppcByCode = new Map(centralSkus.map(sku=>[sku.code,Math.max(0,Number(sku.piecesPerCarton)||0)]));
         const mappedEntries:LocalOrderImsEntry[]=(reportsResult.data||[]).flatMap((report:any)=>{
           const unit:any=unitById.get(report.so_unit_id); if(!unit)return [];
           const order:{skuCode:string;cartons:number;pieces:number;value:number}[]=[];
@@ -55,9 +56,9 @@ function DashboardPreview() {
         const mappedTargets:MonthlyTargetRow[]=(targetsResult.data||[]).filter((row:any)=>String(row.so_employee_id||'').trim()).map((row:any)=>({id:String(row.target_id),month,soId:String(row.so_employee_id),soName:String(row.so_name||row.so_employee_id),skuCode:String(row.sku_code||''),skuName:String(row.sku_name||''),targetCartons:Number(row.target_qty)||0}));
         const mappedCalendar:Record<string,'working'|'off'>={};
         (calendarResult.data||[]).forEach((day:any)=>{mappedCalendar[day.work_date]=day.day_status==='working_day'?'working':'off';});
-        if(alive){setEntries(mappedEntries);setTargets(mappedTargets);setCalendar(mappedCalendar);setDataError('');}
+        if(alive){setEntries(mappedEntries);setTargets(mappedTargets);setCalendar(mappedCalendar);setSkuMaster(centralSkus.filter(sku=>sku.active));setDataError('');}
       } catch(error) {
-        if(alive){setEntries([]);setTargets([]);setCalendar({});setDataError(error instanceof Error?error.message:'Could not load central dashboard data.');}
+        if(alive){setEntries([]);setTargets([]);setCalendar({});setSkuMaster([]);setDataError(error instanceof Error?error.message:'Could not load central dashboard data.');}
       }
     };
     void load();
