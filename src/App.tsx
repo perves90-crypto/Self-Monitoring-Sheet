@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import * as XLSX from 'xlsx';
 import type { FormEvent } from 'react';
 import WorkCalendar from './WorkCalendar';
 import TargetAchievement from './TargetAchievement';
@@ -26,7 +27,7 @@ import { buildSelfMonitoringStatusSnapshot } from './domain/selfMonitoringStatus
 import { supabase, isPhoneIdentifier, normalizeBangladeshPhone } from './lib/supabase';
 import {
   Activity, BarChart3, BrainCircuit, CalendarDays, ChevronDown, ClipboardList, FileText, ShieldCheck, Filter,
-  Home, LogOut, MoreVertical, Package, Settings,
+  Home, LogOut, MoreVertical, Package, Settings, Phone, Heart, X, FileSpreadsheet, Printer,
   Target, UserRound, Users, Trophy
 } from 'lucide-react';
 type PageName =
@@ -127,10 +128,13 @@ function formatDuration(seconds: number) {
 }
 
 
-type BroadcastRankItem = { key: string; region: string; dbPoint: string; area: string; name: string; achievementPct: number; imsValue: number };
-function BroadcastRankPanel({ title, items, limit = 10 }: { title: string; items: BroadcastRankItem[]; limit?: number }) {
+type BroadcastRankItem = { key: string; region: string; dbPoint: string; area: string; name: string; achievementPct: number; imsValue: number; phone?: string };
+type BroadcastDetailRow = { skuCode: string; skuName: string; targetCartons: number; achievedCartons: number; achievementPct: number; imsValue: number };
+function BroadcastRankPanel({ title, items, limit = 10, onSelect }: { title: string; items: BroadcastRankItem[]; limit?: number; onSelect: (item: BroadcastRankItem) => void }) {
   const [expanded, setExpanded] = useState(false);
   const totalValue = items.reduce((sum, item) => sum + item.imsValue, 0);
+  const isSO = title.includes('SO');
+  const isASM = title.includes('ASM');
   return <article className="sms-tv-rank-panel">
     <button type="button" className="sms-tv-rank-heading" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
       <span><strong>{title}</strong><small>{items.length ? `৳ ${totalValue.toLocaleString('en-BD',{maximumFractionDigits:0})}` : 'তথ্য পাওয়া যায়নি'}</small></span>
@@ -139,10 +143,26 @@ function BroadcastRankPanel({ title, items, limit = 10 }: { title: string; items
     {expanded && <div className="sms-tv-rank-list">{items.slice(0, limit).map((item, index) => <div className="sms-tv-rank-row" key={item.key}>
       <span className="sms-tv-rank-index">{index + 1}</span>
       <div className="sms-tv-rank-fields" role="group" aria-label={`${item.name} ranking details`}>
-        <span title="Region">{item.region || '—'}</span><span title="DB Point">{item.dbPoint || '—'}</span><span title="Area">{item.area || '—'}</span><strong title="Employee name">{item.name}</strong><b className="sms-tv-rank-ach">{item.achievementPct.toFixed(1)}%</b><b className="sms-tv-rank-value">৳{item.imsValue.toLocaleString('en-BD',{maximumFractionDigits:0})}</b>
+        <span title="Region">{item.region || '—'}</span>{(isSO||isASM)&&<span title="Area">{item.area || '—'}</span>}{isSO&&<span title="DB Point">{item.dbPoint || '—'}</span>}<button type="button" className="sms-tv-rank-name" title="বিস্তারিত SKU Achievement দেখুন" onClick={() => onSelect(item)}>{item.name}</button><b className="sms-tv-rank-ach">{item.achievementPct.toFixed(1)}%</b><b className="sms-tv-rank-value">৳{item.imsValue.toLocaleString('en-BD',{maximumFractionDigits:0})}</b>
       </div>
     </div>)}{items.length === 0 && <p className="sms-tv-empty">নির্বাচিত Reporting Date-এ অনুমোদিত Achievement তথ্য পাওয়া যায়নি।</p>}</div>}
   </article>;
+}
+function BroadcastEmployeeDialog({ employee, rows, onClose }: { employee: BroadcastRankItem; rows: BroadcastDetailRow[]; onClose: () => void }) {
+  const exportExcel = () => {
+    const sheet = XLSX.utils.json_to_sheet(rows.map(row => ({ 'SKU Code':row.skuCode,'SKU Name':row.skuName,'Target (Carton)':row.targetCartons,'IMS Achievement (Carton)':row.achievedCartons,'Achievement %':Number(row.achievementPct.toFixed(2)),'IMS Value (BDT)':row.imsValue })));
+    const book = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(book, sheet, 'SKU Achievement');
+    XLSX.writeFile(book, `${employee.name.replace(/[^a-z0-9-_ ]/gi,'_')}_SKU_Achievement.xlsx`);
+  };
+  return <div className="sms-tv-detail-backdrop" role="dialog" aria-modal="true" aria-label="কর্মীর SKU-wise Achievement" onMouseDown={event=>{if(event.target===event.currentTarget)onClose();}}>
+    <section className="sms-tv-detail-dialog">
+      <header><div><small>SKU-WISE PERFORMANCE</small><h3>{employee.name}</h3></div><button type="button" aria-label="বন্ধ করুন" onClick={onClose}><X size={18}/></button></header>
+      <div className="sms-tv-detail-meta"><span>Region: {employee.region || '—'}</span><span>Area: {employee.area || '—'}</span><span>DB Point: {employee.dbPoint || '—'}</span></div>
+      <a className="sms-tv-detail-phone" href={employee.phone ? `tel:${employee.phone.replace(/[^+0-9]/g,'')}` : undefined} aria-disabled={!employee.phone} onClick={event=>{if(!employee.phone)event.preventDefault();}}><Phone size={15}/>{employee.phone || 'মোবাইল নম্বর সংরক্ষিত নেই'}</a>
+      <div className="sms-tv-detail-table-wrap"><table className="sms-tv-detail-table"><thead><tr><th>SKU Name</th><th>Target</th><th>IMS</th><th>ACH %</th><th>IMS Value</th></tr></thead><tbody>{rows.map(row=><tr key={row.skuCode}><td>{row.skuName}</td><td>{row.targetCartons.toFixed(2)}</td><td>{row.achievedCartons.toFixed(2)}</td><td>{row.achievementPct.toFixed(1)}%</td><td>৳{row.imsValue.toLocaleString('en-BD',{maximumFractionDigits:0})}</td></tr>)}</tbody></table>{rows.length===0&&<p className="sms-tv-empty">এই কর্মীর SKU-wise Target তথ্য পাওয়া যায়নি।</p>}</div>
+      <footer><button type="button" onClick={()=>window.print()}><Printer size={14}/> PDF / Print</button><button type="button" onClick={exportExcel}><FileSpreadsheet size={14}/> Excel Download</button></footer>
+    </section>
+  </div>;
 }
 function BroadcastSkuPanel({ title, items, tone }: { title: string; items: {code:string;name:string;value:number;cartons:number;pieces:number}[]; tone: 'top'|'bottom' }) {
   const [expanded, setExpanded] = useState(false);
@@ -508,6 +528,9 @@ export default function App() {
   const [centralDashboardTargets, setCentralDashboardTargets] = useState<any[]>([]);
   const [dashboardTargetError, setDashboardTargetError] = useState('');
   const [dashboardDirectory, setDashboardDirectory] = useState<any[]>([]);
+  const [broadcastFilterOpen, setBroadcastFilterOpen] = useState(false);
+  const [broadcastCategory, setBroadcastCategory] = useState<'sku'|'so'|'asm'|'rsm'>('sku');
+  const [broadcastEmployee, setBroadcastEmployee] = useState<BroadcastRankItem | null>(null);
   const [dashboardScope, setDashboardScope] = useState<ExportScopeSelection>(emptyExportScope);
   const [appliedDashboardScope, setAppliedDashboardScope] = useState<ExportScopeSelection>(emptyExportScope);
   const [dashboardFromDate, setDashboardFromDate] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1).toLocaleDateString('en-CA'));
@@ -538,7 +561,7 @@ export default function App() {
     for (const target of dashboardTargetPerformance.byTarget) {
       const id = String(target.soId || '').trim(); if (!id) continue;
       const member:any = dashboardDirectory.find((row:any) => String(row.employeeId) === id) || {};
-      const current = soMap.get(id) || { key:id, region:member.region || member.division || '', dbPoint:member.dbPoint || '', area:member.area || '', name:member.employeeName || target.soName || id, target:0, achieved:0, imsValue:0, member };
+      const current = soMap.get(id) || { key:id, region:member.region || member.division || '', dbPoint:member.dbPoint || '', area:member.area || '', name:member.employeeName || target.soName || id, target:0, achieved:0, imsValue:0, member, phone:member.mobile || '' };
       current.target += Number(target.targetCartons) || 0;
       current.achieved += Number(target.achievedCartons) || 0;
       soMap.set(id,current);
@@ -553,15 +576,50 @@ export default function App() {
     const rankGroup = (groupBy:(row:typeof so[number])=>string, label:(key:string,rows:typeof so)=>string) => {
       const groups = new Map<string,typeof so>();
       for (const row of so) { const key=groupBy(row).trim(); if (!key) continue; const rows=groups.get(key)||[]; rows.push(row); groups.set(key,rows); }
-      return [...groups.entries()].map(([key,rows])=>{ const target=rows.reduce((sum,row)=>sum+row.target,0), achieved=rows.reduce((sum,row)=>sum+row.achieved,0); return {key,region:rows[0].region,dbPoint:'—',area:rows[0].area,name:label(key,rows),achievementPct:target?achieved/target*100:0,imsValue:rows.reduce((sum,row)=>sum+row.imsValue,0)} as BroadcastRankItem; });
+      return [...groups.entries()].map(([key,rows])=>{ const target=rows.reduce((sum,row)=>sum+row.target,0), achieved=rows.reduce((sum,row)=>sum+row.achieved,0); const manager=dashboardDirectory.find((person:any)=>String(person.employeeName||'').trim().toUpperCase()===key.toUpperCase()); return {key,region:rows[0].region,dbPoint:'',area:rows[0].area,name:label(key,rows),achievementPct:target?achieved/target*100:0,imsValue:rows.reduce((sum,row)=>sum+row.imsValue,0),phone:manager?.mobile||''} as BroadcastRankItem; });
     };
     const asm = rankGroup(row => row.member.reportingParentType.includes('ASM') ? row.member.reportingParentName : '', key => key);
     const rsm = rankGroup(row => row.region, key => { const manager=dashboardDirectory.find((person:any)=>String(person.designation||'').toUpperCase().includes('RSM') && String(person.region||'').trim().toUpperCase()===key.toUpperCase()); return manager?.employeeName || key; });
-    const asItems = (rows:typeof so):BroadcastRankItem[] => rows.map(row=>({key:row.key,region:row.region,dbPoint:row.dbPoint,area:row.area,name:row.name,achievementPct:row.achievementPct,imsValue:row.imsValue}));
+    const asItems = (rows:typeof so):BroadcastRankItem[] => rows.map(row=>({key:row.key,region:row.region,dbPoint:row.dbPoint,area:row.area,name:row.name,achievementPct:row.achievementPct,imsValue:row.imsValue,phone:row.member?.mobile||''}));
     const sortHigh=(rows:BroadcastRankItem[])=>[...rows].sort((a,b)=>b.achievementPct-a.achievementPct || b.imsValue-a.imsValue || a.name.localeCompare(b.name));
     const sortLow=(rows:BroadcastRankItem[])=>[...rows].sort((a,b)=>a.achievementPct-b.achievementPct || a.imsValue-b.imsValue || a.name.localeCompare(b.name));
     return { soTop:sortHigh(asItems(so)).slice(0,10), soBottom:sortLow(asItems(so)).slice(0,10), asmTop:sortHigh(asm).slice(0,10), asmBottom:sortLow(asm).slice(0,10), rsmTop:sortHigh(rsm).slice(0,5), rsmBottom:sortLow(rsm).slice(0,5) };
   }, [dashboardTargetPerformance, dashboardDirectory, dashboardScopedRows, periodMonth, safeReportDate]);
+  const broadcastEmployeeDetails = useMemo<BroadcastDetailRow[]>(() => {
+    if (!broadcastEmployee) return [];
+    const totals = new Map<string, BroadcastDetailRow>();
+    for (const target of dashboardTargetPerformance.byTarget) {
+      const member:any = dashboardDirectory.find((row:any) => String(row.employeeId) === String(target.soId)) || {};
+      const included = broadcastCategory === 'so'
+        ? String(target.soId) === broadcastEmployee.key
+        : broadcastCategory === 'asm'
+          ? String(member.reportingParentName || '').trim().toUpperCase() === broadcastEmployee.key.trim().toUpperCase()
+          : broadcastCategory === 'rsm'
+            ? String(member.region || '').trim().toUpperCase() === broadcastEmployee.key.trim().toUpperCase()
+            : false;
+      if (!included) continue;
+      const current = totals.get(target.skuCode) || { skuCode:target.skuCode, skuName:target.skuName, targetCartons:0, achievedCartons:0, achievementPct:0, imsValue:0 };
+      current.targetCartons += Number(target.targetCartons) || 0;
+      current.achievedCartons += Number(target.achievedCartons) || 0;
+      totals.set(target.skuCode,current);
+    }
+    for (const entry of dashboardScopedRows) {
+      for (const line of entry.ims || []) {
+        const row = totals.get(line.skuCode);
+        if (!row) continue;
+        const member:any = dashboardDirectory.find((person:any) => String(person.employeeId) === String(entry.employeeId)) || {};
+        const included = broadcastCategory === 'so'
+          ? String(entry.employeeId) === broadcastEmployee.key
+          : broadcastCategory === 'asm'
+            ? String(member.reportingParentName || '').trim().toUpperCase() === broadcastEmployee.key.trim().toUpperCase()
+            : broadcastCategory === 'rsm'
+              ? String(member.region || '').trim().toUpperCase() === broadcastEmployee.key.trim().toUpperCase()
+              : false;
+        if (included) row.imsValue += Number(line.value) || 0;
+      }
+    }
+    return [...totals.values()].map(row => ({ ...row, achievementPct:row.targetCartons ? row.achievedCartons / row.targetCartons * 100 : 0 })).sort((a,b)=>b.achievementPct-a.achievementPct);
+  }, [broadcastEmployee, broadcastCategory, dashboardTargetPerformance, dashboardDirectory, dashboardScopedRows]);
   const dashboardSelfMonitoring = useMemo(() => buildSelfMonitoringStatusSnapshot({
     skus: getCentralSkuMaster().filter(sku => sku.active),
     targets: dashboardScopedTargets.filter((target:any) => target.month === periodMonth),
@@ -586,7 +644,7 @@ export default function App() {
           client.from('sales_entry_reports').select('id,so_unit_id,report_date,status,approved_at,entered_at,sales_entry_lines(sku_id,order_qty,order_value,ims_qty,ims_value)').eq('status','approved').order('report_date',{ascending:true}),
           client.from('org_units').select('id,code,name').eq('unit_type','so').eq('is_active',true),
           client.from('sku_items').select('id,sku_code'),
-          client.from('team_directory').select('employee_id,full_name,designation,zone,division,region,area,db_point,reporting_parent_type,reporting_parent_name').order('employee_id'),
+          client.from('team_directory').select('employee_id,full_name,designation,mobile,zone,division,region,area,db_point,reporting_parent_type,reporting_parent_name').order('employee_id'),
           client.rpc('target_achievement_report', { p_target_month: periodMonth + '-01', p_report_date: safeReportDate })
         ]);
         if (targetResult.error) { setDashboardTargetError(targetResult.error.message || 'Central monthly targets could not be loaded.'); setCentralDashboardTargets([]); }
@@ -594,7 +652,7 @@ export default function App() {
         if (reportsResult.error) throw reportsResult.error;
         if (unitsResult.error) throw unitsResult.error;
         if (skusResult.error) throw skusResult.error;
-        if (!directoryResult.error) setDashboardDirectory((directoryResult.data || []).map((row:any) => ({ employeeId:String(row.employee_id || ''), employeeName:String(row.full_name || ''), designation:String(row.designation || ''), zone:String(row.zone || '').trim().toUpperCase(), division:String(row.division || '').trim().toUpperCase(), region:String(row.region || '').trim().toUpperCase(), area:String(row.area || '').trim().toUpperCase(), dbPoint:String(row.db_point || '').trim(), reportingParentType:String(row.reporting_parent_type || '').trim().toUpperCase(), reportingParentName:String(row.reporting_parent_name || '').trim() })));
+        if (!directoryResult.error) setDashboardDirectory((directoryResult.data || []).map((row:any) => ({ employeeId:String(row.employee_id || ''), employeeName:String(row.full_name || ''), designation:String(row.designation || ''), mobile:String(row.mobile || ''), zone:String(row.zone || '').trim().toUpperCase(), division:String(row.division || '').trim().toUpperCase(), region:String(row.region || '').trim().toUpperCase(), area:String(row.area || '').trim().toUpperCase(), dbPoint:String(row.db_point || '').trim(), reportingParentType:String(row.reporting_parent_type || '').trim().toUpperCase(), reportingParentName:String(row.reporting_parent_name || '').trim() })));
         else setDashboardDirectory([]);
         const unitById = new Map((unitsResult.data || []).map((unit: any) => [unit.id, unit]));
         const skuById = new Map((skusResult.data || []).map((sku: any) => [sku.id, sku.sku_code]));
@@ -907,17 +965,24 @@ export default function App() {
               <span>নির্বাচিত সময়: {appliedDashboardFromDate} থেকে {appliedDashboardToDate}</span>
             </div></div>
           </div>
-          <div className="sms-tv-screen-heading"><span>বিক্রয় প্রবণতা ও SKU বিশ্লেষণ</span><small>অনুমোদিত ডেটা · {dashboardUnit}</small></div>
-          <div className="sms-tv-ranking-grid">
-            <BroadcastSkuPanel title="▲ TOP 10 SKU · সর্বোচ্চ বিক্রয়" items={dashboardSnapshot.topSku} tone="top"/>
-            <BroadcastSkuPanel title="▼ BELOW 10 SKU · সর্বনিম্ন বিক্রয়" items={dashboardSnapshot.bottomSku} tone="bottom"/>
-            <BroadcastRankPanel title="▲ TOP 10 SO" items={broadcastRankings.soTop}/>
-            <BroadcastRankPanel title="▼ BELOW 10 SO" items={broadcastRankings.soBottom}/>
-            <BroadcastRankPanel title="▲ TOP 10 ASM" items={broadcastRankings.asmTop}/>
-            <BroadcastRankPanel title="▼ BELOW 10 ASM" items={broadcastRankings.asmBottom}/>
-            <BroadcastRankPanel title="▲ TOP 5 RSM" items={broadcastRankings.rsmTop} limit={5}/>
-            <BroadcastRankPanel title="▼ BELOW 5 RSM" items={broadcastRankings.rsmBottom} limit={5}/>
+          <div className="sms-tv-screen-heading sms-tv-screen-heading-filter">
+            <span>বিক্রয় প্রবণতা ও পারফরম্যান্স বিশ্লেষণ</span>
+            <button type="button" className={`sms-tv-filter-trigger ${broadcastFilterOpen?'is-open':''}`} aria-label="Ranking Filter খুলুন" aria-expanded={broadcastFilterOpen} onClick={()=>setBroadcastFilterOpen(value=>!value)}><ChevronDown size={13}/><ChevronDown size={13}/><ChevronDown size={13}/></button>
+            <small>অনুমোদিত ডেটা · {dashboardUnit}</small>
           </div>
+          {broadcastFilterOpen && <div className="sms-tv-filter-menu" role="menu" aria-label="Ranking নির্বাচন">
+            {([{key:'sku',label:'SKU Ranking'},{key:'so',label:'SO Ranking'},{key:'asm',label:'ASM Ranking'},{key:'rsm',label:'RSM Ranking'}] as const).filter(option=>accountRole==='development_admin_preview'||accountRole==='admin'||accountRole==='national_admin'||accountRole==='system_admin'||option.key==='sku'||option.key==='so'||(option.key==='asm'&&(accountRole==='asm'||accountRole==='region_manager'))||(option.key==='rsm'&&accountRole==='region_manager')).map(option=><button type="button" role="menuitem" className={broadcastCategory===option.key?'active':''} key={option.key} onClick={()=>{setBroadcastCategory(option.key);setBroadcastFilterOpen(false);}}>{option.label}{broadcastCategory===option.key&&<span>✓</span>}</button>)}
+          </div>}
+          <div className="sms-tv-live-analysis" aria-live="polite">
+            {broadcastCategory==='sku'?<><strong>SKU বিক্রয় বিশ্লেষণ</strong><span>নির্বাচিত Reporting Date অনুযায়ী সর্বোচ্চ ও সর্বনিম্ন SKU বিক্রয় দেখানো হচ্ছে।</span>{dashboardSnapshot.topSku[0]&&<p><Heart size={13} fill="currentColor"/> TOP 1 SKU {dashboardSnapshot.topSku[0].name} — অভিনন্দন ও স্বাগতম!</p>}{dashboardSnapshot.bottomSku[0]&&<p className="warning">সতর্কবার্তা: BELOW 1 SKU {dashboardSnapshot.bottomSku[0].name} — বিক্রয় বৃদ্ধিতে বিশেষ উদ্যোগ নিন।</p>}</>:broadcastCategory==='so'?<><strong>SO পারফরম্যান্স বিশ্লেষণ</strong><span>সেরা SO-কে অভিনন্দন ও সর্বনিম্ন অর্জনকারী SO-কে উন্নতির জন্য সতর্ক করা হচ্ছে।</span>{broadcastRankings.soTop[0]&&<p><Heart size={13} fill="currentColor"/> স্বাগতম ও অভিনন্দন, {broadcastRankings.soTop[0].name} — অসাধারণ অর্জনের জন্য ভালোবাসা।</p>}{broadcastRankings.soBottom[0]&&<p className="warning">সতর্কবার্তা: {broadcastRankings.soBottom[0].name}, আপনার অর্জন উন্নত করতে দ্রুত কার্যকর পদক্ষেপ নিন।</p>}</>:broadcastCategory==='asm'?<><strong>ASM পারফরম্যান্স বিশ্লেষণ</strong><span>ASM-দের Achievement ও IMS Value অনুযায়ী তুলনা করা হচ্ছে।</span>{broadcastRankings.asmTop[0]&&<p><Heart size={13} fill="currentColor"/> অভিনন্দন ও স্বাগতম, {broadcastRankings.asmTop[0].name}।</p>}{broadcastRankings.asmBottom[0]&&<p className="warning">সতর্কবার্তা: {broadcastRankings.asmBottom[0].name}, আপনার Area-এর পারফরম্যান্সে বিশেষ মনোযোগ দিন।</p>}</>:<><strong>RSM পারফরম্যান্স বিশ্লেষণ</strong><span>Regional RSM Ranking অনুযায়ী পারফরম্যান্স বিশ্লেষণ।</span>{broadcastRankings.rsmTop[0]&&<p><Heart size={13} fill="currentColor"/> অভিনন্দন, {broadcastRankings.rsmTop[0].name}।</p>}{broadcastRankings.rsmBottom[0]&&<p className="warning">সতর্কবার্তা: {broadcastRankings.rsmBottom[0].name}, দ্রুত উন্নয়নমূলক পদক্ষেপ নিন।</p>}</>}
+          </div>
+          <div className="sms-tv-ranking-grid">
+            {broadcastCategory==='sku'&&<><BroadcastSkuPanel title="▲ TOP 10 SKU · সর্বোচ্চ বিক্রয়" items={dashboardSnapshot.topSku} tone="top"/><BroadcastSkuPanel title="▼ BELOW 10 SKU · সর্বনিম্ন বিক্রয়" items={dashboardSnapshot.bottomSku} tone="bottom"/></>}
+            {broadcastCategory==='so'&&<><BroadcastRankPanel title="▲ TOP 10 SO" items={broadcastRankings.soTop} onSelect={setBroadcastEmployee}/><BroadcastRankPanel title="▼ BELOW 10 SO" items={broadcastRankings.soBottom} onSelect={setBroadcastEmployee}/></>}
+            {broadcastCategory==='asm'&&<><BroadcastRankPanel title="▲ TOP 10 ASM" items={broadcastRankings.asmTop} onSelect={setBroadcastEmployee}/><BroadcastRankPanel title="▼ BELOW 10 ASM" items={broadcastRankings.asmBottom} onSelect={setBroadcastEmployee}/></>}
+            {broadcastCategory==='rsm'&&<><BroadcastRankPanel title="▲ TOP 5 RSM" items={broadcastRankings.rsmTop} limit={5} onSelect={setBroadcastEmployee}/><BroadcastRankPanel title="▼ BELOW 5 RSM" items={broadcastRankings.rsmBottom} limit={5} onSelect={setBroadcastEmployee}/></>}
+          </div>
+          {broadcastEmployee&&<BroadcastEmployeeDialog employee={broadcastEmployee} rows={broadcastEmployeeDetails} onClose={()=>setBroadcastEmployee(null)}/>}
           <footer className="sms-tv-footer"><span>লাল-সবুজের SMS · Self Monitoring System</span><span>{dashboardDataLoading ? 'তথ্য হালনাগাদ হচ্ছে…' : dashboardDataError ? 'তথ্য আপডেট করা যায়নি' : 'শুধু অনুমোদিত তথ্য প্রদর্শিত হচ্ছে'}</span></footer>
         </section>
         <footer className="dashboard-footer"><span>Self Monitoring System</span><span>© 2026 Self Monitoring System. All rights reserved.</span></footer>
