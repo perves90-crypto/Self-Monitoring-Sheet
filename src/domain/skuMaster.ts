@@ -37,6 +37,42 @@ function seedCompanySkus(): CentralSkuRecord[] {
   }));
 }
 
+/** Map the authenticated central SKU catalogue to the shared dashboard calculation shape.
+ * Only immutable company defaults (such as pieces per carton and historical rate fallbacks)
+ * come from the bundled reference master; active status, names and classifications come from Supabase.
+ */
+export function mapCentralSkuItems(rows: readonly {
+  id: string;
+  sku_code: string;
+  sku_name: string;
+  category: string | null;
+  sub_category: string | null;
+  unit: string | null;
+  is_active: boolean;
+}[]): CentralSkuRecord[] {
+  const defaults = new Map(seedCompanySkus().map(item => [item.code.toUpperCase(), item]));
+  return rows.map(row => {
+    const code = String(row.sku_code || '').trim();
+    const fallback = defaults.get(code.toUpperCase());
+    return {
+      id: row.id,
+      code,
+      name: row.sku_name || fallback?.name || code,
+      category: row.category || fallback?.category || '',
+      subcategory: row.sub_category || fallback?.subcategory || '',
+      unit: row.unit || fallback?.unit || 'Carton',
+      piecesPerCarton: COMPANY_SKU_PIECES_PER_CARTON[code] ?? fallback?.piecesPerCarton ?? 0,
+      opening: 0,
+      stock: 0,
+      reorder: 0,
+      price: fallback?.price ?? 0,
+      dpRate: fallback?.dpRate ?? 0,
+      tpRate: fallback?.tpRate ?? 0,
+      active: row.is_active === true,
+    };
+  });
+}
+
 
 /** Read the same SKU catalogue maintained by SKU & Stock. */
 export function getCentralSkuMaster(): CentralSkuRecord[] {
