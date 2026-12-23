@@ -38,6 +38,14 @@ Deno.serve(async (req) => {
     if (authError || !authData.user) return Response.json({ error: "Your session is invalid. Please sign in again." }, { status: 401, headers: corsHeaders });
     const { data: adminRole, error: roleError } = await admin.from("user_scope_assignments").select("id").eq("user_id", authData.user.id).eq("role", "admin").eq("is_active", true).eq("is_primary", true).maybeSingle();
     if (roleError || !adminRole) return Response.json({ error: "Only the active primary Head Office Admin can create employee accounts." }, { status: 403, headers: corsHeaders });
+    const { data: concernAdmin, error: concernAdminError } = await admin.from("user_concern_memberships")
+      .select("company_id,concern_id")
+      .eq("user_id", authData.user.id)
+      .eq("is_active", true)
+      .eq("is_primary", true)
+      .eq("role_key", "concern_admin")
+      .maybeSingle();
+    if (concernAdminError || !concernAdmin) return Response.json({ error: "An active primary Concern Admin membership is required for employee provisioning." }, { status: 403, headers: corsHeaders });
 
     const body = await req.json();
     const employeeId = String(body?.employee_id ?? "").trim();
@@ -140,6 +148,28 @@ Deno.serve(async (req) => {
       const { error } = await admin.from("user_profiles").update({ display_name: String(member.full_name).trim(), phone: String(member.mobile || "").trim() || null, is_active: true }).eq("user_id", userId);
       if (error) throw error;
     }
+    const { data: existingMembership, error: membershipLookupError } = await admin.from("user_concern_memberships")
+      .select("id,is_active,role_key")
+      .eq("user_id", userId)
+      .eq("concern_id", concernAdmin.concern_id)
+      .maybeSingle();
+    if (membershipLookupError) throw membershipLookupError;
+    if (existingMembership && !existingMembership.is_active) {
+      throw new Error("This employee has an inactive Concern membership. Review it before reactivation.");
+    }
+    if (!existingMembership) {
+      const { error: membershipInsertError } = await admin.from("user_concern_memberships").insert({
+        user_id: userId,
+        company_id: concernAdmin.company_id,
+        concern_id: concernAdmin.concern_id,
+        role_key: "member",
+        is_primary: false,
+        is_active: true,
+        created_by: authData.user.id,
+      });
+      if (membershipInsertError) throw membershipInsertError;
+    }
+
     const { error: deactivateError } = await admin.from("user_scope_assignments").update({ is_active: false, is_primary: false }).eq("user_id", userId).eq("is_active", true);
     if (deactivateError) throw deactivateError;
     const { error: assignmentError } = await admin.from("user_scope_assignments").insert({ user_id: userId, role: mapped.role, org_unit_id: assignedUnit?.id ?? null, is_primary: true, is_active: true });
