@@ -47,7 +47,7 @@ begin
   join public.user_scope_assignments manager_scope
     on manager_scope.user_id = auth.uid()
    and manager_scope.is_active
-   and manager_scope.role in ('asm', 'rsm', 'division_manager', 'zone_manager')
+   and manager_scope.role in ('asm', 'rsm', 'division_manager', 'zone_manager', 'mis', 'national_admin', 'admin')
   where r.notification_id = target_notification_id
     and r.user_id <> auth.uid()
     and case subordinate_scope.role
@@ -56,6 +56,9 @@ begin
       when 'rsm' then 3
       when 'division_manager' then 4
       when 'zone_manager' then 5
+      when 'mis' then 6
+      when 'national_admin' then 6
+      when 'admin' then 6
       else 99
     end
     <
@@ -64,6 +67,9 @@ begin
       when 'rsm' then 3
       when 'division_manager' then 4
       when 'zone_manager' then 5
+      when 'mis' then 6
+      when 'national_admin' then 6
+      when 'admin' then 6
       else 0
     end
     and public.org_unit_is_descendant(
