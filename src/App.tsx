@@ -476,7 +476,7 @@ export default function App() {
   const [usage, setUsage] = useState(() => readUsage(new Date().toLocaleDateString('en-CA')));
   const [period, setPeriod] = useState(() => new Date().toLocaleDateString('en-US', { month: 'short', year: 'numeric' }));
   const [dashboardRevision, setDashboardRevision] = useState(0);
-  const [selectedSkuStatus, setSelectedSkuStatus] = useState<'RED' | 'ORANGE' | 'GREEN' | null>(null);
+  const [selectedSkuStatus, setSelectedSkuStatus] = useState<'ACHIEVEMENT_RED' | 'ACHIEVEMENT_GREEN' | 'RED' | 'ORANGE' | 'GREEN' | null>(null);
   const [centralDashboardEntries, setCentralDashboardEntries] = useState<LocalOrderImsEntry[]>([]);
   const [centralDashboardTargets, setCentralDashboardTargets] = useState<any[]>([]);
   const [dashboardTargetError, setDashboardTargetError] = useState('');
@@ -797,10 +797,25 @@ export default function App() {
             <div><strong>SELF MONITORING ANALYSIS</strong><span>SKU status overview · {appliedDashboardFromDate} to {appliedDashboardToDate}</span></div>
             <button type="button" onClick={() => setPage("Self Monitoring Analysis")}>VIEW ANALYSIS</button>
           </div>
-          <div className="dashboard-self-monitoring-grid">
-            {(['RED', 'ORANGE', 'GREEN'] as const).map(status => <button type="button" key={status} className={'dashboard-status-card status-' + status.toLowerCase()} aria-label={'View ' + status + ' SKU list'} aria-haspopup="dialog" onClick={() => setSelectedSkuStatus(status)}>
-              <span className="dashboard-status-led" aria-hidden="true"/><strong>{dashboardSelfMonitoring.sku[status]}</strong><b>{status}</b><small>SKU · VIEW LIST</small>
-            </button>)}
+          <div className="dashboard-status-columns">
+            <div className="dashboard-status-group achievement-group">
+              <strong className="dashboard-status-group-title">ACHIEVEMENT BASED</strong>
+              <div className="dashboard-self-monitoring-grid achievement-grid">
+                {(['GREEN', 'RED'] as const).map(status => <button type="button" key={status} className={'dashboard-status-card status-' + status.toLowerCase()} aria-label={'View Achievement ' + status + ' SKU list'} aria-haspopup="dialog" onClick={() => setSelectedSkuStatus(('ACHIEVEMENT_' + status) as 'ACHIEVEMENT_RED' | 'ACHIEVEMENT_GREEN')}>
+                  <span className="dashboard-status-lights" aria-hidden="true">{Array.from({length:5},(_,i)=><i className="dashboard-status-light" key={i}/>)}</span>
+                  <strong>{dashboardSelfMonitoring.achievementSku[status]}</strong><b>{status}</b><small>ACHIEVEMENT · SKU</small>
+                </button>)}
+              </div>
+            </div>
+            <div className="dashboard-status-group landing-group">
+              <strong className="dashboard-status-group-title">LANDING BASED</strong>
+              <div className="dashboard-self-monitoring-grid landing-grid">
+                {(['RED', 'ORANGE', 'GREEN'] as const).map(status => <button type="button" key={status} className={'dashboard-status-card status-' + status.toLowerCase()} aria-label={'View Landing ' + status + ' SKU list'} aria-haspopup="dialog" onClick={() => setSelectedSkuStatus(status)}>
+                  <span className="dashboard-status-lights" aria-hidden="true">{Array.from({length:5},(_,i)=><i className="dashboard-status-light" key={i}/>)}</span>
+                  <strong>{dashboardSelfMonitoring.sku[status]}</strong><b>{status}</b><small>LANDING · SKU</small>
+                </button>)}
+              </div>
+            </div>
           </div>
           <div className="dashboard-status-subcounts">
             <span>Category <b>R {dashboardSelfMonitoring.category.RED}</b> · <b>O {dashboardSelfMonitoring.category.ORANGE}</b> · <b>G {dashboardSelfMonitoring.category.GREEN}</b></span>
@@ -809,10 +824,10 @@ export default function App() {
           <div className="dashboard-status-total">TOTAL SKU <strong>{dashboardSelfMonitoring.sku.TOTAL}</strong></div>
         </section>
         {selectedSkuStatus && <div className="dashboard-sku-list-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setSelectedSkuStatus(null); }}>
-            <section className={'dashboard-sku-list-dialog status-' + selectedSkuStatus.toLowerCase()} role="dialog" aria-modal="true" aria-labelledby="dashboard-sku-list-title">
-              <header><div><strong id="dashboard-sku-list-title">{selectedSkuStatus} SKU LIST</strong><span>{dashboardSelfMonitoring.skuItems.filter(item => item.status === selectedSkuStatus).length} matching SKUs · {appliedDashboardFromDate} to {appliedDashboardToDate}</span></div><button type="button" aria-label="Close SKU list" onClick={() => setSelectedSkuStatus(null)}>×</button></header>
+            <section className={'dashboard-sku-list-dialog status-' + (selectedSkuStatus.startsWith('ACHIEVEMENT_') ? selectedSkuStatus.slice(12) : selectedSkuStatus).toLowerCase()} role="dialog" aria-modal="true" aria-labelledby="dashboard-sku-list-title">
+              <header><div><strong id="dashboard-sku-list-title">{selectedSkuStatus.startsWith('ACHIEVEMENT_') ? selectedSkuStatus.slice(12) : selectedSkuStatus} SKU LIST</strong><span>{dashboardSelfMonitoring.skuItems.filter(item => selectedSkuStatus.startsWith('ACHIEVEMENT_') ? item.achievementStatus === selectedSkuStatus.slice(12) : item.status === selectedSkuStatus).length} matching SKUs · {appliedDashboardFromDate} to {appliedDashboardToDate}</span></div><button type="button" aria-label="Close SKU list" onClick={() => setSelectedSkuStatus(null)}>×</button></header>
               <div className="dashboard-sku-list-scroll"><div className="dashboard-sku-list-columns"><span>SKU NAME</span><span>MONTHLY TARGET ({dashboardUnit.toUpperCase()})</span><span>IMS TILL NOW ({dashboardUnit.toUpperCase()})</span><span>ACHIEVEMENT IN %</span><span>MONTH LANDING IN %</span></div>
-              <div className="dashboard-sku-list-body">{dashboardSelfMonitoring.skuItems.filter(item => item.status === selectedSkuStatus).map(item => { const sku = dashboardSkus.find(row => row.code === item.code); return <div className="dashboard-sku-list-row" key={item.code}><strong>{item.name}</strong><span className="dashboard-sku-list-number">{dashboardQty(convertCartons(item.targetCartons, sku, displayUnit))}</span><span className="dashboard-sku-list-number">{dashboardQty(convertCartons(item.achievedCartons, sku, displayUnit))}</span><span className="dashboard-sku-list-number">{item.achievementPct === null ? "—" : item.achievementPct.toFixed(1) + "%"}</span><span className="dashboard-sku-list-number">{item.landingPct === null ? "—" : item.landingPct.toFixed(1) + "%"}</span></div>; })}{dashboardSelfMonitoring.skuItems.every(item => item.status !== selectedSkuStatus) && <p className="dashboard-sku-list-empty">No {selectedSkuStatus} SKUs found for the selected filters and date range.</p>}</div></div>
+              <div className="dashboard-sku-list-body">{dashboardSelfMonitoring.skuItems.filter(item => selectedSkuStatus.startsWith('ACHIEVEMENT_') ? item.achievementStatus === selectedSkuStatus.slice(12) : item.status === selectedSkuStatus).map(item => { const sku = dashboardSkus.find(row => row.code === item.code); return <div className="dashboard-sku-list-row" key={item.code}><strong>{item.name}</strong><span className="dashboard-sku-list-number">{dashboardQty(convertCartons(item.targetCartons, sku, displayUnit))}</span><span className="dashboard-sku-list-number">{dashboardQty(convertCartons(item.achievedCartons, sku, displayUnit))}</span><span className="dashboard-sku-list-number">{item.achievementPct === null ? "—" : item.achievementPct.toFixed(1) + "%"}</span><span className="dashboard-sku-list-number">{item.landingPct === null ? "—" : item.landingPct.toFixed(1) + "%"}</span></div>; })}{dashboardSelfMonitoring.skuItems.every(item => selectedSkuStatus.startsWith('ACHIEVEMENT_') ? item.achievementStatus !== selectedSkuStatus.slice(12) : item.status !== selectedSkuStatus) && <p className="dashboard-sku-list-empty">No {selectedSkuStatus} SKUs found for the selected filters and date range.</p>}</div></div>
             </section>
           </div>}
         <section className="sms-tv-shell" aria-label="SMS TV live sales and SKU trends">
