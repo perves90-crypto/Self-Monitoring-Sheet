@@ -1,0 +1,46 @@
+name: PostgreSQL Tenant Isolation Harness
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "supabase/tests/**"
+      - ".github/workflows/postgres-tenant-harness.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  postgres-rls-harness:
+    name: PostgreSQL 17 RLS isolation contract
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: harness-only-password
+          POSTGRES_DB: tenant_harness
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d tenant_harness"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+      - name: Run isolated RLS contract tests
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: harness-only-password
+          PGDATABASE: tenant_harness
+        run: psql --set ON_ERROR_STOP=1 --file supabase/tests/tenant_rls_harness.sql
