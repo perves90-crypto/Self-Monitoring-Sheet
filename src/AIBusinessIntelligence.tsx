@@ -134,7 +134,8 @@ export default function AIBusinessIntelligence({ entries, targets, skus, directo
       <div className="ai-bi-hero-copy"><span>INTELLIGENT SALES MONITORING</span><h2>AI BUSINESS INTELLIGENCE</h2><p>Performance analysis · Risk detection · Achievement forecasting · Action recommendations</p></div>
       <div className="ai-bi-engine"><i/> ANALYSIS ENGINE ACTIVE</div>
     </section>
-    {aiError && <section className="ai-bi-ai-error" role="alert">{aiError}</section>}{aiReport && <section className="ai-bi-ai-report"><header><BrainCircuit size={15}/> GEMINI AI MANAGEMENT INSIGHT</header><div>{aiReport}</div><small>AI-generated guidance. Verify figures against approved system reports before taking action.</small></section>}\n    <section className="ai-bi-controls">
+    {aiError && <section className="ai-bi-ai-error" role="alert">{aiError}</section>}{aiReport && <section className="ai-bi-ai-report"><header><BrainCircuit size={15}/> GEMINI AI MANAGEMENT INSIGHT</header><div>{aiReport}</div><small>AI-generated guidance. Verify figures against approved system reports before taking action.</small></section>}
+    <section className="ai-bi-controls">
       <label>REPORTING PERIOD<select value={period} onChange={e=>setPeriod(e.target.value as typeof period)}><option value="month">Current Month</option><option value="30days">Last 30 Days</option><option value="all">All Available Data</option></select></label>
       <div className="ai-bi-scope"><span>ACCOUNT</span><strong>{accountName} · {role.replace(/_/g,' ').toUpperCase()}</strong></div>
       <button type="button" onClick={()=>setRefreshKey(v=>v+1)}><RefreshCw size={13}/> REFRESH ANALYSIS</button>\n      <button type="button" className="ai-bi-gemini-button" onClick={runAiAnalysis} disabled={aiLoading}>{aiLoading?<RefreshCw size={13} className="ai-bi-spin"/>:<BrainCircuit size={13}/>} {aiLoading?"GENERATING AI INSIGHT":"GENERATE GEMINI AI INSIGHT"}</button>
