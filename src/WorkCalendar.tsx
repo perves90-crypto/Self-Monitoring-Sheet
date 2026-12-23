@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, Lock, Unlock } from 'lucide-react';
-import { getReportingCycle, type CalendarStatus } from './domain/calculations';
+import { getReportingCycle } from './domain/calculations';
 import { supabase } from './lib/supabase';
 
 type DayStatus = 'working_day' | 'weekly_off' | 'holiday';
@@ -8,7 +8,6 @@ type CalendarRow = { day_status: DayStatus; note: string };
 type UnlockRow = { new_entry_unlocked: boolean; edit_existing_unlocked: boolean; reason: string };
 type StatusMap = Record<string, CalendarRow>;
 type UnlockMap = Record<string, UnlockRow>;
-const STORAGE_KEY = 'sms-work-calendar-v1';
 const DEFAULT_UNLOCK: UnlockRow = { new_entry_unlocked: false, edit_existing_unlocked: false, reason: '' };
 
 function shiftMonth(value: string, amount: number): string {
@@ -29,16 +28,6 @@ function dateRange(start: string, end: string): string[] {
 function prettyDate(value: string): string {
   return new Date(value + 'T12:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 }
-function syncLegacyCalendar(dates: string[], rows: StatusMap) {
-  const mapped: Record<string, CalendarStatus> = {};
-  dates.forEach(date => { mapped[date] = rows[date]?.day_status === 'working_day' || !rows[date] ? 'working' : 'off'; });
-  try {
-    const previous = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...(previous && typeof previous === 'object' ? previous : {}), ...mapped }));
-    window.dispatchEvent(new Event('sms-work-calendar-updated'));
-  } catch { /* Local cache is only for legacy dashboard calculations. */ }
-}
-
 export default function WorkCalendar({ canManage = false }: { canManage?: boolean }) {
   const [month, setMonth] = useState(() => {
     const now = new Date();
@@ -77,7 +66,6 @@ export default function WorkCalendar({ canManage = false }: { canManage?: boolea
       setStatuses(nextStatuses);
       setUnlocks(nextUnlocks);
       setSelectedDate(current => current && dates.includes(current) ? current : dates[0] || '');
-      syncLegacyCalendar(dates, nextStatuses);
     }).catch(err => {
       if (active) setError(err instanceof Error ? err.message : 'Could not load the central Work Calendar.');
     }).finally(() => { if (active) setLoading(false); });
@@ -97,7 +85,7 @@ export default function WorkCalendar({ canManage = false }: { canManage?: boolea
       });
       if (rpcError) throw rpcError;
       const next = { ...statuses, [date]: { day_status: status, note: date === selectedDate ? dayNote : (statuses[date]?.note || '') } };
-      setStatuses(next); syncLegacyCalendar(dates, next); setMessage('Work Calendar saved.');
+      setStatuses(next); window.dispatchEvent(new Event('sms-work-calendar-updated')); setMessage('Work Calendar saved.');
     } catch (err) { setError(err instanceof Error ? err.message : 'Could not save the calendar date.'); }
     finally { setSaving(false); }
   };
