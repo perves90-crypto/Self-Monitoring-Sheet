@@ -15,7 +15,7 @@
 5. Demand, Stockout & Supply Gap Analyst — partial: compares active distributor demand with recorded DB Point stock and flags aged Depot handoffs. It does not claim depot shortage or delivery failure because depot inventory and dispatch/receipt confirmations are not yet connected.
 6. Management/Performance Analyst — ready from approved IMS and reporting-cycle targets.
 
-The readiness table records the state per Company/Concern from the first scheduler run, even when there are no valid approved reports yet. The Stock and Demand source schemas were installed from the reviewed central module migrations. The analyst readiness registry records full or partial capability; it never treats the mere presence of an unrelated table as proof of available stock or delivery data.
+The readiness table records the state per Company/Concern from the first scheduler run, even when there are no valid approved reports yet. The Stock and Demand source schemas are installed from the reviewed central module migrations. The analyst readiness registry records full or partial capability; it never treats the mere presence of an unrelated table as proof of available stock or delivery data.
 
 ## Calculation rules
 - Only approved, non-deleted, non-rolled-back reports are included.

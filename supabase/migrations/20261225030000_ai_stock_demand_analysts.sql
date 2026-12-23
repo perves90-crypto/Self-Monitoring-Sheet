@@ -200,10 +200,14 @@ begin
     join public.supply_chain_locations dist on dist.id=d.distributor_location_id and dist.is_active
     join public.org_units db on db.id=dist.org_unit_id and db.unit_type='db_point' and db.is_active
     left join public.supply_chain_locations depot on depot.id=d.depot_location_id
-    left join public.sku_stock_documents stock
-      on stock.document_type='db_stock'
-      and (upper(btrim(stock.scope_db_code))=upper(btrim(coalesce(db.code,db.name)))
-        or upper(btrim(stock.scope_db_code))=upper(btrim(db.name)))
+    left join lateral (
+      select stock.payload,stock.updated_at
+      from public.sku_stock_documents stock
+      where stock.document_type='db_stock'
+        and (upper(btrim(stock.scope_db_code))=upper(btrim(coalesce(db.code,db.name)))
+          or upper(btrim(stock.scope_db_code))=upper(btrim(db.name)))
+      order by stock.updated_at desc limit 1
+    ) stock on true
     where d.workflow_status<>'cancelled'
       and (p_db_code is null or upper(btrim(coalesce(db.code,db.name)))=upper(btrim(p_db_code))
         or upper(btrim(db.name))=upper(btrim(p_db_code)))
@@ -220,14 +224,13 @@ begin
     if available_qty is null or demand_row.requested_cartons<=available_qty then continue; end if;
     gap_qty := demand_row.requested_cartons-available_qty;
 
-    select distinct m.company_id,m.concern_id into tenant_row
-    from public.user_scope_assignments a
-    join public.user_concern_memberships m on m.user_id=a.user_id and m.is_active
-    where a.is_active and a.role='so'
-      and public.org_unit_is_descendant(a.org_unit_id,demand_row.db_point_id)
-    order by m.company_id,m.concern_id
-    limit 1;
-    if not found then continue; end if;
+    for tenant_row in
+      select distinct m.company_id,m.concern_id
+      from public.user_scope_assignments a
+      join public.user_concern_memberships m on m.user_id=a.user_id and m.is_active
+      where a.is_active and a.role='so'
+        and public.org_unit_is_descendant(a.org_unit_id,demand_row.db_point_id)
+    loop
 
     with recursive path as (
       select id,parent_id,unit_type,0 as depth from public.org_units where id=demand_row.db_point_id
@@ -279,6 +282,7 @@ begin
     returning id into notification_id;
     recipients_added := recipients_added + public.ai_notification_dispatch_internal(notification_id);
     notifications_created := notifications_created+1;
+    end loop;
   end loop;
 
   -- Final approved handoff to Depot that has not been updated for 3+ days.
@@ -296,14 +300,13 @@ begin
         or upper(btrim(db.name))=upper(btrim(p_db_code)))
   loop
     pending_days := greatest(0,floor(extract(epoch from (now()-demand_row.demand_updated_at))/86400)::integer);
-    select distinct m.company_id,m.concern_id into tenant_row
-    from public.user_scope_assignments a
-    join public.user_concern_memberships m on m.user_id=a.user_id and m.is_active
-    where a.is_active and a.role='so'
-      and public.org_unit_is_descendant(a.org_unit_id,demand_row.db_point_id)
-    order by m.company_id,m.concern_id
-    limit 1;
-    if not found then continue; end if;
+    for tenant_row in
+      select distinct m.company_id,m.concern_id
+      from public.user_scope_assignments a
+      join public.user_concern_memberships m on m.user_id=a.user_id and m.is_active
+      where a.is_active and a.role='so'
+        and public.org_unit_is_descendant(a.org_unit_id,demand_row.db_point_id)
+    loop
 
     with recursive path as (
       select id,parent_id,unit_type,0 as depth from public.org_units where id=demand_row.db_point_id
@@ -349,6 +352,7 @@ begin
     returning id into notification_id;
     recipients_added := recipients_added + public.ai_notification_dispatch_internal(notification_id);
     notifications_created := notifications_created+1;
+    end loop;
   end loop;
 
   return jsonb_build_object(
