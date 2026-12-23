@@ -8,11 +8,11 @@ const corsHeaders = {
 const encoder = new TextEncoder();
 const fromBase64 = (value: string) => Uint8Array.from(atob(value), c => c.charCodeAt(0));
 
-async function verifyCommonPassword(password: string, saltText: string, expected: string, iterations: number) {
+async function verifyPassword(password: string, saltText: string, expected: string, iterations: number) {
   const salt = fromBase64(saltText);
   const key = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"]);
   const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations }, key, 256);
-  const actual = fromBase64(btoa(String.fromCharCode(...new Uint8Array(bits))));
+  const actual = new Uint8Array(bits);
   const target = fromBase64(expected);
   if (actual.length !== target.length) return false;
   let diff = 0;
@@ -29,9 +29,12 @@ Deno.serve(async (req) => {
     if (!/^[A-Za-z0-9_-]{3,32}$/.test(code) || typeof password !== "string" || password.length < 1 || password.length > 256) {
       return Response.json({ error: "Invalid Employee ID/Mobile Number or Password." }, { status: 400, headers: corsHeaders });
     }
-    const url = Deno.env.get("SUPABASE_URL")!;
-    const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
-    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+
+    const url = Deno.env.get("SUPABASE_URL");
+    const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!url || !anonKey || !serviceKey) throw new Error("Login service is not configured.");
+
     const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
     const { data: profile, error: profileError } = await admin.from("user_profiles")
       .select("user_id,is_active").eq("employee_code", code).maybeSingle();
@@ -44,22 +47,43 @@ Deno.serve(async (req) => {
       return Response.json({ error: "This account has no email-based login configured. Contact the administrator." }, { status: 401, headers: corsHeaders });
     }
 
-    const publicClient = createClient(url, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
-    let signedIn = await publicClient.auth.signInWithPassword({ email, password });
-    if (signedIn.error || !signedIn.data.session) {
-      const { data: common, error: commonError } = await admin.from("team_login_security")
-        .select("password_salt,password_hash,iterations").eq("id", 1).maybeSingle();
-      if (commonError || !common || !await verifyCommonPassword(password, common.password_salt, common.password_hash, common.iterations)) {
-        return Response.json({ error: "Invalid Employee ID/Mobile Number or Password." }, { status: 401, headers: corsHeaders });
+    // Concern Common Passwords are resolved only against Concerns assigned to this employee.
+    const { data: memberships, error: membershipError } = await admin.from("user_concern_memberships")
+      .select("concern_id").eq("user_id", profile.user_id).eq("is_active", true);
+    if (membershipError) throw membershipError;
+
+    let matchedConcernPassword = false;
+    for (const membership of memberships || []) {
+      const { data: credential, error: credentialError } = await admin.from("concern_common_passwords")
+        .select("password_salt,password_hash,iterations").eq("concern_id", membership.concern_id).maybeSingle();
+      if (credentialError) throw credentialError;
+      if (credential && await verifyPassword(password, credential.password_salt, credential.password_hash, credential.iterations)) {
+        matchedConcernPassword = true;
+        break;
       }
-      // A successful Common Password recovery resets this account's Auth password to the shared
-      // credential. The user may optionally replace it later from Settings; no forced-change gate.
+    }
+
+    // A successful Concern match updates this employee's Auth credential before sign-in.
+    if (matchedConcernPassword) {
       const { error: resetError } = await admin.auth.admin.updateUserById(profile.user_id, { password });
       if (resetError) throw resetError;
-      signedIn = await publicClient.auth.signInWithPassword({ email, password });
+    } else {
+      // Explicitly reject the retired Global Common Password, including accounts whose
+      // Auth password was previously reset to that shared value during the legacy flow.
+      const { data: legacy, error: legacyError } = await admin.from("team_login_security")
+        .select("password_salt,password_hash,iterations").eq("id", 1).maybeSingle();
+      if (legacyError) throw legacyError;
+      if (legacy && await verifyPassword(password, legacy.password_salt, legacy.password_hash, legacy.iterations)) {
+        return Response.json({
+          error: "The old Global Common Password is no longer accepted. Ask your Concern Admin to set the separate Common Password for your Concern.",
+        }, { status: 401, headers: corsHeaders });
+      }
     }
+
+    const publicClient = createClient(url, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
+    const signedIn = await publicClient.auth.signInWithPassword({ email, password });
     if (signedIn.error || !signedIn.data.session) {
-      return Response.json({ error: "Login could not be completed. Please try again." }, { status: 401, headers: corsHeaders });
+      return Response.json({ error: "Invalid Employee ID/Mobile Number or Password." }, { status: 401, headers: corsHeaders });
     }
     return Response.json({ session: signedIn.data.session }, { headers: corsHeaders });
   } catch {
