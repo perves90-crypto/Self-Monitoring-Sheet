@@ -24,7 +24,7 @@ import type { LocalOrderImsEntry } from './domain/dashboardLocal';
 import { mapCentralSkuItems, type CentralSkuRecord } from './domain/skuMaster';
 import { buildMonthlyTargetPerformance } from './domain/monthlyTargets';
 import { getReportingCycle } from './domain/calculations';
-import { buildSelfMonitoringStatusSnapshot } from './domain/selfMonitoringStatus';
+import { buildSelfMonitoringStatusSnapshot, buildWorkCalendarMap } from './domain/selfMonitoringStatus';
 import { supabase, isPhoneIdentifier, normalizeBangladeshPhone } from './lib/supabase';
 import {
   Activity, BarChart3, BrainCircuit, CalendarDays, ChevronDown, ClipboardList, FileText, ShieldCheck, Filter,
@@ -690,8 +690,7 @@ export default function App() {
         if (skusResult.error) throw skusResult.error;
         if (calendarResult.error) throw calendarResult.error;
         if (alive) setCentralDashboardSkus(mapCentralSkuItems(skusResult.data || []));
-        const calendarMap: Record<string, 'working' | 'off'> = {};
-        (calendarResult.data || []).forEach((day: any) => { calendarMap[day.work_date] = day.day_status === 'working_day' ? 'working' : 'off'; });
+        const calendarMap = buildWorkCalendarMap(calendarResult.data || [], dashboardCycle.startDate, dashboardCycle.endDate);
         if (alive) setCentralDashboardCalendar(calendarMap);
         if (!directoryResult.error) setDashboardDirectory((directoryResult.data || []).map((row:any) => ({ employeeId:String(row.employee_id || ''), employeeName:String(row.full_name || ''), designation:String(row.designation || ''), mobile:String(row.mobile || ''), zone:String(row.zone || '').trim().toUpperCase(), division:String(row.division || '').trim().toUpperCase(), region:String(row.region || '').trim().toUpperCase(), area:String(row.area || '').trim().toUpperCase(), dbPoint:String(row.db_point || '').trim(), reportingParentType:String(row.reporting_parent_type || '').trim().toUpperCase(), reportingParentName:String(row.reporting_parent_name || '').trim() })));
         else setDashboardDirectory([]);
