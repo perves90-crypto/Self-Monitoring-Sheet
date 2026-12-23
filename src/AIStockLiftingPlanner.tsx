@@ -60,14 +60,19 @@ export default function AIStockLiftingPlanner() {
       const { data: authData, error: authError } = await supabase.auth.getUser();
       const [unitResult, reportResult, skuResult, stockResult, demandResult, locationResult, roleResult] = await Promise.all([
         supabase.from('org_units').select('id,code,name,unit_type,parent_id').eq('is_active', true).in('unit_type', ['so', 'db_point']),
-        supabase.from('sales_entry_reports').select('id,report_date,so_unit_id,db_point_unit_id,status').in('status', ['approved', 'pending_asm', 'pending_rsm', 'returned_to_so', 'returned_to_asm']).is('deleted_at', null).gte('report_date', fromDate).lte('report_date', today).order('report_date', { ascending: false }).limit(5000),
+        supabase.from('sales_entry_reports').select('id,report_date,so_unit_id,db_point_unit_id,status').in('status', ['approved', 'pending_approval']).is('deleted_at', null).gte('report_date', fromDate).lte('report_date', today).order('report_date', { ascending: false }).limit(5000),
         supabase.from('sku_items').select('id,sku_code,sku_name,category,sub_category').eq('is_active', true).order('sku_code'),
-        supabase.from('sku_stock_documents').select('document_key,scope_db_code,payload,updated_at').eq('document_type', 'db_stock'),
-        supabase.from('supply_chain_demands').select('id,workflow_status,distributor_location_id').neq('workflow_status', 'cancelled').limit(5000),
-        supabase.from('supply_chain_locations').select('id,org_unit_id,location_code,location_name').eq('location_type', 'distributor').eq('is_active', true),
-        authData.user ? supabase.from('supply_chain_role_assignments').select('id,role_key').eq('user_id', authData.user.id).eq('is_active', true).eq('is_primary', true).limit(1) : Promise.resolve({ data: [], error: authError || new Error('Please sign in to check Supply Chain scope.') }),
+        Promise.resolve({ data: [], error: null }),
+        Promise.resolve({ data: [], error: null }),
+        Promise.resolve({ data: [], error: null }),
+        Promise.resolve({ data: [], error: null }),
       ]);
-      const failures: string[] = [];
+      const failures: string[] = [
+        'Central Distributor Stock: no verified production stock table or snapshot source is configured.',
+        'Pending Demand: no verified production distributor-demand source is configured.',
+        'Distributor Mapping: no verified production distributor-location mapping source is configured.',
+        'Pending Supply / Delivery: no verified production supply, dispatch, transit or receipt source is configured.'
+      ];
       if (unitResult.error) failures.push('Organization Points: ' + unitResult.error.message);
       if (reportResult.error) failures.push('Approved Sales/IMS: ' + reportResult.error.message);
       if (skuResult.error) failures.push('SKU Master: ' + skuResult.error.message);
@@ -140,7 +145,7 @@ export default function AIStockLiftingPlanner() {
     if (!selectedPoint) return [];
     const historyStart = dateOffset(historyDays);
     const reportIds = new Set(reports.filter(report => report.status === 'approved' && report.db_point_unit_id === selectedPoint.id && report.report_date >= historyStart && report.report_date <= today).map(report => report.id));
-    const pendingReportIds = new Set(reports.filter(report => ['pending_asm', 'pending_rsm', 'returned_to_so', 'returned_to_asm'].includes(report.status) && report.db_point_unit_id === selectedPoint.id).map(report => report.id));
+    const pendingReportIds = new Set(reports.filter(report => report.status === 'pending_approval' && report.db_point_unit_id === selectedPoint.id).map(report => report.id));
     const skuSales = new Map<string, number>();
     const pendingSoOrderBySku = new Map<string, number>();
     for (const line of lines) {
