@@ -84,6 +84,8 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
  const [bulkProgress,setBulkProgress]=useState<{done:number;total:number}|null>(null);
  const [profileCreationEnabled,setProfileCreationEnabled]=useState(false);
  const [teamActionsExpanded,setTeamActionsExpanded]=useState(false);
+ const [diagnosticSections,setDiagnosticSections]=useState({account:false,missing:false,recommendations:false});
+ const [wishingMessage,setWishingMessage]=useState('');
  const fileRef=useRef<HTMLInputElement>(null);
  const [selectedImportFile,setSelectedImportFile]=useState('');
  const accountIsReady=(employeeId:string)=>{
@@ -103,7 +105,7 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
 
  const runAccountPreflight=async():Promise<PreflightResult|null>=>{
    if(!supabase){setNotice('Account Preflight requires the connected Supabase database.');return null}
-   setBusy(true);setNotice('');
+   setBusy(true);setNotice('');setWishingMessage('');
    try{
      const {data,error}=await supabase.functions.invoke('team-account-preflight',{body:{}});
      if(error){
@@ -242,6 +244,60 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
      return hasProblem?{row,member,issues}:null;
    }).filter((item):item is NonNullable<typeof item>=>!!item);
  },[preflight,members]);
+ useEffect(()=>{if(preflight&&profileDiagnostics.length===0){const index=Math.floor(Math.random()*INTELLIGENT_TEAM_WISHES.length);setWishingMessage(INTELLIGENT_TEAM_WISHES[index]);}else{setWishingMessage('');}},[preflight,profileDiagnostics]);
+const INTELLIGENT_TEAM_WISHES = [
+  "Congratulations! You are an intelligent person. Keep shining!",
+  "Excellent work! You are an intelligent person. Everything looks great!",
+  "Fantastic! You are an intelligent person. Your attention to detail is impressive!",
+  "Brilliant! You are an intelligent person. Keep moving forward!",
+  "Well done! You are an intelligent person. Your system is in great shape!",
+  "Outstanding! You are an intelligent person. Keep up the great work!",
+  "Superb! You are an intelligent person. Success looks good on you!",
+  "Amazing! You are an intelligent person. Your hard work is paying off!",
+  "Great achievement! You are an intelligent person. Stay focused!",
+  "Wonderful! You are an intelligent person. Keep making progress!",
+  "Perfect check! You are an intelligent person. Everything is on track!",
+  "Hats off! You are an intelligent person. Your dedication is admirable!",
+  "Great job! You are an intelligent person. Keep reaching higher!",
+  "Success! You are an intelligent person. Your attention makes a difference!",
+  "Congratulations! You are an intelligent person. Keep leading with confidence!",
+  "Excellent result! You are an intelligent person. Stay brilliant!",
+  "You did it! You are an intelligent person. Keep up the momentum!",
+  "Impressive! You are an intelligent person. Your effort matters!",
+  "Fantastic achievement! You are an intelligent person. Keep growing!",
+  "Well accomplished! You are an intelligent person. Stay motivated!",
+  "Everything is looking good! You are an intelligent person. Congratulations!",
+  "A brilliant result! You are an intelligent person. Keep inspiring!",
+  "Mission accomplished! You are an intelligent person. Well done!",
+  "Your consistency is amazing! You are an intelligent person. Keep it up!",
+  "A perfect performance! You are an intelligent person. Celebrate your success!",
+  "Great thinking! You are an intelligent person. Your decisions matter!",
+  "Another success! You are an intelligent person. Keep progressing!",
+  "Truly impressive! You are an intelligent person. Stay confident!",
+  "Congratulations on the great result! You are an intelligent person!",
+  "Everything passed! You are an intelligent person. Excellent work!",
+  "Your dedication shines! You are an intelligent person. Keep smiling!",
+  "Brilliant achievement! You are an intelligent person. Never stop learning!",
+  "Success confirmed! You are an intelligent person. Keep leading!",
+  "You made it happen! You are an intelligent person. Congratulations!",
+  "A job well done! You are an intelligent person. Keep excelling!",
+  "Outstanding attention! You are an intelligent person. Stay ahead!",
+  "Your smart work shows! You are an intelligent person. Well done!",
+  "Excellent progress! You are an intelligent person. Keep moving!",
+  "A wonderful accomplishment! You are an intelligent person. Keep shining!",
+  "All clear! You are an intelligent person. Enjoy your success!",
+  "Your excellence is inspiring! You are an intelligent person!",
+  "Great result achieved! You are an intelligent person. Congratulations!",
+  "You deserve this success! You are an intelligent person. Keep it up!",
+  "A smart achievement! You are an intelligent person. Stay amazing!",
+  "Everything is in order! You are an intelligent person. Excellent!",
+  "Your effort made it possible! You are an intelligent person. Well done!",
+  "Brilliant performance! You are an intelligent person. Keep winning!",
+  "Congratulations! You are an intelligent person. Your excellence speaks!",
+  "Success looks perfect! You are an intelligent person. Keep shining!",
+  "Wonderful achievement! You are an intelligent person. You make excellence happen!"
+] as const;
+
  const open=(kind:'add'|'edit'|'view',member?:Member)=>{setNotice('');setDraft(member?{...member}:{...empty,id:crypto.randomUUID()});setModal(kind)};
  const persist=async(rows:Member[])=>{
    if(supabase){
@@ -504,15 +560,33 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
   <section className="team-stats"><article><Users/><span>Total Members</span><strong>{members.length}</strong></article><article><UserCheck/><span>Active Members</span><strong>{active}</strong></article><article><UserX/><span>Inactive Members</span><strong>{members.length-active}</strong></article><article><Users/><span>Filtered Results</span><strong>{filtered.length}</strong></article><article><Users/><span>Pending DB Point</span><strong>{pendingDbPoint}</strong></article></section>
   <section className="team-head"><div className="team-head-copy"><div className="team-title-row"><h2>Team Management</h2><button type="button" className="team-actions-toggle" aria-expanded={teamActionsExpanded} aria-controls="team-management-action-boxes" onClick={()=>setTeamActionsExpanded(value=>!value)} title={teamActionsExpanded?"Collapse Team Management actions":"Expand Team Management actions"}>{teamActionsExpanded?<ChevronUp size={16}/>:<ChevronDown size={16}/>}<span>{teamActionsExpanded?"Collapse":"Expand"}</span></button></div><p>Manage employee directory and organizational assignments</p></div>{teamActionsExpanded&&<div id="team-management-action-boxes" className="team-row-actions team-action-cards"><button className="team-action-card export-template-action" style={{background:'#1d4ed8',borderColor:'#1d4ed8',color:'#fff',fontWeight:800,boxShadow:'0 2px 5px #1d4ed833'}} disabled={busy||loading||!members.length} onClick={exportCompletionTemplate}><Download size={14}/> Export Completion Template</button><label className="team-action-card import-action" style={{display:'flex',alignItems:'center',gap:8,cursor:busy?'not-allowed':'pointer',opacity:busy?0.6:1,background:'#0f766e',borderColor:'#0f766e',color:'#fff',fontWeight:800,boxShadow:'0 2px 5px #0f766e33'}}><Upload size={14}/> Import Excel <input ref={fileRef} type="file" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" disabled={busy} aria-label="Choose Excel workbook to import" style={{display:'block',maxWidth:170,fontSize:11,color:'#fff'}} onChange={e=>{const file=e.currentTarget.files?.[0];if(file)void importWorkbook(file);else setNotice('No file was selected. Please try again.')}}/></label><button className="team-action-card preflight-action" disabled={busy} onClick={()=>void runAccountPreflight()}><ShieldCheck size={14}/> Account Preflight</button>{preflight&&<button className="team-action-card bulk-action" disabled={busy||!!bulkProgress} onClick={()=>void runBulkAccountSetup()}><ShieldCheck size={14}/> {bulkProgress?'Creating '+bulkProgress.done+'/'+bulkProgress.total:'Bulk Account Setup'}</button>}<button className="team-action-card refresh-action" disabled={busy} onClick={()=>void refresh()}><RefreshCw size={14}/> Refresh</button><button className="team-action-card add-action" onClick={()=>open('add')}><Plus size={15}/> Add Member</button><div style={{display:'flex',alignItems:'center',gap:7,padding:'5px 8px',border:'1px solid '+(profileCreationEnabled?'#15803d':'#b91c1c'),borderRadius:8,background:profileCreationEnabled?'#dcfce7':'#fee2e2',color:profileCreationEnabled?'#166534':'#991b1b',minHeight:34}}><span style={{fontSize:9,fontWeight:800,whiteSpace:'nowrap'}}>Missing: {preflight?preflight.rows.filter(row=>/^no profile$/i.test(row.profile_status.trim())).length:'—'}</span><button type="button" role="switch" aria-checked={profileCreationEnabled} disabled={busy||loading||!canManage} onClick={()=>{if(!profileCreationEnabled)void startMissingProfileCreation();else setProfileCreationEnabled(false)}} style={{display:'inline-flex',alignItems:'center',gap:6,minHeight:28,padding:'4px 8px',border:'1px solid '+(profileCreationEnabled?'#15803d':'#b91c1c'),borderRadius:18,background:profileCreationEnabled?'#15803d':'#b91c1c',color:'#fff',fontSize:8,fontWeight:850,cursor:busy||loading?'not-allowed':'pointer',whiteSpace:'nowrap'}}><span style={{width:24,height:13,borderRadius:20,background:'#ffffff66',padding:2,display:'flex',justifyContent:profileCreationEnabled?'flex-end':'flex-start'}}><span style={{width:9,height:9,borderRadius:'50%',background:'#fff'}}/></span>{profileCreationEnabled?'CREATING…':'START PROFILE CREATION'}</button></div></div>}</section>
   <section className="team-ai-diagnostics" style={{marginTop:10,padding:'12px 14px',border:'1px solid #cbd5e1',borderLeft:'4px solid #0f766e',borderRadius:10,background:'#f8fffe',color:'#163b3a',display:'grid',gap:9}}>
-   <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}><div><strong style={{fontSize:12}}>AI Intelligent Team Management</strong><div style={{fontSize:9,color:'#52716e',marginTop:3}}>Account opening diagnostics · Missing information · Recommended corrections</div></div><span style={{fontSize:10,fontWeight:800,color:'#0f766e'}}>{preflight?profileDiagnostics.length+' issue records':'Not checked'}</span></div>
-   {!preflight?<div style={{fontSize:10,lineHeight:1.5}}>কোন ID-তে সমস্যা আছে তা দেখতে <b>Account Preflight</b> চালান। এটি শুধু পরীক্ষা করবে; কোনো তথ্য বা অ্যাকাউন্ট পরিবর্তন করবে না.</div>:profileDiagnostics.length===0?<div style={{fontSize:10,color:'#166534'}}>Preflight অনুযায়ী কোনো account/profile issue পাওয়া যায়নি.</div>:<div style={{display:'grid',gap:8}}>
-    {profileDiagnostics.map(({row,member,issues})=><article key={row.employee_id} style={{padding:'9px 10px',border:'1px solid #d7e7e4',borderRadius:8,background:'#fff',display:'grid',gap:6}}>
-     <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:8,flexWrap:'wrap'}}><div style={{minWidth:0}}><strong style={{fontSize:10}}>{row.full_name||'Name missing'} · {row.designation||'Designation missing'}</strong><div style={{fontSize:9,color:'#617777'}}>Employee ID: {row.employee_id} · {row.profile_status} · {row.auth_status}</div></div>{member&&<button type="button" onClick={()=>open('edit',member)} style={{border:'1px solid #0f766e',borderRadius:6,background:'#e6fffb',color:'#0f766e',padding:'5px 8px',fontSize:9,fontWeight:800,cursor:'pointer'}}>EDIT DIRECTORY</button>}</div>
-     {issues.map((issue,index)=><div key={index} style={{fontSize:9,lineHeight:1.5}}><b style={{color:'#9a3412'}}>{issue.title}:</b> {issue.detail}</div>)}
-     <div style={{fontSize:8,color:'#718582'}}>Validation: {row.validation_status} · Assignment: {row.assignment_status} · Concern: {row.tenant_status}</div>
-    </article>)}
+   <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}>
+    <div><strong style={{fontSize:12}}>AI Intelligent Team Management</strong><div style={{fontSize:9,color:'#52716e',marginTop:3}}>Account opening diagnostics · Missing information · Recommended corrections</div></div>
+    <button type="button" role="switch" aria-checked={!!preflight} aria-label="Run intelligent team management check" disabled={busy||loading||!canManage} onClick={()=>{void runAccountPreflight()}} style={{display:'inline-flex',alignItems:'center',gap:5,minHeight:22,padding:'2px 6px',border:'1px solid '+(preflight?'#15803d':'#b91c1c'),borderRadius:14,background:preflight?'#e8f8ed':'#fff0f0',color:preflight?'#166534':'#991b1b',fontSize:8,fontWeight:800,cursor:busy||loading||!canManage?'not-allowed':'pointer',opacity:busy?0.65:1}}>
+     <span style={{width:21,height:11,borderRadius:10,background:preflight?'#15803d':'#b91c1c',padding:1,display:'flex',alignItems:'center',justifyContent:preflight?'flex-end':'flex-start'}}><span style={{width:9,height:9,borderRadius:'50%',background:'#fff'}}/></span>{busy?'Checking…':preflight?'Checked':'Not checked'}
+    </button>
+   </div>
+   {!preflight&&<div style={{fontSize:9,lineHeight:1.5}}>চেক সুইচে ক্লিক করলে সর্বশেষ Employee Directory, Login Account, Profile, Role/Scope এবং Concern Membership পরীক্ষা হবে। এটি শুধু Read Only Check—কোনো তথ্য বা অ্যাকাউন্ট নিজে থেকে পরিবর্তন করবে না।</div>}
+   {preflight&&profileDiagnostics.length===0&&<div role="status" style={{padding:'10px 11px',border:'1px solid #86c99b',borderRadius:8,background:'#effcf2',color:'#166534',fontSize:11,fontWeight:850}}>🎉 {wishingMessage||'Congratulations! You are an intelligent person. All checks passed!'}</div>}
+   {preflight&&<div style={{display:'grid',gap:6}}>
+    <button type="button" aria-expanded={diagnosticSections.account} onClick={()=>setDiagnosticSections(v=>({...v,account:!v.account}))} style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,textAlign:'left',padding:'8px 9px',border:'1px solid #cbd5e1',borderRadius:7,background:'#fff',color:'#163b3a',fontSize:9,fontWeight:800,cursor:'pointer'}}><span>Account opening diagnostics</span><span>{diagnosticSections.account?'−':'+'}</span></button>
+    {diagnosticSections.account&&<div style={{padding:'8px 9px',border:'1px solid #d7e7e4',borderRadius:7,background:'#fff',display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(105px,1fr))',gap:7}}>
+     {([{label:'Directory Members',value:preflight.summary.directory_members??0},{label:'Existing Auth',value:preflight.summary.existing_auth_accounts??0},{label:'Missing Auth',value:preflight.summary.missing_auth_accounts??0},{label:'Pending DB Point',value:preflight.summary.pending_db_point??0},{label:'Needs Review',value:preflight.summary.needs_review??0},{label:'Directory Ready',value:preflight.summary.directory_ready??0},{label:'Missing Concern Membership',value:preflight.summary.missing_concern_memberships??0},{label:'Needs Role Mapping',value:preflight.summary.needs_role_mapping??0}] as {label:string;value:number}[]).map(item=><div key={item.label} style={{padding:'6px',border:'1px solid #e2e8f0',borderRadius:6}}><div style={{fontSize:8,color:'#64748b'}}>{item.label}</div><strong style={{fontSize:13}}>{item.value}</strong></div>)}
+    </div>}
+    <button type="button" aria-expanded={diagnosticSections.missing} onClick={()=>setDiagnosticSections(v=>({...v,missing:!v.missing}))} style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,textAlign:'left',padding:'8px 9px',border:'1px solid #cbd5e1',borderRadius:7,background:'#fff',color:'#163b3a',fontSize:9,fontWeight:800,cursor:'pointer'}}><span>Missing information ({profileDiagnostics.reduce((sum,item)=>sum+item.issues.length,0)})</span><span>{diagnosticSections.missing?'−':'+'}</span></button>
+    {diagnosticSections.missing&&<div style={{display:'grid',gap:7}}>
+     {profileDiagnostics.length===0?<div style={{padding:9,borderRadius:7,background:'#fff',fontSize:9,color:'#166534'}}>কোনো Missing Information পাওয়া যায়নি।</div>:profileDiagnostics.map(({row,issues})=><article key={row.employee_id+'-missing'} style={{padding:'8px 9px',border:'1px solid #f0d7bd',borderRadius:7,background:'#fff',display:'grid',gap:4}}><strong style={{fontSize:9}}>{row.full_name||'Name missing'} · {row.employee_id}</strong>{issues.map((issue,index)=><div key={index} style={{fontSize:9,lineHeight:1.45}}><b style={{color:'#9a3412'}}>{issue.title}</b></div>)}</article>)}
+    </div>}
+    <button type="button" aria-expanded={diagnosticSections.recommendations} onClick={()=>setDiagnosticSections(v=>({...v,recommendations:!v.recommendations}))} style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,textAlign:'left',padding:'8px 9px',border:'1px solid #cbd5e1',borderRadius:7,background:'#fff',color:'#163b3a',fontSize:9,fontWeight:800,cursor:'pointer'}}><span>Recommended corrections</span><span>{diagnosticSections.recommendations?'−':'+'}</span></button>
+    {diagnosticSections.recommendations&&<div style={{display:'grid',gap:8}}>
+     {profileDiagnostics.length===0?<div style={{padding:9,borderRadius:7,background:'#fff',fontSize:9,color:'#166534'}}>কোনো correction প্রয়োজন নেই। সব তথ্য ঠিক আছে।</div>:profileDiagnostics.map(({row,member,issues})=><article key={row.employee_id+'-fix'} style={{padding:'9px 10px',border:'1px solid #d7e7e4',borderRadius:8,background:'#fff',display:'grid',gap:6}}>
+      <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:8,flexWrap:'wrap'}}><div style={{minWidth:0}}><strong style={{fontSize:10}}>{row.full_name||'Name missing'} · {row.designation||'Designation missing'}</strong><div style={{fontSize:9,color:'#617777'}}>Employee ID: {row.employee_id} · {row.profile_status} · {row.auth_status}</div></div>{member&&<button type="button" onClick={()=>open('edit',member)} style={{border:'1px solid #0f766e',borderRadius:6,background:'#e6fffb',color:'#0f766e',padding:'5px 8px',fontSize:9,fontWeight:800,cursor:'pointer'}}>EDIT DIRECTORY</button>}</div>
+      {issues.map((issue,index)=><div key={index} style={{fontSize:9,lineHeight:1.5}}><b style={{color:'#9a3412'}}>{issue.title}:</b> {issue.detail}</div>)}
+      <div style={{fontSize:8,color:'#718582'}}>Validation: {row.validation_status} · Assignment: {row.assignment_status} · Concern: {row.tenant_status}</div>
+     </article>)}
+    </div>}
    </div>}
-   <small style={{fontSize:8,lineHeight:1.45,color:'#607875'}}>Recommendations are generated from Account Preflight rules and existing directory fields; they are explainable checks, not a connected external AI service. Suggested values are not auto-filled. Confirm the correct HR/organizational value before saving.</small>
+   <small style={{fontSize:8,lineHeight:1.45,color:'#607875'}}>Recommendations are generated from Account Preflight rules and existing directory fields; these are explainable system checks, not a connected external AI service. Suggested values are not auto-filled. Confirm HR/organizational values before saving, then run Checked again.</small>
   </section>
   {(selectedImportFile||notice)&&<section className="team-panel" role="status" aria-live="polite" style={{marginTop:8,padding:12,border:'1px solid #64748b',borderRadius:8,background:'#fff',color:'#17212b',overflowWrap:'anywhere'}}><strong>{selectedImportFile?'Selected file: '+selectedImportFile:'Team Management status'}</strong>{notice&&<p style={{margin:'6px 0 0',whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{notice}</p>}</section>}
   <section className="team-panel">
