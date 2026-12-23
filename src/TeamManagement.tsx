@@ -177,8 +177,7 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
          if(data?.error)throw new Error(String(data.error));
          created++;
        }catch(e){failures.push(row.employee_id+' '+row.full_name+': '+(e instanceof Error?e.message:'Account creation failed'))}
-       setBulkProgress({done:i+1,total:candidates.length});
-       setNotice('Creating accounts… '+(i+1)+' / '+candidates.length+' checked.');
+       setBulkProgress({done:i+1,total:candidates.length});       setNotice('Creating accounts… '+(i+1)+' / '+candidates.length+' checked.');
      }
      await runAccountPreflight();
      setNotice('Bulk setup finished. Created: '+created+'. Failed: '+failures.length+'. Existing accounts, incomplete records and elevated roles were skipped.'+(failures.length?' Details: '+failures.slice(0,8).join(' | '):''));
@@ -256,7 +255,7 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
      const allUsersName=findSheet('All Users');
      const rulesName=findSheet('Hirearchy Rules')||findSheet('Hierarchy Rules');
      const masterName=findSheet('DB Point Master');
-     if(!allUsersName||!rulesName||!masterName){
+     if(!allUsersName){
        const mappingSheet=book.SheetNames.map(name=>{
          const candidate=book.Sheets[name];
          const grid=XLSX.utils.sheet_to_json<unknown[]>(candidate,{header:1,defval:''});
@@ -293,20 +292,21 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
      if(headerIndex<0)throw new Error('All Users worksheet: could not locate Employee ID, Full Name and Designation headers.');
      const rows=XLSX.utils.sheet_to_json<Record<string,unknown>>(book.Sheets[allUsersName],{defval:'',range:headerIndex});
      const imported=rows.map(fromWorkbookRow).filter(m=>m.employeeId||m.name||m.role);
-     const rulesGrid=XLSX.utils.sheet_to_json<unknown[]>(book.Sheets[rulesName],{header:1,defval:''});
+     const rulesGrid=rulesName?XLSX.utils.sheet_to_json<unknown[]>(book.Sheets[rulesName],{header:1,defval:''}):[];
      const ruleText=rulesGrid.flat().map(cleanText).filter(Boolean).join(' ').toLowerCase().replace(/\s+/g,' ');
      const requiredRules=['so assignment','area parent','region parent','so reporting parent','asm / asi reporting parent','rsm / rsi reporting parent','division / zone leadership','access scope','employee id / login id'];
      const missingRules=requiredRules.filter(rule=>!ruleText.includes(rule));
-     const masterGrid=XLSX.utils.sheet_to_json<unknown[]>(book.Sheets[masterName],{header:1,defval:''});
+     const masterGrid=masterName?XLSX.utils.sheet_to_json<unknown[]>(book.Sheets[masterName],{header:1,defval:''}):[];
      const masterHeader=masterGrid.slice(0,20).findIndex(row=>{
        const h=row.map(v=>cleanText(v).toLowerCase().replace(/[^a-z0-9]/g,''));
        return h.includes('dbpointname')&&h.includes('areareference');
      });
-     if(masterHeader<0)throw new Error('DB Point Master worksheet: required DB Point Name and Area Reference headers were not found.');
-     const masterRows=XLSX.utils.sheet_to_json<Record<string,unknown>>(book.Sheets[masterName],{defval:'',range:masterHeader});
+     if(masterName&&masterHeader<0)throw new Error('DB Point Master worksheet: required DB Point Name and Area Reference headers were not found.');
+     const masterRows=masterName?XLSX.utils.sheet_to_json<Record<string,unknown>>(book.Sheets[masterName],{defval:'',range:masterHeader}):[];
      const master=new Map<string,{name:string;area:string;status:string}>();
      const errors:string[]=[];const warnings:string[]=[];
-     if(missingRules.length)errors.push('Hierarchy Rules sheet is missing required rule labels: '+missingRules.join(', ')+'.');
+     if(!rulesName)warnings.push('Hierarchy Rules sheet was not provided; role and reporting-parent rules will be checked using the built-in validation only.');
+     else if(missingRules.length)warnings.push('Hierarchy Rules sheet is incomplete; missing labels: '+missingRules.join(', ')+'. Built-in validation will still apply.');
      for(const row of masterRows){
        const name=cell(row,'DB Point Name');const area=cell(row,'Area Reference');const status=cell(row,'Status');
        if(!name&&!area)continue;
@@ -328,7 +328,7 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
        if(job==='SO'||job==='SALES OFFICER'){
          if(!m.area.trim())errors.push('SO '+m.employeeId+' ('+m.name+') is missing Area.');
          if(!m.dbPoint.trim())errors.push('SO '+m.employeeId+' ('+m.name+') is missing DB Point.');
-         if(m.dbPoint.trim()){
+         if(m.dbPoint.trim()&&masterName){
            const entry=master.get(orgName(m.dbPoint));
            if(!entry)errors.push('SO '+m.employeeId+' uses DB Point "'+m.dbPoint+'" which is absent from DB Point Master.');
            else if(m.area.trim()&&entry.area!==orgName(m.area))errors.push('SO '+m.employeeId+' Area "'+m.area+'" does not match DB Point Master Area Reference "'+entry.area+'" for '+m.dbPoint+'.');
@@ -348,7 +348,8 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
          if(!parentType||!parentName)warnings.push(m.employeeId+' ('+m.role+') has a blank Reporting Parent; administrative confirmation is still required.');
        }
      }
-     if(!master.size)errors.push('DB Point Master contains no usable DB Point records.');
+     if(masterName&&!master.size)errors.push('DB Point Master contains no usable DB Point records.');
+     if(!masterName)warnings.push('DB Point Master sheet was not provided. DB Point values in All Users will be retained, but master provisioning and DB Point-to-Area cross-checks are skipped. You can import DB Point Master separately later.');
      const referencedDbPoints=new Set(imported.filter(m=>/^(SO|SALES OFFICER)$/i.test(m.role.trim())).map(m=>orgName(m.dbPoint)).filter(Boolean));
      for(const [masterName] of master){if(!referencedDbPoints.has(masterName))warnings.push('DB Point Master entry "'+masterName+'" is not assigned to any SO in All Users; it will still be provisioned from DB Point Master, but has no employee assignment in this workbook.');}
      const existing=imported.filter(m=>members.some(old=>old.employeeId.trim().toLowerCase()===m.employeeId.trim().toLowerCase())).length;
@@ -357,8 +358,7 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
      setImportMode('full');setSkippedRows(0);setImportPreview(imported);setImportAudit(audit);
      setNotice(errors.length?'V5 workbook preview created with '+errors.length+' validation error(s). Import is blocked until corrected.':'V5 workbook preview ready: '+imported.length+' employees and '+master.size+' DB Point Master entries checked. Review warnings before confirming.');
    }catch(e){setNotice(e instanceof Error?e.message:'Unable to read this V5 workbook.')}
-   finally{if(fileRef.current)fileRef.current.value=''}
- };
+   finally{if(fileRef.current)fileRef.current.value=''} };
  const confirmImport=async()=>{
    if(!importPreview)return;setBusy(true);
    try{
