@@ -1,0 +1,51 @@
+name: Phase 20 Sales Security Regression Harness
+
+on:
+  push:
+    branches: [main, 'test/**']
+    paths:
+      - "supabase/tests/phase20_sales_security_regression.sql"
+      - ".github/workflows/phase20-sales-security.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/tests/phase20_sales_security_regression.sql"
+      - ".github/workflows/phase20-sales-security.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  phase20-sales-security:
+    name: PostgreSQL 17 sales/calendar/audit security contracts
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: phase20-only-password
+          POSTGRES_DB: phase20_harness
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d phase20_harness"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+      - name: Run Phase 20 isolated security regression contracts
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: phase20-only-password
+          PGDATABASE: phase20_harness
+        run: psql --set ON_ERROR_STOP=1 --file supabase/tests/phase20_sales_security_regression.sql
