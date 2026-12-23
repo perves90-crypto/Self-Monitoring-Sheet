@@ -12,7 +12,7 @@ type Member = {
   joiningDate: string; serviceDuration: string; reportingParentType: string; reportingParentName: string; remarks: string;
 };
 type DbMember = Record<string, unknown>;
-type PreflightRow = { employee_id:string; full_name:string; designation:string; auth_status:string; profile_status:string; assignment_status:string; validation_status:string; validation_notes:string };
+type PreflightRow = { employee_id:string; full_name:string; designation:string; account_status:string; auth_status:string; profile_status:string; assignment_status:string; tenant_status:string; validation_status:string; validation_notes:string };
 type PreflightResult = { summary:Record<string,number>; rows:PreflightRow[] };
 type V5ImportAudit = { allUsers:number; dbPoints:number; rules:number; existing:number; newRows:number; provisional:number; warnings:string[]; errors:string[] };
 type V5DbPoint = { name:string; area_reference:string; status:string };
@@ -88,7 +88,8 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
    const authReady=/^(active|exists|present|ready|ok|complete|completed|linked|assigned|existing auth account)$/i.test(String(row?.auth_status||'').trim());
    const profileReady=/^(active|active profile|exists|present|ready|ok|complete|completed|linked|assigned)$/i.test(String(row?.profile_status||'').trim());
    const assignmentReady=/^(assigned|not applicable|active|ready|complete|completed)$/i.test(String(row?.assignment_status||'').trim());
-   return !!row&&authReady&&profileReady&&assignmentReady;
+   const tenantReady=/^active concern membership$/i.test(String(row?.tenant_status||'').trim());
+   return !!row&&authReady&&profileReady&&assignmentReady&&tenantReady;
  };
  const accountStatusLabel=(m:Member)=>{
    if(m.status!=='Active')return 'Disabled';
@@ -97,8 +98,8 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
    return accountIsReady(m.employeeId)?'Login Active':'Not Activated';
  };
 
- const runAccountPreflight=async()=>{
-   if(!supabase){setNotice('Account Preflight requires the connected Supabase database.');return}
+ const runAccountPreflight=async():Promise<PreflightResult|null>=>{
+   if(!supabase){setNotice('Account Preflight requires the connected Supabase database.');return null}
    setBusy(true);setNotice('');
    try{
      const {data,error}=await supabase.functions.invoke('team-account-preflight',{body:{}});
@@ -111,8 +112,10 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
      }
      if(data?.error)throw new Error(String(data.error));
      if(!data||!Array.isArray(data.rows)||!data.summary)throw new Error('Account Preflight received an invalid response. Please refresh and try again. If the issue continues, check the deployed Supabase Edge Function version.');
-     setPreflight(data as PreflightResult);
-   }catch(e){setNotice(e instanceof Error?e.message:'Unable to run Account Preflight.')}
+     const result=data as PreflightResult;
+     setPreflight(result);
+     return result;
+   }catch(e){setNotice(e instanceof Error?e.message:'Unable to run Account Preflight.');return null}
    finally{setBusy(false)}
  };
  const createEmployeeAccount=async(member:Member)=>{
@@ -145,18 +148,17 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
      setNotice(e instanceof Error?e.message:'Unable to create account.');
    }finally{setBusy(false)}
  };
- const runBulkAccountSetup=async()=>{
-   if(!supabase||!preflight)return;
+ const runBulkAccountSetup=async(sourcePreflight:PreflightResult|null=preflight,automatic=false)=>{
+   if(!supabase||!sourcePreflight)return;
    const operational=/^(SO|SALES OFFICER|ASI|ASM|RSI|RSM|SM|SALES MANAGER|DSM|DIVISIONAL SALES MANAGER|AGM|NSM)$/i;
-   const candidates=preflight.rows.filter(row=>{
-     const member=members.find(m=>m.employeeId.trim().toLowerCase()===row.employee_id.trim().toLowerCase());
-     return !!member&&member.status==='Active'&&row.validation_status==='Directory Ready'&&
-       /^no auth account$/i.test(row.auth_status.trim())&&/^no profile$/i.test(row.profile_status.trim())&&
-       operational.test(row.designation.trim());
-   });
-   if(!candidates.length){setNotice('No eligible operational accounts found. Existing accounts, incomplete records and elevated system roles were skipped.');return}
-   if(!window.confirm('Create login accounts for '+candidates.length+' Directory Ready operational employees? Existing accounts and elevated Admin / MIS / IT / national roles will be skipped.'))return;
-   setBusy(true);setBulkProgress({done:0,total:candidates.length});setNotice('Bulk account setup started…');
+   const candidates=sourcePreflight.rows.filter(row=>
+     String(row.account_status||'').toLowerCase()==='active'&&row.validation_status==='Directory Ready'&&
+     /^no auth account$/i.test(row.auth_status.trim())&&/^no profile$/i.test(row.profile_status.trim())&&
+     operational.test(row.designation.trim())
+   );
+   if(!candidates.length){setNotice(automatic?'Import completed. No new operational account met all directory and role-mapping checks; incomplete or elevated roles remain pending review.':'No eligible operational accounts found. Existing accounts, incomplete records and elevated system roles were skipped.');return}
+   if(!automatic&&!window.confirm('Create login accounts for '+candidates.length+' Directory Ready operational employees? Existing accounts and elevated Admin / MIS / IT / national roles will be skipped.'))return;
+   setBusy(true);setBulkProgress({done:0,total:candidates.length});setNotice((automatic?'Import complete. Automatically creating ':'Bulk account setup started… ')+candidates.length+' employee accounts…');
    let created=0;const failures:string[]=[];
    try{
      for(let i=0;i<candidates.length;i++){
@@ -374,6 +376,10 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
        setNotice('V5 central import complete: '+Number(data??importPreview.length)+' employee rows processed and '+v5DbPointMaster.length+' DB Point Master entries provisioned. No login accounts were created.');
      }
      setImportPreview(null);
+     if(supabase){
+       const latestPreflight=await runAccountPreflight();
+       if(latestPreflight)await runBulkAccountSetup(latestPreflight,true);
+     }
    }catch(e){setNotice(e instanceof Error?e.message:'Import failed.')}
    finally{setBusy(false)}
  };
@@ -410,7 +416,7 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
   </section>
   {bulkProgress&&<p className="team-foot" role="status">Bulk account setup: {bulkProgress.done} of {bulkProgress.total} processed. Keep this page open until it finishes.</p>}
   {notice&&<p className="team-foot" role="status">{notice}</p>}
-  {preflight&&<div className="team-modal-backdrop" role="presentation" onClick={()=>setPreflight(null)}><section className="team-modal" role="dialog" aria-modal="true" aria-label="Account Preflight Results" onClick={e=>e.stopPropagation()} style={{width:'min(1100px,96vw)',maxWidth:'1100px'}}><header><h3>Account Preflight — Read Only</h3><button onClick={()=>setPreflight(null)}><X size={15}/></button></header><p>This report only checks existing Auth accounts and directory completeness. It does not create, change or delete any account.</p><div className="team-stats"><article><span>Directory Members</span><strong>{preflight.summary.directory_members??0}</strong></article><article><span>Existing Auth</span><strong>{preflight.summary.existing_auth_accounts??0}</strong></article><article><span>Missing Auth</span><strong>{preflight.summary.missing_auth_accounts??0}</strong></article><article><span>Pending DB Point</span><strong>{preflight.summary.pending_db_point??0}</strong></article><article><span>Needs Review</span><strong>{preflight.summary.needs_review??0}</strong></article><article><span>Directory Ready</span><strong>{preflight.summary.directory_ready??0}</strong></article></div><div className="team-table-wrap" style={{maxHeight:'55vh',overflow:'auto'}}><table className="team-table"><thead><tr><th>Employee ID</th><th>Full Name</th><th>Designation</th><th>Auth Account</th><th>Profile</th><th>Validation</th><th>Notes</th></tr></thead><tbody>{preflight.rows.map(row=><tr key={row.employee_id}><td>{row.employee_id}</td><td>{row.full_name}</td><td>{row.designation}</td><td>{row.auth_status}</td><td>{row.profile_status}</td><td>{row.validation_status}</td><td>{row.validation_notes||row.assignment_status}</td></tr>)}</tbody></table></div><footer><button className="team-primary" onClick={()=>setPreflight(null)}>Close Report</button></footer></section></div>}
+  {preflight&&<div className="team-modal-backdrop" role="presentation" onClick={()=>setPreflight(null)}><section className="team-modal" role="dialog" aria-modal="true" aria-label="Account Preflight Results" onClick={e=>e.stopPropagation()} style={{width:'min(1100px,96vw)',maxWidth:'1100px'}}><header><h3>Account Preflight — Read Only</h3><button onClick={()=>setPreflight(null)}><X size={15}/></button></header><p>This report checks existing Auth accounts, directory completeness, Concern membership and designation mapping. It does not create, change or delete any account.</p><div className="team-stats"><article><span>Directory Members</span><strong>{preflight.summary.directory_members??0}</strong></article><article><span>Existing Auth</span><strong>{preflight.summary.existing_auth_accounts??0}</strong></article><article><span>Missing Auth</span><strong>{preflight.summary.missing_auth_accounts??0}</strong></article><article><span>Pending DB Point</span><strong>{preflight.summary.pending_db_point??0}</strong></article><article><span>Needs Review</span><strong>{preflight.summary.needs_review??0}</strong></article><article><span>Directory Ready</span><strong>{preflight.summary.directory_ready??0}</strong></article><article><span>Missing Concern Membership</span><strong>{preflight.summary.missing_concern_memberships??0}</strong></article><article><span>Needs Role Mapping</span><strong>{preflight.summary.needs_role_mapping??0}</strong></article></div><div className="team-table-wrap" style={{maxHeight:'55vh',overflow:'auto'}}><table className="team-table"><thead><tr><th>Employee ID</th><th>Full Name</th><th>Designation</th><th>Auth Account</th><th>Profile</th><th>Concern Membership</th><th>Validation</th><th>Notes</th></tr></thead><tbody>{preflight.rows.map(row=><tr key={row.employee_id}><td>{row.employee_id}</td><td>{row.full_name}</td><td>{row.designation}</td><td>{row.auth_status}</td><td>{row.profile_status}</td><td>{row.tenant_status}</td><td>{row.validation_status}</td><td>{row.validation_notes||row.assignment_status}</td></tr>)}</tbody></table></div><footer><button className="team-primary" onClick={()=>setPreflight(null)}>Close Report</button></footer></section></div>}
   {importPreview&&<div className="team-modal-backdrop" role="presentation" onClick={()=>!busy&&setImportPreview(null)}><section className="team-modal" role="dialog" aria-modal="true" aria-label="V5 Excel import preview" onClick={e=>e.stopPropagation()} style={{width:'min(1000px,96vw)',maxWidth:'1000px'}}><header><h3>{importMode==='dbpoint'?'Review SO DB Point-Only Import':'V5 Multi-Sheet Import Preview'}</h3><button onClick={()=>setImportPreview(null)}><X size={15}/></button></header><div className="team-stats"><article><span>Employee Rows</span><strong>{importPreview.length}</strong></article><article><span>Existing IDs</span><strong>{importAudit?.existing??0}</strong></article><article><span>New IDs</span><strong>{importAudit?.newRows??0}</strong></article><article><span>DB Point Master</span><strong>{importAudit?.dbPoints??0}</strong></article><article><span>Provisional Names</span><strong>{importAudit?.provisional??0}</strong></article></div><p>Worksheets read: All Users, Hierarchy Rules and DB Point Master. Existing Employee IDs will be updated from All Users; new IDs will be added. Only the source workbook values are imported. No login accounts are created and no rows are deleted.</p>{importAudit?.errors.length? <div role="alert" style={{color:'#b91c1c',maxHeight:180,overflow:'auto'}}><b>Import blocked — validation errors ({importAudit.errors.length})</b><ul>{importAudit.errors.map((item,i)=><li key={i}>{item}</li>)}</ul></div>:<p role="status" style={{color:'#15803d'}}>No blocking validation errors found.</p>}{!!importAudit?.warnings.length&&<div style={{maxHeight:180,overflow:'auto'}}><b>Warnings / administrative review ({importAudit.warnings.length})</b><ul>{importAudit.warnings.map((item,i)=><li key={i}>{item}</li>)}</ul></div>}<footer><button className="team-cancel" disabled={busy} onClick={()=>setImportPreview(null)}>Cancel</button><button className="team-primary" disabled={busy||!!importAudit?.errors.length} onClick={()=>void confirmImport()}>{busy?'Importing…':importMode==='dbpoint'?'Update SO DB Points':'Confirm V5 Import'}</button></footer></section></div>}
   {modal&&<div className="team-modal-backdrop" role="presentation" onClick={()=>setModal(null)}><section className="team-modal" role="dialog" aria-modal="true" aria-label="Team member details" onClick={e=>e.stopPropagation()}><header><h3>{modal==='add'?'Add Team Member':modal==='edit'?'Edit Team Member':'Team Member Details'}</h3><button onClick={()=>setModal(null)}><X size={15}/></button></header>
    <div className="team-form-grid">
