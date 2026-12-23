@@ -596,3 +596,57 @@
 .sms-tv-screen-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 18px 10px;color:#123a6a}.sms-tv-screen-heading span{font-size:clamp(16px,2vw,22px);font-weight:900}.sms-tv-screen-heading small{font-size:11px;color:#55708f}.sms-tv-sku-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;padding:0 14px 14px}.sms-tv-sku-panel{min-width:0;overflow:hidden;border:1px solid #a9c6e7;border-radius:12px;background:linear-gradient(145deg,#fff,#edf5ff);box-shadow:0 4px 12px #183d6420}.sms-tv-panel-heading{min-height:42px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;color:#fff;background:linear-gradient(90deg,#0d3975,#1769b5);font-size:13px;font-weight:900}.sms-tv-bottom .sms-tv-panel-heading{background:linear-gradient(90deg,#4a1c83,#793db1)}.sms-tv-panel-heading button{border:1px solid #ffffff70;border-radius:6px;background:#ffffff18;color:#fff;padding:5px 8px;font-size:10px;cursor:pointer}.sms-tv-sku-row{display:grid;grid-template-columns:26px minmax(0,1fr) minmax(95px,auto);align-items:center;gap:8px;min-height:33px;padding:5px 11px;border-bottom:1px solid #e5edf7;color:#183454;font-size:12px}.sms-tv-sku-row:last-child{border-bottom:0}.sms-tv-sku-row>span{width:22px;height:22px;display:grid;place-items:center;border-radius:50%;background:#dbeafe;color:#1556a0;font-weight:800}.sms-tv-bottom .sms-tv-sku-row>span{background:#eee3ff;color:#6b36a3}.sms-tv-sku-row strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}.sms-tv-sku-row b{text-align:right;font-size:11px;white-space:nowrap;color:#0b633a}.sms-tv-empty{padding:18px;color:#64748b;font-size:12px}.sms-tv-footer{display:flex;justify-content:space-between;gap:12px;padding:10px 16px;color:#eaf4ff;background:#08264e;font-size:10px}
 @media(max-width:650px){.sms-tv-header{grid-template-columns:minmax(0,1fr) 60px;gap:8px;padding:10px 12px}.sms-tv-region{grid-column:1;grid-row:2;text-align:left}.sms-tv-rotating-logo{grid-column:2;grid-row:1/3;width:54px;height:54px}.sms-tv-brand-mark{width:44px;height:44px}.sms-tv-brand-divider{height:38px}.sms-tv-title strong{font-size:25px}.sms-tv-title small{font-size:7px}.sms-tv-ticker{height:40px}.sms-tv-ticker>strong{padding:0 10px;font-size:11px}.sms-tv-ticker-track{font-size:12px;gap:15px;animation-duration:28s}.sms-tv-sku-grid{grid-template-columns:1fr;padding:0 8px 10px;gap:9px}.sms-tv-screen-heading{padding:10px 10px 8px}.sms-tv-sku-row{grid-template-columns:24px minmax(0,1fr) minmax(82px,auto);font-size:11px;padding:5px 8px}.sms-tv-sku-row b{font-size:10px}.sms-tv-footer{flex-direction:column;gap:4px;font-size:9px}}
 @media(prefers-reduced-motion:reduce){.sms-tv-rotating-logo,.sms-tv-ticker-track,.sms-tv-ticker>strong i{animation:none}}
+
+
+/* Expanded SMS TV canvas: keep both ten-entry ranking lists visible together. */
+.sms-tv-shell{
+  position:relative;
+  left:50%;
+  width:min(calc(100vw - 24px),1500px);
+  max-width:none;
+  margin:18px 0 12px;
+  transform:translateX(-50%);
+}
+.sms-tv-ranking-grid{
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px;
+  padding:0 14px 14px;
+}
+.sms-tv-rank-panel,.sms-tv-sku-panel{min-width:0}
+.sms-tv-rank-heading,.sms-tv-panel-toggle{min-height:44px;padding:7px 10px}
+.sms-tv-rank-heading strong,.sms-tv-panel-toggle>span{font-size:clamp(10px,1vw,14px)}
+.sms-tv-rank-heading small{font-size:clamp(9px,.85vw,12px)}
+.sms-tv-rank-heading-meta{font-size:clamp(9px,.8vw,11px)}
+.sms-tv-rank-list{padding:3px 9px 8px}
+.sms-tv-rank-row{min-height:31px;gap:6px}
+.sms-tv-rank-index{width:19px;font-size:10px;font-weight:800}
+.sms-tv-rank-fields{gap:10px;padding:5px 0;overflow-x:auto}
+.sms-tv-rank-fields>span,.sms-tv-rank-fields>strong,.sms-tv-rank-fields>b{font-size:clamp(9px,.85vw,12px)}
+.sms-tv-rank-name{font-size:clamp(9px,.85vw,12px)}
+.sms-tv-sku-expanded{padding:0 10px 8px}
+.sms-tv-sku-expanded .sms-tv-sku-row{min-height:31px;gap:8px}
+.sms-tv-sku-expanded .sms-tv-sku-row>span{font-size:10px;width:18px}
+.sms-tv-sku-expanded .sms-tv-sku-row>strong,.sms-tv-sku-expanded .sms-tv-sku-row>b{font-size:clamp(9px,.85vw,12px)}
+@media(max-width:650px){
+  .sms-tv-shell{width:calc(100vw - 16px);margin-top:12px}
+  .sms-tv-ranking-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;padding:0 6px 8px}
+  .sms-tv-rank-heading,.sms-tv-panel-toggle{min-height:36px;padding:5px}
+  .sms-tv-rank-heading strong,.sms-tv-panel-toggle>span{font-size:8px}
+  .sms-tv-rank-heading small,.sms-tv-rank-heading-meta{font-size:7px}
+  .sms-tv-rank-list{padding:2px 3px 5px}
+  .sms-tv-rank-row{min-height:27px;gap:2px}
+  .sms-tv-rank-index{width:12px;font-size:7px}
+  .sms-tv-rank-fields{gap:4px;padding:3px 0;overflow:hidden}
+  .sms-tv-rank-fields>span[title="Region"],.sms-tv-rank-fields>span[title="Area"],.sms-tv-rank-fields>span[title="DB Point"]{display:none}
+  .sms-tv-rank-fields>span,.sms-tv-rank-fields>strong,.sms-tv-rank-fields>b,.sms-tv-rank-name{font-size:7px}
+  .sms-tv-rank-name{overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .sms-tv-sku-expanded{padding:0 4px 5px}
+  .sms-tv-sku-expanded .sms-tv-sku-row{min-height:25px;gap:3px}
+  .sms-tv-sku-expanded .sms-tv-sku-row>span{font-size:7px;width:10px}
+  .sms-tv-sku-expanded .sms-tv-sku-row>strong,.sms-tv-sku-expanded .sms-tv-sku-row>b{font-size:7px}
+}
+@media(max-width:360px){
+  .sms-tv-ranking-grid{gap:4px;padding-right:4px;padding-left:4px}
+  .sms-tv-rank-fields{gap:2px}
+  .sms-tv-rank-fields>span,.sms-tv-rank-fields>b,.sms-tv-rank-name{font-size:6px}
+}
