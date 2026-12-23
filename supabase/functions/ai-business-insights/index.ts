@@ -58,15 +58,43 @@ Deno.serve(async (req: Request) => {
         generationConfig: { temperature: 0.2, maxOutputTokens: 900 }
       }),
     });
-    const result = await response.json();
-    if (!response.ok) {
-      const message = typeof result?.error?.message === "string" ? result.error.message.slice(0, 300) : "Gemini service request failed.";
-      return json({ error: message }, response.status === 429 ? 429 : 502);
+
+    let result: Record<string, any> = {};
+    try {
+      result = await response.json();
+    } catch {
+      console.error("Gemini returned a non-JSON response", { status: response.status, statusText: response.statusText });
+      return json({ error: `Gemini service returned HTTP ${response.status}. Please try again.` }, 502);
     }
+
+    if (!response.ok) {
+      const providerMessage = typeof result?.error?.message === "string"
+        ? result.error.message.slice(0, 300).replaceAll(geminiKey, "[REDACTED]")
+        : "Gemini service request failed.";
+      const providerCode = result?.error?.status || result?.error?.code || "UNKNOWN";
+      console.error("Gemini API request failed", {
+        httpStatus: response.status,
+        providerCode,
+        providerMessage,
+      });
+      return json({
+        error: `Gemini API error (${providerCode}): ${providerMessage}`,
+        providerStatus: response.status,
+      }, response.status === 429 ? 429 : 502);
+    }
+
     const analysis = result?.candidates?.[0]?.content?.parts?.map((part: { text?: string }) => part.text || "").join("\n").trim();
-    if (!analysis) return json({ error: "Gemini returned no analysis. Please try again." }, 502);
+    if (!analysis) {
+      console.error("Gemini response contained no analysis", {
+        finishReason: result?.candidates?.[0]?.finishReason || "UNKNOWN",
+        promptFeedback: result?.promptFeedback?.blockReason || null,
+      });
+      return json({ error: "Gemini returned no analysis. Please try again." }, 502);
+    }
     return json({ analysis });
-  } catch {
+  } catch (error) {
+    const message = error instanceof Error ? error.message.slice(0, 200) : "Unknown network error";
+    console.error("Gemini fetch failed", { message });
     return json({ error: "Could not reach Gemini. Please try again later." }, 502);
   }
 });
