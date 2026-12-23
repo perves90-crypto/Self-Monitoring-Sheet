@@ -257,7 +257,7 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
          seen.add(key);
          const existing=members.find(m=>m.employeeId.trim().toLowerCase()===key);
          if(!existing)throw new Error('SO ID '+employeeId+' was not found in the existing Team Directory. No changes were made.');
-         if(!/^SO|SALES OFFICER$/i.test(existing.role.trim()))throw new Error('Employee '+employeeId+' is not designated as SO. No changes were made.');
+         if(! /^(SO|SALES OFFICER)$/i.test(existing.role.trim()))throw new Error('Employee '+employeeId+' is not designated as SO. No changes were made.');
          mapped.push({...existing,dbPoint});
        }
        if(!mapped.length)throw new Error('No SO ID and DB Point mapping rows were found.');
