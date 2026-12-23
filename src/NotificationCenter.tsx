@@ -77,9 +77,11 @@ export default function NotificationCenter() {
       currentUserIdRef.current = data.user.id;
       channel = supabase.channel('ai-notification-recipient-alerts')
         .on('postgres_changes',{event:'UPDATE',schema:'public',table:'ai_notification_recipients'},payload => {
-          const next = payload.new as {user_id?:string;sound_enabled?:boolean;status?:string};
-          if (next.user_id !== currentUserIdRef.current || !next.sound_enabled || next.status !== 'unread') return;
+          const next = payload.new as {id?:string;user_id?:string;sound_enabled?:boolean;status?:string;followup_required?:boolean};
+          if (next.user_id !== currentUserIdRef.current) return;
+          setSelected(current=>current && current.id===next.id ? {...current,status:next.status||current.status,followup_required:!!next.followup_required} : current);
           void load();
+          if (!next.sound_enabled || next.status !== 'unread') return;
           const context = audioContextRef.current;
           if (context && context.state === 'running') {
             const oscillator = context.createOscillator();
