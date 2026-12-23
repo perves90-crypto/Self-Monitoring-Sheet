@@ -1,6 +1,6 @@
 # Phase 13 — Multi-Tenant Owner Decision Register
 
-**Status:** Awaiting explicit owner decisions. This document records choices that cannot safely be inferred from source code or legacy production data. It does not authorize implementation or production changes.
+**Status:** D13-01 approved; D13-02 through D13-05 remain pending. This document records choices that cannot safely be inferred from source code or legacy production data. It does not authorize implementation or production changes.
 
 ## Why this gate exists
 
@@ -12,11 +12,24 @@ Phases 1–12 established the current schema/migration drift, the target tenant 
 
 **Problem:** The current employee login lookup uses employee code without an explicit Company identifier. Employee codes may overlap between companies.
 
-**Recommended option:** Require Company Code + Employee Code + Password on login. Company Code selects the tenant namespace; the server then resolves the employee profile and verifies an active membership within that Company. The server must not trust a client-supplied Concern as proof of authorization.
+**Owner decision — APPROVED:** Each Company will use its own dedicated Host/domain, while all Companies use the same Self Monitoring System application and shared backend infrastructure. The Company is resolved from the verified incoming Host; employees enter Employee ID + Password only. They do not need to enter a Company Code.
 
-**Alternatives:** (a) verified company-selection step before employee code/password; (b) globally unique employee login identifier with a database-enforced global uniqueness guarantee.
+**Examples (illustrative only; not configured domains):**
+- T.K Food Products: a dedicated T.K Food Host.
+- Square Food & Beverage: a dedicated Square Food Host.
 
-**Owner decision:** Pending.
+**Mandatory security requirements before implementation:**
+1. Maintain a server-controlled, unique Host-to-Company mapping; unknown, inactive, or unverified Hosts must be rejected.
+2. Resolve Company ID from the canonical request Host at the trusted server boundary. Do not trust a Company ID, Concern ID, or arbitrary Host supplied in request JSON or client state.
+3. Correctly validate proxy/forwarded-host headers; accept them only from explicitly trusted infrastructure and normalize case, ports, and internationalized hostnames consistently.
+4. Enforce HTTPS and exact host allowlisting; prevent one tenant from claiming another tenant's Host.
+5. Resolve Employee ID within the Host-selected Company and verify the user's active Company membership before password/session issuance.
+6. Bind the authenticated session/token to the resolved Company context; re-check tenant membership and authorization on every server-side data operation.
+7. Enforce Company/Concern isolation in database RLS, foreign keys, RPCs, and service-role Edge Functions. Host separation alone is not a security boundary.
+8. Permit the same Employee ID in different Companies; enforce uniqueness within the appropriate Company namespace, not globally.
+9. Test duplicate Employee IDs across Companies, unknown Hosts, Host spoofing, inactive membership, cross-Company token reuse, and direct API access that bypasses the UI.
+
+**Implementation status:** Decision approved; not implemented. This approval does not authorize production schema, Auth, Edge Function, or configuration changes until the isolated tests and remaining gates pass.
 
 ### D13-02 — Common Password policy
 
@@ -56,13 +69,14 @@ Phases 1–12 established the current schema/migration drift, the target tenant 
 
 ## Implementation order after approval
 
-1. Record D13-01 and D13-02 decisions before modifying employee login or shared password behavior.
-2. Approve D13-03 capability matrix before implementing admin endpoints or provisioning.
-3. Verify D13-04 identity through a secure Auth-side process; never commit secrets.
-4. Approve D13-05 mapping and reconciliation report before any production backfill.
-5. Build a disposable, free PostgreSQL test contract for each Edge Function and RPC; test cross-tenant denial, role escalation, duplicate/retry behavior, and partial failure.
-6. Reconcile the exact live schema and migrations again immediately before preparing any production migration.
-7. Deploy only after the complete schema, RLS, RPC, Edge Function, Auth, and rollback plan passes isolated tests.
+1. D13-01 is approved. Implement Host-based tenant resolution only after a disposable free PostgreSQL test contract covers trusted Host resolution, spoofing, duplicate Employee IDs, cross-tenant token reuse, and direct API isolation.
+2. Record D13-02 before modifying employee login or shared password behavior.
+3. Approve D13-03 capability matrix before implementing admin endpoints or provisioning.
+4. Verify D13-04 identity through a secure Auth-side process; never commit secrets.
+5. Approve D13-05 mapping and reconciliation report before any production backfill.
+6. Build disposable, free PostgreSQL test contracts for each Edge Function and RPC; test cross-tenant denial, role escalation, duplicate/retry behavior, and partial failure.
+7. Reconcile the exact live schema and migrations again immediately before preparing any production migration.
+8. Deploy only after the complete schema, RLS, RPC, Edge Function, Auth, and rollback plan passes isolated tests.
 
 ## Safety boundaries
 
@@ -75,4 +89,4 @@ Phases 1–12 established the current schema/migration drift, the target tenant 
 
 ## Current gate
 
-**Implementation is blocked pending owner decisions D13-01 through D13-05.** Decisions may be approved one at a time. If an item is unknown, it stays pending; do not substitute an assumption.
+**D13-01 is approved. Implementation remains blocked on D13-02 through D13-05 and the isolated execution/security gates.** Decisions may be approved one at a time. If an item is unknown, it stays pending; do not substitute an assumption.
