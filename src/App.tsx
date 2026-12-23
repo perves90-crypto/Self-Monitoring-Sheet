@@ -125,6 +125,33 @@ function formatDuration(seconds: number) {
   const s = (seconds % 60).toString().padStart(2, '0');
   return h + ':' + m + ':' + s;
 }
+
+
+type BroadcastRankItem = { key: string; region: string; dbPoint: string; area: string; name: string; achievementPct: number; imsValue: number };
+function BroadcastRankPanel({ title, items, limit = 10 }: { title: string; items: BroadcastRankItem[]; limit?: number }) {
+  const [expanded, setExpanded] = useState(false);
+  const totalValue = items.reduce((sum, item) => sum + item.imsValue, 0);
+  return <article className="sms-tv-rank-panel">
+    <button type="button" className="sms-tv-rank-heading" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
+      <span><strong>{title}</strong><small>{items.length ? `৳ ${totalValue.toLocaleString('en-BD',{maximumFractionDigits:0})}` : 'তথ্য পাওয়া যায়নি'}</small></span>
+      <span className="sms-tv-rank-heading-meta">{items.length} জন <ChevronDown size={14} className={expanded ? 'is-expanded' : ''}/></span>
+    </button>
+    {expanded && <div className="sms-tv-rank-list">{items.slice(0, limit).map((item, index) => <div className="sms-tv-rank-row" key={item.key}>
+      <span className="sms-tv-rank-index">{index + 1}</span>
+      <div className="sms-tv-rank-fields" role="group" aria-label={`${item.name} ranking details`}>
+        <span title="Region">{item.region || '—'}</span><span title="DB Point">{item.dbPoint || '—'}</span><span title="Area">{item.area || '—'}</span><strong title="Employee name">{item.name}</strong><b className="sms-tv-rank-ach">{item.achievementPct.toFixed(1)}%</b><b className="sms-tv-rank-value">৳{item.imsValue.toLocaleString('en-BD',{maximumFractionDigits:0})}</b>
+      </div>
+    </div>)}{items.length === 0 && <p className="sms-tv-empty">নির্বাচিত Reporting Date-এ অনুমোদিত Achievement তথ্য পাওয়া যায়নি।</p>}</div>}
+  </article>;
+}
+function BroadcastSkuPanel({ title, items, tone }: { title: string; items: {code:string;name:string;value:number;cartons:number;pieces:number}[]; tone: 'top'|'bottom' }) {
+  const [expanded, setExpanded] = useState(false);
+  const total = items.reduce((sum, item) => sum + item.value, 0);
+  return <article className={`sms-tv-sku-panel sms-tv-${tone}`}>
+    <button type="button" className="sms-tv-panel-heading sms-tv-panel-toggle" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}><span>{title}</span><b>৳{total.toLocaleString('en-BD',{maximumFractionDigits:0})}</b><ChevronDown size={14} className={expanded ? 'is-expanded' : ''}/></button>
+    {expanded && <div className="sms-tv-sku-expanded">{items.map((item,index)=><div className="sms-tv-sku-row" key={item.code}><span>{index+1}</span><strong>{item.name}</strong><b>৳{item.value.toLocaleString('en-BD',{maximumFractionDigits:0})}</b></div>)}{items.length===0 && <p className="sms-tv-empty">নির্বাচিত সময়ে অনুমোদিত বিক্রয়ের তথ্য পাওয়া যায়নি।</p>}</div>}
+  </article>;
+}
 function formatTime(date: Date) {
   return date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
 }
@@ -505,6 +532,36 @@ export default function App() {
   }), appliedDashboardScope), [dashboardDirectory, appliedDashboardScope, dashboardRevision, centralDashboardTargets]);
   const dashboardSnapshot = useMemo(() => buildLocalDashboardSnapshot(dashboardScopedRows, getCentralSkuMaster().filter(s => s.active), periodMonth), [periodMonth, dashboardRevision, dashboardScopedRows]);
   const dashboardTargetPerformance = useMemo(() => buildMonthlyTargetPerformance(dashboardScopedTargets, dashboardScopedRows, readWorkCalendarStatuses(), periodMonth, safeReportDate), [periodMonth, safeReportDate, dashboardRevision, dashboardScopedRows, dashboardScopedTargets]);
+  const broadcastRankings = useMemo(() => {
+    const soMap = new Map<string, { key:string; region:string; dbPoint:string; area:string; name:string; target:number; achieved:number; imsValue:number; member:any }>();
+    const cycleStart = periodMonth + '-01';
+    for (const target of dashboardTargetPerformance.byTarget) {
+      const id = String(target.soId || '').trim(); if (!id) continue;
+      const member:any = dashboardDirectory.find((row:any) => String(row.employeeId) === id) || {};
+      const current = soMap.get(id) || { key:id, region:member.region || member.division || '', dbPoint:member.dbPoint || '', area:member.area || '', name:member.employeeName || target.soName || id, target:0, achieved:0, imsValue:0, member };
+      current.target += Number(target.targetCartons) || 0;
+      current.achieved += Number(target.achievedCartons) || 0;
+      soMap.set(id,current);
+    }
+    for (const entry of dashboardScopedRows) {
+      if (entry.date < cycleStart || entry.date > safeReportDate || !['Approved','Approved by ASM','Approved by RSM'].includes(entry.status)) continue;
+      const row = soMap.get(String(entry.employeeId).trim()); if (!row) continue;
+      row.imsValue += (entry.ims || []).reduce((sum,line) => sum + (Number(line.value) || 0),0);
+      if (!row.name || row.name === row.key) row.name = entry.employeeName || row.key;
+    }
+    const so = [...soMap.values()].map(row => ({ key:row.key, region:row.region, dbPoint:row.dbPoint, area:row.area, name:row.name, achievementPct:row.target ? row.achieved / row.target * 100 : 0, imsValue:row.imsValue, target:row.target, achieved:row.achieved, member:row.member }));
+    const rankGroup = (groupBy:(row:typeof so[number])=>string, label:(key:string,rows:typeof so)=>string) => {
+      const groups = new Map<string,typeof so>();
+      for (const row of so) { const key=groupBy(row).trim(); if (!key) continue; const rows=groups.get(key)||[]; rows.push(row); groups.set(key,rows); }
+      return [...groups.entries()].map(([key,rows])=>{ const target=rows.reduce((sum,row)=>sum+row.target,0), achieved=rows.reduce((sum,row)=>sum+row.achieved,0); return {key,region:rows[0].region,dbPoint:'—',area:rows[0].area,name:label(key,rows),achievementPct:target?achieved/target*100:0,imsValue:rows.reduce((sum,row)=>sum+row.imsValue,0)} as BroadcastRankItem; });
+    };
+    const asm = rankGroup(row => row.member.reportingParentType.includes('ASM') ? row.member.reportingParentName : '', key => key);
+    const rsm = rankGroup(row => row.region, key => { const manager=dashboardDirectory.find((person:any)=>String(person.designation||'').toUpperCase().includes('RSM') && String(person.region||'').trim().toUpperCase()===key.toUpperCase()); return manager?.employeeName || key; });
+    const asItems = (rows:typeof so):BroadcastRankItem[] => rows.map(row=>({key:row.key,region:row.region,dbPoint:row.dbPoint,area:row.area,name:row.name,achievementPct:row.achievementPct,imsValue:row.imsValue}));
+    const sortHigh=(rows:BroadcastRankItem[])=>[...rows].sort((a,b)=>b.achievementPct-a.achievementPct || b.imsValue-a.imsValue || a.name.localeCompare(b.name));
+    const sortLow=(rows:BroadcastRankItem[])=>[...rows].sort((a,b)=>a.achievementPct-b.achievementPct || a.imsValue-b.imsValue || a.name.localeCompare(b.name));
+    return { soTop:sortHigh(asItems(so)).slice(0,10), soBottom:sortLow(asItems(so)).slice(0,10), asmTop:sortHigh(asm).slice(0,10), asmBottom:sortLow(asm).slice(0,10), rsmTop:sortHigh(rsm).slice(0,5), rsmBottom:sortLow(rsm).slice(0,5) };
+  }, [dashboardTargetPerformance, dashboardDirectory, dashboardScopedRows, periodMonth, safeReportDate]);
   const dashboardSelfMonitoring = useMemo(() => buildSelfMonitoringStatusSnapshot({
     skus: getCentralSkuMaster().filter(sku => sku.active),
     targets: dashboardScopedTargets.filter((target:any) => target.month === periodMonth),
@@ -529,7 +586,7 @@ export default function App() {
           client.from('sales_entry_reports').select('id,so_unit_id,report_date,status,approved_at,entered_at,sales_entry_lines(sku_id,order_qty,order_value,ims_qty,ims_value)').eq('status','approved').order('report_date',{ascending:true}),
           client.from('org_units').select('id,code,name').eq('unit_type','so').eq('is_active',true),
           client.from('sku_items').select('id,sku_code'),
-          client.from('team_directory').select('employee_id,full_name,designation,zone,division,region,area').order('employee_id'),
+          client.from('team_directory').select('employee_id,full_name,designation,zone,division,region,area,db_point,reporting_parent_type,reporting_parent_name').order('employee_id'),
           client.rpc('target_achievement_report', { p_target_month: periodMonth + '-01', p_report_date: safeReportDate })
         ]);
         if (targetResult.error) { setDashboardTargetError(targetResult.error.message || 'Central monthly targets could not be loaded.'); setCentralDashboardTargets([]); }
@@ -537,7 +594,7 @@ export default function App() {
         if (reportsResult.error) throw reportsResult.error;
         if (unitsResult.error) throw unitsResult.error;
         if (skusResult.error) throw skusResult.error;
-        if (!directoryResult.error) setDashboardDirectory((directoryResult.data || []).map((row:any) => ({ employeeId:String(row.employee_id || ''), employeeName:String(row.full_name || ''), designation:String(row.designation || ''), zone:String(row.zone || '').trim().toUpperCase(), division:String(row.division || '').trim().toUpperCase(), region:String(row.region || '').trim().toUpperCase(), area:String(row.area || '').trim().toUpperCase() })));
+        if (!directoryResult.error) setDashboardDirectory((directoryResult.data || []).map((row:any) => ({ employeeId:String(row.employee_id || ''), employeeName:String(row.full_name || ''), designation:String(row.designation || ''), zone:String(row.zone || '').trim().toUpperCase(), division:String(row.division || '').trim().toUpperCase(), region:String(row.region || '').trim().toUpperCase(), area:String(row.area || '').trim().toUpperCase(), dbPoint:String(row.db_point || '').trim(), reportingParentType:String(row.reporting_parent_type || '').trim().toUpperCase(), reportingParentName:String(row.reporting_parent_name || '').trim() })));
         else setDashboardDirectory([]);
         const unitById = new Map((unitsResult.data || []).map((unit: any) => [unit.id, unit]));
         const skuById = new Map((skusResult.data || []).map((sku: any) => [sku.id, sku.sku_code]));
@@ -851,17 +908,15 @@ export default function App() {
             </div></div>
           </div>
           <div className="sms-tv-screen-heading"><span>বিক্রয় প্রবণতা ও SKU বিশ্লেষণ</span><small>অনুমোদিত ডেটা · {dashboardUnit}</small></div>
-          <div className="sms-tv-sku-grid">
-            <article className="sms-tv-sku-panel sms-tv-top">
-              <div className="sms-tv-panel-heading"><span>▲ সর্বোচ্চ বিক্রয় · TOP 10 SKU</span><button onClick={() => setPage('Reports')}>বিস্তারিত →</button></div>
-              {dashboardSnapshot.topSku.map((item, i) => <div className="sms-tv-sku-row" key={item.code}><span>{i + 1}</span><strong>{item.name}</strong><b>{(displayUnit === 'Value' ? item.value : displayUnit === 'Piece' ? item.pieces : item.cartons).toLocaleString('bn-BD')} {dashboardUnit}</b></div>)}
-              {dashboardSnapshot.topSku.length===0 && <p className="sms-tv-empty">নির্বাচিত সময়ে অনুমোদিত বিক্রয়ের তথ্য পাওয়া যায়নি।</p>}
-            </article>
-            <article className="sms-tv-sku-panel sms-tv-bottom">
-              <div className="sms-tv-panel-heading"><span>▼ সর্বনিম্ন বিক্রয় · BOTTOM 10 SKU</span><button onClick={() => setPage('Reports')}>বিস্তারিত →</button></div>
-              {dashboardSnapshot.bottomSku.map((item, i) => <div className="sms-tv-sku-row" key={item.code}><span>{i + 1}</span><strong>{item.name}</strong><b>{(displayUnit === 'Value' ? item.value : displayUnit === 'Piece' ? item.pieces : item.cartons).toLocaleString('bn-BD')} {dashboardUnit}</b></div>)}
-              {dashboardSnapshot.bottomSku.length===0 && <p className="sms-tv-empty">নির্বাচিত সময়ে অনুমোদিত বিক্রয়ের তথ্য পাওয়া যায়নি।</p>}
-            </article>
+          <div className="sms-tv-ranking-grid">
+            <BroadcastSkuPanel title="▲ TOP 10 SKU · সর্বোচ্চ বিক্রয়" items={dashboardSnapshot.topSku} tone="top"/>
+            <BroadcastSkuPanel title="▼ BELOW 10 SKU · সর্বনিম্ন বিক্রয়" items={dashboardSnapshot.bottomSku} tone="bottom"/>
+            <BroadcastRankPanel title="▲ TOP 10 SO" items={broadcastRankings.soTop}/>
+            <BroadcastRankPanel title="▼ BELOW 10 SO" items={broadcastRankings.soBottom}/>
+            <BroadcastRankPanel title="▲ TOP 10 ASM" items={broadcastRankings.asmTop}/>
+            <BroadcastRankPanel title="▼ BELOW 10 ASM" items={broadcastRankings.asmBottom}/>
+            <BroadcastRankPanel title="▲ TOP 5 RSM" items={broadcastRankings.rsmTop} limit={5}/>
+            <BroadcastRankPanel title="▼ BELOW 5 RSM" items={broadcastRankings.rsmBottom} limit={5}/>
           </div>
           <footer className="sms-tv-footer"><span>লাল-সবুজের SMS · Self Monitoring System</span><span>{dashboardDataLoading ? 'তথ্য হালনাগাদ হচ্ছে…' : dashboardDataError ? 'তথ্য আপডেট করা যায়নি' : 'শুধু অনুমোদিত তথ্য প্রদর্শিত হচ্ছে'}</span></footer>
         </section>
