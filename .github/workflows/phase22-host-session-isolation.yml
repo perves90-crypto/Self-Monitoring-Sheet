@@ -1,0 +1,51 @@
+name: Phase 22 Host and Session Tenant Isolation Harness
+
+on:
+  push:
+    branches: [main, 'test/**']
+    paths:
+      - "supabase/tests/phase22_host_session_isolation.sql"
+      - ".github/workflows/phase22-host-session-isolation.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/tests/phase22_host_session_isolation.sql"
+      - ".github/workflows/phase22-host-session-isolation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  phase22-host-session:
+    name: PostgreSQL 17 Host and session isolation contracts
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: phase22-only-password
+          POSTGRES_DB: phase22_harness
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d phase22_harness"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+      - name: Run Phase 22 isolated Host and session security contracts
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: phase22-only-password
+          PGDATABASE: phase22_harness
+        run: psql --set ON_ERROR_STOP=1 --file supabase/tests/phase22_host_session_isolation.sql
