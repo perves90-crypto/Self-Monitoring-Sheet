@@ -2130,3 +2130,46 @@ html, body, #root, .app-shell, .app-shell *, .secondary-page, .secondary-page * 
   .team-page>.team-stats article span{font-size:6.5px}
   .team-page>.team-stats article strong{font-size:15px}
 }
+
+/* Header utility-row Message Inbox: rotating selected icon set and unread alert. */
+.menu-utility-actions .message-inbox-button {
+  position: relative;
+  width: 54px;
+  height: 48px;
+  flex: 0 0 54px;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  color: #fff;
+  background: linear-gradient(145deg,#19a7ff,#075be8);
+  box-shadow: 0 3px 10px #0875df55, inset 0 1px 0 #ffffff75;
+}
+.menu-utility-actions .message-inbox-button svg { filter: drop-shadow(0 1px 1px #003c9c70); }
+.menu-utility-actions .message-inbox-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  padding: 0 5px;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  color: #fff;
+  background: #e11d48;
+  font-size: 9px;
+  font-weight: 900;
+  line-height: 1;
+}
+.menu-utility-actions .message-inbox-button.has-new-notifications {
+  animation: sms-inbox-arrival 1.15s ease-in-out infinite;
+}
+@keyframes sms-inbox-arrival {
+  0%,100% { transform: translateY(0) scale(1); box-shadow: 0 3px 10px #0875df55, 0 0 0 0 #38bdf855; }
+  50% { transform: translateY(-3px) scale(1.06); box-shadow: 0 5px 15px #0875df80, 0 0 0 7px #38bdf800; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .menu-utility-actions .message-inbox-button.has-new-notifications { animation: none; }
+}

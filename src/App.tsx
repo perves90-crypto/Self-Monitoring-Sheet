@@ -31,7 +31,7 @@ import { supabase, isPhoneIdentifier, normalizeBangladeshPhone } from './lib/sup
 import {
   Activity, BarChart3, BrainCircuit, CalendarDays, ChevronDown, ClipboardList, FileText, ShieldCheck, Filter,
   Home, LogOut, MoreVertical, Package, Settings, Phone, Heart, X, FileSpreadsheet, Printer,
-  Target, UserRound, Users, Trophy
+  Target, UserRound, Users, Trophy, Bell, Mail, MailOpen, Inbox
 } from 'lucide-react';
 type PageName =
   | 'My Profile' | 'Dashboard' | 'Daily Sales Report' | 'Work Calendar' | 'Supply Chain Management' | 'Distribution Setup'
@@ -515,6 +515,43 @@ export default function App() {
     return () => { alive = false; };
   }, [authenticated]);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
+  const [notificationAlertActive, setNotificationAlertActive] = useState(false);
+  const [messageIconCycle, setMessageIconCycle] = useState(() => Math.floor(Date.now() / (6 * 60 * 60 * 1000)) % 4);
+  useEffect(() => {
+    const updateCycle = () => setMessageIconCycle(Math.floor(Date.now() / (6 * 60 * 60 * 1000)) % 4);
+    const timer = window.setInterval(updateCycle, 60 * 1000);
+    updateCycle();
+    return () => window.clearInterval(timer);
+  }, []);
+  useEffect(() => {
+    const client = supabase;
+    if (!client || !authenticated) { setUnreadNotificationCount(0); return; }
+    let active = true;
+    const refreshUnread = async () => {
+      const { count, error } = await client.from('ai_notification_recipients')
+        .select('id', { count: 'exact', head: true }).eq('status', 'unread');
+      if (active && !error) setUnreadNotificationCount(count || 0);
+    };
+    void refreshUnread();
+    const channel = client.channel('header-notification-inbox')
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'ai_notification_recipients' }, payload => {
+        const notice = payload.new as { user_id?: string; status?: string };
+        if (notice.user_id !== undefined && notice.status === 'unread') setNotificationAlertActive(true);
+        void refreshUnread();
+      })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'ai_notification_recipients' }, () => {
+        void refreshUnread();
+      })
+      .subscribe();
+    return () => { active = false; void client.removeChannel(channel); };
+  }, [authenticated]);
+  const openNotificationInbox = () => {
+    setNotificationAlertActive(false);
+    setMenuOpen(false);
+    setPage('Notification Center');
+  };
+  const MessageCycleIcon = [Bell, Mail, MailOpen, Inbox][messageIconCycle];
   const [categoryFilterOpen, setCategoryFilterOpen] = useState(false);
   const [selectedMenuCategory, setSelectedMenuCategory] = useState<MenuCategory>(() => {
     try {
@@ -889,7 +926,11 @@ export default function App() {
               <div className="menu-utility-actions">
                 <button type="button" onClick={() => {setSettingsSection('My Profile');setMenuOpen(false);setPage('Settings');}}><UserRound size={14}/><span>My Profile</span></button>
                 {canManagePermissions && <button type="button" onClick={() => {setMenuOpen(false);setPage('Panel Access');}}><ShieldCheck size={14}/><span>Panel Access</span></button>}
-                <button type="button" className="logout-item" onClick={() => {setMenuOpen(false);void logout();}}><LogOut size={14}/><span>Logout</span></button>
+                <button type="button" className={'message-inbox-button' + (unreadNotificationCount > 0 && notificationAlertActive ? ' has-new-notifications' : '')} onClick={openNotificationInbox} aria-label={`Open Message Inbox, ${unreadNotificationCount} unread notifications`} title="Message Inbox">
+                  <MessageCycleIcon size={27} strokeWidth={2.6}/>
+                  {unreadNotificationCount > 0 && <span className="message-inbox-badge">{unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}</span>}
+                </button>
+                                <button type="button" className="logout-item" onClick={() => {setMenuOpen(false);void logout();}}><LogOut size={14}/><span>Logout</span></button>
               </div>
             </div></>}
           </div>
