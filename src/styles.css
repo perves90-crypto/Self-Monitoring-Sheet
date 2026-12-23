@@ -2057,3 +2057,10 @@ html, body, #root, .app-shell, .app-shell *, .secondary-page, .secondary-page * 
  .team-page .team-action-cards>.team-action-card{flex-basis:calc(50% - 4px);font-size:10px}
  .team-page .team-action-cards>.import-action{flex-basis:100%}
 }
+
+
+/* Team Management action controls expand from the title row. */
+.team-page>.team-head .team-title-row{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
+.team-page>.team-head .team-actions-toggle{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:27px;padding:4px 8px;border:1px solid var(--accent-border,#cbd5e1);border-radius:7px;background:var(--accent-soft,#edf4fb);color:var(--accent-ink,#245783);font-size:9px;font-weight:800;cursor:pointer}
+.team-page>.team-head .team-actions-toggle:focus-visible{outline:2px solid var(--accent-color,#1769aa);outline-offset:2px}
+.team-page>.team-head #team-management-action-boxes{grid-column:1/-1}
