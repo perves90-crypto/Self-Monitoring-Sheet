@@ -58,3 +58,18 @@ Phase 9 is ready to move into implementation only when:
 - cross-tenant authorization tests can be executed and evidenced.
 
 This document is a preparation gate only. It does not claim that Platform Super Admin or multi-company tenancy is implemented or live.
+
+
+## Phase 9 CI verification update — 2026-12-23
+
+The documentation-only Phase 9 gate was merged in PR #201 (merge commit `5298a93cd7b7a382cf51b133a53bce6894b5042b`). The following GitHub-hosted Actions runs associated with that merge commit completed successfully:
+
+- Web Build #754: npm install, npm test, and npm run build all succeeded — https://github.com/perves90-crypto/Self-Monitoring-Sheet/actions/runs/51300394690
+- Deploy Web Preview #385: build, tests, Pages artifact upload, and deployment job all succeeded — https://github.com/perves90-crypto/Self-Monitoring-Sheet/actions/runs/51300395099
+- Web Build #1382: dependency install, TypeScript/Vite build, and unit tests all succeeded — https://github.com/perves90-crypto/Self-Monitoring-Sheet/actions/runs/51300394707
+
+This verifies the existing web application build and unit-test pipeline on the documentation merge. It does **not** verify PostgreSQL migrations, Supabase Auth, RLS policies, tenant isolation, or a new runtime feature.
+
+A fresh read-only Supabase inventory still shows exactly one project (`self-monitoring-sheet`) and zero development branches. The single project is the live app's Production database. No free isolated Supabase target is currently available through the connected account. No branch/project was created, and no Production SQL was executed.
+
+The CI success therefore clears the web-build/test check only. The database authorization implementation remains blocked on a genuinely isolated zero-additional-cost PostgreSQL/Supabase test target and a verified Auth UUID for the intended Platform Super Admin account.
