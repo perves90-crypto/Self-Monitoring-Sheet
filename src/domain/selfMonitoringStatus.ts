@@ -34,8 +34,8 @@ export function buildSelfMonitoringStatusSnapshot(input: {
     cursor.setDate(cursor.getDate() + 1);
     date = cursor.toLocaleDateString('en-CA');
   }
-  const timePassPct = complete && totalWorkingDays > 0
-    ? Number((workingDates.length / totalWorkingDays * 100).toFixed(1)) : null;
+  const timePassRawPct = complete && totalWorkingDays > 0 ? workingDates.length / totalWorkingDays * 100 : null;
+  const timePassPct = timePassRawPct === null ? null : Number(timePassRawPct.toFixed(1));
   const targetBySku = new Map<string, number>();
   for (const target of input.targets) targetBySku.set(target.skuCode, (targetBySku.get(target.skuCode) || 0) + Math.max(0, Number(target.targetCartons) || 0));
   const salesBySku = new Map<string, number>();
@@ -56,7 +56,8 @@ export function buildSelfMonitoringStatusSnapshot(input: {
     const landingPct = target > 0 && complete && workingDates.length > 0 && totalWorkingDays > 0
       ? Number(((achieved / workingDates.length * totalWorkingDays) / target * 100).toFixed(1)) : null;
     const landingRawPct = target > 0 && complete && workingDates.length > 0 && totalWorkingDays > 0 ? (achieved / workingDates.length * totalWorkingDays) / target * 100 : null;
-    return { sku, target, achieved, targetTillIms, achievementPct, landingPct, status: landingStatusFor(landingRawPct), achievementStatus: achievementStatusFor(achievementPct, timePassPct) };
+    const achievementRawPct = target > 0 ? achieved / target * 100 : null;
+    return { sku, target, achieved, targetTillIms, achievementPct, landingPct, status: landingStatusFor(landingRawPct), achievementStatus: achievementStatusFor(achievementRawPct, timePassRawPct) };
   });
   const countRows = (statuses: MonitoringStatus[]): MonitoringCounts => {
     const counts = emptyCounts();
