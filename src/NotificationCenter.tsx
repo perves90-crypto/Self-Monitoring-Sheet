@@ -30,7 +30,7 @@ type FolderNode = { name: string; children: Map<string,FolderNode>; notices: Not
 type ContactRow = { recipient_id:string; recipient_role:string; employee_id:string|null; display_name:string|null; mobile:string|null; status:string };
 
 const statusLabel: Record<string,string> = {
-  unread:'Unread', read_comment_pending:'Read – Comment Pending', acknowledged:'Acknowledged',
+  unread:'Unread', read_comment_pending:'Read – Comment Pending', acknowledged:'Read Complete',
   action_in_progress:'Action in Progress', resolved:'Resolved', verified_closed:'Verified & Closed',
   overdue:'Overdue', escalated:'Escalated'
 };
@@ -165,7 +165,7 @@ export default function NotificationCenter() {
     <div className="notification-toolbar">
       <label><Search size={15}/><input value={search} onChange={event=>setSearch(event.target.value)} placeholder="Search notification, SKU, DB Point..."/></label>
       <select value={filter} onChange={event=>setFilter(event.target.value)}>
-        <option value="all">All statuses</option><option value="unread">Unread</option><option value="read_comment_pending">Read – Comment Pending</option><option value="acknowledged">Acknowledged</option><option value="action_in_progress">Action in Progress</option><option value="overdue">Overdue</option><option value="escalated">Escalated</option><option value="resolved">Resolved</option><option value="verified_closed">Verified & Closed</option>
+        <option value="all">All statuses</option><option value="unread">New / Unread</option><option value="read_comment_pending">Read – Comment Pending</option><option value="acknowledged">Read Complete</option><option value="action_in_progress">Action in Progress</option><option value="overdue">Overdue</option><option value="escalated">Escalated</option><option value="resolved">Resolved</option><option value="verified_closed">Verified & Closed</option>
       </select>
     </div>
     {loading ? <div className="notification-empty">Loading assigned notifications…</div> : <div className="notification-layout">
