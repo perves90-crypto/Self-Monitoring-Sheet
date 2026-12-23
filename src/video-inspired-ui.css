@@ -422,3 +422,167 @@
   .dashboard-content { padding: 20px 24px; }
   .sku-grid { align-items: start; }
 }
+
+
+/* Second-pass dashboard redesign: stronger visual hierarchy, readable scale and clear KPI grouping. */
+.dashboard-header {
+  min-height: 76px;
+  padding: 12px clamp(14px, 2.4vw, 30px);
+  background: linear-gradient(110deg, #0b2542 0%, #123f69 56%, #176ba4 100%);
+}
+.dashboard-content {
+  width: min(100%, 1480px);
+  max-width: 1480px;
+  margin: 0 auto;
+  padding: clamp(14px, 2vw, 28px);
+  gap: 16px;
+}
+.overview-section,
+.performance-section,
+.dashboard-self-monitoring,
+.sku-panel {
+  border: 1px solid #d8e4ef;
+  border-radius: 15px;
+  box-shadow: 0 5px 18px rgba(19, 54, 86, .075);
+}
+.overview-section,
+.performance-section { padding: clamp(14px, 1.7vw, 22px); }
+.section-heading {
+  min-height: 34px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #e9eff5;
+  margin-bottom: 14px;
+}
+.section-title { gap: 10px; }
+.section-title h2 { font-size: 16px; letter-spacing: -.2px; }
+.section-title svg { width: 19px; height: 19px; }
+.dashboard-period-controls { gap: 10px; }
+.period-select select,
+.dashboard-report-date input { min-height: 36px; font-size: 11px; }
+.kpi-grid { gap: 12px; }
+.kpi-card {
+  position: relative;
+  min-height: 92px;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 14px 14px 13px 17px;
+  border-radius: 12px;
+  border: 1px solid #dce7f1;
+  overflow: hidden;
+  text-align: left;
+}
+.kpi-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: currentColor;
+  opacity: .75;
+}
+.kpi-card span { font-size: 11px; letter-spacing: .7px; }
+.kpi-card strong { font-size: clamp(17px, 1.55vw, 22px); line-height: 1.15; }
+.dashboard-activity-strip { gap: 12px; }
+.dashboard-activity-strip article {
+  min-height: 98px;
+  padding: 14px;
+  border-radius: 12px;
+  box-shadow: 0 3px 12px rgba(19, 54, 86, .045);
+}
+.dashboard-activity-strip article > span { font-size: 10px; letter-spacing: .6px; }
+.dashboard-activity-strip article > strong { font-size: clamp(17px, 1.5vw, 21px); }
+.dashboard-activity-strip article > small { font-size: 9px; }
+.performance-heading { margin-bottom: 10px; }
+.chart-subtitle { font-size: 11px; margin-bottom: 10px; }
+.chart-area { height: clamp(210px, 23vw, 290px); }
+.y-axis { width: 54px; font-size: 10px; }
+.bar-chart { gap: 7px; }
+.bar-column { grid-template-rows: 18px 1fr 18px; }
+.bar-value { font-size: 9px; }
+.bar-day { font-size: 10px; }
+.sales-bar { width: min(70%, 17px); border-radius: 5px 5px 0 0; }
+.dashboard-self-monitoring { padding: 17px; }
+.dashboard-self-monitoring-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #e9eff5;
+  margin-bottom: 13px;
+}
+.dashboard-self-monitoring-heading strong { font-size: 13px; letter-spacing: .65px; }
+.dashboard-self-monitoring-heading span { font-size: 10px; }
+.dashboard-self-monitoring-heading button {
+  min-height: 32px;
+  padding: 6px 12px;
+  border: 1px solid #c9dced;
+  border-radius: 8px;
+  background: #eff6fc;
+  color: #1b5b8d;
+  font-size: 10px;
+  font-weight: 800;
+}
+.dashboard-self-monitoring-grid { gap: 12px; }
+.dashboard-status-card {
+  min-height: 112px;
+  border-radius: 12px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.8);
+}
+.dashboard-status-card strong { font-size: 30px; }
+.dashboard-status-card b { font-size: 12px; letter-spacing: .7px; }
+.dashboard-status-card small { font-size: 9px; }
+.dashboard-status-subcounts { gap: 10px 24px; font-size: 10px; padding-top: 5px; }
+.dashboard-status-total { font-size: 10px; padding-top: 9px; border-top: 1px solid #e9eff5; }
+.dashboard-status-total strong { font-size: 16px; }
+.sku-grid { gap: 14px; }
+.sku-panel { padding: 15px; }
+.sku-heading { padding-bottom: 9px; border-bottom: 1px solid #edf1f5; margin-bottom: 6px; }
+.sku-heading h2 { font-size: 12px; letter-spacing: .55px; }
+.sku-heading button { font-size: 10px; }
+.sku-row { min-height: 36px; padding: 5px 0; gap: 9px; }
+.sku-rank { width: 22px; height: 22px; font-size: 10px; }
+.sku-name { font-size: 11px; }
+.sku-row strong { font-size: 10px; }
+.dashboard-footer { min-height: 40px; border-radius: 10px; font-size: 10px; padding: 8px 12px; }
+.demo-note { font-size: 9px; line-height: 1.55; }
+
+@media (max-width: 600px) {
+  .dashboard-header { min-height: 58px; padding: 8px 9px; }
+  .dashboard-content { padding: 9px; gap: 10px; }
+  .overview-section, .performance-section { padding: 11px; }
+  .section-heading { padding-bottom: 8px; margin-bottom: 10px; }
+  .section-title h2 { font-size: 13px; }
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .kpi-card { min-height: 76px; padding: 10px 8px 10px 12px; border-radius: 10px; }
+  .kpi-card span { font-size: 9px; }
+  .kpi-card strong { font-size: 15px; }
+  .dashboard-activity-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .dashboard-activity-strip article { min-height: 78px; padding: 9px; gap: 4px; }
+  .dashboard-activity-strip article > span { font-size: 8px; }
+  .dashboard-activity-strip article > strong { font-size: 14px; }
+  .dashboard-activity-strip article > small { font-size: 7px; }
+  .chart-area { height: 185px; }
+  .y-axis { width: 34px; font-size: 8px; }
+  .bar-chart { min-width: max(100%, 580px); gap: 4px; }
+  .bar-day { font-size: 8px; }
+  .dashboard-self-monitoring { padding: 11px; }
+  .dashboard-self-monitoring-heading { align-items: flex-start; flex-wrap: wrap; }
+  .dashboard-self-monitoring-heading strong { font-size: 10px; }
+  .dashboard-self-monitoring-heading span { font-size: 8px; }
+  .dashboard-self-monitoring-heading button { min-height: 28px; font-size: 8px; }
+  .dashboard-self-monitoring-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .dashboard-status-card { min-height: 82px; padding: 8px 4px; }
+  .dashboard-status-card strong { font-size: 21px; }
+  .dashboard-status-card b { font-size: 9px; }
+  .dashboard-status-card small { font-size: 7px; }
+  .dashboard-status-subcounts { display: grid; gap: 5px; font-size: 8px; }
+  .sku-grid { grid-template-columns: 1fr; gap: 9px; }
+  .sku-panel { padding: 11px; }
+  .sku-row { min-height: 31px; }
+  .sku-name { font-size: 9px; }
+  .sku-row strong { font-size: 9px; }
+}
+@media (min-width: 601px) and (max-width: 900px) {
+  .kpi-card { min-height: 82px; padding: 11px; }
+  .dashboard-activity-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
