@@ -18,6 +18,7 @@ import './distribution-setup.css';
 import SelfMonitoringAnalysis from './SelfMonitoringAnalysis';
 import AIBusinessIntelligence from './AIBusinessIntelligence';
 import NotificationCenter from './NotificationCenter';
+import NotificationCenter from './NotificationCenter';
 import ExportScopeFilters from './ExportScopeFilters';
 import { emptyExportScope, filterExportRows, type ExportScopeSelection } from './domain/exportScope';
 import { useDisplayUnit, convertCartons, unitLabel } from './domain/displayUnit';
@@ -256,7 +257,7 @@ const roleScopes:Record<string,string>={
 };
 function defaultPermissionMatrix():PermissionMatrix {
   const roles=['sales_officer','asm','rsm','zone_manager','division_manager','national_admin','system_admin','mis'];
-  const modules=['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','AI Business Intelligence','SKU & Stock','Lifting Entry','Team Management','Reports','Audit Trail','Settings'];
+  const modules=['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','AI Business Intelligence','Notification Center','SKU & Stock','Lifting Entry','Team Management','Reports','Audit Trail','Settings'];
   const matrix:PermissionMatrix={};
   for(const role of roles){
     matrix[role]={};
