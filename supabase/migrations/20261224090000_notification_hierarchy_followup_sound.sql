@@ -166,14 +166,16 @@ security definer
 set search_path = public, pg_temp
 as $$
 begin
-  update public.ai_notification_recipients
-  set followup_required=false,
+  if new.action_type <> 'followup' then
+    update public.ai_notification_recipients
+    set followup_required=false,
       followup_requested_at=null,
       followup_due_at=null,
       followup_parent_recipient_id=null,
       updated_at=now()
-  where id=new.recipient_id
-    and user_id=new.user_id;
+    where id=new.recipient_id
+      and user_id=new.user_id;
+  end if;
   return new;
 end;
 $$;
