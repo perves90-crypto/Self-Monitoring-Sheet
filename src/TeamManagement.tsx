@@ -297,7 +297,7 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
      const requiredRules=['so assignment','area parent','region parent','so reporting parent','asm / asi reporting parent','rsm / rsi reporting parent','division / zone leadership','access scope','employee id / login id'];
      const missingRules=requiredRules.filter(rule=>!ruleText.includes(rule));
      const masterGrid=masterName?XLSX.utils.sheet_to_json<unknown[]>(book.Sheets[masterName],{header:1,defval:''}):[];
-     const normalizeWorkbookHeader=(value:unknown)=>cleanText(value).normalize('NFKC').replace(/[\\u200B-\\u200D\\uFEFF\\u00A0]/g,' ').toLowerCase().replace(/[^a-z0-9]/g,'');
+     const normalizeWorkbookHeader=(value:unknown)=>cleanText(value).normalize('NFKC').replace(/[\u200B-\u200D\uFEFF\u00A0]/g,' ').toLowerCase().replace(/[^a-z0-9]/g,'');
      // Scan the complete worksheet: imported workbooks may contain title or blank rows above the header.
      const masterHeader=masterGrid.findIndex(row=>{
        const h=row.map(normalizeWorkbookHeader);
