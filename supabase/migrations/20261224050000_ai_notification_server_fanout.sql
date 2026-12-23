@@ -34,7 +34,7 @@ begin
   ),
   org_scope as (
     select
-      max(id) filter (where unit_type='db_point') as db_id,
+      (array_agg(id) filter (where unit_type='db_point'))[1] as db_id,
       max(name) filter (where unit_type='db_point') as db_name,
       (array_agg(id) filter (where unit_type='asm_area'))[1] as area_id,
       max(name) filter (where unit_type='asm_area') as area_name,
