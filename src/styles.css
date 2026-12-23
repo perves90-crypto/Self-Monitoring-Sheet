@@ -2029,3 +2029,19 @@ html, body, #root, .app-shell, .app-shell *, .secondary-page, .secondary-page * 
 
 /* Keep the live ranking filter beside its main heading. */
 .sms-tv-region-title{display:flex;align-items:center;gap:7px;min-width:0}.sms-tv-region-title>strong{min-width:0}.sms-tv-region-title .sms-tv-filter-trigger{flex:none}
+
+
+/* Live Broadcast: clean red triple-chevron control and ranking dialog above the TV content. */
+.sms-tv-filter-trigger{width:31px;height:29px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;border:0!important;border-radius:0!important;background:transparent!important;color:#ed1c24!important;padding:0;box-shadow:none!important}
+.sms-tv-filter-trigger svg{width:17px;height:10px;stroke:#ed1c24;stroke-width:3.8;fill:none;transform:none;animation:sms-tv-red-chain 1.25s ease-in-out infinite;transform-origin:center}
+.sms-tv-filter-trigger svg:nth-child(2){animation-delay:.16s}
+.sms-tv-filter-trigger svg:nth-child(3){animation-delay:.32s}
+.sms-tv-filter-trigger.is-open svg{animation-play-state:paused;transform:none}
+@keyframes sms-tv-red-chain{0%,100%{transform:translateY(-2px) rotate(-5deg)}50%{transform:translateY(3px) rotate(5deg)}}
+.sms-tv-filter-dialog{position:relative;z-index:12;margin:0 0 7px;padding:7px 9px 8px;border:1px solid #cbd8e5;border-radius:8px;background:#fff;box-shadow:0 8px 22px #122a4430}
+.sms-tv-filter-dialog-title{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;color:#193e61;font-size:9px;font-weight:900}
+.sms-tv-filter-dialog-title button{width:22px;height:22px;display:grid;place-items:center;border:0;border-radius:5px;background:#f1f4f7;color:#53677b}
+.sms-tv-filter-dialog .sms-tv-filter-menu{display:flex;flex-wrap:wrap;gap:5px;padding:0;margin:0;border:0;border-radius:0;background:transparent}
+.sms-tv-filter-dialog .sms-tv-filter-menu button{flex:1 1 120px;min-height:31px;border:1px solid #dce6f0;border-radius:5px;background:#f8fafc;color:#284b6c;font-size:8px;font-weight:850}
+.sms-tv-filter-dialog .sms-tv-filter-menu button.active{background:#fff1f1;border-color:#ed1c24;color:#c5161d}
+@media(prefers-reduced-motion:reduce){.sms-tv-filter-trigger svg{animation:none}}
