@@ -2173,3 +2173,12 @@ html, body, #root, .app-shell, .app-shell *, .secondary-page, .secondary-page * 
 @media (prefers-reduced-motion: reduce) {
   .menu-utility-actions .message-inbox-button.has-new-notifications { animation: none; }
 }
+
+
+/* User-selected report date range: compact label box + calendar selector. */
+.export-scope-filters .reports-filters label.date-range-field{grid-template-columns:minmax(0,1fr) 138px!important;align-items:center;gap:6px!important}
+.export-scope-filters .reports-filters label.date-range-field>span{display:flex!important;align-items:center;min-height:24px;box-sizing:border-box;border:1px solid #111;border-radius:3px;padding:3px 6px;color:#17212b;font-size:8px!important}
+.export-scope-filters .reports-filters label.date-range-field>span svg{display:block!important}
+.export-scope-filters .reports-filters label.date-range-field input[type=date]{width:138px;height:24px;box-sizing:border-box;border:1px solid #111;border-radius:3px;background:#fff;padding:2px 4px;font-size:8px!important}
+.reports-date-error{margin:0 0 5px;color:#b42318;font-size:8px;font-weight:700}
+@media(max-width:420px){.export-scope-filters .reports-filters label.date-range-field{grid-template-columns:minmax(0,1fr) 138px!important}}
