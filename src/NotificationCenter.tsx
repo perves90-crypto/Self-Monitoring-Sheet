@@ -1,0 +1,165 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import * as XLSX from 'xlsx';
+import { Bell, BellRing, CheckCheck, ChevronDown, ChevronRight, Download, Folder, FolderOpen, MessageSquare, RefreshCw, Search, ShieldCheck } from 'lucide-react';
+import { supabase } from './lib/supabase';
+
+type Notice = {
+  id: string;
+  notification_id: string;
+  recipient_role: string;
+  folder_path: string[] | null;
+  status: string;
+  read_at: string | null;
+  created_at: string;
+  action_due_at: string | null;
+  ai_notifications: {
+    title: string; body: string; category: string; severity: string; detected_at: string;
+    observation: Record<string, unknown>; recommended_action: Record<string, unknown>;
+    zone_unit_id: string | null; division_unit_id: string | null; region_unit_id: string | null;
+    area_unit_id: string | null; db_point_unit_id: string | null;
+  } | null;
+};
+
+type CommentRow = { id: string; action_type: string; comment: string; created_at: string; user_id: string };
+
+const statusLabel: Record<string,string> = {
+  unread:'Unread', read_comment_pending:'Read – Comment Pending', acknowledged:'Acknowledged',
+  action_in_progress:'Action in Progress', resolved:'Resolved', verified_closed:'Verified & Closed',
+  overdue:'Overdue', escalated:'Escalated'
+};
+
+export default function NotificationCenter() {
+  const [rows,setRows] = useState<Notice[]>([]);
+  const [comments,setComments] = useState<CommentRow[]>([]);
+  const [selected,setSelected] = useState<Notice|null>(null);
+  const [comment,setComment] = useState('');
+  const [action,setAction] = useState('followup');
+  const [filter,setFilter] = useState('all');
+  const [search,setSearch] = useState('');
+  const [loading,setLoading] = useState(true);
+  const [saving,setSaving] = useState(false);
+  const [error,setError] = useState('');
+
+  const load = useCallback(async () => {
+    if (!supabase) { setError('Secure database connection is not configured.'); setLoading(false); return; }
+    setLoading(true); setError('');
+    const { data, error: queryError } = await supabase
+      .from('ai_notification_recipients')
+      .select('id,notification_id,recipient_role,folder_path,status,read_at,created_at,action_due_at,ai_notifications!inner(title,body,category,severity,detected_at,observation,recommended_action,zone_unit_id,division_unit_id,region_unit_id,area_unit_id,db_point_unit_id)')
+      .order('created_at',{ascending:false});
+    if (queryError) { setError(queryError.message); setRows([]); setLoading(false); return; }
+    setRows((data || []) as unknown as Notice[]);
+    setLoading(false);
+  },[]);
+
+  useEffect(() => { void load(); },[load]);
+
+  const openNotice = async (row: Notice) => {
+    setSelected(row); setComment(''); setError('');
+    if (!supabase) return;
+    const { data, error: commentError } = await supabase.from('ai_notification_comments')
+      .select('id,action_type,comment,created_at,user_id')
+      .eq('recipient_id',row.id).order('created_at',{ascending:true});
+    if (commentError) setError(commentError.message);
+    setComments((data || []) as CommentRow[]);
+    if (row.status === 'unread') {
+      const now = new Date().toISOString();
+      const { error: updateError } = await supabase.from('ai_notification_recipients')
+        .update({status:'read_comment_pending',read_at:now,updated_at:now}).eq('id',row.id);
+      if (updateError) setError(updateError.message);
+      else {
+        setRows(current=>current.map(item=>item.id===row.id?{...item,status:'read_comment_pending',read_at:now}:item));
+        setSelected({...row,status:'read_comment_pending',read_at:now});
+      }
+    }
+  };
+
+  const submitComment = async () => {
+    if (!supabase || !selected || !comment.trim()) return;
+    setSaving(true); setError('');
+    const { error: insertError } = await supabase.from('ai_notification_comments').insert({
+      notification_id:selected.notification_id, recipient_id:selected.id, action_type:action, comment:comment.trim()
+    });
+    if (insertError) { setError(insertError.message); setSaving(false); return; }
+    const { error: updateError } = await supabase.from('ai_notification_recipients')
+      .update({status:'acknowledged',acknowledged_at:new Date().toISOString(),updated_at:new Date().toISOString()})
+      .eq('id',selected.id);
+    if (updateError) setError(updateError.message);
+    setComment('');
+    await openNotice({...selected,status:updateError?'read_comment_pending':'acknowledged'});
+    await load();
+    setSaving(false);
+  };
+
+  const folderGroups = useMemo(() => {
+    const groups = new Map<string,Notice[]>();
+    for (const row of rows) {
+      const path = (row.folder_path || []).filter(Boolean);
+      const key = path.length ? path.join(' / ') : 'Unclassified / Needs folder mapping';
+      groups.set(key,[...(groups.get(key)||[]),row]);
+    }
+    return [...groups.entries()].sort(([a],[b])=>a.localeCompare(b));
+  },[rows]);
+
+  const visibleRows = rows.filter(row => {
+    const statusMatch = filter==='all' || row.status===filter;
+    const haystack = [row.ai_notifications?.title,row.ai_notifications?.body,row.ai_notifications?.category,(row.folder_path||[]).join(' ')].join(' ').toLowerCase();
+    return statusMatch && haystack.includes(search.toLowerCase());
+  });
+
+  const exportExcel = () => {
+    const master = visibleRows.map(row=>({
+      NotificationID:row.notification_id, RecipientRecordID:row.id, Folder:(row.folder_path||[]).join(' / '),
+      Role:row.recipient_role, Title:row.ai_notifications?.title||'', Category:row.ai_notifications?.category||'',
+      Severity:row.ai_notifications?.severity||'', Status:statusLabel[row.status]||row.status,
+      CreatedAt:row.created_at, ReadAt:row.read_at, ActionDueAt:row.action_due_at
+    }));
+    const book=XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book,XLSX.utils.json_to_sheet(master),'Notifications');
+    XLSX.utils.book_append_sheet(book,XLSX.utils.json_to_sheet(comments.map(c=>({Action:c.action_type,Comment:c.comment,CreatedAt:c.created_at,UserID:c.user_id}))), 'Comments');
+    XLSX.writeFile(book,'AI_Notification_Audit_'+new Date().toISOString().slice(0,10)+'.xlsx');
+  };
+
+  const unread=rows.filter(row=>row.status==='unread').length;
+  const pending=rows.filter(row=>row.status==='read_comment_pending').length;
+  const critical=rows.filter(row=>row.ai_notifications?.severity==='critical' && !['resolved','verified_closed'].includes(row.status)).length;
+
+  return <section className="notification-center-page">
+    <div className="notification-center-head">
+      <div><div className="notification-kicker"><BellRing size={16}/> AI BUSINESS INTELLIGENCE</div><h2>Notification Center</h2><p>Role-scoped folders, independent read status, comments and action history.</p></div>
+      <div className="notification-head-actions"><button type="button" onClick={()=>void load()}><RefreshCw size={15}/> Refresh</button><button type="button" onClick={exportExcel}><Download size={15}/> Export Excel</button></div>
+    </div>
+    <div className="notification-kpis">
+      <div><span>Unread</span><strong>{unread}</strong></div><div><span>Comment Pending</span><strong>{pending}</strong></div><div><span>Open Critical</span><strong>{critical}</strong></div><div><span>Total Assigned</span><strong>{rows.length}</strong></div>
+    </div>
+    {error && <div className="notification-error" role="alert">{error}</div>}
+    <div className="notification-toolbar">
+      <label><Search size={15}/><input value={search} onChange={event=>setSearch(event.target.value)} placeholder="Search notification, SKU, DB Point..."/></label>
+      <select value={filter} onChange={event=>setFilter(event.target.value)}>
+        <option value="all">All statuses</option><option value="unread">Unread</option><option value="read_comment_pending">Read – Comment Pending</option><option value="acknowledged">Acknowledged</option><option value="action_in_progress">Action in Progress</option><option value="overdue">Overdue</option><option value="escalated">Escalated</option><option value="resolved">Resolved</option><option value="verified_closed">Verified & Closed</option>
+      </select>
+    </div>
+    {loading ? <div className="notification-empty">Loading assigned notifications…</div> : <div className="notification-layout">
+      <aside className="notification-folder-pane"><h3><FolderOpen size={16}/> My Folders</h3>
+        {folderGroups.length===0 && <p className="notification-empty">No notifications assigned to this account yet.</p>}
+        {folderGroups.map(([folder,items])=><div className="notification-folder-group" key={folder}><div className="notification-folder-title"><Folder size={15}/><span>{folder}</span><small>{items.length}</small></div>
+          {items.filter(row=>visibleRows.some(v=>v.id===row.id)).map(row=><button type="button" key={row.id} className={'notification-row '+(selected?.id===row.id?'selected':'')} onClick={()=>void openNotice(row)}>
+            <span className={'notification-severity '+(row.ai_notifications?.severity||'info')}/><span className="notification-row-copy"><strong>{row.ai_notifications?.title||'AI Observation'}</strong><small>{statusLabel[row.status]||row.status} · {new Date(row.created_at).toLocaleString()}</small></span><ChevronRight size={15}/>
+          </button>)}
+        </div>)}
+      </aside>
+      <article className="notification-detail-pane">
+        {!selected ? <div className="notification-empty"><Bell size={28}/><p>Select a notification to read its details and respond.</p></div> : <>
+          <div className="notification-detail-top"><div><span className={'notification-status-pill '+(selected.ai_notifications?.severity||'info')}>{(selected.ai_notifications?.severity||'info').toUpperCase()}</span><h3>{selected.ai_notifications?.title}</h3><p>{selected.ai_notifications?.category} · {new Date(selected.ai_notifications?.detected_at||selected.created_at).toLocaleString()}</p></div><span className="notification-current-status">{statusLabel[selected.status]||selected.status}</span></div>
+          <p className="notification-body">{selected.ai_notifications?.body}</p>
+          <div className="notification-observation"><h4>Observation & Recommended Action</h4><pre>{JSON.stringify({observation:selected.ai_notifications?.observation||{},recommendedAction:selected.ai_notifications?.recommended_action||{}},null,2)}</pre></div>
+          <div className="notification-comments"><h4><MessageSquare size={16}/> Comments & Follow-up</h4>
+            {comments.map(item=><div className="notification-comment" key={item.id}><strong>{item.action_type}</strong><p>{item.comment}</p><small>{new Date(item.created_at).toLocaleString()}</small></div>)}
+            {!['resolved','verified_closed'].includes(selected.status) && <div className="notification-comment-form"><select value={action} onChange={event=>setAction(event.target.value)}><option value="followup">Follow-up taken</option><option value="lifting">Alternative lifting arrangement</option><option value="delivery">Delivery follow-up</option><option value="visit">DB Point / Market visit required</option><option value="other">Other action</option></select><textarea value={comment} onChange={event=>setComment(event.target.value)} placeholder="Write what you checked, whom you contacted and the next action…" rows={3}/><button type="button" disabled={!comment.trim()||saving} onClick={()=>void submitComment()}><CheckCheck size={15}/>{saving?'Saving…':'Submit Comment & Acknowledge'}</button></div>}
+          </div>
+          <div className="notification-audit-note"><ShieldCheck size={15}/> Each recipient has an independent read state. Comments are stored as separate records.</div>
+        </>}
+      </article>
+    </div>}
+  </section>;
+}
