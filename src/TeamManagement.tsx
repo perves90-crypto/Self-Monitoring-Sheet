@@ -77,7 +77,7 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
  const [query,setQuery]=useState(''); const [role,setRole]=useState('All Designations'); const [region,setRegion]=useState('All Regions'); const [areaFilter,setAreaFilter]=useState('All Areas'); const [dbPointFilter,setDbPointFilter]=useState('All DB Points'); const [status,setStatus]=useState('All Status');
  const [scope,setScope]=useState<ExportScopeSelection>(emptyExportScope);
  const [modal,setModal]=useState<'add'|'edit'|'view'|null>(null); const [draft,setDraft]=useState<Member>(empty); const [notice,setNotice]=useState('');
- const [importPreview,setImportPreview]=useState<Member[]|null>(null); const [skippedRows,setSkippedRows]=useState(0);
+ const [importPreview,setImportPreview]=useState<Member[]|null>(null); const [importMode,setImportMode]=useState<'full'|'dbpoint'>('full'); const [skippedRows,setSkippedRows]=useState(0);
  const [preflight,setPreflight]=useState<PreflightResult|null>(null);
  const [bulkProgress,setBulkProgress]=useState<{done:number;total:number}|null>(null);
  const fileRef=useRef<HTMLInputElement>(null);
@@ -240,16 +240,47 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
    if(!file)return;setNotice('');setImportPreview(null);
    try{
      const book=XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:true});
-     const sheet=book.Sheets['All Users']||book.Sheets[book.SheetNames[0]];
+     const mappingSheet=book.SheetNames.map(name=>{
+       const candidate=book.Sheets[name];
+       const grid=XLSX.utils.sheet_to_json<unknown[]>(candidate,{header:1,defval:''});
+       const headerRow=grid.slice(0,15).findIndex(row=>{
+         const headers=row.map(value=>cleanText(value).toLowerCase().replace(/[^a-z0-9]/g,''));
+         return headers.includes('dbpoint')&&headers.some(key=>['soid','employeeid','employeecode','employeeno'].includes(key));
+       });
+       return headerRow>=0?{name,sheet:candidate,headerRow}:null;
+     }).find(Boolean);
+     const sheet=mappingSheet?.sheet||(book.Sheets['All Users']||book.Sheets[book.SheetNames[0]]);
      if(!sheet)throw new Error('No worksheet found.');
-     const rows=XLSX.utils.sheet_to_json<Record<string,unknown>>(sheet,{defval:''});
+     const rows=XLSX.utils.sheet_to_json<Record<string,unknown>>(sheet,{defval:'',range:mappingSheet?.headerRow??0});
+     const hasDbPointColumn=rows.some(row=>Object.keys(row).some(key=>key.trim().toLowerCase().replace(/[^a-z0-9]/g,'')==='dbpoint'));
+     const hasSoIdColumn=rows.some(row=>Object.keys(row).some(key=>['soid','employeeid','employeecode','employeeno'].includes(key.trim().toLowerCase().replace(/[^a-z0-9]/g,''))));
+     if(hasDbPointColumn&&hasSoIdColumn){
+       const mapped:Member[]=[];const seen=new Set<string>();
+       for(const row of rows){
+         const employeeId=cell(row,'SO ID','Employee ID','Employee Code','Employee No');
+         const dbPoint=cell(row,'DB Point');
+         if(!employeeId&&!dbPoint)continue;
+         if(!employeeId||!dbPoint)throw new Error('DB Point mapping rows must contain both SO ID and DB Point. No changes were made.');
+         const key=employeeId.trim().toLowerCase();
+         if(seen.has(key))throw new Error('Duplicate SO ID found in DB Point file: '+employeeId);
+         seen.add(key);
+         const existing=members.find(m=>m.employeeId.trim().toLowerCase()===key);
+         if(!existing)throw new Error('SO ID '+employeeId+' was not found in the existing Team Directory. No changes were made.');
+         if(! /^(SO|SALES OFFICER)$/i.test(existing.role.trim()))throw new Error('Employee '+employeeId+' is not designated as SO. No changes were made.');
+         mapped.push({...existing,dbPoint});
+       }
+       if(!mapped.length)throw new Error('No SO ID and DB Point mapping rows were found.');
+       setImportMode('dbpoint');setSkippedRows(0);setImportPreview(mapped);
+       setNotice('DB Point-only preview ready: '+mapped.length+' existing Sales Officer records. Only DB Point will be updated; all other fields remain unchanged.');
+       return;
+     }
      const mapped=rows.map(fromWorkbookRow);
      const imported=mapped.filter(m=>m.employeeId);
      const skipped=mapped.length-imported.length;
      if(!imported.length)throw new Error('No employee rows with Employee ID were found.');
      const seen=new Set<string>();
      for(const m of imported){const id=m.employeeId.toLowerCase();if(seen.has(id))throw new Error('Duplicate Employee ID found: '+m.employeeId);seen.add(id)}
-     setSkippedRows(skipped);setImportPreview(imported);
+     setImportMode('full');setSkippedRows(skipped);setImportPreview(imported);
      setNotice('Preview ready: '+imported.length+' valid records. '+skipped+' rows without Employee ID will be skipped. Existing Employee IDs will be updated; new IDs will be added.');
    }catch(e){setNotice(e instanceof Error?e.message:'Unable to read this workbook.')}
    finally{if(fileRef.current)fileRef.current.value=''}
@@ -257,8 +288,21 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
  const confirmImport=async()=>{
    if(!importPreview)return;setBusy(true);
    try{
-     const count=await persist(importPreview);
-     setNotice('Central directory import complete: '+count+' employee rows processed. '+skippedRows+' rows skipped because Employee ID was blank.');
+     if(importMode==='dbpoint'){
+       const payload=importPreview.map(m=>({employee_id:m.employeeId,db_point:m.dbPoint}));
+       if(supabase){
+         const {data,error}=await supabase.rpc('admin_update_so_db_points',{p_rows:payload});
+         if(error)throw new Error(error.message);
+         await refresh();
+         setNotice('DB Point-only import complete: '+Number(data??payload.length)+' existing SO records updated. No other employee fields were changed.');
+       }else{
+         setMembers(prev=>prev.map(m=>{const update=importPreview.find(x=>x.employeeId.toLowerCase()===m.employeeId.toLowerCase());return update?{...m,dbPoint:update.dbPoint}:m}));
+         setNotice('Local preview updated: '+payload.length+' SO DB Point values.');
+       }
+     }else{
+       const count=await persist(importPreview);
+       setNotice('Central directory import complete: '+count+' employee rows processed. '+skippedRows+' rows skipped because Employee ID was blank.');
+     }
      setImportPreview(null);
    }catch(e){setNotice(e instanceof Error?e.message:'Import failed.')}
    finally{setBusy(false)}
@@ -297,7 +341,7 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
   {bulkProgress&&<p className="team-foot" role="status">Bulk account setup: {bulkProgress.done} of {bulkProgress.total} processed. Keep this page open until it finishes.</p>}
   {notice&&<p className="team-foot" role="status">{notice}</p>}
   {preflight&&<div className="team-modal-backdrop" role="presentation" onClick={()=>setPreflight(null)}><section className="team-modal" role="dialog" aria-modal="true" aria-label="Account Preflight Results" onClick={e=>e.stopPropagation()} style={{width:'min(1100px,96vw)',maxWidth:'1100px'}}><header><h3>Account Preflight — Read Only</h3><button onClick={()=>setPreflight(null)}><X size={15}/></button></header><p>This report only checks existing Auth accounts and directory completeness. It does not create, change or delete any account.</p><div className="team-stats"><article><span>Directory Members</span><strong>{preflight.summary.directory_members??0}</strong></article><article><span>Existing Auth</span><strong>{preflight.summary.existing_auth_accounts??0}</strong></article><article><span>Missing Auth</span><strong>{preflight.summary.missing_auth_accounts??0}</strong></article><article><span>Pending DB Point</span><strong>{preflight.summary.pending_db_point??0}</strong></article><article><span>Needs Review</span><strong>{preflight.summary.needs_review??0}</strong></article><article><span>Directory Ready</span><strong>{preflight.summary.directory_ready??0}</strong></article></div><div className="team-table-wrap" style={{maxHeight:'55vh',overflow:'auto'}}><table className="team-table"><thead><tr><th>Employee ID</th><th>Full Name</th><th>Designation</th><th>Auth Account</th><th>Profile</th><th>Validation</th><th>Notes</th></tr></thead><tbody>{preflight.rows.map(row=><tr key={row.employee_id}><td>{row.employee_id}</td><td>{row.full_name}</td><td>{row.designation}</td><td>{row.auth_status}</td><td>{row.profile_status}</td><td>{row.validation_status}</td><td>{row.validation_notes||row.assignment_status}</td></tr>)}</tbody></table></div><footer><button className="team-primary" onClick={()=>setPreflight(null)}>Close Report</button></footer></section></div>}
-  {importPreview&&<div className="team-modal-backdrop" role="presentation" onClick={()=>!busy&&setImportPreview(null)}><section className="team-modal" role="dialog" aria-modal="true" aria-label="Import preview" onClick={e=>e.stopPropagation()}><header><h3>Review Excel Import</h3><button onClick={()=>setImportPreview(null)}><X size={15}/></button></header><div className="team-stats"><article><span>Valid Records</span><strong>{importPreview.length}</strong></article><article><span>Skipped Rows</span><strong>{skippedRows}</strong></article><article><span>Missing Names</span><strong>{importPreview.filter(m=>!m.name).length}</strong></article></div><p>Existing Employee IDs will be updated. New Employee IDs will be added. Rows without Employee ID will be skipped. No existing directory records will be deleted.</p><footer><button className="team-cancel" disabled={busy} onClick={()=>setImportPreview(null)}>Cancel</button><button className="team-primary" disabled={busy} onClick={()=>void confirmImport()}>{busy?'Importing…':'Confirm Import'}</button></footer></section></div>}
+  {importPreview&&<div className="team-modal-backdrop" role="presentation" onClick={()=>!busy&&setImportPreview(null)}><section className="team-modal" role="dialog" aria-modal="true" aria-label="Import preview" onClick={e=>e.stopPropagation()}><header><h3>{importMode==='dbpoint'?'Review SO DB Point-Only Import':'Review Excel Import'}</h3><button onClick={()=>setImportPreview(null)}><X size={15}/></button></header><div className="team-stats"><article><span>Valid Records</span><strong>{importPreview.length}</strong></article><article><span>Skipped Rows</span><strong>{skippedRows}</strong></article><article><span>Missing Names</span><strong>{importPreview.filter(m=>!m.name).length}</strong></article></div><p>{importMode==='dbpoint'?'Only the DB Point field of these existing SO records will be updated using SO ID. Employee name, designation, Area, Region, ASM, status and all other fields will remain unchanged. No new SO or DB Point org unit will be created.':'Existing Employee IDs will be updated. New Employee IDs will be added. Rows without Employee ID will be skipped. No existing directory records will be deleted.'}</p><footer><button className="team-cancel" disabled={busy} onClick={()=>setImportPreview(null)}>Cancel</button><button className="team-primary" disabled={busy} onClick={()=>void confirmImport()}>{busy?'Importing…':importMode==='dbpoint'?'Update SO DB Points':'Confirm Import'}</button></footer></section></div>}
   {modal&&<div className="team-modal-backdrop" role="presentation" onClick={()=>setModal(null)}><section className="team-modal" role="dialog" aria-modal="true" aria-label="Team member details" onClick={e=>e.stopPropagation()}><header><h3>{modal==='add'?'Add Team Member':modal==='edit'?'Edit Team Member':'Team Member Details'}</h3><button onClick={()=>setModal(null)}><X size={15}/></button></header>
    <div className="team-form-grid">
     <label>Full Name<input disabled={modal==='view'} value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})}/></label>
