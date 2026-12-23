@@ -398,6 +398,47 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
    }catch(e){setNotice(e instanceof Error?e.message:'Import failed.')}
    finally{setBusy(false)}
  };
+ const exportCompletionTemplate=()=>{
+   const headers=['Employee ID','Full Name','Designation','Access Scope','Joining Date','Service Duration (Y-M-D)','Login ID','Mobile Number','Email (Optional)','Zone','Division','Region','Area','DB Point','Reporting Parent Type','Reporting Parent Name','Account Status','Remarks'];
+   const allUsers=members.map(m=>({
+     'Employee ID':m.employeeId,'Full Name':m.name,'Designation':m.role,'Access Scope':m.accessScope,
+     'Joining Date':m.joiningDate,'Service Duration (Y-M-D)':m.serviceDuration,'Login ID':m.loginId,
+     'Mobile Number':m.mobile,'Email (Optional)':m.email,'Zone':m.zone,'Division':m.division,
+     'Region':m.region,'Area':m.area,'DB Point':m.dbPoint,'Reporting Parent Type':m.reportingParentType,
+     'Reporting Parent Name':m.reportingParentName,'Account Status':m.status,'Remarks':m.remarks
+   }));
+   const workbook=XLSX.utils.book_new();
+   const usersSheet=XLSX.utils.json_to_sheet(allUsers,{header:headers});
+   usersSheet['!cols']=[{wch:16},{wch:28},{wch:24},{wch:22},{wch:15},{wch:22},{wch:18},{wch:18},{wch:28},{wch:16},{wch:18},{wch:20},{wch:22},{wch:28},{wch:22},{wch:28},{wch:16},{wch:36}];
+   usersSheet['!autofilter']={ref:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:Math.max(allUsers.length,1),c:headers.length-1}})};
+   usersSheet['!freeze']={xSplit:2,ySplit:1};
+   XLSX.utils.book_append_sheet(workbook,usersSheet,'All Users');
+   const rules=[
+     ['Rule Area','Required Rule / Guidance'],
+     ['SO Assignment','Every SO must have Employee ID, Designation, Region, Area and DB Point.'],
+     ['Area Parent','SO reporting parent type must be AREA; reporting parent name must match the assigned Area.'],
+     ['Region Parent','ASM / ASI reporting parent type must be REGION.'],
+     ['SO Reporting Parent','SO reports to its assigned Area.'],
+     ['ASM / ASI Reporting Parent','ASM / ASI reports to its assigned Region.'],
+     ['RSM / RSI Reporting Parent','RSM / RSI reporting parent type must be ZONE.'],
+     ['Division / Zone Leadership','Keep the existing Zone and Division assignments accurate.'],
+     ['Access Scope','Enter the employee access scope; do not use it as a substitute for Reporting Parent.'],
+     ['Employee ID / Login ID','Employee ID is the unique employee key. Preserve existing Login ID; do not generate a new one.'],
+     ['Completion Guidance','Fill only verified missing or incorrect values. Do not guess organizational assignments.'],
+     ['Import Guidance','Keep the worksheet names and header names unchanged. Save as .xlsx before importing.']
+   ];
+   const rulesSheet=XLSX.utils.aoa_to_sheet(rules);rulesSheet['!cols']=[{wch:34},{wch:105}];rulesSheet['!freeze']={xSplit:0,ySplit:1};
+   XLSX.utils.book_append_sheet(workbook,rulesSheet,'Hierarchy Rules');
+   const dbRows=[...new Map(members.filter(m=>m.dbPoint.trim()).map(m=>[orgName(m.dbPoint),{'DB Point Name':m.dbPoint,'Area Reference':m.area,'Status':'Active'}])).values()];
+   const dbHeaders=['DB Point Name','Area Reference','Status'];
+   const dbSheet=XLSX.utils.json_to_sheet(dbRows,{header:dbHeaders});
+   if(!dbRows.length)XLSX.utils.sheet_add_aoa(dbSheet,[dbHeaders],{origin:'A1'});
+   dbSheet['!cols']=[{wch:36},{wch:28},{wch:22}];dbSheet['!autofilter']={ref:'A1:C'+Math.max(dbRows.length+1,2)};dbSheet['!freeze']={xSplit:0,ySplit:1};
+   const blankRow=dbRows.length+2;XLSX.utils.sheet_add_aoa(dbSheet,[['','','']],{origin:'A'+blankRow});
+   XLSX.utils.book_append_sheet(workbook,dbSheet,'DB Point Master');
+   XLSX.writeFile(workbook,'team-directory-completion-template.xlsx');
+   setNotice('Completion template exported with '+members.length+' employee rows and '+dbRows.length+' currently assigned DB Point names. Complete verified blanks, add any missing DB Point Master rows, keep sheet names and headers unchanged, then re-import.');
+ };
  const exportCsv=()=>exportSingleSheetXlsx('team-management.xlsx','Team Directory',['Employee ID','Employee Name','Designation','Zone','Division','Region','Area','DB Point','Access Scope','Status'],filtered.map(m=>[m.employeeId,m.name,m.role,m.zone,m.division,m.region,m.area,m.dbPoint,m.accessScope,m.status]),{'Zones':scope.zones.join(', '),'Divisions':scope.divisions.join(', '),'Regions':scope.regions.join(', '),'Areas':scope.areas.join(', '),'Employee IDs':scope.employees.join(', ')});
  const setLocation=(field:'zone'|'division'|'region'|'area'|'dbPoint',value:string)=>{
    const normalized=field==='dbPoint'?value:orgName(value);
@@ -412,7 +453,7 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
  if(!canManage)return <main className="secondary-page"><section className="team-panel"><h2>Team Management</h2><p>Admin access is required to view or modify the central employee directory.</p></section></main>;
  return <main className="secondary-page team-page" data-copy-allowed>
   <section className="team-stats"><article><Users/><span>Total Members</span><strong>{members.length}</strong></article><article><UserCheck/><span>Active Members</span><strong>{active}</strong></article><article><UserX/><span>Inactive Members</span><strong>{members.length-active}</strong></article><article><Users/><span>Filtered Results</span><strong>{filtered.length}</strong></article><article><Users/><span>Pending DB Point</span><strong>{pendingDbPoint}</strong></article></section>
-  <section className="team-head"><div className="team-head-copy"><h2>Team Management</h2><p>Manage employee directory and organizational assignments</p></div><div className="team-row-actions team-action-cards"><label className="team-action-card import-action" style={{display:'flex',alignItems:'center',gap:8,cursor:busy?'not-allowed':'pointer',opacity:busy?0.6:1}}><Upload size={14}/> Import Excel <input ref={fileRef} type="file" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" disabled={busy} aria-label="Choose Excel workbook to import" style={{display:'block',maxWidth:170,fontSize:11}} onChange={e=>{const file=e.currentTarget.files?.[0];if(file)void importWorkbook(file);else setNotice('No file was selected. Please try again.')}}/></label><button className="team-action-card preflight-action" disabled={busy} onClick={()=>void runAccountPreflight()}><ShieldCheck size={14}/> Account Preflight</button>{preflight&&<button className="team-action-card bulk-action" disabled={busy||!!bulkProgress} onClick={()=>void runBulkAccountSetup()}><ShieldCheck size={14}/> {bulkProgress?'Creating '+bulkProgress.done+'/'+bulkProgress.total:'Bulk Account Setup'}</button>}<button className="team-action-card refresh-action" disabled={busy} onClick={()=>void refresh()}><RefreshCw size={14}/> Refresh</button><button className="team-action-card add-action" onClick={()=>open('add')}><Plus size={15}/> Add Member</button></div></section>
+  <section className="team-head"><div className="team-head-copy"><h2>Team Management</h2><p>Manage employee directory and organizational assignments</p></div><div className="team-row-actions team-action-cards"><button className="team-action-card export-template-action" disabled={busy||loading||!members.length} onClick={exportCompletionTemplate}><Download size={14}/> Export Completion Template</button><label className="team-action-card import-action" style={{display:'flex',alignItems:'center',gap:8,cursor:busy?'not-allowed':'pointer',opacity:busy?0.6:1}}><Upload size={14}/> Import Excel <input ref={fileRef} type="file" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" disabled={busy} aria-label="Choose Excel workbook to import" style={{display:'block',maxWidth:170,fontSize:11}} onChange={e=>{const file=e.currentTarget.files?.[0];if(file)void importWorkbook(file);else setNotice('No file was selected. Please try again.')}}/></label><button className="team-action-card preflight-action" disabled={busy} onClick={()=>void runAccountPreflight()}><ShieldCheck size={14}/> Account Preflight</button>{preflight&&<button className="team-action-card bulk-action" disabled={busy||!!bulkProgress} onClick={()=>void runBulkAccountSetup()}><ShieldCheck size={14}/> {bulkProgress?'Creating '+bulkProgress.done+'/'+bulkProgress.total:'Bulk Account Setup'}</button>}<button className="team-action-card refresh-action" disabled={busy} onClick={()=>void refresh()}><RefreshCw size={14}/> Refresh</button><button className="team-action-card add-action" onClick={()=>open('add')}><Plus size={15}/> Add Member</button></div></section>
   {(selectedImportFile||notice)&&<section className="team-panel" role="status" aria-live="polite" style={{marginTop:8,padding:12,border:'1px solid #64748b',borderRadius:8,background:'#fff',color:'#17212b',overflowWrap:'anywhere'}}><strong>{selectedImportFile?'Selected file: '+selectedImportFile:'Team Management status'}</strong>{notice&&<p style={{margin:'6px 0 0',whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{notice}</p>}</section>}
   <section className="team-panel">
    <ExportScopeFilters rows={baseFiltered.map(m=>({...m,employeeName:m.name,designation:m.role})) as any[]} optionRows={members.map(m=>({...m,employeeId:m.employeeId,employeeName:m.name,designation:m.role})) as any[]} value={scope} onChange={setScope} className="team-advanced-filters" collapsible defaultCollapsed>
