@@ -510,9 +510,9 @@ export default function App() {
     targets: dashboardScopedTargets.filter((target:any) => target.month === periodMonth),
     entries: dashboardScopedRows,
     calendar: readWorkCalendarStatuses(),
-    startDate: appliedDashboardFromDate,
-    endDate: appliedDashboardToDate,
-    reportDate: appliedDashboardToDate,
+    startDate: monthStart,
+    endDate: monthEnd,
+    reportDate: safeReportDate,
   }), [periodMonth, dashboardRevision, dashboardScopedRows, dashboardScopedTargets, appliedDashboardFromDate, appliedDashboardToDate]);
   useEffect(() => {
     const client = supabase;
