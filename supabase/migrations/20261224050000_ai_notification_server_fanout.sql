@@ -36,13 +36,13 @@ begin
     select
       max(id) filter (where unit_type='db_point') as db_id,
       max(name) filter (where unit_type='db_point') as db_name,
-      max(id) filter (where unit_type='asm_area') as area_id,
+      (array_agg(id) filter (where unit_type='asm_area'))[1] as area_id,
       max(name) filter (where unit_type='asm_area') as area_name,
-      max(id) filter (where unit_type='region') as region_id,
+      (array_agg(id) filter (where unit_type='region'))[1] as region_id,
       max(name) filter (where unit_type='region') as region_name,
-      max(id) filter (where unit_type='division') as division_id,
+      (array_agg(id) filter (where unit_type='division'))[1] as division_id,
       max(name) filter (where unit_type='division') as division_name,
-      max(id) filter (where unit_type='zone') as zone_id,
+      (array_agg(id) filter (where unit_type='zone'))[1] as zone_id,
       max(name) filter (where unit_type='zone') as zone_name
     from org_path
   ),
