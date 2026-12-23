@@ -1,7 +1,7 @@
 # Platform Super Admin — Phase 2 Tenant Impact Map
 
 **Date:** 2026-12-23  
-**Branch:** `feature/platform-super-admin-foundation`  
+**Merged PR:** #194  
 **Scope:** Read-only mapping of the live Supabase schema, policies, functions, Edge Functions, and repository migrations.  
 **Production changes:** None.
 
@@ -37,7 +37,7 @@ The live project currently exposes 18 public base tables. All 18 have RLS enable
 | `user_scope_assignments` | Company + Concern + role + org scope | Bind every assignment to tenant and constrain roles by tenant membership. |
 | `work_calendar_days` | Company + Concern + org scope | Tenant-scope SO/DB Point calendar rows and updates. |
 
-**Important:** the live table list includes 17 base tables plus the `sales_entry_approved_report` view. The inventory query counted the view alongside the tables in the compact output; the 18-table/RLS snapshot from the initial audit is the baseline observation. Confirm base-table versus view counts in the final migration preflight.
+**Important:** the live inventory contains 18 public base tables; `sales_entry_approved_report` is an additional view. All 18 base tables had RLS enabled in the initial audit. The view's security-invoker behavior and tenant filtering must also be checked during migration preflight.
 
 ## 3. New platform and tenant entities
 
