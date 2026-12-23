@@ -71,7 +71,7 @@ export default function NotificationCenter() {
   useEffect(() => {
     const client = supabase;
     if (!client) return;
-    let channel: ReturnType<typeof supabase.channel> | null = null;
+    let channel: ReturnType<typeof client.channel> | null = null;
     let active = true;
     void client.auth.getUser().then(({data}) => {
       if (!active || !data.user) return;
