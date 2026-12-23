@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from './lib/supabase';
 import ConcernPasswordSettings from './ConcernPasswordSettings';
+import CompanyConcernSetup from './CompanyConcernSetup';
 import { RotateCcw, Type, Palette, Sun, Moon, Monitor, Check, Pipette, Sparkles, UserRound, Camera, ShieldCheck, LockKeyhole, Eye, EyeOff, Save, Trash2 } from 'lucide-react';
 
 type SettingsProps = {
@@ -125,8 +126,9 @@ export default function Settings({ fontSize, onFontSizeChange, theme, onThemeCha
         <span className="settings-current">{fontSize}px</span>
       </div>
       <nav className="settings-subnav" aria-label="Settings sections">
-        {['My Profile','Account Security','Team','Common Password Set','Display Settings','Theme Settings','Manual Color'].map(item => <button type="button" key={item} className={activeSection === item ? 'active' : ''} aria-current={activeSection === item ? 'page' : undefined} onClick={() => onSectionChange?.(item)}>{item}</button>)}
+        {['My Profile','Account Security','Team','Company & Concern Setup','Common Password Set','Display Settings','Theme Settings','Manual Color'].map(item => <button type="button" key={item} className={activeSection === item ? 'active' : ''} aria-current={activeSection === item ? 'page' : undefined} onClick={() => onSectionChange?.(item)}>{item}</button>)}
       </nav>
+      {activeSection === 'Company & Concern Setup' && <CompanyConcernSetup />}
       {activeSection === 'Team' && <article className="settings-card"><div className="settings-card-title"><UserRound size={15}/><h3>Team</h3></div><p className="settings-help">Manage team members, roles, area assignments and team access from Team Management.</p><button type="button" className="apply-custom-theme" onClick={onNavigateTeam}>Open Team Management</button></article>}
       <article className="settings-card profile-settings-card" style={{display: activeSection === 'My Profile' ? undefined : 'none'}}>
         <div className="settings-card-title"><UserRound size={15}/><h3>My Profile</h3><span className="theme-count">PERSONAL DETAILS</span></div>
