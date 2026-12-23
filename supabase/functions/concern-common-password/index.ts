@@ -20,6 +20,22 @@ async function hashPassword(password: string, salt: Uint8Array) {
   return toBase64(new Uint8Array(bits));
 }
 
+async function matchesLegacyGlobalPassword(admin: ReturnType<typeof createClient>, password: string) {
+  const { data, error } = await admin.from("team_login_security")
+    .select("password_salt,password_hash,iterations").eq("id", 1).maybeSingle();
+  if (error) throw error;
+  if (!data) return false;
+  const salt = Uint8Array.from(atob(data.password_salt), value => value.charCodeAt(0));
+  const key = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: data.iterations }, key, 256);
+  const actual = new Uint8Array(bits);
+  const expected = Uint8Array.from(atob(data.password_hash), value => value.charCodeAt(0));
+  if (actual.length !== expected.length) return false;
+  let diff = 0;
+  for (let i = 0; i < actual.length; i++) diff |= actual[i] ^ expected[i];
+  return diff === 0;
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") {
@@ -51,6 +67,13 @@ Deno.serve(async (req: Request) => {
       auth: { persistSession: false, autoRefreshToken: false },
     });
     const { data: authData, error: authError } = await admin.auth.getUser(token);
+    if (await matchesLegacyGlobalPassword(admin, password)) {
+      return Response.json({ error: "The retired Global Common Password cannot be reused. Choose a different password for this Concern." }, {
+        status: 409,
+        headers: corsHeaders,
+      });
+    }
+
     if (authError || !authData.user) {
       return Response.json({ error: "Your session is invalid. Please sign in again." }, { status: 401, headers: corsHeaders });
     }
