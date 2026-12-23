@@ -72,7 +72,6 @@ Deno.serve(async (req: Request) => {
     }
 
     const { data: fingerprint, error: fingerprintError } = await admin
-      .schema("private")
       .rpc("concern_password_fingerprint", { p_password: password });
     if (fingerprintError || typeof fingerprint !== "string") {
       throw new Error("Unable to validate password uniqueness securely.");
@@ -81,7 +80,6 @@ Deno.serve(async (req: Request) => {
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const passwordHash = await hashPassword(password, salt);
     const { data: version, error: saveError } = await admin
-      .schema("private")
       .rpc("set_concern_common_password", {
         p_concern_id: concernId,
         p_password_salt: toBase64(salt),
