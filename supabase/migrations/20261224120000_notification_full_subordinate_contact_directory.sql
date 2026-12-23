@@ -1,3 +1,6 @@
+-- The OUT-column contract changes, so replace the prior RPC signature explicitly.
+drop function if exists public.notification_get_contacts(uuid);
+
 -- Return the complete subordinate contact directory within the caller's
 -- authorized organization scope and the notification's active tenant.
 -- This directory is intentionally independent of notification recipients:
