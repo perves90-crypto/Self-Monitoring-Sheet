@@ -103,7 +103,7 @@ DO $$
 BEGIN
  IF (SELECT count(*) FROM phase23.concern_common_passwords) <> 1
  THEN RAISE EXCEPTION 'Concern Admin can see another Concern password metadata'; END IF;
- IF (SELECT count(*) FROM phase23.password_rotation_audit) <> 0
+ IF (SELECT count(concern_id) FROM phase23.password_rotation_audit) <> 0
  THEN RAISE EXCEPTION 'Concern Admin can see another Concern audit rows'; END IF;
 END $$;
 
@@ -119,19 +119,6 @@ BEGIN
  EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS: cross-Concern insert rejected'; END;
 END $$;
 
--- A global unique keyed fingerprint prevents the same Common Password being reused
--- across any Concern, including sibling Concerns in one Company.
-DO $$
-BEGIN
- BEGIN
-   INSERT INTO phase23.concern_common_passwords
-    (concern_id,password_hash,password_fingerprint)
-   VALUES ('a2222222-2222-4222-8222-222222222222',
-     decode(repeat('55',32),'hex'),decode(repeat('a1',32),'hex'));
-   RAISE EXCEPTION 'Duplicate Common Password fingerprint was accepted';
- EXCEPTION WHEN unique_violation THEN RAISE NOTICE 'PASS: duplicate password fingerprint rejected globally'; END;
-END $$;
-
 UPDATE phase23.concern_common_passwords
  SET password_hash=decode(repeat('66',32),'hex'),
      password_fingerprint=decode(repeat('a3',32),'hex'),
@@ -143,11 +130,22 @@ RESET ROLE;
 
 -- Platform Super Admin oversight is cross-Concern but still never reads secret material.
 SET ROLE p23_platform_admin;
+-- The privileged service path attempts a duplicate fingerprint in another Concern.
+DO $
+BEGIN
+ BEGIN
+   INSERT INTO phase23.concern_common_passwords
+    (concern_id,password_hash,password_fingerprint)
+   VALUES ('a2222222-2222-4222-8222-222222222222',
+     decode(repeat('55',32),'hex'),decode(repeat('a1',32),'hex'));
+   RAISE EXCEPTION 'Duplicate Common Password fingerprint was accepted';
+ EXCEPTION WHEN unique_violation THEN RAISE NOTICE 'PASS: duplicate fingerprint rejected across sibling Concerns'; END;
+END $;
 DO $$
 BEGIN
  IF (SELECT count(*) FROM phase23.concern_common_passwords) <> 3
  THEN RAISE EXCEPTION 'Platform oversight cannot enumerate all Concern policies'; END IF;
- IF (SELECT count(*) FROM phase23.password_rotation_audit) <> 1
+ IF (SELECT count(concern_id) FROM phase23.password_rotation_audit) <> 1
  THEN RAISE EXCEPTION 'Platform oversight cannot inspect rotation audit metadata'; END IF;
 END $$;
 RESET ROLE;
