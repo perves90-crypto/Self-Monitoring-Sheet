@@ -56,7 +56,7 @@ begin
   insert into public.ai_notification_comments(
     notification_id,recipient_id,user_id,action_type,comment,next_followup_at
   ) values (
-    source_row.notification_id,p_recipient_id,caller_id,'followup',trim(p_comment),effective_due_at
+    source_row.notification_id,p_recipient_id,caller_id,'followup_requested',trim(p_comment),effective_due_at
   );
 
   with manager_scopes as (
@@ -167,7 +167,7 @@ security definer
 set search_path = public, pg_temp
 as $$
 begin
-  if new.action_type <> 'followup' then
+  if new.action_type <> 'followup_requested' then
     update public.ai_notification_recipients
     set followup_required=false,
       followup_requested_at=null,
