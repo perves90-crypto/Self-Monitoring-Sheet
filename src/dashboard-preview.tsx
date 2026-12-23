@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { Activity, CalendarDays, TrendingUp, Trophy } from 'lucide-react';
 import { buildLocalDashboardSnapshot, type LocalOrderImsEntry } from './domain/dashboardLocal';
 import { mapCentralSkuItems, type CentralSkuRecord } from './domain/skuMaster';
+import { buildWorkCalendarMap } from './domain/selfMonitoringStatus';
 import { buildMonthlyTargetPerformance, type MonthlyTargetRow } from './domain/monthlyTargets';
 import { getReportingCycle } from './domain/calculations';
 import { supabase } from './lib/supabase';
@@ -54,8 +55,7 @@ function DashboardPreview() {
           return [{id:report.id,date:report.report_date,employeeId:String(unit.code||unit.id),employeeName:String(unit.name||unit.code||'Sales Officer'),order,ims,status:'Approved',createdAt:report.approved_at||report.entered_at||report.report_date,updatedAt:report.approved_at||report.entered_at||report.report_date}];
         });
         const mappedTargets:MonthlyTargetRow[]=(targetsResult.data||[]).filter((row:any)=>String(row.so_employee_id||'').trim()).map((row:any)=>({id:String(row.target_id),month,soId:String(row.so_employee_id),soName:String(row.so_name||row.so_employee_id),skuCode:String(row.sku_code||''),skuName:String(row.sku_name||''),targetCartons:Number(row.target_qty)||0}));
-        const mappedCalendar:Record<string,'working'|'off'>={};
-        (calendarResult.data||[]).forEach((day:any)=>{mappedCalendar[day.work_date]=day.day_status==='working_day'?'working':'off';});
+        const mappedCalendar = buildWorkCalendarMap(calendarResult.data || [], cycle.startDate, cycle.endDate);
         if(alive){setEntries(mappedEntries);setTargets(mappedTargets);setCalendar(mappedCalendar);setSkuMaster(centralSkus.filter(sku=>sku.active));setDataError('');}
       } catch(error) {
         if(alive){setEntries([]);setTargets([]);setCalendar({});setSkuMaster([]);setDataError(error instanceof Error?error.message:'Could not load central dashboard data.');}
