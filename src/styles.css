@@ -2078,3 +2078,9 @@ html, body, #root, .app-shell, .app-shell *, .secondary-page, .secondary-page * 
 .sms-team-fireworks{position:absolute;inset:0;overflow:hidden}.sms-team-fireworks i{position:absolute;width:8px;height:8px;border-radius:50%;background:#ef4444;box-shadow:0 0 0 5px #ef444433,0 0 22px 8px #f59e0b88;animation:sms-firework-pop 1.2s ease-out infinite}.sms-team-fireworks i:nth-child(1){left:15%;top:20%;background:#ef4444}.sms-team-fireworks i:nth-child(2){left:82%;top:18%;background:#0ea5e9;animation-delay:.2s}.sms-team-fireworks i:nth-child(3){left:24%;top:72%;background:#a855f7;animation-delay:.4s}.sms-team-fireworks i:nth-child(4){left:76%;top:68%;background:#22c55e;animation-delay:.6s}.sms-team-fireworks i:nth-child(5){left:50%;top:12%;background:#f59e0b;animation-delay:.3s}.sms-team-fireworks i:nth-child(6){left:50%;top:84%;background:#ec4899;animation-delay:.5s}
 @keyframes sms-firework-pop{0%{transform:scale(.15);opacity:0}35%{transform:scale(1.5);opacity:1;box-shadow:0 0 0 13px #ffffff00,0 0 35px 18px #f59e0b66}100%{transform:scale(.2);opacity:0}}
 @media(prefers-reduced-motion:reduce){.sms-login-flower-bouquet,.sms-team-bouquet,.sms-team-fireworks i{animation:none}}
+
+
+/* Login-account status button: wrap text inside the compact action cell. */
+.team-row-actions .team-account-action{width:104px;min-width:0;height:auto;min-height:30px;padding:4px 5px;display:inline-flex;flex:0 0 104px;align-items:center;justify-content:center;gap:4px;white-space:normal;text-align:center;line-height:1.15;font-size:8px;font-weight:800;overflow-wrap:anywhere}
+.team-row-actions .team-account-action span{min-width:0;white-space:normal;overflow-wrap:anywhere}
+.team-row-actions .team-account-action svg{flex:0 0 13px}
