@@ -213,3 +213,60 @@ end;
 $$;
 revoke all on function public.set_concern_common_password(uuid,text,text,text,integer,uuid) from public, anon, authenticated;
 grant execute on function public.set_concern_common_password(uuid,text,text,text,integer,uuid) to service_role;
+
+
+-- Platform bootstrap: only an existing application Admin/System Admin may
+-- create a tenant. The creator receives Concern Admin membership for the
+-- initial Concern; no client can insert memberships directly.
+create or replace function public.create_company_with_initial_concern(
+  p_actor_user_id uuid,
+  p_company_name text,
+  p_company_address text,
+  p_company_phone text,
+  p_concern_code text,
+  p_concern_name text
+)
+returns table(company_id uuid, concern_id uuid)
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $$
+declare
+  v_company_id uuid;
+  v_concern_id uuid;
+begin
+  if auth.role() <> 'service_role' then
+    raise exception 'Service role is required';
+  end if;
+  if not exists (
+    select 1 from public.user_scope_assignments usa
+    where usa.user_id = p_actor_user_id
+      and usa.is_active
+      and usa.role in ('admin','system_admin','national_admin')
+  ) then
+    raise exception 'Only an authorized platform administrator can create a Company and Concern';
+  end if;
+  if length(btrim(coalesce(p_company_name,''))) not between 2 and 160
+     or length(btrim(coalesce(p_company_address,''))) not between 5 and 500
+     or length(btrim(coalesce(p_company_phone,''))) not between 5 and 40
+     or length(btrim(coalesce(p_concern_code,''))) not between 2 and 32
+     or length(btrim(coalesce(p_concern_name,''))) not between 2 and 160 then
+    raise exception 'Please complete all required Company and Concern fields';
+  end if;
+
+  insert into public.companies(display_name,address,phone,created_by,updated_by)
+  values(btrim(p_company_name),btrim(p_company_address),btrim(p_company_phone),p_actor_user_id,p_actor_user_id)
+  returning id into v_company_id;
+
+  insert into public.concerns(company_id,concern_code,concern_name,created_by,updated_by)
+  values(v_company_id,upper(btrim(p_concern_code)),btrim(p_concern_name),p_actor_user_id,p_actor_user_id)
+  returning id into v_concern_id;
+
+  insert into public.user_concern_memberships(user_id,company_id,concern_id,role_key,is_primary,is_active,created_by)
+  values(p_actor_user_id,v_company_id,v_concern_id,'concern_admin',true,true,p_actor_user_id);
+
+  return query select v_company_id,v_concern_id;
+end;
+$$;
+revoke all on function public.create_company_with_initial_concern(uuid,text,text,text,text,text) from public, anon, authenticated;
+grant execute on function public.create_company_with_initial_concern(uuid,text,text,text,text,text) to service_role;
