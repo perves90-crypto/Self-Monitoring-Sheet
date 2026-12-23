@@ -67,7 +67,7 @@ GRANT INSERT(concern_id,password_hash,password_fingerprint,password_version,rota
   ON phase23.concern_common_passwords TO p23_concern_admin,p23_platform_admin;
 GRANT UPDATE(password_hash,password_fingerprint,password_version,rotated_at)
   ON phase23.concern_common_passwords TO p23_concern_admin,p23_platform_admin;
-GRANT SELECT(concern_id,password_version,rotated_at)
+GRANT SELECT(concern_id,password_version,changed_at)
   ON phase23.password_rotation_audit TO p23_concern_admin,p23_platform_admin;
 GRANT INSERT(concern_id,changed_by,password_version)
   ON phase23.password_rotation_audit TO p23_concern_admin,p23_platform_admin;
@@ -141,7 +141,7 @@ BEGIN
    RAISE EXCEPTION 'Duplicate Common Password fingerprint was accepted';
  EXCEPTION WHEN unique_violation THEN RAISE NOTICE 'PASS: duplicate fingerprint rejected across sibling Concerns'; END;
 END $;
-DO $$
+DO $
 BEGIN
  IF (SELECT count(*) FROM phase23.concern_common_passwords) <> 3
  THEN RAISE EXCEPTION 'Platform oversight cannot enumerate all Concern policies'; END IF;
