@@ -269,4 +269,4 @@ BEGIN
   END;
 END $$;
 
-\\echo 'PASS: Phase 11 tenant authority and sales-role scope contract'
+\echo 'PASS: Phase 11 tenant authority and sales-role scope contract'
