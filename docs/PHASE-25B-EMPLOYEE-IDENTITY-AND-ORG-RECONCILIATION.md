@@ -92,6 +92,21 @@ All 112 units have valid parent references; there are no orphan parent IDs. The 
 
 The hierarchy is structurally referentially valid but operationally incomplete relative to 416 SO directory rows and 500 missing DB Point values. A valid parent foreign key does not prove that the hierarchy is complete or that the directory's text assignments map to the correct unit.
 
+
+### Canonical hierarchy path check
+
+A read-only name-and-parent-path join was also run from Team Directory to the canonical Zone → Division → Region → Area → DB Point tree. It produced:
+
+| Path result | Directory rows |
+|---|---:|
+| Full path matched through DB Point | 1 |
+| Zone/Division/Region/Area matched, DB Point did not | 483 |
+| Area did not match under the selected Region | 16 |
+| Division did not match under the selected Zone | 1 |
+| **Total** | **501** |
+
+This confirms that the problem is broader than a blank DB Point field: 16 rows do not resolve to an Area beneath the directory's stated Region, and one row does not resolve to a Division beneath the stated Zone. The result is a name-and-parent join only; it does not prove that the intended business assignment is correct. All 501 rows require controlled exception review before backfill.
+
 ## 5. Existing role assignments
 
 There are 12 role-assignment rows:
