@@ -525,15 +525,16 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, []);
   useEffect(() => {
-    if (!supabase || !authenticated) { setUnreadNotificationCount(0); return; }
+    const client = supabase;
+    if (!client || !authenticated) { setUnreadNotificationCount(0); return; }
     let active = true;
     const refreshUnread = async () => {
-      const { count, error } = await supabase.from('ai_notification_recipients')
+      const { count, error } = await client.from('ai_notification_recipients')
         .select('id', { count: 'exact', head: true }).eq('status', 'unread');
       if (active && !error) setUnreadNotificationCount(count || 0);
     };
     void refreshUnread();
-    const channel = supabase.channel('header-notification-inbox')
+    const channel = client.channel('header-notification-inbox')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'ai_notification_recipients' }, payload => {
         const notice = payload.new as { user_id?: string; status?: string };
         if (notice.user_id !== undefined && notice.status === 'unread') setNotificationAlertActive(true);
@@ -543,7 +544,7 @@ export default function App() {
         void refreshUnread();
       })
       .subscribe();
-    return () => { active = false; void supabase.removeChannel(channel); };
+    return () => { active = false; void client.removeChannel(channel); };
   }, [authenticated]);
   const openNotificationInbox = () => {
     setNotificationAlertActive(false);
