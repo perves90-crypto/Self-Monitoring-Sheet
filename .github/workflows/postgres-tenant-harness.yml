@@ -2,7 +2,7 @@ name: PostgreSQL Tenant Isolation Harness
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'test/**']
     paths:
       - "supabase/tests/**"
       - ".github/workflows/postgres-tenant-harness.yml"
