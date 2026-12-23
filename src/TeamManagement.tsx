@@ -240,15 +240,18 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
    if(!file)return;setNotice('');setImportPreview(null);
    try{
      const book=XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:true});
-     const mappingSheetName=book.SheetNames.find(name=>{
+     const mappingSheet=book.SheetNames.map(name=>{
        const candidate=book.Sheets[name];
-       const firstRows=XLSX.utils.sheet_to_json<Record<string,unknown>>(candidate,{defval:'',range:0});
-       const headers=firstRows[0]?Object.keys(firstRows[0]).map(key=>key.trim().toLowerCase().replace(/[^a-z0-9]/g,'')):[];
-       return headers.includes('dbpoint')&&headers.some(key=>['soid','employeeid','employeecode','employeeno'].includes(key));
-     });
-     const sheet=mappingSheetName?book.Sheets[mappingSheetName]:(book.Sheets['All Users']||book.Sheets[book.SheetNames[0]]);
+       const grid=XLSX.utils.sheet_to_json<unknown[]>(candidate,{header:1,defval:''});
+       const headerRow=grid.slice(0,15).findIndex(row=>{
+         const headers=row.map(value=>cleanText(value).toLowerCase().replace(/[^a-z0-9]/g,''));
+         return headers.includes('dbpoint')&&headers.some(key=>['soid','employeeid','employeecode','employeeno'].includes(key));
+       });
+       return headerRow>=0?{name,sheet:candidate,headerRow}:null;
+     }).find(Boolean);
+     const sheet=mappingSheet?.sheet||(book.Sheets['All Users']||book.Sheets[book.SheetNames[0]]);
      if(!sheet)throw new Error('No worksheet found.');
-     const rows=XLSX.utils.sheet_to_json<Record<string,unknown>>(sheet,{defval:''});
+     const rows=XLSX.utils.sheet_to_json<Record<string,unknown>>(sheet,{defval:'',range:mappingSheet?.headerRow??0});
      const hasDbPointColumn=rows.some(row=>Object.keys(row).some(key=>key.trim().toLowerCase().replace(/[^a-z0-9]/g,'')==='dbpoint'));
      const hasSoIdColumn=rows.some(row=>Object.keys(row).some(key=>['soid','employeeid','employeecode','employeeno'].includes(key.trim().toLowerCase().replace(/[^a-z0-9]/g,''))));
      if(hasDbPointColumn&&hasSoIdColumn){
