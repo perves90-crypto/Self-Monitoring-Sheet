@@ -53,6 +53,7 @@ export default function NotificationCenter() {
   const [loading,setLoading] = useState(true);
   const [saving,setSaving] = useState(false);
   const [error,setError] = useState('');
+  const [noticeMessage,setNoticeMessage] = useState('');
 
   const load = useCallback(async () => {
     if (!supabase) { setError('Secure database connection is not configured.'); setLoading(false); return; }
@@ -125,20 +126,23 @@ export default function NotificationCenter() {
     if (followupError) setError(followupError.message);
     else {
       setFollowupText('');
-      setError('Follow-up sent to '+String(data||0)+' subordinate recipient(s).');
+      setNoticeMessage('Follow-up sent to '+String(data||0)+' subordinate recipient(s). Feedback is due within 10 minutes.');
       await load();
     }
     setSaving(false);
   };
 
   const openNotice = async (row: Notice) => {
-    setSelected(row); setComment(''); setError(''); setContacts([]);
+    setSelected(row); setComment(''); setError(''); setNoticeMessage(''); setContacts([]);
     if (!supabase) return;
     const { data, error: commentError } = await supabase.from('ai_notification_comments')
       .select('id,action_type,comment,created_at,user_id')
       .eq('notification_id',row.notification_id).order('created_at',{ascending:true});
     if (commentError) setError(commentError.message);
     setComments((data || []) as CommentRow[]);
+    const {data:contactData,error:contactError}=await supabase.rpc('notification_get_contacts',{p_recipient_id:row.id});
+    if (contactError) setError(contactError.message);
+    setContacts((contactData||[]) as ContactRow[]);
     if (row.status === 'unread') {
       const { data: result, error: updateError } = await supabase.rpc('notification_mark_read',{p_recipient_id:row.id});
       if (updateError) setError(updateError.message);
@@ -159,7 +163,7 @@ export default function NotificationCenter() {
     });
     if (submitError) { setError(submitError.message); setSaving(false); return; }
     setComment('');
-    await openNotice({...selected,status:'acknowledged'});
+    await openNotice({...selected,status:'acknowledged',followup_required:false});
     await load();
     setSaving(false);
   };
@@ -231,6 +235,7 @@ export default function NotificationCenter() {
       <div><span>Unread</span><strong>{unread}</strong></div><div><span>Comment Pending</span><strong>{pending}</strong></div><div><span>Open Critical</span><strong>{critical}</strong></div><div><span>Total Assigned</span><strong>{rows.length}</strong></div>
     </div>
     {error && <div className="notification-error" role="alert">{error}</div>}
+    {noticeMessage && <div className="notification-success" role="status">{noticeMessage}</div>}
     <div className="notification-toolbar">
       <label><Search size={15}/><input value={search} onChange={event=>setSearch(event.target.value)} placeholder="Search notification, SKU, DB Point..."/></label>
       <select value={filter} onChange={event=>setFilter(event.target.value)}>
