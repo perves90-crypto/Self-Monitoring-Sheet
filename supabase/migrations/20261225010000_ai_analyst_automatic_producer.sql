@@ -62,6 +62,7 @@ declare
   actual_total numeric := 0;
   target_total numeric := 0;
   inactive_workdays integer := 0;
+  approved_report_days integer := 0;
   local_today date;
   inactive_threshold integer := 0;
   so_row record;
@@ -108,6 +109,11 @@ begin
     );
     if total_workdays <= 0 then continue; end if;
     elapsed_workdays := greatest(0,least(elapsed_workdays,total_workdays));
+    select count(distinct r.report_date)::integer into approved_report_days
+    from public.sales_entry_reports r
+    where r.db_point_unit_id=report_row.db_point_unit_id
+      and r.status='approved' and r.deleted_at is null and r.rolled_back_at is null
+      and r.report_date between cycle_row.cycle_start and least(local_today,cycle_row.cycle_end);
 
     insert into public.ai_analyst_source_status(company_id,concern_id,analyst_key,readiness,reason,checked_at)
     values
@@ -153,7 +159,7 @@ begin
         ),0)::numeric as actual_qty
       from public.monthly_targets mt
       where mt.cycle_id=cycle_row.id and mt.db_point_unit_id=report_row.db_point_unit_id
-        and mt.deleted_at is null
+        and mt.deleted_at is null and approved_report_days>=3
       group by mt.sku_id
       having sum(mt.target_qty)>0
     loop
@@ -212,7 +218,7 @@ begin
       and mt.deleted_at is null;
     target_to_date := target_total * elapsed_workdays::numeric / total_workdays::numeric;
 
-    if target_to_date>0 and actual_total<target_to_date then
+    if approved_report_days>=3 and target_to_date>0 and actual_total<target_to_date then
       insert into public.ai_notifications(
         company_id,concern_id,source_key,source_type,category,severity,title,body,
         observation,recommended_action,zone_unit_id,division_unit_id,region_unit_id,
@@ -278,10 +284,11 @@ begin
       join public.user_profiles up on up.user_id=a.user_id and up.is_active
       left join public.sales_entry_reports r on r.so_unit_id=a.org_unit_id
         and r.status='approved' and r.deleted_at is null and r.rolled_back_at is null
+        and r.report_date >= local_today-interval '30 days'
       where a.is_active and a.role='so'
         and public.org_unit_is_descendant(a.org_unit_id,report_row.db_point_unit_id)
       group by a.user_id,a.org_unit_id,up.employee_code,up.display_name
-      having max(r.report_date) is not null
+      having count(distinct r.report_date)>=3
     loop
       select count(*)::integer into inactive_workdays
       from generate_series((so_row.last_report_date+1)::timestamp,
