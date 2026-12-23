@@ -376,7 +376,9 @@ set search_path = public, pg_temp
 as $$
 begin
   if new.status='approved' and new.deleted_at is null and new.rolled_back_at is null then
-    if tg_op='INSERT' or old.status is distinct from 'approved' then
+    if tg_op='INSERT' then
+      perform public.ai_notification_process_approved_report(new.id);
+    elsif old.status is distinct from 'approved' then
       perform public.ai_notification_process_approved_report(new.id);
     end if;
   end if;
