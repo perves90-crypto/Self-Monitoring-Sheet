@@ -28,6 +28,7 @@ declare
   manager_role text;
   manager_scope_count integer := 0;
   target_count integer := 0;
+  effective_due_at timestamptz := coalesce(p_due_at, now()+interval '10 minutes');
 begin
   if caller_id is null then raise exception 'Authentication required'; end if;
   if length(trim(coalesce(p_comment,''))) < 3 then
@@ -55,7 +56,7 @@ begin
   insert into public.ai_notification_comments(
     notification_id,recipient_id,user_id,action_type,comment,next_followup_at
   ) values (
-    source_row.notification_id,p_recipient_id,caller_id,'followup',trim(p_comment),p_due_at
+    source_row.notification_id,p_recipient_id,caller_id,'followup',trim(p_comment),effective_due_at
   );
 
   with manager_scopes as (
@@ -104,7 +105,7 @@ begin
         acknowledged_at=null,
         followup_required=true,
         followup_requested_at=now(),
-        followup_due_at=p_due_at,
+        followup_due_at=effective_due_at,
         followup_parent_recipient_id=p_recipient_id,
         sound_enabled=true,
         next_reminder_at=now()+interval '10 minutes',
@@ -121,7 +122,7 @@ begin
         'from_recipient_id',p_recipient_id,
         'target_user_id',u.user_id,
         'instruction',trim(p_comment),
-        'due_at',p_due_at,
+        'due_at',effective_due_at,
         'sound_enabled',true
       )
     from updated u
@@ -133,7 +134,7 @@ begin
     notification_id,recipient_id,actor_user_id,event_type,event_data
   ) values (
     source_row.notification_id,p_recipient_id,caller_id,'followup_dispatched',
-    jsonb_build_object('target_count',target_count,'due_at',p_due_at)
+    jsonb_build_object('target_count',target_count,'due_at',effective_due_at)
   );
 
   return target_count;
