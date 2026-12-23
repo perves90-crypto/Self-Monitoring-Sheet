@@ -454,3 +454,4 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
    <footer>{modal==='view'?<button onClick={()=>setModal(null)}>Close</button>:<><button className="team-cancel" onClick={()=>setModal(null)}>Cancel</button><button className="team-primary" disabled={busy} onClick={()=>void save()}>{busy?'Saving…':'Save Member'}</button></>}</footer>
   </section></div>}
  </main>;
+}
