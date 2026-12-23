@@ -1,12 +1,12 @@
 -- Phase 22: synthetic PostgreSQL 17 Host-to-Company and session-binding contracts.
 -- This harness never connects to Supabase and contains no production identities or data.
-\\set ON_ERROR_STOP on
-SELECT current_setting('server_version_num')::integer >= 170000 AS pg17 \\gset
-\\if :pg17
-  \\echo 'PostgreSQL 17+ confirmed'
-\\else
-  \\quit 1
-\\endif
+\set ON_ERROR_STOP on
+SELECT current_setting('server_version_num')::integer >= 170000 AS pg17 \gset
+\if :pg17
+  \echo 'PostgreSQL 17+ confirmed'
+\else
+  \quit 1
+\endif
 
 CREATE ROLE p22_anon NOLOGIN;
 CREATE ROLE p22_authenticated NOLOGIN;
@@ -68,7 +68,7 @@ BEGIN
   SELECT h.company_id INTO v_company
   FROM phase22.company_hosts h
   JOIN phase22.companies c ON c.id=h.company_id
-  WHERE h.host = lower(regexp_replace(btrim(p_canonical_host), '\\.$', ''))
+  WHERE h.host = lower(regexp_replace(btrim(p_canonical_host), '\.$', ''))
     AND h.is_active AND c.is_active;
   IF v_company IS NULL THEN
     RAISE EXCEPTION 'Unknown or inactive Company Host' USING ERRCODE='22023';
@@ -193,4 +193,4 @@ BEGIN
 END $$;
 RESET ROLE;
 
-\\echo 'PASS: Phase 22 synthetic Host resolution, active Company, employee identity and session tenant-binding contracts'
+\echo 'PASS: Phase 22 synthetic Host resolution, active Company, employee identity and session tenant-binding contracts'
