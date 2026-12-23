@@ -14,7 +14,7 @@ type Member = {
 type DbMember = Record<string, unknown>;
 type PreflightRow = { employee_id:string; full_name:string; designation:string; auth_status:string; profile_status:string; assignment_status:string; validation_status:string; validation_notes:string };
 type PreflightResult = { summary:Record<string,number>; rows:PreflightRow[] };
-type V5ImportAudit = { allUsers:number; dbPoints:number; rules:number; existing:number; newRows:number; provisional:number; warnings:string[]; errors:string[] };
+type V5ImportAudit = { allUsers:number; dbPoints:number; rules:number; existing:number; newRows:number; provisional:number; warnings:string[]; errors:string[] };\ntype V5DbPoint = { name:string; area_reference:string; status:string };
 const STORAGE_KEY='sms-team-directory-v3';
 const empty: Member = {id:'',name:'',employeeId:'',role:'SO',accessScope:'',zone:'',division:'',region:'',area:'',dbPoint:'',status:'Active',loginId:'',mobile:'',email:'',joiningDate:'',serviceDuration:'',reportingParentType:'',reportingParentName:'',remarks:''};
 const cleanText=(v:unknown):string=>{
@@ -78,7 +78,7 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
  const [query,setQuery]=useState(''); const [role,setRole]=useState('All Designations'); const [region,setRegion]=useState('All Regions'); const [areaFilter,setAreaFilter]=useState('All Areas'); const [dbPointFilter,setDbPointFilter]=useState('All DB Points'); const [status,setStatus]=useState('All Status');
  const [scope,setScope]=useState<ExportScopeSelection>(emptyExportScope);
  const [modal,setModal]=useState<'add'|'edit'|'view'|null>(null); const [draft,setDraft]=useState<Member>(empty); const [notice,setNotice]=useState('');
- const [importPreview,setImportPreview]=useState<Member[]|null>(null); const [importMode,setImportMode]=useState<'full'|'dbpoint'>('full'); const [skippedRows,setSkippedRows]=useState(0); const [importAudit,setImportAudit]=useState<V5ImportAudit|null>(null);
+ const [importPreview,setImportPreview]=useState<Member[]|null>(null); const [importMode,setImportMode]=useState<'full'|'dbpoint'>('full'); const [skippedRows,setSkippedRows]=useState(0); const [importAudit,setImportAudit]=useState<V5ImportAudit|null>(null); const [v5DbPointMaster,setV5DbPointMaster]=useState<V5DbPoint[]>([]);
  const [preflight,setPreflight]=useState<PreflightResult|null>(null);
  const [bulkProgress,setBulkProgress]=useState<{done:number;total:number}|null>(null);
  const fileRef=useRef<HTMLInputElement>(null);
@@ -238,7 +238,7 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
    finally{setBusy(false)}
  };
  const importWorkbook=async(file?:File)=>{
-   if(!file)return;setNotice('');setImportPreview(null);setImportAudit(null);
+   if(!file)return;setNotice('');setImportPreview(null);setImportAudit(null);setV5DbPointMaster([]);
    try{
      const book=XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:true});
      const findSheet=(wanted:string)=>book.SheetNames.find(name=>name.trim().toLowerCase()===wanted.toLowerCase());
@@ -269,7 +269,7 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
            mapped.push({...existing,dbPoint});
          }
          if(!mapped.length)throw new Error('No SO ID and DB Point mapping rows were found.');
-         setImportMode('dbpoint');setSkippedRows(0);setImportPreview(mapped);
+         setImportMode('dbpoint');setSkippedRows(0);setV5DbPointMaster([]);setImportPreview(mapped);
          setNotice('Legacy SO DB Point-only preview ready: '+mapped.length+' existing SO records.');return;
        }
        throw new Error('V5 workbook must contain All Users, Hirearchy Rules (or Hierarchy Rules), and DB Point Master. A legacy SO ID + DB Point mapping sheet is also supported.');
@@ -341,7 +341,7 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
      const referencedDbPoints=new Set(imported.filter(m=>/^(SO|SALES OFFICER)$/i.test(m.role.trim())).map(m=>orgName(m.dbPoint)).filter(Boolean));
      for(const [masterName] of master){if(!referencedDbPoints.has(masterName))warnings.push('DB Point Master entry "'+masterName+'" is not assigned to any SO in All Users; it is retained for validation but will not be provisioned by the employee import.');}
      const existing=imported.filter(m=>members.some(old=>old.employeeId.trim().toLowerCase()===m.employeeId.trim().toLowerCase())).length;
-     const audit:V5ImportAudit={allUsers:imported.length,dbPoints:master.size,rules:requiredRules.length,existing,newRows:imported.length-existing,provisional:warnings.filter(w=>w.startsWith('Provisional DB Point')).length,warnings:[...new Set(warnings)],errors:[...new Set(errors)]};
+     const audit:V5ImportAudit={allUsers:imported.length,dbPoints:master.size,rules:requiredRules.length,existing,newRows:imported.length-existing,provisional:warnings.filter(w=>w.startsWith('Provisional DB Point')).length,warnings:[...new Set(warnings)],errors:[...new Set(errors)]};\n     setV5DbPointMaster([...master.values()].map(value=>({name:value.name,area_reference:value.area,status:value.status})));
      setImportMode('full');setSkippedRows(0);setImportPreview(imported);setImportAudit(audit);
      setNotice(errors.length?'V5 workbook preview created with '+errors.length+' validation error(s). Import is blocked until corrected.':'V5 workbook preview ready: '+imported.length+' employees and '+master.size+' DB Point Master entries checked. Review warnings before confirming.');
    }catch(e){setNotice(e instanceof Error?e.message:'Unable to read this V5 workbook.')}
@@ -362,8 +362,14 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
          setNotice('Local preview updated: '+payload.length+' SO DB Point values.');
        }
      }else{
-       const count=await persist(importPreview);
-       setNotice('Central directory import complete: '+count+' employee rows processed. '+skippedRows+' rows skipped because Employee ID was blank.');
+       if(!supabase)throw new Error('V5 multi-sheet import requires the connected central database; local-only import is disabled.');
+       const {data,error}=await supabase.rpc('admin_import_team_directory_v5',{
+         p_rows:importPreview.map(toDatabase),
+         p_db_points:v5DbPointMaster
+       });
+       if(error)throw new Error(error.message);
+       await refresh();
+       setNotice('V5 central import complete: '+Number(data??importPreview.length)+' employee rows processed and '+v5DbPointMaster.length+' DB Point Master entries provisioned. No login accounts were created.');
      }
      setImportPreview(null);
    }catch(e){setNotice(e instanceof Error?e.message:'Import failed.')}
