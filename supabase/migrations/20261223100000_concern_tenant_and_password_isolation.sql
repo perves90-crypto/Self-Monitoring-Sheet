@@ -159,3 +159,61 @@ comment on table public.companies is 'Tenant company directory; company defaults
 comment on table public.concerns is 'Independent business concerns within a tenant company.';
 comment on table public.concern_common_passwords is 'Server-only password hashes and keyed fingerprints; one unique password per Concern across all Companies.';
 comment on table public.concern_password_rotation_audit is 'Safe metadata only; never stores password values, hashes, or fingerprints.';
+
+
+create or replace function private.set_concern_common_password(
+  p_concern_id uuid,
+  p_password_salt text,
+  p_password_hash text,
+  p_password_fingerprint text,
+  p_iterations integer,
+  p_actor_user_id uuid
+)
+returns integer
+language plpgsql
+security definer
+set search_path = pg_catalog, public, private
+as $$
+declare
+  v_version integer;
+begin
+  if auth.role() <> 'service_role' then
+    raise exception 'Service role is required';
+  end if;
+  if p_actor_user_id is null or p_concern_id is null then
+    raise exception 'Concern and authenticated actor are required';
+  end if;
+  if coalesce(length(p_password_salt),0) < 16
+     or coalesce(length(p_password_hash),0) < 32
+     or coalesce(length(p_password_fingerprint),0) <> 64
+     or p_iterations < 210000 then
+    raise exception 'Password security material is invalid';
+  end if;
+  if not exists (select 1 from public.concerns where id = p_concern_id and is_active) then
+    raise exception 'Active Concern not found';
+  end if;
+
+  insert into public.concern_common_passwords(
+    concern_id,password_salt,password_hash,password_fingerprint,iterations,
+    password_version,updated_by,updated_at
+  ) values (
+    p_concern_id,p_password_salt,p_password_hash,p_password_fingerprint,p_iterations,
+    1,p_actor_user_id,now()
+  )
+  on conflict (concern_id) do update set
+    password_salt = excluded.password_salt,
+    password_hash = excluded.password_hash,
+    password_fingerprint = excluded.password_fingerprint,
+    iterations = excluded.iterations,
+    password_version = public.concern_common_passwords.password_version + 1,
+    updated_by = excluded.updated_by,
+    updated_at = now()
+  returning password_version into v_version;
+
+  insert into public.concern_password_rotation_audit(concern_id,changed_by,password_version)
+  values(p_concern_id,p_actor_user_id,v_version);
+  return v_version;
+end;
+$$;
+revoke all on function private.set_concern_common_password(uuid,text,text,text,integer,uuid) from public, anon, authenticated;
+grant execute on function private.set_concern_common_password(uuid,text,text,text,integer,uuid) to service_role;
