@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, RefreshCw } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { mapCentralSkuItems, type CentralSkuRecord } from './domain/skuMaster';
+import { buildWorkCalendarMap } from './domain/selfMonitoringStatus';
 import type { MonthlyTargetRow } from './domain/monthlyTargets';
 import type { LocalOrderImsEntry } from './domain/dashboardLocal';
 import { useDisplayUnit, convertCartons, unitLabel } from './domain/displayUnit';
@@ -143,8 +144,7 @@ export default function SelfMonitoringAnalysis() {
         setCalendar({});
         setTargetError([targetResult.error?.message, calendarResult.error?.message].filter(Boolean).join(' · ') || 'Central monthly targets or Work Calendar could not be loaded.');
       } else {
-        const calendarMap: Record<string, 'working' | 'off'> = {};
-        (calendarResult.data || []).forEach((day: any) => { calendarMap[day.work_date] = day.day_status === 'working_day' ? 'working' : 'off'; });
+        const calendarMap = buildWorkCalendarMap(calendarResult.data || [], cycle.startDate, cycle.endDate);
         setCalendar(calendarMap);
         const rows = (targetResult.data || []).map((row: any): AnalysisTargetRow => {
           const employeeId = String(row.so_employee_id || '');
