@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import * as XLSX from 'xlsx';
+import DailyFlowerBouquet from './DailyFlowerBouquet';
 import type { FormEvent } from 'react';
 import WorkCalendar from './WorkCalendar';
 import TargetAchievement from './TargetAchievement';
@@ -237,7 +238,7 @@ function LoginScreen({ onLogin, recoveryMode, onPasswordUpdate }: { onLogin: (id
     <button className="login-submit" type="submit" disabled={busy || !supabase}>{busy ? 'Signing in…' : 'Login'}</button>
     <button type="button" className="login-recovery-link" onClick={()=>{setShowRecovery(true);setError('');}}>Forgot Password?</button>
     <small>Use your registered Employee ID or Mobile Number.</small>
-    {loginOverlay && <div className="sms-login-flower-overlay" role="status" aria-live="polite"><div className="sms-login-flower-bouquet" aria-hidden="true"><span>🌹</span><span>🌷</span><span>🌸</span><span>💐</span><span>🌺</span><span>🌼</span></div><strong>Welcome</strong><span>Signing in securely…</span></div>}
+    {loginOverlay && <div className="sms-login-flower-overlay" role="status" aria-live="polite"><div className="sms-login-flower-bouquet"><DailyFlowerBouquet /></div><strong>Welcome</strong><span>Signing in securely…</span></div>}
   </form></main>;
 }
 
