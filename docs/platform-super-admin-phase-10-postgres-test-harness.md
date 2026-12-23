@@ -22,3 +22,17 @@ The workflow starts an ephemeral PostgreSQL 17 service container, runs the fixtu
 ## Required next validation
 
 After this harness passes, the next stage must add tests against the actual proposed tenant schema and policies, including Platform Super Admin separation, Company Admin isolation, Concern Admin membership, legacy/unassigned records, service-role Edge Function filtering, and existing SO/ASM/RSM/AGM/MIS/PM/Head of Sales scope rules. Those tests must run before any production migration is considered.
+
+
+## Verified execution evidence — 2026-12-23
+
+The merged GitHub Actions workflow completed successfully on the public repository's hosted runner:
+
+- Run: https://github.com/perves90-crypto/Self-Monitoring-Sheet/actions/runs/51301937521
+- Workflow: **PostgreSQL Tenant Isolation Harness**
+- Job: **PostgreSQL 17 RLS isolation contract**
+- Result: **success**; all job steps completed, including the isolated RLS contract tests.
+
+The synthetic fixture verified that Company A's authenticated user sees only Company A's record, Company B's authenticated user sees only Company B's record, and a valid user without company membership sees zero records.
+
+This successful run validates the harness and the fixture's PostgreSQL RLS contract only. It does not validate the production application's tenant schema or policies, migrations, Supabase Auth, service-role Edge Functions, or role-scope rules. Those remain mandatory before any production tenant migration. No Production database was contacted or changed.
