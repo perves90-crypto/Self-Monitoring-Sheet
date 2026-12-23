@@ -340,7 +340,7 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
      }
      if(!master.size)errors.push('DB Point Master contains no usable DB Point records.');
      const referencedDbPoints=new Set(imported.filter(m=>/^(SO|SALES OFFICER)$/i.test(m.role.trim())).map(m=>orgName(m.dbPoint)).filter(Boolean));
-     for(const [masterName] of master){if(!referencedDbPoints.has(masterName))warnings.push('DB Point Master entry "'+masterName+'" is not assigned to any SO in All Users; it is retained for validation but will not be provisioned by the employee import.');}
+     for(const [masterName] of master){if(!referencedDbPoints.has(masterName))warnings.push('DB Point Master entry "'+masterName+'" is not assigned to any SO in All Users; it will still be provisioned from DB Point Master, but has no employee assignment in this workbook.');}
      const existing=imported.filter(m=>members.some(old=>old.employeeId.trim().toLowerCase()===m.employeeId.trim().toLowerCase())).length;
      const audit:V5ImportAudit={allUsers:imported.length,dbPoints:master.size,rules:requiredRules.length,existing,newRows:imported.length-existing,provisional:warnings.filter(w=>w.startsWith('Provisional DB Point')).length,warnings:[...new Set(warnings)],errors:[...new Set(errors)]};
      setV5DbPointMaster([...master.values()].map(value=>({name:value.name,area_reference:value.area,status:value.status})));
