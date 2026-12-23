@@ -131,7 +131,7 @@ function formatDuration(seconds: number) {
 type BroadcastRankItem = { key: string; region: string; dbPoint: string; area: string; name: string; achievementPct: number; imsValue: number; phone?: string };
 type BroadcastDetailRow = { skuCode: string; skuName: string; targetCartons: number; achievedCartons: number; achievementPct: number; imsValue: number };
 function BroadcastRankPanel({ title, items, limit = 10, onSelect }: { title: string; items: BroadcastRankItem[]; limit?: number; onSelect: (item: BroadcastRankItem) => void }) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(true);
   const totalValue = items.reduce((sum, item) => sum + item.imsValue, 0);
   const isSO = title.includes('SO');
   const isASM = title.includes('ASM');
@@ -609,7 +609,7 @@ export default function App() {
     const asItems = (rows:typeof so):BroadcastRankItem[] => rows.map(row=>({key:row.key,region:row.region,dbPoint:row.dbPoint,area:row.area,name:row.name,achievementPct:row.achievementPct,imsValue:row.imsValue,phone:row.member?.mobile||''}));
     const sortHigh=(rows:BroadcastRankItem[])=>[...rows].sort((a,b)=>b.achievementPct-a.achievementPct || b.imsValue-a.imsValue || a.name.localeCompare(b.name));
     const sortLow=(rows:BroadcastRankItem[])=>[...rows].sort((a,b)=>a.achievementPct-b.achievementPct || a.imsValue-b.imsValue || a.name.localeCompare(b.name));
-    return { soTop:sortHigh(asItems(so)).slice(0,10), soBottom:sortLow(asItems(so)).slice(0,10), asmTop:sortHigh(asm).slice(0,10), asmBottom:sortLow(asm).slice(0,10), rsmTop:sortHigh(rsm).slice(0,5), rsmBottom:sortLow(rsm).slice(0,5) };
+    return { soTop:sortHigh(asItems(so)).slice(0,10), soBottom:sortLow(asItems(so)).slice(0,10), asmTop:sortHigh(asm).slice(0,10), asmBottom:sortLow(asm).slice(0,10), rsmTop:sortHigh(rsm).slice(0,10), rsmBottom:sortLow(rsm).slice(0,10) };
   }, [dashboardTargetPerformance, dashboardDirectory, dashboardScopedRows, periodMonth, safeReportDate]);
   const broadcastEmployeeDetails = useMemo<BroadcastDetailRow[]>(() => {
     if (!broadcastEmployee) return [];
@@ -981,6 +981,12 @@ export default function App() {
             <div className="sms-tv-region"><div className="sms-tv-region-title"><strong>ড্যাশবোর্ড লাইভ সম্প্রচার</strong><button type="button" className={`sms-tv-filter-trigger ${broadcastFilterOpen?'is-open':''}`} aria-label="Ranking Filter খুলুন" aria-expanded={broadcastFilterOpen} onClick={()=>setBroadcastFilterOpen(value=>!value)}><ChevronDown size={13}/><ChevronDown size={13}/><ChevronDown size={13}/></button></div><span>{accountName} · {period}</span></div>
             <div className="sms-tv-rotating-logo" aria-label="লাল-সবুজ SMS লোগো ৪ সেকেন্ডে একবার ৩৬০ ডিগ্রি ঘোরে"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="25" fill="#ed1c24"/><path d="M8 34a25 25 0 0 1 44-16M5 39a29 29 0 0 0 52 7" fill="none" stroke="#159447" strokeWidth="7" strokeLinecap="round"/><path d="M14 43l13-12 9 6 16-20" fill="none" stroke="#fff" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round"/><path d="M41 17h11v11" fill="none" stroke="#fff" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round"/></svg></div>
           </header>
+          {broadcastFilterOpen && <section className="sms-tv-filter-dialog" role="dialog" aria-label="র‍্যাঙ্কিং রিপোর্ট নির্বাচন">
+            <div className="sms-tv-filter-dialog-title"><strong>র‍্যাঙ্কিং রিপোর্ট নির্বাচন</strong><button type="button" aria-label="বন্ধ করুন" onClick={()=>setBroadcastFilterOpen(false)}><X size={14}/></button></div>
+            <div className="sms-tv-filter-menu" role="menu" aria-label="Ranking নির্বাচন">
+              {([{key:'sku',label:'SKU Ranking'},{key:'so',label:'SO Ranking'},{key:'asm',label:'ASM Ranking'},{key:'rsm',label:'RSM Ranking'}] as const).filter(option=>accountRole==='development_admin_preview'||accountRole==='admin'||accountRole==='national_admin'||accountRole==='system_admin'||option.key==='sku'||option.key==='so'||(option.key==='asm'&&(accountRole==='asm'||accountRole==='region_manager'))||(option.key==='rsm'&&accountRole==='region_manager')).map(option=><button type="button" role="menuitem" className={broadcastCategory===option.key?'active':''} key={option.key} onClick={()=>{setBroadcastCategory(option.key);setBroadcastFilterOpen(false);}}>{option.label}{broadcastCategory===option.key&&<span>✓</span>}</button>)}
+            </div>
+          </section>}
           <div className="sms-tv-ticker" role="status" aria-label="লাইভ ব্যবসায়িক তথ্য">
             <strong><i /> লাইভ</strong>
             <div className="sms-tv-ticker-window"><div className="sms-tv-ticker-track">
@@ -996,9 +1002,6 @@ export default function App() {
             
             <small>অনুমোদিত ডেটা · {dashboardUnit}</small>
           </div>
-          {broadcastFilterOpen && <div className="sms-tv-filter-menu" role="menu" aria-label="Ranking নির্বাচন">
-            {([{key:'sku',label:'SKU Ranking'},{key:'so',label:'SO Ranking'},{key:'asm',label:'ASM Ranking'},{key:'rsm',label:'RSM Ranking'}] as const).filter(option=>accountRole==='development_admin_preview'||accountRole==='admin'||accountRole==='national_admin'||accountRole==='system_admin'||option.key==='sku'||option.key==='so'||(option.key==='asm'&&(accountRole==='asm'||accountRole==='region_manager'))||(option.key==='rsm'&&accountRole==='region_manager')).map(option=><button type="button" role="menuitem" className={broadcastCategory===option.key?'active':''} key={option.key} onClick={()=>{setBroadcastCategory(option.key);setBroadcastFilterOpen(false);}}>{option.label}{broadcastCategory===option.key&&<span>✓</span>}</button>)}
-          </div>}
           <div className="sms-tv-live-analysis" aria-live="polite">
             {broadcastCategory==='sku'?<><strong>SKU বিক্রয় বিশ্লেষণ</strong><span>নির্বাচিত Reporting Date অনুযায়ী সর্বোচ্চ ও সর্বনিম্ন SKU বিক্রয় দেখানো হচ্ছে।</span>{dashboardSnapshot.topSku[0]&&<p><Heart size={13} fill="currentColor"/> TOP 1 SKU {dashboardSnapshot.topSku[0].name} — অভিনন্দন ও স্বাগতম!</p>}{dashboardSnapshot.bottomSku[0]&&<p className="warning">সতর্কবার্তা: BELOW 1 SKU {dashboardSnapshot.bottomSku[0].name} — বিক্রয় বৃদ্ধিতে বিশেষ উদ্যোগ নিন।</p>}</>:broadcastCategory==='so'?<><strong>SO পারফরম্যান্স বিশ্লেষণ</strong><span>সেরা SO-কে অভিনন্দন ও সর্বনিম্ন অর্জনকারী SO-কে উন্নতির জন্য সতর্ক করা হচ্ছে।</span>{broadcastRankings.soTop[0]&&<p><Heart size={13} fill="currentColor"/> স্বাগতম ও অভিনন্দন, {broadcastRankings.soTop[0].name} — অসাধারণ অর্জনের জন্য ভালোবাসা।</p>}{broadcastRankings.soBottom[0]&&<p className="warning">সতর্কবার্তা: {broadcastRankings.soBottom[0].name}, আপনার অর্জন উন্নত করতে দ্রুত কার্যকর পদক্ষেপ নিন।</p>}</>:broadcastCategory==='asm'?<><strong>ASM পারফরম্যান্স বিশ্লেষণ</strong><span>ASM-দের Achievement ও IMS Value অনুযায়ী তুলনা করা হচ্ছে।</span>{broadcastRankings.asmTop[0]&&<p><Heart size={13} fill="currentColor"/> অভিনন্দন ও স্বাগতম, {broadcastRankings.asmTop[0].name}।</p>}{broadcastRankings.asmBottom[0]&&<p className="warning">সতর্কবার্তা: {broadcastRankings.asmBottom[0].name}, আপনার Area-এর পারফরম্যান্সে বিশেষ মনোযোগ দিন।</p>}</>:<><strong>RSM পারফরম্যান্স বিশ্লেষণ</strong><span>Regional RSM Ranking অনুযায়ী পারফরম্যান্স বিশ্লেষণ।</span>{broadcastRankings.rsmTop[0]&&<p><Heart size={13} fill="currentColor"/> অভিনন্দন, {broadcastRankings.rsmTop[0].name}।</p>}{broadcastRankings.rsmBottom[0]&&<p className="warning">সতর্কবার্তা: {broadcastRankings.rsmBottom[0].name}, দ্রুত উন্নয়নমূলক পদক্ষেপ নিন।</p>}</>}
           </div>
@@ -1006,7 +1009,7 @@ export default function App() {
             {broadcastCategory==='sku'&&<><BroadcastSkuPanel title="▲ TOP 10 SKU · সর্বোচ্চ বিক্রয়" items={dashboardSnapshot.topSku} tone="top"/><BroadcastSkuPanel title="▼ BELOW 10 SKU · সর্বনিম্ন বিক্রয়" items={dashboardSnapshot.bottomSku} tone="bottom"/></>}
             {broadcastCategory==='so'&&<><BroadcastRankPanel title="▲ TOP 10 SO" items={broadcastRankings.soTop} onSelect={setBroadcastEmployee}/><BroadcastRankPanel title="▼ BELOW 10 SO" items={broadcastRankings.soBottom} onSelect={setBroadcastEmployee}/></>}
             {broadcastCategory==='asm'&&<><BroadcastRankPanel title="▲ TOP 10 ASM" items={broadcastRankings.asmTop} onSelect={setBroadcastEmployee}/><BroadcastRankPanel title="▼ BELOW 10 ASM" items={broadcastRankings.asmBottom} onSelect={setBroadcastEmployee}/></>}
-            {broadcastCategory==='rsm'&&<><BroadcastRankPanel title="▲ TOP 5 RSM" items={broadcastRankings.rsmTop} limit={5} onSelect={setBroadcastEmployee}/><BroadcastRankPanel title="▼ BELOW 5 RSM" items={broadcastRankings.rsmBottom} limit={5} onSelect={setBroadcastEmployee}/></>}
+            {broadcastCategory==='rsm'&&<><BroadcastRankPanel title="▲ TOP 10 RSM" items={broadcastRankings.rsmTop} limit={10} onSelect={setBroadcastEmployee}/><BroadcastRankPanel title="▼ BELOW 10 RSM" items={broadcastRankings.rsmBottom} limit={10} onSelect={setBroadcastEmployee}/></>}
           </div>
           {broadcastEmployee&&<BroadcastEmployeeDialog employee={broadcastEmployee} rows={broadcastEmployeeDetails} onClose={()=>setBroadcastEmployee(null)}/>}
           <footer className="sms-tv-footer"><span>লাল-সবুজের SMS · Self Monitoring System</span><span>{dashboardDataLoading ? 'তথ্য হালনাগাদ হচ্ছে…' : dashboardDataError ? 'তথ্য আপডেট করা যায়নি' : 'শুধু অনুমোদিত তথ্য প্রদর্শিত হচ্ছে'}</span></footer>
