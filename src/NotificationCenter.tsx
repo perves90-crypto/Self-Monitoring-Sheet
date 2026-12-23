@@ -69,13 +69,14 @@ export default function NotificationCenter() {
 
   useEffect(() => { void load(); },[load]);
   useEffect(() => {
-    if (!supabase) return;
+    const client = supabase;
+    if (!client) return;
     let channel: ReturnType<typeof supabase.channel> | null = null;
     let active = true;
-    void supabase.auth.getUser().then(({data}) => {
+    void client.auth.getUser().then(({data}) => {
       if (!active || !data.user) return;
       currentUserIdRef.current = data.user.id;
-      channel = supabase.channel('ai-notification-recipient-alerts')
+      channel = client.channel('ai-notification-recipient-alerts')
         .on('postgres_changes',{event:'UPDATE',schema:'public',table:'ai_notification_recipients'},payload => {
           const next = payload.new as {id?:string;user_id?:string;sound_enabled?:boolean;status?:string;followup_required?:boolean};
           if (next.user_id !== currentUserIdRef.current) return;
@@ -108,7 +109,7 @@ export default function NotificationCenter() {
         })
         .subscribe();
     });
-    return () => { active=false; if (channel) void supabase.removeChannel(channel); };
+    return () => { active=false; if (channel) void client.removeChannel(channel); };
   },[load]);
 
   const enableSound = () => {
