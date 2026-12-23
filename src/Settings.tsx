@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from './lib/supabase';
+import ConcernPasswordSettings from './ConcernPasswordSettings';
 import { RotateCcw, Type, Palette, Sun, Moon, Monitor, Check, Pipette, Sparkles, UserRound, Camera, ShieldCheck, LockKeyhole, Eye, EyeOff, Save, Trash2 } from 'lucide-react';
 
 type SettingsProps = {
@@ -28,7 +29,7 @@ const themes = [
   { id: 'rainbow', name: 'Rainbow Seven', color: 'rainbow', description: 'Seven-color spectrum theme' },
 ];
 
-export default function Settings({ fontSize, onFontSizeChange, theme, onThemeChange, customColor, onCustomColorChange, canManageTeam = false, activeSection = 'My Profile', onSectionChange, onNavigateTeam }: SettingsProps) {
+export default function Settings({ fontSize, onFontSizeChange, theme, onThemeChange, customColor, onCustomColorChange, activeSection = 'My Profile', onSectionChange, onNavigateTeam }: SettingsProps) {
   const [profileStoragePrefix, setProfileStoragePrefix] = useState('');
   const [photo, setPhoto] = useState<string>('');
 
@@ -64,10 +65,6 @@ export default function Settings({ fontSize, onFontSizeChange, theme, onThemeCha
   const [confirmOwnPassword, setConfirmOwnPassword] = useState('');
   const [ownPasswordBusy, setOwnPasswordBusy] = useState(false);
   const [ownPasswordMessage, setOwnPasswordMessage] = useState('');
-  const [commonPassword, setCommonPassword] = useState('');
-  const [confirmCommonPassword, setConfirmCommonPassword] = useState('');
-  const [commonPasswordBusy, setCommonPasswordBusy] = useState(false);
-  const [commonPasswordMessage, setCommonPasswordMessage] = useState('');
 
   const handlePhoto = (file?: File) => {
     if (!file || !file.type.startsWith('image/')) return;
@@ -186,25 +183,7 @@ export default function Settings({ fontSize, onFontSizeChange, theme, onThemeCha
         }}>{ownPasswordBusy?'Updating…':'Save Personal Password'}</button>
         {ownPasswordMessage && <p className="settings-help" role="status">{ownPasswordMessage}</p>}
       </article>
-      <article className="settings-card security-settings-card" style={{display: activeSection === 'Common Password Set' && canManageTeam ? undefined : 'none'}}>
-        <div className="settings-card-title"><ShieldCheck size={15}/><h3>Team Common Password</h3><span className="theme-count">ADMIN ONLY</span></div>
-        <div className="security-notice"><LockKeyhole size={17}/><div><strong>Set or Rotate Common Password</strong><span>This password is used for first login and account recovery. It is stored as a server-side hash and is never displayed again.</span></div></div>
-        <div className="password-fields">
-          <label>New Common Password<div className="password-input-wrap"><input type={showPassword?'text':'password'} value={commonPassword} onChange={e=>setCommonPassword(e.target.value)} placeholder="At least 8 characters" autoComplete="new-password"/><button type="button" aria-label="Toggle password visibility" onClick={()=>setShowPassword(v=>!v)}>{showPassword?<EyeOff size={14}/>:<Eye size={14}/>}</button></div></label>
-          <label>Confirm Common Password<div className="password-input-wrap"><input type={showPassword?'text':'password'} value={confirmCommonPassword} onChange={e=>setConfirmCommonPassword(e.target.value)} placeholder="Re-enter common password" autoComplete="new-password"/><LockKeyhole size={14}/></div></label>
-        </div>
-        <button type="button" className="password-save-button" disabled={commonPasswordBusy || !commonPassword || !confirmCommonPassword || !supabase} onClick={async()=>{
-          setCommonPasswordMessage('');
-          if(commonPassword.length<8){setCommonPasswordMessage('Use at least 8 characters.');return}
-          if(commonPassword!==confirmCommonPassword){setCommonPasswordMessage('Passwords do not match.');return}
-          setCommonPasswordBusy(true);
-          try{const {data,error}=await supabase!.functions.invoke('team-auth-admin',{body:{password:commonPassword}});if(error)throw error;if(data?.error)throw new Error(data.error);setCommonPassword('');setConfirmCommonPassword('');setCommonPasswordMessage('Common Password updated successfully.')}
-          catch(error){setCommonPasswordMessage(error instanceof Error?error.message:'Unable to update Common Password.')}
-          finally{setCommonPasswordBusy(false)}
-        }}>{commonPasswordBusy?'Saving…':'Update Common Password'}</button>
-        {commonPasswordMessage && <p className="settings-help" role="status">{commonPasswordMessage}</p>}
-      </article>
-      {activeSection === 'Common Password Set' && !canManageTeam && <article className="settings-card"><div className="settings-card-title"><ShieldCheck size={15}/><h3>Administrator Access Required</h3></div><p className="settings-help">Only authorized administrators can set or rotate the team Common Password.</p></article>}
+      {activeSection === 'Common Password Set' && <ConcernPasswordSettings />}
       <div className="settings-heading settings-display-heading" style={{display: activeSection === 'Display Settings' ? undefined : 'none'}}>
         <div><h2>Display Settings</h2><p>Personalize the appearance of your application.</p></div>
       </div>
