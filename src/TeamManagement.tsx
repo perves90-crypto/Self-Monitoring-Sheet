@@ -303,7 +303,12 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
        const h=row.map(normalizeWorkbookHeader);
        return h.includes('dbpointname')&&h.includes('areareference');
      });
-     if(masterName&&masterHeader<0)throw new Error('DB Point Master worksheet: required DB Point Name and Area Reference headers were not found.');
+     if(masterName&&masterHeader<0){
+       const masterSheet=book.Sheets[masterName];
+       const cellPreview=(address:string)=>cleanText(masterSheet?.[address]?.v)||'(blank)';
+       const rowPreview=masterGrid.slice(0,5).map((row,index)=>'Row '+(index+1)+': '+row.slice(0,6).map((value,col)=>String.fromCharCode(65+col)+'='+JSON.stringify(cleanText(value))).join(' | ')).join(' || ');
+       throw new Error('DB Point Master worksheet: required DB Point Name and Area Reference headers were not found. Diagnostic: sheet="'+masterName+'"; A1='+JSON.stringify(cellPreview('A1'))+'; B1='+JSON.stringify(cellPreview('B1'))+'; C1='+JSON.stringify(cellPreview('C1'))+'. First rows read by the importer: '+(rowPreview||'(no readable rows)')+'. Please share this diagnostic with support; no data was imported.');
+     }
      const masterRows=masterName?XLSX.utils.sheet_to_json<Record<string,unknown>>(book.Sheets[masterName],{defval:'',range:masterHeader}):[];
      const master=new Map<string,{name:string;area:string;status:string}>();
      const errors:string[]=[];const warnings:string[]=[];
