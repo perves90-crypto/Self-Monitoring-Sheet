@@ -64,13 +64,13 @@ export default function NotificationCenter() {
     if (commentError) setError(commentError.message);
     setComments((data || []) as CommentRow[]);
     if (row.status === 'unread') {
-      const now = new Date().toISOString();
-      const { error: updateError } = await supabase.from('ai_notification_recipients')
-        .update({status:'read_comment_pending',read_at:now,updated_at:now}).eq('id',row.id);
+      const { data: result, error: updateError } = await supabase.rpc('notification_mark_read',{p_recipient_id:row.id});
       if (updateError) setError(updateError.message);
       else {
-        setRows(current=>current.map(item=>item.id===row.id?{...item,status:'read_comment_pending',read_at:now}:item));
-        setSelected({...row,status:'read_comment_pending',read_at:now});
+        const nextStatus = (result as {status?:string})?.status || 'read_comment_pending';
+        const now = new Date().toISOString();
+        setRows(current=>current.map(item=>item.id===row.id?{...item,status:nextStatus,read_at:now}:item));
+        setSelected({...row,status:nextStatus,read_at:now});
       }
     }
   };
@@ -78,16 +78,12 @@ export default function NotificationCenter() {
   const submitComment = async () => {
     if (!supabase || !selected || !comment.trim()) return;
     setSaving(true); setError('');
-    const { error: insertError } = await supabase.from('ai_notification_comments').insert({
-      notification_id:selected.notification_id, recipient_id:selected.id, action_type:action, comment:comment.trim()
+    const { error: submitError } = await supabase.rpc('notification_submit_comment',{
+      p_recipient_id:selected.id, p_action_type:action, p_comment:comment.trim(), p_next_followup_at:null
     });
-    if (insertError) { setError(insertError.message); setSaving(false); return; }
-    const { error: updateError } = await supabase.from('ai_notification_recipients')
-      .update({status:'acknowledged',acknowledged_at:new Date().toISOString(),updated_at:new Date().toISOString()})
-      .eq('id',selected.id);
-    if (updateError) setError(updateError.message);
+    if (submitError) { setError(submitError.message); setSaving(false); return; }
     setComment('');
-    await openNotice({...selected,status:updateError?'read_comment_pending':'acknowledged'});
+    await openNotice({...selected,status:'acknowledged'});
     await load();
     setSaving(false);
   };
