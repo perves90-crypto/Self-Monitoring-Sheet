@@ -281,7 +281,8 @@ export default function SelfMonitoringAnalysis() {
   const assessedAnalysis = analysis.map(row => {
     const landingPct = row.current.landing === null ? null : Number((row.current.landing * 100).toFixed(1));
     const timePassPct = timePassRate === null ? null : Number((timePassRate * 100).toFixed(1));
-    const assessmentStatus = landingPct === null ? 'RED' as const : landingPct < 80 ? 'RED' as const : landingPct < 100 ? 'ORANGE' as const : 'GREEN' as const;
+    const landingRawPct = row.current.landing === null ? null : row.current.landing * 100;
+    const assessmentStatus = landingRawPct === null ? 'RED' as const : landingRawPct < 80 ? 'RED' as const : landingRawPct < 100 ? 'ORANGE' as const : 'GREEN' as const;
     const achievementStatus = row.current.achievement === null || timePassRate === null || row.current.achievement < timePassRate ? 'RED' as const : 'GREEN' as const;
     return { ...row, assessmentStatus, achievementStatus };
   });
@@ -302,7 +303,7 @@ export default function SelfMonitoringAnalysis() {
     const counts = { GREEN: 0, ORANGE: 0, RED: 0 };
     for (const group of groups.values()) {
       const groupLanding = group.target > 0 && elapsedWorking > 0 && calendarComplete
-        ? Number((((group.achieved / elapsedWorking * totalWorking) / group.target) * 100).toFixed(1)) : null;
+        ? ((group.achieved / elapsedWorking * totalWorking) / group.target) * 100 : null;
       const timePassPct = timePassRate === null ? null : Number((timePassRate * 100).toFixed(1));
       const status = groupLanding === null ? 'RED' : groupLanding < 80 ? 'RED' : groupLanding < 100 ? 'ORANGE' : 'GREEN';
       counts[status]++;

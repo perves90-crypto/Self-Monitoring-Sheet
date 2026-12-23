@@ -55,7 +55,8 @@ export function buildSelfMonitoringStatusSnapshot(input: {
     const achievementPct = target > 0 ? Number((achieved / target * 100).toFixed(1)) : null;
     const landingPct = target > 0 && complete && workingDates.length > 0 && totalWorkingDays > 0
       ? Number(((achieved / workingDates.length * totalWorkingDays) / target * 100).toFixed(1)) : null;
-    return { sku, target, achieved, targetTillIms, achievementPct, landingPct, status: landingStatusFor(landingPct), achievementStatus: achievementStatusFor(achievementPct, timePassPct) };
+    const landingRawPct = target > 0 && complete && workingDates.length > 0 && totalWorkingDays > 0 ? (achieved / workingDates.length * totalWorkingDays) / target * 100 : null;
+    return { sku, target, achieved, targetTillIms, achievementPct, landingPct, status: landingStatusFor(landingRawPct), achievementStatus: achievementStatusFor(achievementPct, timePassPct) };
   });
   const countRows = (statuses: MonitoringStatus[]): MonitoringCounts => {
     const counts = emptyCounts();
@@ -75,7 +76,7 @@ export function buildSelfMonitoringStatusSnapshot(input: {
     }
     return [...map.entries()].map(([name, values]) => ({
       name, totalSku: values.totalSku, targetCartons: values.target, achievedCartons: values.achieved,
-      status: landingStatusFor(values.target > 0 && complete && workingDates.length > 0 && totalWorkingDays > 0 ? Number(((values.achieved / workingDates.length * totalWorkingDays) / values.target * 100).toFixed(1)) : null),
+      status: landingStatusFor(values.target > 0 && complete && workingDates.length > 0 && totalWorkingDays > 0 ? (values.achieved / workingDates.length * totalWorkingDays) / values.target * 100 : null),
     })).sort((a, b) => a.name.localeCompare(b.name));
   };
   const categoryGroups = group('category');
