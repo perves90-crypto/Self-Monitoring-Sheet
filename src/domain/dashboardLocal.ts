@@ -22,8 +22,6 @@ export interface DashboardLocalSnapshot {
   recordCount: number;
 }
 
-export const ORDER_IMS_STORAGE_KEY = 'sms-order-ims-entries-v1';
-
 function safeLines(lines: LocalOrderImsLine[] | undefined): LocalOrderImsLine[] {
   if (!Array.isArray(lines)) return [];
   return lines.filter(line => line && typeof line.skuCode === 'string')
@@ -110,11 +108,4 @@ export function buildLocalDashboardSnapshot(
     bottomSku: [...ranked].sort((a, b) => a.cartons - b.cartons || a.name.localeCompare(b.name)).slice(0, 10),
     recordCount: relevant.length,
   };
-}
-
-export function readLocalOrderImsEntries(): LocalOrderImsEntry[] {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(ORDER_IMS_STORAGE_KEY) || '[]');
-    return Array.isArray(parsed) ? parsed as LocalOrderImsEntry[] : [];
-  } catch { return []; }
 }

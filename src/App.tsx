@@ -19,10 +19,11 @@ import AIBusinessIntelligence from './AIBusinessIntelligence';
 import ExportScopeFilters from './ExportScopeFilters';
 import { emptyExportScope, filterExportRows, type ExportScopeSelection } from './domain/exportScope';
 import { useDisplayUnit, convertCartons, unitLabel } from './domain/displayUnit';
-import { buildLocalDashboardSnapshot, readLocalOrderImsEntries } from './domain/dashboardLocal';
+import { buildLocalDashboardSnapshot } from './domain/dashboardLocal';
 import type { LocalOrderImsEntry } from './domain/dashboardLocal';
-import { getCentralSkuMaster } from './domain/skuMaster';
-import { buildMonthlyTargetPerformance, readMonthlyTargets, readWorkCalendarStatuses } from './domain/monthlyTargets';
+import { mapCentralSkuItems, type CentralSkuRecord } from './domain/skuMaster';
+import { buildMonthlyTargetPerformance } from './domain/monthlyTargets';
+import { getReportingCycle } from './domain/calculations';
 import { buildSelfMonitoringStatusSnapshot } from './domain/selfMonitoringStatus';
 import { supabase, isPhoneIdentifier, normalizeBangladeshPhone } from './lib/supabase';
 import {
@@ -526,6 +527,8 @@ export default function App() {
   const [selectedSkuStatus, setSelectedSkuStatus] = useState<'ACHIEVEMENT_RED' | 'ACHIEVEMENT_GREEN' | 'RED' | 'ORANGE' | 'GREEN' | null>(null);
   const [centralDashboardEntries, setCentralDashboardEntries] = useState<LocalOrderImsEntry[]>([]);
   const [centralDashboardTargets, setCentralDashboardTargets] = useState<any[]>([]);
+  const [centralDashboardSkus, setCentralDashboardSkus] = useState<CentralSkuRecord[]>([]);
+  const [centralDashboardCalendar, setCentralDashboardCalendar] = useState<Record<string, 'working' | 'off'>>({});
   const [dashboardTargetError, setDashboardTargetError] = useState('');
   const [dashboardDirectory, setDashboardDirectory] = useState<any[]>([]);
   const [broadcastFilterOpen, setBroadcastFilterOpen] = useState(false);
@@ -544,17 +547,18 @@ export default function App() {
   const monthStart = periodMonth + '-01';
   const monthEnd = periodMonth + '-' + String(new Date(Number(periodMonth.slice(0,4)),Number(periodMonth.slice(5,7)),0).getDate()).padStart(2,'0');
   const safeReportDate = reportDate < monthStart ? monthStart : reportDate > monthEnd ? monthEnd : reportDate;
-  const dashboardEntries = supabase ? centralDashboardEntries : readLocalOrderImsEntries();
+  // Dashboard operational data is always sourced from the central Supabase backend.
+  const dashboardEntries = centralDashboardEntries;
   const dashboardScopedRows = useMemo(() => filterExportRows(dashboardEntries.map(entry => {
     const member = dashboardDirectory.find((row:any) => String(row.employeeId) === String(entry.employeeId));
     return { ...entry, zone: member?.zone || '', division: member?.division || '', region: member?.region || '', area: member?.area || '' };
   }), appliedDashboardScope).filter((entry:any) => String(entry.date || '') >= appliedDashboardFromDate && String(entry.date || '') <= appliedDashboardToDate), [dashboardEntries, dashboardDirectory, appliedDashboardScope, appliedDashboardFromDate, appliedDashboardToDate]);
-  const dashboardScopedTargets = useMemo(() => filterExportRows((supabase ? centralDashboardTargets : readMonthlyTargets()).map(target => {
+  const dashboardScopedTargets = useMemo(() => filterExportRows(centralDashboardTargets.map(target => {
     const member = dashboardDirectory.find((row:any) => String(row.employeeId) === String(target.soId));
-    const sku = getCentralSkuMaster().find((item:any) => item.code === target.skuCode); return { ...target, employeeId:target.soId, zone:member?.zone || '', division:member?.division || '', region:member?.region || '', area:member?.area || '', category:sku?.category || '', subcategory:sku?.subcategory || '', skuCode:target.skuCode };
-  }), appliedDashboardScope), [dashboardDirectory, appliedDashboardScope, dashboardRevision, centralDashboardTargets]);
-  const dashboardSnapshot = useMemo(() => buildLocalDashboardSnapshot(dashboardScopedRows, getCentralSkuMaster().filter(s => s.active), periodMonth), [periodMonth, dashboardRevision, dashboardScopedRows]);
-  const dashboardTargetPerformance = useMemo(() => buildMonthlyTargetPerformance(dashboardScopedTargets, dashboardScopedRows, readWorkCalendarStatuses(), periodMonth, safeReportDate), [periodMonth, safeReportDate, dashboardRevision, dashboardScopedRows, dashboardScopedTargets]);
+    const sku = centralDashboardSkus.find((item:any) => item.code === target.skuCode); return { ...target, employeeId:target.soId, zone:member?.zone || '', division:member?.division || '', region:member?.region || '', area:member?.area || '', category:sku?.category || '', subcategory:sku?.subcategory || '', skuCode:target.skuCode };
+  }), appliedDashboardScope), [dashboardDirectory, appliedDashboardScope, dashboardRevision, centralDashboardTargets, centralDashboardSkus]);
+  const dashboardSnapshot = useMemo(() => buildLocalDashboardSnapshot(dashboardScopedRows, centralDashboardSkus.filter(s => s.active), periodMonth), [periodMonth, dashboardRevision, dashboardScopedRows, centralDashboardSkus]);
+  const dashboardTargetPerformance = useMemo(() => buildMonthlyTargetPerformance(dashboardScopedTargets, dashboardScopedRows, centralDashboardCalendar, periodMonth, safeReportDate), [periodMonth, safeReportDate, dashboardRevision, dashboardScopedRows, dashboardScopedTargets, centralDashboardCalendar]);
   const broadcastRankings = useMemo(() => {
     const soMap = new Map<string, { key:string; region:string; dbPoint:string; area:string; name:string; target:number; achieved:number; imsValue:number; member:any }>();
     const cycleStart = periodMonth + '-01';
@@ -647,17 +651,21 @@ export default function App() {
     return [...totals.values()].map(row => ({ ...row, achievementPct:row.targetCartons ? row.achievedCartons / row.targetCartons * 100 : 0 })).sort((a,b)=>b.achievementPct-a.achievementPct);
   }, [broadcastEmployee, broadcastCategory, dashboardTargetPerformance, dashboardDirectory, dashboardScopedRows]);
   const dashboardSelfMonitoring = useMemo(() => buildSelfMonitoringStatusSnapshot({
-    skus: getCentralSkuMaster().filter(sku => sku.active),
+    skus: centralDashboardSkus.filter(sku => sku.active),
     targets: dashboardScopedTargets.filter((target:any) => target.month === periodMonth),
     entries: dashboardScopedRows,
-    calendar: readWorkCalendarStatuses(),
+    calendar: centralDashboardCalendar,
     startDate: monthStart,
     endDate: monthEnd,
     reportDate: safeReportDate,
-  }), [periodMonth, dashboardRevision, dashboardScopedRows, dashboardScopedTargets, appliedDashboardFromDate, appliedDashboardToDate]);
+  }), [periodMonth, dashboardRevision, dashboardScopedRows, dashboardScopedTargets, centralDashboardCalendar, centralDashboardSkus, appliedDashboardFromDate, appliedDashboardToDate]);
   useEffect(() => {
     const client = supabase;
     if (!client || !authenticated) {
+      setCentralDashboardEntries([]);
+      setCentralDashboardTargets([]);
+      setCentralDashboardCalendar({});
+      setCentralDashboardSkus([]);
       setDashboardDataLoading(false);
       return;
     }
@@ -666,23 +674,30 @@ export default function App() {
       setDashboardDataLoading(true);
       setDashboardDataError('');
       try {
-        const [reportsResult, unitsResult, skusResult, directoryResult, targetResult] = await Promise.all([
+        const dashboardCycle = getReportingCycle(periodMonth);
+        const [reportsResult, unitsResult, skusResult, directoryResult, targetResult, calendarResult] = await Promise.all([
           client.from('sales_entry_reports').select('id,so_unit_id,report_date,status,approved_at,entered_at,sales_entry_lines(sku_id,order_qty,order_value,ims_qty,ims_value)').eq('status','approved').order('report_date',{ascending:true}),
           client.from('org_units').select('id,code,name').eq('unit_type','so').eq('is_active',true),
-          client.from('sku_items').select('id,sku_code'),
+          client.from('sku_items').select('id,sku_code,sku_name,category,sub_category,unit,is_active'),
           client.from('team_directory').select('employee_id,full_name,designation,mobile,zone,division,region,area,db_point,reporting_parent_type,reporting_parent_name').order('employee_id'),
-          client.rpc('target_achievement_report', { p_target_month: periodMonth + '-01', p_report_date: safeReportDate })
+          client.rpc('target_achievement_report', { p_target_month: periodMonth + '-01', p_report_date: safeReportDate }),
+          client.from('sales_work_calendar').select('work_date,day_status').gte('work_date', dashboardCycle.startDate).lte('work_date', dashboardCycle.endDate)
         ]);
         if (targetResult.error) { setDashboardTargetError(targetResult.error.message || 'Central monthly targets could not be loaded.'); setCentralDashboardTargets([]); }
         else { setDashboardTargetError(''); setCentralDashboardTargets((targetResult.data || []).filter((row:any) => String(row.so_employee_id || '').trim()).map((row:any) => ({ id:String(row.target_id), month:periodMonth, soId:String(row.so_employee_id), soName:String(row.so_name || row.so_employee_id), skuCode:String(row.sku_code || ''), skuName:String(row.sku_name || ''), targetCartons:Number(row.target_qty) || 0 }))); }
         if (reportsResult.error) throw reportsResult.error;
         if (unitsResult.error) throw unitsResult.error;
         if (skusResult.error) throw skusResult.error;
+        if (calendarResult.error) throw calendarResult.error;
+        if (alive) setCentralDashboardSkus(mapCentralSkuItems(skusResult.data || []));
+        const calendarMap: Record<string, 'working' | 'off'> = {};
+        (calendarResult.data || []).forEach((day: any) => { calendarMap[day.work_date] = day.day_status === 'working_day' ? 'working' : 'off'; });
+        if (alive) setCentralDashboardCalendar(calendarMap);
         if (!directoryResult.error) setDashboardDirectory((directoryResult.data || []).map((row:any) => ({ employeeId:String(row.employee_id || ''), employeeName:String(row.full_name || ''), designation:String(row.designation || ''), mobile:String(row.mobile || ''), zone:String(row.zone || '').trim().toUpperCase(), division:String(row.division || '').trim().toUpperCase(), region:String(row.region || '').trim().toUpperCase(), area:String(row.area || '').trim().toUpperCase(), dbPoint:String(row.db_point || '').trim(), reportingParentType:String(row.reporting_parent_type || '').trim().toUpperCase(), reportingParentName:String(row.reporting_parent_name || '').trim() })));
         else setDashboardDirectory([]);
         const unitById = new Map((unitsResult.data || []).map((unit: any) => [unit.id, unit]));
         const skuById = new Map((skusResult.data || []).map((sku: any) => [sku.id, sku.sku_code]));
-        const ppcByCode = new Map(getCentralSkuMaster().map(sku => [sku.code, Math.max(0, Number(sku.piecesPerCarton) || 0)]));
+        const ppcByCode = new Map(mapCentralSkuItems(skusResult.data || []).map(sku => [sku.code, Math.max(0, Number(sku.piecesPerCarton) || 0)]));
         const entries: LocalOrderImsEntry[] = (reportsResult.data || []).flatMap((report: any) => {
           const unit: any = unitById.get(report.so_unit_id);
           if (!unit) return [];
@@ -708,15 +723,21 @@ export default function App() {
       } catch (error) {
         if (alive) {
           setCentralDashboardEntries([]);
-          setDashboardDataError(error instanceof Error ? error.message : 'Could not load approved Sales Entry records from Supabase.');
+          setCentralDashboardTargets([]);
+          setCentralDashboardCalendar({});
+          setCentralDashboardSkus([]);
+          setDashboardDataError(error instanceof Error ? error.message : 'Could not load central Dashboard data from Supabase.');
         }
       } finally {
         if (alive) setDashboardDataLoading(false);
       }
     };
     void loadApprovedDashboardEntries();
+    const refreshCentralDashboard = () => { void loadApprovedDashboardEntries(); };
     const channel = client.channel('dashboard-approved-sales-live')
-      .on('postgres_changes',{event:'*',schema:'public',table:'sales_entry_reports'},() => { void loadApprovedDashboardEntries(); })
+      .on('postgres_changes',{event:'*',schema:'public',table:'sales_entry_reports'},refreshCentralDashboard)
+      .on('postgres_changes',{event:'*',schema:'public',table:'monthly_targets'},refreshCentralDashboard)
+      .on('postgres_changes',{event:'*',schema:'public',table:'sales_work_calendar'},refreshCentralDashboard)
       .subscribe();
     return () => { alive = false; void client.removeChannel(channel); };
   }, [authenticated, dashboardRevision, periodMonth, safeReportDate]);
@@ -772,17 +793,17 @@ export default function App() {
     const [year, month] = periodMonth.split('-').map(Number);
     const count = new Date(year, month, 0).getDate();
     const byDate = new Map(dashboardSnapshot.dailySales.map(row => [row.date, row]));
-    const statuses = readWorkCalendarStatuses();
+    const statuses = centralDashboardCalendar;
     return Array.from({ length: count }, (_, index) => {
       const day = index + 1;
       const date = periodMonth + '-' + String(day).padStart(2, '0');
       const row = byDate.get(date);
       return { day, date, amount: displayUnit === 'Value' ? (row?.value ?? 0) : displayUnit === 'Piece' ? (row?.pieces ?? 0) : (row?.cartons ?? 0), cartons: row?.cartons ?? 0, status: statuses[date] };
     }).filter(day => day.status !== 'off');
-  }, [periodMonth, dashboardSnapshot, dashboardRevision, displayUnit]);
+  }, [periodMonth, dashboardSnapshot, dashboardRevision, displayUnit, centralDashboardCalendar]);
   const chartMax = useMemo(() => Math.max(...chartDays.map(d => d.amount), 1), [chartDays]);
   const dashboardQty = (value:number|null) => value === null ? '—' : value.toLocaleString('en-US', { maximumFractionDigits: 2 });
-  const dashboardSkus = getCentralSkuMaster();
+  const dashboardSkus = centralDashboardSkus;
   const convertTargetTotal = (field: 'targetCartons' | 'achievedCartons' | 'balanceCartons') => dashboardTargetPerformance.byTarget.reduce((sum, row) => sum + convertCartons(Number(row[field]) || 0, dashboardSkus.find(s => s.code === row.skuCode), displayUnit), 0);
   const dashboardUnit = unitLabel(displayUnit);
   const dashboardTargetDisplay = convertTargetTotal('targetCartons');
@@ -1017,7 +1038,7 @@ export default function App() {
         <footer className="dashboard-footer"><span>Self Monitoring System</span><span>© 2026 Self Monitoring System. All rights reserved.</span></footer>
         <p className="demo-note">{dashboardDataLoading ? 'Loading approved Order and IMS records from Central Supabase…' : dashboardDataError ? 'Dashboard data could not be refreshed: ' + dashboardDataError : 'Central Supabase · Approved records only. Pending drafts and unapproved submissions are excluded.'} Quantity cards and trends follow the selected global display unit; target input remains carton-based. ADT, ADS and RDT use the selected reporting calendar. {dashboardTargetPerformance.byTarget.length===0?'No monthly SO + SKU targets have been entered for this month yet.':''} {dashboardTargetError ? 'Central monthly targets could not be loaded: ' + dashboardTargetError : ''} {dashboardSnapshot.recordCount === 0 && !dashboardDataLoading && !dashboardDataError ? 'No approved entries are available for this month yet.' : ''}</p>
       </main> : <main className="secondary-page">
-        {page === 'Distribution Setup' ? (canManageDistributionSetup ? <DistributionSetup /> : <section className="coming-panel"><h2>Access Restricted</h2><p>Only System Admin and Admin Department can access Distribution Setup.</p></section>) : page === 'Supply Chain Management' ? <SupplyChainManagement role={supplyChainRole} canManageMasterData={canManageTeam} /> : page === 'Daily Sales Report' ? <CentralDailySalesReport permissions={roleKey === 'admin' || roleKey === 'development_admin_preview' ? { create: true, edit: true, delete: true, approve: true, return: true, export: true, download: true } : (permissionMatrix[roleKey]?.['Daily Sales Report'] || {})} /> : page === 'Lifting Entry' ? <TradePromotion role={accountRole} accountName={accountName} designation={accountRole} /> : page === 'SKU & Stock' ? <><CentralSkuSync /><SKUStock /></> : page === 'Work Calendar' ? <WorkCalendar canManage={canManageCalendar} /> : page === 'Target & Achievement' ? <TargetAchievement canView={allowedPanels.includes('Target & Achievement')} permissions={roleKey === 'admin' ? {create:true,edit:true,delete:true,export:true,download:true} : (permissionMatrix[roleKey]?.['Target & Achievement'] || {})} /> : page === 'Self Monitoring Analysis' ? <SelfMonitoringAnalysis /> : page === 'AI Business Intelligence' ? <AIBusinessIntelligence entries={dashboardEntries} targets={readMonthlyTargets()} skus={dashboardSkus} directory={dashboardDirectory} role={accountRole} accountName={accountName} /> : page === 'Team Management' ? <TeamManagement canManage={canManageTeam} /> : page === 'Reports' ? <Reports /> : (page === 'Settings' || page === 'My Profile') ? <SettingsPage fontSize={fontSize} onFontSizeChange={setFontSize} theme={theme} onThemeChange={setTheme} customColor={customColor} onCustomColorChange={setCustomColor} canManageTeam={canManageTeam} activeSection={page === 'My Profile' ? 'My Profile' : settingsSection} onSectionChange={setSettingsSection} onNavigateTeam={() => setPage('Team Management')} /> : <section className="coming-panel"><h2>{page}</h2><p>This section will be implemented in its development step.</p><button onClick={() => setPage('Dashboard')}>Back to Dashboard</button></section>}
+        {page === 'Distribution Setup' ? (canManageDistributionSetup ? <DistributionSetup /> : <section className="coming-panel"><h2>Access Restricted</h2><p>Only System Admin and Admin Department can access Distribution Setup.</p></section>) : page === 'Supply Chain Management' ? <SupplyChainManagement role={supplyChainRole} canManageMasterData={canManageTeam} /> : page === 'Daily Sales Report' ? <CentralDailySalesReport permissions={roleKey === 'admin' || roleKey === 'development_admin_preview' ? { create: true, edit: true, delete: true, approve: true, return: true, export: true, download: true } : (permissionMatrix[roleKey]?.['Daily Sales Report'] || {})} /> : page === 'Lifting Entry' ? <TradePromotion role={accountRole} accountName={accountName} designation={accountRole} /> : page === 'SKU & Stock' ? <><CentralSkuSync /><SKUStock /></> : page === 'Work Calendar' ? <WorkCalendar canManage={canManageCalendar} /> : page === 'Target & Achievement' ? <TargetAchievement canView={allowedPanels.includes('Target & Achievement')} permissions={roleKey === 'admin' ? {create:true,edit:true,delete:true,export:true,download:true} : (permissionMatrix[roleKey]?.['Target & Achievement'] || {})} /> : page === 'Self Monitoring Analysis' ? <SelfMonitoringAnalysis /> : page === 'AI Business Intelligence' ? <AIBusinessIntelligence entries={dashboardEntries} targets={centralDashboardTargets} skus={dashboardSkus} directory={dashboardDirectory} role={accountRole} accountName={accountName} /> : page === 'Team Management' ? <TeamManagement canManage={canManageTeam} /> : page === 'Reports' ? <Reports /> : (page === 'Settings' || page === 'My Profile') ? <SettingsPage fontSize={fontSize} onFontSizeChange={setFontSize} theme={theme} onThemeChange={setTheme} customColor={customColor} onCustomColorChange={setCustomColor} canManageTeam={canManageTeam} activeSection={page === 'My Profile' ? 'My Profile' : settingsSection} onSectionChange={setSettingsSection} onNavigateTeam={() => setPage('Team Management')} /> : <section className="coming-panel"><h2>{page}</h2><p>This section will be implemented in its development step.</p><button onClick={() => setPage('Dashboard')}>Back to Dashboard</button></section>}
       </main>}
       {showExitConfirm && <div className="sms-exit-overlay" role="dialog" aria-modal="true" aria-labelledby="sms-exit-title"><section className="sms-exit-dialog"><h2 id="sms-exit-title">Exit Self Monitoring System?</h2><p>Do you want to leave the app now?</p><div><button type="button" onClick={() => setShowExitConfirm(false)}>Cancel</button><button type="button" className="confirm-exit" onClick={confirmExit}>Exit App</button></div></section></div>}
       {exitNotice && <div className="sms-exit-notice" role="status">The browser may block automatic closing. You can now close this app tab/window.</div>}

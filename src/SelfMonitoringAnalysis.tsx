@@ -2,9 +2,9 @@ import { exportFileName } from './domain/exportFileName';
 import React, { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, RefreshCw } from 'lucide-react';
 import * as XLSX from 'xlsx';
-import { getCentralSkuMaster, type CentralSkuRecord } from './domain/skuMaster';
-import { readMonthlyTargets, readWorkCalendarStatuses, type MonthlyTargetRow } from './domain/monthlyTargets';
-import { readLocalOrderImsEntries, type LocalOrderImsEntry } from './domain/dashboardLocal';
+import { mapCentralSkuItems, type CentralSkuRecord } from './domain/skuMaster';
+import type { MonthlyTargetRow } from './domain/monthlyTargets';
+import type { LocalOrderImsEntry } from './domain/dashboardLocal';
 import { useDisplayUnit, convertCartons, unitLabel } from './domain/displayUnit';
 import ExportScopeFilters from './ExportScopeFilters';
 import ReportExportActions from './ReportExportActions';
@@ -16,7 +16,6 @@ type Metric = 'Today Sales' | 'Cumulative Sales' | 'RDT' | 'Ach in%' | 'Landing 
 type AnalysisTargetRow = MonthlyTargetRow & { soUnitId: string | null; dbPointUnitId: string; dbPointName: string; region: string; area: string; employeeId: string };
 type TeamMember = { id: string; name: string; employeeId: string; role: string; zone: string; division: string; region: string; area: string; dbPoint: string; status: string };
 const METRICS: Metric[] = ['Today Sales', 'Cumulative Sales', 'RDT', 'Ach in%', 'Landing in%'];
-const TEAM_KEY = 'sms-team-directory-v3';
 const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
 const pct = (n: number | null) => n === null ? '—' : (n * 100).toFixed(1) + '%';
 const today = () => new Date().toLocaleDateString('en-CA');
@@ -30,17 +29,6 @@ const dateRange = (start: string, end: string) => {
     cursor.setDate(cursor.getDate() + 1);
   }
   return dates;
-};
-const DEFAULT_TEAM: TeamMember[] = [
-  { id: '1', name: 'Atikul Alam Rahat', employeeId: '5206', role: 'SO', zone: 'SOUTH ZONE', division: '', region: 'JASHORE', area: 'JASHORE SADAR', dbPoint: '', status: 'Active' },
-  { id: '2', name: 'Shagor Ahmed', employeeId: '5207', role: 'SO', zone: 'SOUTH ZONE', division: '', region: 'JASHORE', area: 'GANGNI', dbPoint: '', status: 'Active' },
-  { id: '4', name: 'Rahim Uddin', employeeId: '4102', role: 'ASM', zone: 'SOUTH ZONE', division: '', region: 'JASHORE', area: 'JASHORE SADAR', dbPoint: '', status: 'Active' },
-  { id: '5', name: 'Karim Hasan', employeeId: '3101', role: 'RSM', zone: 'SOUTH ZONE', division: '', region: 'JASHORE', area: '—', dbPoint: '', status: 'Active' },
-  { id: '6', name: 'Nusrat Jahan', employeeId: '2101', role: 'Zone Manager', zone: 'SOUTH ZONE', division: '', region: '—', area: '—', dbPoint: '', status: 'Active' },
-];
-const readTeam = (): TeamMember[] => {
-  try { const raw = localStorage.getItem(TEAM_KEY); if (!raw) return DEFAULT_TEAM; const value = JSON.parse(raw); return Array.isArray(value) ? value : DEFAULT_TEAM; }
-  catch { return DEFAULT_TEAM; }
 };
 const normalizeRole = (role: string): string => {
   const value = role.toLowerCase().replace(/[_-]/g, ' ');
@@ -62,11 +50,11 @@ export default function SelfMonitoringAnalysis() {
   const [targets, setTargets] = useState<AnalysisTargetRow[]>([]);
   const [targetLoading, setTargetLoading] = useState(Boolean(supabase));
   const [targetError, setTargetError] = useState('');
-  const [entries, setEntries] = useState<LocalOrderImsEntry[]>(() => readLocalOrderImsEntries());
+  const [entries, setEntries] = useState<LocalOrderImsEntry[]>([]);
   const [salesError, setSalesError] = useState('');
-  const [calendar, setCalendar] = useState(() => readWorkCalendarStatuses());
-  const [skus, setSkus] = useState<CentralSkuRecord[]>(() => getCentralSkuMaster().filter(s => s.active));
-  const [team, setTeam] = useState<TeamMember[]>(readTeam);
+  const [calendar, setCalendar] = useState<Record<string, 'working' | 'off'>>({});
+  const [skus, setSkus] = useState<CentralSkuRecord[]>([]);
+  const [team, setTeam] = useState<TeamMember[]>([]);
   const [teamLoading, setTeamLoading] = useState(Boolean(supabase));
   const [teamError, setTeamError] = useState('');
   const [scope,setScope]=useState<ExportScopeSelection>(emptyExportScope); const [reportReady,setReportReady]=useState(false); const [reportLoading,setReportLoading]=useState(false); const showReport=()=>{if(teamLoading||teamError||targetLoading||targetError){setReportReady(false);return;}setReportLoading(true);setReportReady(false);window.setTimeout(()=>{setReportReady(true);setReportLoading(false)},250)};
@@ -97,9 +85,9 @@ export default function SelfMonitoringAnalysis() {
 
   const refresh = async () => {
     setReportReady(false);
-    setEntries(readLocalOrderImsEntries());
-    setCalendar(readWorkCalendarStatuses());
-    setSkus(getCentralSkuMaster().filter(s => s.active));
+    setEntries([]);
+    setCalendar({});
+    setSkus([]);
     if (supabase) {
       setTeamLoading(true);
       setTargetLoading(true);
@@ -107,12 +95,13 @@ export default function SelfMonitoringAnalysis() {
       setTargetError('');
       const cycle = getReportingCycle(month);
       const targetReportDate = reportDate < cycle.startDate ? cycle.startDate : reportDate > cycle.endDate ? cycle.endDate : reportDate;
-      const [teamResult, targetResult, reportsResult, unitsResult, skuIdsResult] = await Promise.all([
+      const [teamResult, targetResult, reportsResult, unitsResult, skuIdsResult, calendarResult] = await Promise.all([
         supabase.from('team_directory').select('id,full_name,employee_id,designation,zone,division,region,area,db_point,account_status').order('employee_id'),
         supabase.rpc('target_achievement_report', { p_target_month: month + '-01', p_report_date: targetReportDate }),
         supabase.from('sales_entry_reports').select('id,so_unit_id,report_date,status,approved_at,entered_at,sales_entry_lines(sku_id,order_qty,ims_qty)').eq('status','approved').gte('report_date', cycle.startDate).lte('report_date', targetReportDate).order('report_date',{ascending:true}),
         supabase.from('org_units').select('id,code,name').eq('unit_type','so').eq('is_active',true),
-        supabase.from('sku_items').select('id,sku_code'),
+        supabase.from('sku_items').select('id,sku_code,sku_name,category,sub_category,unit,is_active'),
+        supabase.from('sales_work_calendar').select('work_date,day_status').gte('work_date', cycle.startDate).lte('work_date', cycle.endDate),
       ]);
       if (reportsResult.error || unitsResult.error || skuIdsResult.error) {
         setEntries([]);
@@ -120,7 +109,9 @@ export default function SelfMonitoringAnalysis() {
       } else {
         const unitById = new Map((unitsResult.data || []).map((unit:any) => [unit.id, unit]));
         const skuById = new Map((skuIdsResult.data || []).map((sku:any) => [sku.id, sku.sku_code]));
-        const ppcByCode = new Map(getCentralSkuMaster().map(sku => [sku.code, Math.max(0, Number(sku.piecesPerCarton) || 0)]));
+        const centralSkus = mapCentralSkuItems(skuIdsResult.data || []);
+        setSkus(centralSkus.filter(sku => sku.active));
+        const ppcByCode = new Map(centralSkus.map(sku => [sku.code, Math.max(0, Number(sku.piecesPerCarton) || 0)]));
         const approvedEntries: LocalOrderImsEntry[] = (reportsResult.data || []).flatMap((report:any) => {
           const unit:any = unitById.get(report.so_unit_id);
           if (!unit) return [];
@@ -147,10 +138,14 @@ export default function SelfMonitoringAnalysis() {
         setTeam(rows);
         if (!rows.length) setTeamError('No Central Team Directory records are visible in your assigned scope.');
       }
-      if (targetResult.error) {
+      if (targetResult.error || calendarResult.error) {
         setTargets([]);
-        setTargetError(targetResult.error.message || 'Central monthly targets could not be loaded.');
+        setCalendar({});
+        setTargetError([targetResult.error?.message, calendarResult.error?.message].filter(Boolean).join(' · ') || 'Central monthly targets or Work Calendar could not be loaded.');
       } else {
+        const calendarMap: Record<string, 'working' | 'off'> = {};
+        (calendarResult.data || []).forEach((day: any) => { calendarMap[day.work_date] = day.day_status === 'working_day' ? 'working' : 'off'; });
+        setCalendar(calendarMap);
         const rows = (targetResult.data || []).map((row: any): AnalysisTargetRow => {
           const employeeId = String(row.so_employee_id || '');
           const dbPointUnitId = String(row.db_point_unit_id || '');
@@ -176,28 +171,36 @@ export default function SelfMonitoringAnalysis() {
       setTeamLoading(false);
       setTargetLoading(false);
     } else {
-      setTargets(readMonthlyTargets().map(row => ({ ...row, soUnitId: null, dbPointUnitId: '', dbPointName: '', region: '', area: '', employeeId: row.soId })));
-      setTeam(readTeam());
-      setTeamError('');
-      setTargetError('');
+      setEntries([]);
+      setTargets([]);
+      setCalendar({});
+      setTeam([]);
+      setTeamError('Supabase is not configured. Central Team Directory is unavailable.');
+      setTargetError('Supabase is not configured. Central Target & Achievement is unavailable.');
+      setSalesError('Supabase is not configured. Central Sales data is unavailable.');
       setTeamLoading(false);
       setTargetLoading(false);
     }
   };
   useEffect(() => {
     void refresh();
-    const onRefresh = () => refresh();
+    const onRefresh = () => { void refresh(); };
     window.addEventListener('focus', onRefresh);
-    window.addEventListener('storage', onRefresh);
     window.addEventListener('sms-work-calendar-updated', onRefresh);
     window.addEventListener('sms-monthly-targets-updated', onRefresh);
+    const channel = supabase?.channel('self-monitoring-analysis-live')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'sales_entry_reports' }, onRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'monthly_targets' }, onRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'sales_work_calendar' }, onRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'team_directory' }, onRefresh)
+      .subscribe();
     return () => {
       window.removeEventListener('focus', onRefresh);
-      window.removeEventListener('storage', onRefresh);
       window.removeEventListener('sms-work-calendar-updated', onRefresh);
       window.removeEventListener('sms-monthly-targets-updated', onRefresh);
+      if (channel) void supabase?.removeChannel(channel);
     };
-  }, [month]);
+  }, [month, reportDate]);
 
   const activeTeam = team.filter(m => m.status.toLowerCase() === 'active');
   // The Report Filter is the only scope selector for this analysis.

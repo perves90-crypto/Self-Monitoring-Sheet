@@ -32,9 +32,6 @@ export interface MonthlyTargetPerformance {
   }>;
 }
 
-export const MONTHLY_TARGET_STORAGE_KEY = 'sms-monthly-targets-v1';
-export const WORK_CALENDAR_STORAGE_KEY = 'sms-work-calendar-v1';
-
 export interface TargetKpiInput {
   target: number;
   achieved: number;
@@ -61,25 +58,6 @@ export function calculateTargetKpis(input: TargetKpiInput): TargetKpis {
     ads: input.elapsedWorkingDays > 0 ? input.achieved / input.elapsedWorkingDays : null,
     rdt: input.remainingWorkingDays > 0 ? Math.ceil(balance / input.remainingWorkingDays) : null,
   };
-}
-
-export function readMonthlyTargets(): MonthlyTargetRow[] {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(MONTHLY_TARGET_STORAGE_KEY) || '[]');
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter((row): row is MonthlyTargetRow =>
-      row && typeof row.id === 'string' && /^\d{4}-\d{2}$/.test(row.month) &&
-      typeof row.soId === 'string' && typeof row.skuCode === 'string' &&
-      Number.isFinite(Number(row.targetCartons)) && Number(row.targetCartons) >= 0
-    ).map(row => ({ ...row, targetCartons: Number(row.targetCartons) }));
-  } catch { return []; }
-}
-
-export function readWorkCalendarStatuses(): Record<string, CalendarStatus | ''> {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(WORK_CALENDAR_STORAGE_KEY) || '{}');
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
-  } catch { return {}; }
 }
 
 export function buildMonthlyTargetPerformance(
