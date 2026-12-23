@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import type { ReactNode } from 'react';
 import * as XLSX from 'xlsx';
 import { Bell, BellRing, CheckCheck, ChevronRight, Download, Folder, FolderOpen, MessageSquare, RefreshCw, Search, ShieldCheck } from 'lucide-react';
@@ -17,6 +17,8 @@ type Notice = {
   read_at: string | null;
   created_at: string;
   action_due_at: string | null;
+  sound_enabled?: boolean;
+  followup_required?: boolean;
   ai_notifications: {
     title: string; body: string; category: string; severity: string; detected_at: string;
     observation: Record<string, unknown>; recommended_action: Record<string, unknown>;
@@ -41,6 +43,10 @@ export default function NotificationCenter() {
   const [contacts,setContacts] = useState<ContactRow[]>([]);
   const [selected,setSelected] = useState<Notice|null>(null);
   const [comment,setComment] = useState('');
+  const [followupText,setFollowupText] = useState('');
+  const [soundReady,setSoundReady] = useState(false);
+  const audioContextRef = useRef<AudioContext|null>(null);
+  const currentUserIdRef = useRef<string|null>(null);
   const [action,setAction] = useState('followup');
   const [filter,setFilter] = useState('all');
   const [search,setSearch] = useState('');
@@ -53,7 +59,7 @@ export default function NotificationCenter() {
     setLoading(true); setError('');
     const { data, error: queryError } = await supabase
       .from('ai_notification_recipients')
-      .select('id,notification_id,recipient_role,recipient_employee_id,recipient_name,recipient_mobile,folder_path,status,read_at,created_at,action_due_at,ai_notifications!inner(title,body,category,severity,detected_at,observation,recommended_action,zone_unit_id,division_unit_id,region_unit_id,area_unit_id,db_point_unit_id)')
+      .select('id,notification_id,recipient_role,recipient_employee_id,recipient_name,recipient_mobile,folder_path,status,read_at,created_at,action_due_at,sound_enabled,followup_required,ai_notifications!inner(title,body,category,severity,detected_at,observation,recommended_action,zone_unit_id,division_unit_id,region_unit_id,area_unit_id,db_point_unit_id)')
       .order('created_at',{ascending:false});
     if (queryError) { setError(queryError.message); setRows([]); setLoading(false); return; }
     setRows((data || []) as unknown as Notice[]);
@@ -61,6 +67,69 @@ export default function NotificationCenter() {
   },[]);
 
   useEffect(() => { void load(); },[load]);
+  useEffect(() => {
+    if (!supabase) return;
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    let active = true;
+    void supabase.auth.getUser().then(({data}) => {
+      if (!active || !data.user) return;
+      currentUserIdRef.current = data.user.id;
+      channel = supabase.channel('ai-notification-recipient-alerts')
+        .on('postgres_changes',{event:'UPDATE',schema:'public',table:'ai_notification_recipients'},payload => {
+          const next = payload.new as {user_id?:string;sound_enabled?:boolean;status?:string};
+          if (next.user_id !== currentUserIdRef.current || !next.sound_enabled || next.status !== 'unread') return;
+          void load();
+          const context = audioContextRef.current;
+          if (context && context.state === 'running') {
+            const oscillator = context.createOscillator();
+            const gain = context.createGain();
+            oscillator.type = 'sine'; oscillator.frequency.value = 880;
+            gain.gain.setValueAtTime(0.0001,context.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.18,context.currentTime+0.02);
+            gain.gain.exponentialRampToValueAtTime(0.0001,context.currentTime+0.32);
+            oscillator.connect(gain); gain.connect(context.destination);
+            oscillator.start(); oscillator.stop(context.currentTime+0.34);
+          }
+        })
+        .on('postgres_changes',{event:'INSERT',schema:'public',table:'ai_notification_recipients'},payload => {
+          const next = payload.new as {user_id?:string;sound_enabled?:boolean;status?:string};
+          if (next.user_id !== currentUserIdRef.current) return;
+          void load();
+          if (next.sound_enabled && audioContextRef.current?.state === 'running') {
+            const context=audioContextRef.current, oscillator=context.createOscillator(), gain=context.createGain();
+            oscillator.frequency.value=880; gain.gain.setValueAtTime(0.0001,context.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.18,context.currentTime+0.02);
+            gain.gain.exponentialRampToValueAtTime(0.0001,context.currentTime+0.32);
+            oscillator.connect(gain); gain.connect(context.destination); oscillator.start(); oscillator.stop(context.currentTime+0.34);
+          }
+        })
+        .subscribe();
+    });
+    return () => { active=false; if (channel) void supabase.removeChannel(channel); };
+  },[load]);
+
+  const enableSound = () => {
+    const AudioContextClass = window.AudioContext;
+    if (!AudioContextClass) { setError('This browser does not support in-app sound.'); return; }
+    const context = audioContextRef.current || new AudioContextClass();
+    audioContextRef.current = context;
+    void context.resume().then(()=>setSoundReady(context.state==='running'));
+  };
+
+  const sendFollowup = async () => {
+    if (!supabase || !selected || !followupText.trim()) return;
+    setSaving(true); setError('');
+    const {data,error:followupError}=await supabase.rpc('notification_send_followup',{
+      p_recipient_id:selected.id,p_comment:followupText.trim(),p_due_at:null
+    });
+    if (followupError) setError(followupError.message);
+    else {
+      setFollowupText('');
+      setError('Follow-up sent to '+String(data||0)+' subordinate recipient(s).');
+      await load();
+    }
+    setSaving(false);
+  };
 
   const openNotice = async (row: Notice) => {
     setSelected(row); setComment(''); setError(''); setContacts([]);
@@ -156,7 +225,7 @@ export default function NotificationCenter() {
   return <section className="notification-center-page">
     <div className="notification-center-head">
       <div><div className="notification-kicker"><BellRing size={16}/> AI BUSINESS INTELLIGENCE</div><h2>Notification Center</h2><p>Role-scoped folders, independent read status, comments and action history.</p></div>
-      <div className="notification-head-actions"><button type="button" onClick={()=>void load()}><RefreshCw size={15}/> Refresh</button><button type="button" onClick={exportExcel}><Download size={15}/> Export Excel</button></div>
+      <div className="notification-head-actions"><button type="button" onClick={enableSound}>{soundReady? "Sound Enabled":"Enable Sound"}</button><button type="button" onClick={()=>void load()}><RefreshCw size={15}/> Refresh</button><button type="button" onClick={exportExcel}><Download size={15}/> Export Excel</button></div>
     </div>
     <div className="notification-kpis">
       <div><span>Unread</span><strong>{unread}</strong></div><div><span>Comment Pending</span><strong>{pending}</strong></div><div><span>Open Critical</span><strong>{critical}</strong></div><div><span>Total Assigned</span><strong>{rows.length}</strong></div>
@@ -179,7 +248,7 @@ export default function NotificationCenter() {
           <p className="notification-body">{selected.ai_notifications?.body}</p>
           <div className="notification-contacts"><h4>Responsible Contacts</h4>{contacts.map(contact=><div className="notification-contact" key={contact.recipient_id}><span><strong>{contact.display_name||contact.recipient_role.toUpperCase()}</strong><small>{contact.recipient_role.toUpperCase()} · {contact.employee_id||'No Employee ID'}</small></span>{contact.mobile ? <a href={'tel:'+contact.mobile}>Call {contact.mobile}</a> : <small>Phone unavailable</small>}</div>)}</div>
           <div className="notification-observation"><h4>Observation & Recommended Action</h4><pre>{JSON.stringify({observation:selected.ai_notifications?.observation||{},recommendedAction:selected.ai_notifications?.recommended_action||{}},null,2)}</pre></div>
-          <div className="notification-comments"><h4><MessageSquare size={16}/> Comments & Follow-up</h4>
+          <div className="notification-comments"><h4><MessageSquare size={16}/> Comments & Follow-up</h4><div className="notification-followup-box"><strong>Follow-up to subordinate team</strong><textarea value={followupText} onChange={event=>setFollowupText(event.target.value)} placeholder="Write the instruction. All relevant lower-level recipients will receive a new alert and must submit feedback…" rows={2}/><button type="button" disabled={!followupText.trim()||saving} onClick={()=>void sendFollowup()}><BellRing size={15}/>{saving?'Sending…':'Send Follow-up & Ring Bell'}</button></div>
             {comments.map(item=><div className="notification-comment" key={item.id}><strong>{item.action_type}</strong><p>{item.comment}</p><small>{new Date(item.created_at).toLocaleString()}</small></div>)}
             {!['resolved','verified_closed'].includes(selected.status) && <div className="notification-comment-form"><select value={action} onChange={event=>setAction(event.target.value)}><option value="followup">Follow-up taken</option><option value="lifting">Alternative lifting arrangement</option><option value="delivery">Delivery follow-up</option><option value="visit">DB Point / Market visit required</option><option value="other">Other action</option></select><textarea value={comment} onChange={event=>setComment(event.target.value)} placeholder="Write what you checked, whom you contacted and the next action…" rows={3}/><button type="button" disabled={!comment.trim()||saving} onClick={()=>void submitComment()}><CheckCheck size={15}/>{saving?'Saving…':'Submit Comment & Acknowledge'}</button></div>}
           </div>
