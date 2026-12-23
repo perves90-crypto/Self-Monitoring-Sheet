@@ -4,6 +4,8 @@ import type { LocalOrderImsEntry } from './domain/dashboardLocal';
 import type { MonthlyTargetRow } from './domain/monthlyTargets';
 import type { CentralSkuRecord } from './domain/skuMaster';
 import './ai-business-intelligence.css';
+import './ai-ai-insights.css';
+import { supabase } from './lib/supabase';
 
 type DirectoryRow = { employeeId: string; employeeName: string; designation: string; zone: string; division: string; region: string; area: string };
 type Props = { entries: LocalOrderImsEntry[]; targets: MonthlyTargetRow[]; skus: CentralSkuRecord[]; directory: DirectoryRow[]; role: string; accountName: string };
@@ -19,6 +21,9 @@ export default function AIBusinessIntelligence({ entries, targets, skus, directo
   const [period, setPeriod] = useState<'month' | '30days' | 'all'>('month');
   const [section, setSection] = useState<'overview' | 'sku' | 'team' | 'daily'>('overview');
   const [refreshKey, setRefreshKey] = useState(0);
+  const [aiReport, setAiReport] = useState('');
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState('');
 
   const rangeStart = period === 'month' ? month + '-01' : period === '30days' ? new Date(Date.now() - 29 * 86400000).toLocaleDateString('en-CA') : '0000-01-01';
   const rangeEnd = today;
@@ -89,16 +94,51 @@ export default function AIBusinessIntelligence({ entries, targets, skus, directo
     return items;
   }, [analysis, rows.length]);
 
+  const runAiAnalysis = async () => {
+    if (!supabase) { setAiError('Secure AI connection is not configured.'); return; }
+    setAiLoading(true); setAiError(''); setAiReport('');
+    try {
+      const { data, error } = await supabase.functions.invoke('ai-business-insights', {
+        body: {
+          period,
+          reportingDate: today,
+          metrics: {
+            monthlyTargetCartons: Number(analysis.totalTarget.toFixed(2)),
+            imsAchievedCartons: Number(analysis.ims.toFixed(2)),
+            orderCartons: Number(analysis.order.toFixed(2)),
+            achievementPercent: Number((analysis.achievement * 100).toFixed(2)),
+            projectedLandingPercent: Number((analysis.landingPct * 100).toFixed(2)),
+            projectedMonthEndImsCartons: Number(analysis.landing.toFixed(2)),
+            activeSkuCount: analysis.skuRows.length,
+            reportingTeamCount: analysis.teamRows.length,
+            reportingDays: analysis.dailyRows.length
+          },
+          skuRisks: analysis.skuRows.filter(row => row.target > 0).slice(0, 8).map(row => ({
+            sku: row.name, targetCartons: Number(row.target.toFixed(2)),
+            imsCartons: Number(row.achieved.toFixed(2)),
+            achievementPercent: Number((row.achievement * 100).toFixed(2))
+          }))
+        }
+      });
+      if (error) throw error;
+      if (!data?.analysis) throw new Error(data?.error || 'AI response was empty.');
+      setAiReport(String(data.analysis));
+    } catch (error) {
+      setAiError(error instanceof Error ? error.message : 'AI analysis could not be completed.');
+    } finally { setAiLoading(false); }
+  };
+
   return <div className="ai-bi-page">
     <section className="ai-bi-hero">
       <div className="ai-bi-hero-mark"><BrainCircuit size={23}/></div>
       <div className="ai-bi-hero-copy"><span>INTELLIGENT SALES MONITORING</span><h2>AI BUSINESS INTELLIGENCE</h2><p>Performance analysis · Risk detection · Achievement forecasting · Action recommendations</p></div>
       <div className="ai-bi-engine"><i/> ANALYSIS ENGINE ACTIVE</div>
     </section>
+    {aiError && <section className="ai-bi-ai-error" role="alert">{aiError}</section>}{aiReport && <section className="ai-bi-ai-report"><header><BrainCircuit size={15}/> GEMINI AI MANAGEMENT INSIGHT</header><div>{aiReport}</div><small>AI-generated guidance. Verify figures against approved system reports before taking action.</small></section>}
     <section className="ai-bi-controls">
       <label>REPORTING PERIOD<select value={period} onChange={e=>setPeriod(e.target.value as typeof period)}><option value="month">Current Month</option><option value="30days">Last 30 Days</option><option value="all">All Available Data</option></select></label>
       <div className="ai-bi-scope"><span>ACCOUNT</span><strong>{accountName} · {role.replace(/_/g,' ').toUpperCase()}</strong></div>
-      <button type="button" onClick={()=>setRefreshKey(v=>v+1)}><RefreshCw size={13}/> REFRESH ANALYSIS</button>
+      <button type="button" onClick={()=>setRefreshKey(v=>v+1)}><RefreshCw size={13}/> REFRESH ANALYSIS</button>\n      <button type="button" className="ai-bi-gemini-button" onClick={runAiAnalysis} disabled={aiLoading}>{aiLoading?<RefreshCw size={13} className="ai-bi-spin"/>:<BrainCircuit size={13}/>} {aiLoading?"GENERATING AI INSIGHT":"GENERATE GEMINI AI INSIGHT"}</button>
     </section>
     <nav className="ai-bi-tabs" aria-label="AI report sections">
       {([{id:'overview',label:'OVERVIEW',icon:ChartNoAxesCombined},{id:'sku',label:'SKU INTELLIGENCE',icon:Package},{id:'team',label:'TEAM PERFORMANCE',icon:Users},{id:'daily',label:'DAILY TREND',icon:CalendarDays}] as const).map(tab=>{const Icon=tab.icon;return <button key={tab.id} className={section===tab.id?'active':''} onClick={()=>setSection(tab.id)}><Icon size={13}/>{tab.label}</button>;})}
