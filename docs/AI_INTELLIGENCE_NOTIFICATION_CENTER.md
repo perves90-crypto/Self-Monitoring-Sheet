@@ -20,9 +20,10 @@ A single intelligence and notification subsystem inside Self Monitoring System >
 ## Folder tree snapshots
 
 Each recipient receives a folder path snapshot appropriate to their role:
-- ASM: Area > DB Point > notification (SO identity and DB point are shown in the folder details).
-- RSM: ASM > Area > DB Point > notification.
-- Zone/Division/Region/other line managers: their authorized Zone > Division > Region > Area > DB Point > notification.
+- ASM: one Area folder named "<Area> All DB Points", then one subfolder per DB Point, then notifications.
+- RSM: one top-level folder per assigned ASM, then "<Area> All DB Points", then DB Point subfolders and notifications. Never create one top-level folder per SO.
+- Division/Zone/National management: Zone > Division > Region > ASM > "<Area> All DB Points" > DB Point > notification.
+- SO: a personal DB Point view; management folder paths are snapshots derived server-side from canonical org-unit IDs.
 - Folder labels are snapshots for historical stability; the notification retains canonical org-unit IDs for current filtering.
 - A recipient's folder tree and status are private to that recipient; other recipients have independent read/unread state.
 
@@ -40,8 +41,11 @@ Additional states: `overdue`, `escalated`.
 
 ## Sound and mobile delivery
 
-- In-app sound/vibration while app is active.
-- Web Push/PWA notifications for background delivery where permission is granted.
+- Initial DB Point performance dispatch: the responsible ASM recipient is sound-enabled; RSM and higher-level watcher copies remain silent.
+- A manager's explicit Follow-up fans out to all relevant lower-level recipients in the manager's authorized hierarchy, resets their notification to unread, sets a feedback-required flag, writes audit events, and enables a fresh audible alert for those recipients.
+- Follow-up recipients must submit a comment/feedback before the follow-up flag is cleared. Feedback is append-only.
+- Realtime recipient updates drive in-app sound while the Notification Center is open and the user has enabled sound from a user gesture.
+- Web Push/PWA background notifications are a separate delivery phase and are not yet guaranteed by this implementation.
 - Android/browser battery, Do Not Disturb, offline and OS restrictions can delay or suppress sound; no design may promise guaranteed audible delivery.
 - Provide test sound, per-severity sound, quiet hours policy, and a persistent unread badge.
 - Do not repeatedly play sound after a notification is read/acknowledged by that specific recipient.
@@ -67,12 +71,13 @@ Additional states: `overdue`, `escalated`.
 ## Delivery phases
 
 1. Secure database foundation: canonical notifications, recipients, comments and audit events with RLS.
-2. Server-side recipient fan-out and hierarchical folder snapshots; per-user read/comment workflow.
+2. Server-side recipient fan-out, hierarchical folder snapshots, scoped contact access and per-user read/comment workflow.
 3. Notification Center UI, search, filters, counters, folder tree and Excel export.
-4. Realtime updates, push/sound preferences, reminders and escalation scheduler.
-5. Connect AI analysts and demand-entry triggers; validate calculations against source reports.
-6. End-to-end tests for tenant isolation, role scope, duplicate suppression, reminders, audit immutability and exports.
+4. Realtime in-app sound routing and manager-initiated follow-up with required feedback and audit history.
+5. Background push, reminder/escalation scheduler and user-configurable sound preferences.
+6. Connect AI analysts and demand-entry triggers; validate calculations against source reports.
+7. End-to-end tests for tenant isolation, role scope, duplicate suppression, reminders, audit immutability and exports.
 
 ## Current implementation boundary
 
-This change introduces only the schema foundation and this architecture document. It does not yet activate notifications, send push messages, schedule jobs, or modify any sales/demand/stock data.
+The current PR adds hierarchical folder snapshots, ASM-only initial audible routing for DB Point observations, realtime in-app alert handling, and manager-initiated follow-up delivery with required feedback. These remain inactive in production until the database migrations are reviewed and explicitly applied. Background Web Push, reminder/escalation scheduling, and AI data producers remain separate work.
