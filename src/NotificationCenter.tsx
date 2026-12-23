@@ -26,7 +26,8 @@ type Notice = {
 };
 
 type CommentRow = { id: string; action_type: string; comment: string; created_at: string; user_id: string };
-type FolderNode = { name: string; children: Map<string,FolderNode>; notices: Notice[] };\ntype ContactRow = { recipient_id:string; recipient_role:string; employee_id:string|null; display_name:string|null; mobile:string|null; status:string };
+type FolderNode = { name: string; children: Map<string,FolderNode>; notices: Notice[] };
+type ContactRow = { recipient_id:string; recipient_role:string; employee_id:string|null; display_name:string|null; mobile:string|null; status:string };
 
 const statusLabel: Record<string,string> = {
   unread:'Unread', read_comment_pending:'Read – Comment Pending', acknowledged:'Acknowledged',
@@ -36,7 +37,8 @@ const statusLabel: Record<string,string> = {
 
 export default function NotificationCenter() {
   const [rows,setRows] = useState<Notice[]>([]);
-  const [comments,setComments] = useState<CommentRow[]>([]);\n  const [contacts,setContacts] = useState<ContactRow[]>([]);
+  const [comments,setComments] = useState<CommentRow[]>([]);
+  const [contacts,setContacts] = useState<ContactRow[]>([]);
   const [selected,setSelected] = useState<Notice|null>(null);
   const [comment,setComment] = useState('');
   const [action,setAction] = useState('followup');
