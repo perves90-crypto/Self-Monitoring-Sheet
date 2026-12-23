@@ -14,6 +14,7 @@ type Member = {
 type DbMember = Record<string, unknown>;
 type PreflightRow = { employee_id:string; full_name:string; designation:string; auth_status:string; profile_status:string; assignment_status:string; validation_status:string; validation_notes:string };
 type PreflightResult = { summary:Record<string,number>; rows:PreflightRow[] };
+type V5ImportAudit = { allUsers:number; dbPoints:number; rules:number; existing:number; newRows:number; provisional:number; warnings:string[]; errors:string[] };
 const STORAGE_KEY='sms-team-directory-v3';
 const empty: Member = {id:'',name:'',employeeId:'',role:'SO',accessScope:'',zone:'',division:'',region:'',area:'',dbPoint:'',status:'Active',loginId:'',mobile:'',email:'',joiningDate:'',serviceDuration:'',reportingParentType:'',reportingParentName:'',remarks:''};
 const cleanText=(v:unknown):string=>{
@@ -77,7 +78,7 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
  const [query,setQuery]=useState(''); const [role,setRole]=useState('All Designations'); const [region,setRegion]=useState('All Regions'); const [areaFilter,setAreaFilter]=useState('All Areas'); const [dbPointFilter,setDbPointFilter]=useState('All DB Points'); const [status,setStatus]=useState('All Status');
  const [scope,setScope]=useState<ExportScopeSelection>(emptyExportScope);
  const [modal,setModal]=useState<'add'|'edit'|'view'|null>(null); const [draft,setDraft]=useState<Member>(empty); const [notice,setNotice]=useState('');
- const [importPreview,setImportPreview]=useState<Member[]|null>(null); const [importMode,setImportMode]=useState<'full'|'dbpoint'>('full'); const [skippedRows,setSkippedRows]=useState(0);
+ const [importPreview,setImportPreview]=useState<Member[]|null>(null); const [importMode,setImportMode]=useState<'full'|'dbpoint'>('full'); const [skippedRows,setSkippedRows]=useState(0); const [importAudit,setImportAudit]=useState<V5ImportAudit|null>(null);
  const [preflight,setPreflight]=useState<PreflightResult|null>(null);
  const [bulkProgress,setBulkProgress]=useState<{done:number;total:number}|null>(null);
  const fileRef=useRef<HTMLInputElement>(null);
@@ -237,52 +238,113 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
    finally{setBusy(false)}
  };
  const importWorkbook=async(file?:File)=>{
-   if(!file)return;setNotice('');setImportPreview(null);
+   if(!file)return;setNotice('');setImportPreview(null);setImportAudit(null);
    try{
      const book=XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:true});
-     const mappingSheet=book.SheetNames.map(name=>{
-       const candidate=book.Sheets[name];
-       const grid=XLSX.utils.sheet_to_json<unknown[]>(candidate,{header:1,defval:''});
-       const headerRow=grid.slice(0,15).findIndex(row=>{
-         const headers=row.map(value=>cleanText(value).toLowerCase().replace(/[^a-z0-9]/g,''));
-         return headers.includes('dbpoint')&&headers.some(key=>['soid','employeeid','employeecode','employeeno'].includes(key));
-       });
-       return headerRow>=0?{name,sheet:candidate,headerRow}:null;
-     }).find(Boolean);
-     const sheet=mappingSheet?.sheet||(book.Sheets['All Users']||book.Sheets[book.SheetNames[0]]);
-     if(!sheet)throw new Error('No worksheet found.');
-     const rows=XLSX.utils.sheet_to_json<Record<string,unknown>>(sheet,{defval:'',range:mappingSheet?.headerRow??0});
-     const hasDbPointColumn=rows.some(row=>Object.keys(row).some(key=>key.trim().toLowerCase().replace(/[^a-z0-9]/g,'')==='dbpoint'));
-     const hasSoIdColumn=rows.some(row=>Object.keys(row).some(key=>['soid','employeeid','employeecode','employeeno'].includes(key.trim().toLowerCase().replace(/[^a-z0-9]/g,''))));
-     if(hasDbPointColumn&&hasSoIdColumn){
-       const mapped:Member[]=[];const seen=new Set<string>();
-       for(const row of rows){
-         const employeeId=cell(row,'SO ID','Employee ID','Employee Code','Employee No');
-         const dbPoint=cell(row,'DB Point');
-         if(!employeeId&&!dbPoint)continue;
-         if(!employeeId||!dbPoint)throw new Error('DB Point mapping rows must contain both SO ID and DB Point. No changes were made.');
-         const key=employeeId.trim().toLowerCase();
-         if(seen.has(key))throw new Error('Duplicate SO ID found in DB Point file: '+employeeId);
-         seen.add(key);
-         const existing=members.find(m=>m.employeeId.trim().toLowerCase()===key);
-         if(!existing)throw new Error('SO ID '+employeeId+' was not found in the existing Team Directory. No changes were made.');
-         if(! /^(SO|SALES OFFICER)$/i.test(existing.role.trim()))throw new Error('Employee '+employeeId+' is not designated as SO. No changes were made.');
-         mapped.push({...existing,dbPoint});
+     const findSheet=(wanted:string)=>book.SheetNames.find(name=>name.trim().toLowerCase()===wanted.toLowerCase());
+     const allUsersName=findSheet('All Users');
+     const rulesName=findSheet('Hirearchy Rules')||findSheet('Hierarchy Rules');
+     const masterName=findSheet('DB Point Master');
+     if(!allUsersName||!rulesName||!masterName){
+       const mappingSheet=book.SheetNames.map(name=>{
+         const candidate=book.Sheets[name];
+         const grid=XLSX.utils.sheet_to_json<unknown[]>(candidate,{header:1,defval:''});
+         const headerRow=grid.slice(0,15).findIndex(row=>{
+           const headers=row.map(value=>cleanText(value).toLowerCase().replace(/[^a-z0-9]/g,''));
+           return headers.includes('dbpoint')&&headers.some(key=>['soid','employeeid','employeecode','employeeno'].includes(key));
+         });
+         return headerRow>=0?{sheet:candidate,headerRow}:null;
+       }).find(Boolean);
+       if(mappingSheet){
+         const mapRows=XLSX.utils.sheet_to_json<Record<string,unknown>>(mappingSheet.sheet,{defval:'',range:mappingSheet.headerRow});
+         const mapped:Member[]=[];const seen=new Set<string>();
+         for(const row of mapRows){
+           const employeeId=cell(row,'SO ID','Employee ID','Employee Code','Employee No');const dbPoint=cell(row,'DB Point');
+           if(!employeeId&&!dbPoint)continue;
+           if(!employeeId||!dbPoint)throw new Error('DB Point mapping rows must contain both SO ID and DB Point. No changes were made.');
+           const key=employeeId.trim().toLowerCase();if(seen.has(key))throw new Error('Duplicate SO ID found: '+employeeId);seen.add(key);
+           const existing=members.find(m=>m.employeeId.trim().toLowerCase()===key);
+           if(!existing)throw new Error('SO ID '+employeeId+' was not found in the existing Team Directory. No changes were made.');
+           if(!/^(SO|SALES OFFICER)$/i.test(existing.role.trim()))throw new Error('Employee '+employeeId+' is not designated as SO. No changes were made.');
+           mapped.push({...existing,dbPoint});
+         }
+         if(!mapped.length)throw new Error('No SO ID and DB Point mapping rows were found.');
+         setImportMode('dbpoint');setSkippedRows(0);setImportPreview(mapped);
+         setNotice('Legacy SO DB Point-only preview ready: '+mapped.length+' existing SO records.');return;
        }
-       if(!mapped.length)throw new Error('No SO ID and DB Point mapping rows were found.');
-       setImportMode('dbpoint');setSkippedRows(0);setImportPreview(mapped);
-       setNotice('DB Point-only preview ready: '+mapped.length+' existing Sales Officer records. Only DB Point will be updated; all other fields remain unchanged.');
-       return;
+       throw new Error('V5 workbook must contain All Users, Hirearchy Rules (or Hierarchy Rules), and DB Point Master. A legacy SO ID + DB Point mapping sheet is also supported.');
      }
-     const mapped=rows.map(fromWorkbookRow);
-     const imported=mapped.filter(m=>m.employeeId);
-     const skipped=mapped.length-imported.length;
-     if(!imported.length)throw new Error('No employee rows with Employee ID were found.');
+     const allGrid=XLSX.utils.sheet_to_json<unknown[]>(book.Sheets[allUsersName],{header:1,defval:''});
+     const headerIndex=allGrid.slice(0,25).findIndex(row=>{
+       const h=row.map(v=>cleanText(v).toLowerCase().replace(/[^a-z0-9]/g,''));
+       return h.includes('employeeid')&&h.includes('designation')&&h.some(x=>['fullname','name'].includes(x));
+     });
+     if(headerIndex<0)throw new Error('All Users worksheet: could not locate Employee ID, Full Name and Designation headers.');
+     const rows=XLSX.utils.sheet_to_json<Record<string,unknown>>(book.Sheets[allUsersName],{defval:'',range:headerIndex});
+     const imported=rows.map(fromWorkbookRow).filter(m=>m.employeeId||m.name||m.role);
+     const rulesGrid=XLSX.utils.sheet_to_json<unknown[]>(book.Sheets[rulesName],{header:1,defval:''});
+     const ruleText=rulesGrid.flat().map(cleanText).filter(Boolean).join(' ').toLowerCase().replace(/\s+/g,' ');
+     const requiredRules=['so assignment','area parent','region parent','so reporting parent','asm / asi reporting parent','rsm / rsi reporting parent','division / zone leadership','access scope','employee id / login id'];
+     const missingRules=requiredRules.filter(rule=>!ruleText.includes(rule));
+     const masterGrid=XLSX.utils.sheet_to_json<unknown[]>(book.Sheets[masterName],{header:1,defval:''});
+     const masterHeader=masterGrid.slice(0,20).findIndex(row=>{
+       const h=row.map(v=>cleanText(v).toLowerCase().replace(/[^a-z0-9]/g,''));
+       return h.includes('dbpointname')&&h.includes('areareference');
+     });
+     if(masterHeader<0)throw new Error('DB Point Master worksheet: required DB Point Name and Area Reference headers were not found.');
+     const masterRows=XLSX.utils.sheet_to_json<Record<string,unknown>>(book.Sheets[masterName],{defval:'',range:masterHeader});
+     const master=new Map<string,{name:string;area:string;status:string}>();
+     const errors:string[]=[];const warnings:string[]=[];
+     if(missingRules.length)errors.push('Hierarchy Rules sheet is missing required rule labels: '+missingRules.join(', ')+'.');
+     for(const row of masterRows){
+       const name=cell(row,'DB Point Name');const area=cell(row,'Area Reference');const status=cell(row,'Status');
+       if(!name&&!area)continue;
+       if(!name||!area){errors.push('DB Point Master has a row with a blank DB Point Name or Area Reference.');continue}
+       const key=orgName(name);
+       if(master.has(key)){errors.push('Duplicate DB Point Master name: '+name+'.');continue}
+       master.set(key,{name,area:orgName(area),status});
+       if(/provisional/i.test(status))warnings.push('Provisional DB Point name (editable, not independently verified): '+name+' / '+area);
+     }
+     if(!imported.length)errors.push('All Users contains no employee records.');
      const seen=new Set<string>();
-     for(const m of imported){const id=m.employeeId.toLowerCase();if(seen.has(id))throw new Error('Duplicate Employee ID found: '+m.employeeId);seen.add(id)}
-     setImportMode('full');setSkippedRows(skipped);setImportPreview(imported);
-     setNotice('Preview ready: '+imported.length+' valid records. '+skipped+' rows without Employee ID will be skipped. Existing Employee IDs will be updated; new IDs will be added.');
-   }catch(e){setNotice(e instanceof Error?e.message:'Unable to read this workbook.')}
+     for(const m of imported){
+       if(!m.employeeId){errors.push('A populated All Users row is missing Employee ID.');continue}
+       const id=m.employeeId.trim().toLowerCase();
+       if(seen.has(id))errors.push('Duplicate Employee ID: '+m.employeeId+'.');
+       seen.add(id);
+       if(!m.role.trim())errors.push('Employee '+m.employeeId+' has no Designation.');
+       const job=m.role.trim().toUpperCase();
+       if(job==='SO'||job==='SALES OFFICER'){
+         if(!m.area.trim())errors.push('SO '+m.employeeId+' ('+m.name+') is missing Area.');
+         if(!m.dbPoint.trim())errors.push('SO '+m.employeeId+' ('+m.name+') is missing DB Point.');
+         if(m.dbPoint.trim()){
+           const entry=master.get(orgName(m.dbPoint));
+           if(!entry)errors.push('SO '+m.employeeId+' uses DB Point "'+m.dbPoint+'" which is absent from DB Point Master.');
+           else if(m.area.trim()&&entry.area!==orgName(m.area))errors.push('SO '+m.employeeId+' Area "'+m.area+'" does not match DB Point Master Area Reference "'+entry.area+'" for '+m.dbPoint+'.');
+         }
+       }else if(m.dbPoint.trim()){
+         errors.push('Non-SO employee '+m.employeeId+' ('+m.role+') has a DB Point. The workbook rule allows DB Point assignments only for SO rows.');
+       }
+       const parentType=m.reportingParentType.trim().toUpperCase();
+       const parentName=orgName(m.reportingParentName);
+       const expected=job==='SO'||job==='SALES OFFICER'?'AREA':
+         ['ASM','ASI'].includes(job)?'REGION':
+         ['RSM','RSI'].includes(job)?'ZONE':'';
+       const expectedName=expected==='AREA'?orgName(m.area):expected==='REGION'?orgName(m.region):expected==='ZONE'?orgName(m.zone):'';
+       if(expected){
+         if(parentType&&parentType!==expected)errors.push(m.employeeId+' reporting parent type must be '+expected+' for '+m.role+'.');
+         if(parentName&&expectedName&&parentName!==expectedName)errors.push(m.employeeId+' reporting parent name "'+m.reportingParentName+'" does not match assigned '+expected.toLowerCase()+' "'+expectedName+'".');
+         if(!parentType||!parentName)warnings.push(m.employeeId+' ('+m.role+') has a blank Reporting Parent; administrative confirmation is still required.');
+       }
+     }
+     if(!master.size)errors.push('DB Point Master contains no usable DB Point records.');
+     const referencedDbPoints=new Set(imported.filter(m=>/^(SO|SALES OFFICER)$/i.test(m.role.trim())).map(m=>orgName(m.dbPoint)).filter(Boolean));
+     for(const [masterName] of master){if(!referencedDbPoints.has(masterName))warnings.push('DB Point Master entry "'+masterName+'" is not assigned to any SO in All Users; it is retained for validation but will not be provisioned by the employee import.');}
+     const existing=imported.filter(m=>members.some(old=>old.employeeId.trim().toLowerCase()===m.employeeId.trim().toLowerCase())).length;
+     const audit:V5ImportAudit={allUsers:imported.length,dbPoints:master.size,rules:requiredRules.length,existing,newRows:imported.length-existing,provisional:warnings.filter(w=>w.startsWith('Provisional DB Point')).length,warnings:[...new Set(warnings)],errors:[...new Set(errors)]};
+     setImportMode('full');setSkippedRows(0);setImportPreview(imported);setImportAudit(audit);
+     setNotice(errors.length?'V5 workbook preview created with '+errors.length+' validation error(s). Import is blocked until corrected.':'V5 workbook preview ready: '+imported.length+' employees and '+master.size+' DB Point Master entries checked. Review warnings before confirming.');
+   }catch(e){setNotice(e instanceof Error?e.message:'Unable to read this V5 workbook.')}
    finally{if(fileRef.current)fileRef.current.value=''}
  };
  const confirmImport=async()=>{
@@ -341,7 +403,7 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
   {bulkProgress&&<p className="team-foot" role="status">Bulk account setup: {bulkProgress.done} of {bulkProgress.total} processed. Keep this page open until it finishes.</p>}
   {notice&&<p className="team-foot" role="status">{notice}</p>}
   {preflight&&<div className="team-modal-backdrop" role="presentation" onClick={()=>setPreflight(null)}><section className="team-modal" role="dialog" aria-modal="true" aria-label="Account Preflight Results" onClick={e=>e.stopPropagation()} style={{width:'min(1100px,96vw)',maxWidth:'1100px'}}><header><h3>Account Preflight — Read Only</h3><button onClick={()=>setPreflight(null)}><X size={15}/></button></header><p>This report only checks existing Auth accounts and directory completeness. It does not create, change or delete any account.</p><div className="team-stats"><article><span>Directory Members</span><strong>{preflight.summary.directory_members??0}</strong></article><article><span>Existing Auth</span><strong>{preflight.summary.existing_auth_accounts??0}</strong></article><article><span>Missing Auth</span><strong>{preflight.summary.missing_auth_accounts??0}</strong></article><article><span>Pending DB Point</span><strong>{preflight.summary.pending_db_point??0}</strong></article><article><span>Needs Review</span><strong>{preflight.summary.needs_review??0}</strong></article><article><span>Directory Ready</span><strong>{preflight.summary.directory_ready??0}</strong></article></div><div className="team-table-wrap" style={{maxHeight:'55vh',overflow:'auto'}}><table className="team-table"><thead><tr><th>Employee ID</th><th>Full Name</th><th>Designation</th><th>Auth Account</th><th>Profile</th><th>Validation</th><th>Notes</th></tr></thead><tbody>{preflight.rows.map(row=><tr key={row.employee_id}><td>{row.employee_id}</td><td>{row.full_name}</td><td>{row.designation}</td><td>{row.auth_status}</td><td>{row.profile_status}</td><td>{row.validation_status}</td><td>{row.validation_notes||row.assignment_status}</td></tr>)}</tbody></table></div><footer><button className="team-primary" onClick={()=>setPreflight(null)}>Close Report</button></footer></section></div>}
-  {importPreview&&<div className="team-modal-backdrop" role="presentation" onClick={()=>!busy&&setImportPreview(null)}><section className="team-modal" role="dialog" aria-modal="true" aria-label="Import preview" onClick={e=>e.stopPropagation()}><header><h3>{importMode==='dbpoint'?'Review SO DB Point-Only Import':'Review Excel Import'}</h3><button onClick={()=>setImportPreview(null)}><X size={15}/></button></header><div className="team-stats"><article><span>Valid Records</span><strong>{importPreview.length}</strong></article><article><span>Skipped Rows</span><strong>{skippedRows}</strong></article><article><span>Missing Names</span><strong>{importPreview.filter(m=>!m.name).length}</strong></article></div><p>{importMode==='dbpoint'?'Only the DB Point field of these existing SO records will be updated using SO ID. Employee name, designation, Area, Region, ASM, status and all other fields will remain unchanged. No new SO or DB Point org unit will be created.':'Existing Employee IDs will be updated. New Employee IDs will be added. Rows without Employee ID will be skipped. No existing directory records will be deleted.'}</p><footer><button className="team-cancel" disabled={busy} onClick={()=>setImportPreview(null)}>Cancel</button><button className="team-primary" disabled={busy} onClick={()=>void confirmImport()}>{busy?'Importing…':importMode==='dbpoint'?'Update SO DB Points':'Confirm Import'}</button></footer></section></div>}
+  {importPreview&&<div className="team-modal-backdrop" role="presentation" onClick={()=>!busy&&setImportPreview(null)}><section className="team-modal" role="dialog" aria-modal="true" aria-label="V5 Excel import preview" onClick={e=>e.stopPropagation()} style={{width:'min(1000px,96vw)',maxWidth:'1000px'}}><header><h3>{importMode==='dbpoint'?'Review SO DB Point-Only Import':'V5 Multi-Sheet Import Preview'}</h3><button onClick={()=>setImportPreview(null)}><X size={15}/></button></header><div className="team-stats"><article><span>Employee Rows</span><strong>{importPreview.length}</strong></article><article><span>Existing IDs</span><strong>{importAudit?.existing??0}</strong></article><article><span>New IDs</span><strong>{importAudit?.newRows??0}</strong></article><article><span>DB Point Master</span><strong>{importAudit?.dbPoints??0}</strong></article><article><span>Provisional Names</span><strong>{importAudit?.provisional??0}</strong></article></div><p>Worksheets read: All Users, Hierarchy Rules and DB Point Master. Existing Employee IDs will be updated from All Users; new IDs will be added. Only the source workbook values are imported. No login accounts are created and no rows are deleted.</p>{importAudit?.errors.length? <div role="alert" style={{color:'#b91c1c',maxHeight:180,overflow:'auto'}}><b>Import blocked — validation errors ({importAudit.errors.length})</b><ul>{importAudit.errors.map((item,i)=><li key={i}>{item}</li>)}</ul></div>:<p role="status" style={{color:'#15803d'}}>No blocking validation errors found.</p>}{!!importAudit?.warnings.length&&<div style={{maxHeight:180,overflow:'auto'}}><b>Warnings / administrative review ({importAudit.warnings.length})</b><ul>{importAudit.warnings.map((item,i)=><li key={i}>{item}</li>)}</ul></div>}<footer><button className="team-cancel" disabled={busy} onClick={()=>setImportPreview(null)}>Cancel</button><button className="team-primary" disabled={busy||!!importAudit?.errors.length} onClick={()=>void confirmImport()}>{busy?'Importing…':importMode==='dbpoint'?'Update SO DB Points':'Confirm V5 Import'}</button></footer></section></div>}
   {modal&&<div className="team-modal-backdrop" role="presentation" onClick={()=>setModal(null)}><section className="team-modal" role="dialog" aria-modal="true" aria-label="Team member details" onClick={e=>e.stopPropagation()}><header><h3>{modal==='add'?'Add Team Member':modal==='edit'?'Edit Team Member':'Team Member Details'}</h3><button onClick={()=>setModal(null)}><X size={15}/></button></header>
    <div className="team-form-grid">
     <label>Full Name<input disabled={modal==='view'} value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})}/></label>
