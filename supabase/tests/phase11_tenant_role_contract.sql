@@ -121,6 +121,9 @@ INSERT INTO tenant_phase11.operational_memberships VALUES
  ('10000000-0000-4000-8000-000000000010','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','a1111111-1111-4111-8111-111111111111','head_of_sales',true),
  ('10000000-0000-4000-8000-000000000011','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','a1111111-1111-4111-8111-111111111111','admin',true),
  ('10000000-0000-4000-8000-000000000012','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','a1111111-1111-4111-8111-111111111111','system_admin',true);
+-- AGM is assigned the same Zone across both Company A concerns.
+INSERT INTO tenant_phase11.operational_memberships VALUES
+ ('10000000-0000-4000-8000-000000000007','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','a2222222-2222-4222-8222-222222222222','agm',true);
 INSERT INTO tenant_phase11.role_scopes VALUES
  ('10000000-0000-4000-8000-000000000004','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','a1111111-1111-4111-8111-111111111111','so','a0000001-0000-4000-8000-000000000005'),
  ('10000000-0000-4000-8000-000000000005','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','a1111111-1111-4111-8111-111111111111','asm','a0000001-0000-4000-8000-000000000003'),
@@ -129,6 +132,8 @@ INSERT INTO tenant_phase11.role_scopes VALUES
  ('10000000-0000-4000-8000-000000000008','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','a1111111-1111-4111-8111-111111111111','mis',NULL),
  ('10000000-0000-4000-8000-000000000009','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','a1111111-1111-4111-8111-111111111111','pm',NULL),
  ('10000000-0000-4000-8000-000000000010','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','a1111111-1111-4111-8111-111111111111','head_of_sales',NULL);
+INSERT INTO tenant_phase11.role_scopes VALUES
+ ('10000000-0000-4000-8000-000000000007','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','a2222222-2222-4222-8222-222222222222','agm','a0000001-0000-4000-8000-000000000001');
 
 INSERT INTO tenant_phase11.protected_records VALUES
  (1,'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','a1111111-1111-4111-8111-111111111111','a0000001-0000-4000-8000-000000000005','A1 SO record'),
