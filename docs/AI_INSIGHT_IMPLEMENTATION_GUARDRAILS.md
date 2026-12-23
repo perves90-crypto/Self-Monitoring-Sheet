@@ -38,3 +38,14 @@ This work is isolated on `feat/ai-insight-final-requirements`, based on the exis
 4. Verify role-scoped results and duplicate/partial-stage reconciliation.
 5. Run build/tests and produce a separate Preview for user review.
 6. Only after approval, plan any necessary schema migration and production rollout separately.
+
+
+## Production RLS and view verification (2026-12-23)
+- `org_units` SELECT policy requires `is_active AND can_access_org_unit(id)`; this is database-enforced assigned-scope filtering.
+- `sales_entry_reports` SELECT policy requires `sales_entry_can_act_for_so(so_unit_id) OR sales_entry_is_admin()`.
+- `sales_entry_lines` SELECT policy checks the parent report through the same SO-scope/action guard.
+- `sku_items` exposes active SKU rows to authenticated users.
+- The existing `sales_entry_approved_report` view is configured with `security_invoker=true`, so it does not bypass underlying RLS.
+- The existing `user_scope_assignments` policy restricts users to their own assignments or authorized team/global-admin scope.
+- The verified production inventory contains 18 public tables. No stock snapshot, distributor demand/location, supply, dispatch, transit, delivery or receipt tables were found.
+- The planner now queries only confirmed organization, sales-report and SKU sources. It uses `approved` for historical IMS and `pending_approval` for SO pending order lines; all unverified stock/supply sources are explicitly unavailable and block lifting calculation/export.
