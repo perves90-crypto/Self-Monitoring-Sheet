@@ -59,6 +59,8 @@ begin
     processed := processed+1;
   end loop;
 
+  perform public.ai_notification_process_stock_demand(null);
+
   return jsonb_build_object(
     'status','completed',
     'tenants_checked',tenants_checked,
