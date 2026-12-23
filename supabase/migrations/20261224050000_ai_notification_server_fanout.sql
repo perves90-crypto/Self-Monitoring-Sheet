@@ -69,18 +69,21 @@ begin
         ]
         when a.role='division_manager' then array[
           'Division - '||os.division_name,'Region - '||os.region_name,
+          'RSM - '||coalesce(rsm_profile.display_name,os.region_name),
           'ASM - '||coalesce(asm_profile.display_name,os.area_name),
           coalesce(os.area_name,'Area')||' All DB Points','DB Point - '||os.db_name
         ]
         when a.role='zone_manager' then array[
           'Zone - '||os.zone_name,'Division - '||os.division_name,
           'Region - '||os.region_name,
+          'RSM - '||coalesce(rsm_profile.display_name,os.region_name),
           'ASM - '||coalesce(asm_profile.display_name,os.area_name),
           coalesce(os.area_name,'Area')||' All DB Points','DB Point - '||os.db_name
         ]
         else array[
           'National','Zone - '||os.zone_name,'Division - '||os.division_name,
           'Region - '||os.region_name,
+          'RSM - '||coalesce(rsm_profile.display_name,os.region_name),
           'ASM - '||coalesce(asm_profile.display_name,os.area_name),
           coalesce(os.area_name,'Area')||' All DB Points','DB Point - '||os.db_name
         ]
@@ -108,6 +111,14 @@ begin
       order by asm_a.is_primary desc, asm_up.display_name
       limit 1
     ) asm_profile on true
+    left join lateral (
+      select rsm_up.display_name
+      from public.user_scope_assignments rsm_a
+      join public.user_profiles rsm_up on rsm_up.user_id=rsm_a.user_id and rsm_up.is_active
+      where rsm_a.is_active and rsm_a.role='rsm' and rsm_a.org_unit_id=os.region_id
+      order by rsm_a.is_primary desc, rsm_up.display_name
+      limit 1
+    ) rsm_profile on true
     where a.is_active
       and (
         (a.role='so' and assigned.unit_type='so'
