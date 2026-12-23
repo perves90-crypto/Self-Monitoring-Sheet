@@ -3,7 +3,7 @@
 
 
 CREATE SCHEMA tenant_phase11;
-CREATE ROLE authenticated NOLOGIN;
+CREATE ROLE phase11_authenticated NOLOGIN;
 
 CREATE TABLE tenant_phase11.companies (
   id uuid PRIMARY KEY,
@@ -185,18 +185,18 @@ $$;
 
 ALTER TABLE tenant_phase11.protected_records ENABLE ROW LEVEL SECURITY;
 ALTER TABLE tenant_phase11.protected_records FORCE ROW LEVEL SECURITY;
-GRANT USAGE ON SCHEMA tenant_phase11 TO authenticated;
-GRANT SELECT ON tenant_phase11.protected_records TO authenticated;
-GRANT EXECUTE ON FUNCTION tenant_phase11.current_user_id() TO authenticated;
-GRANT EXECUTE ON FUNCTION tenant_phase11.can_read_record(uuid,uuid,uuid) TO authenticated;
+GRANT USAGE ON SCHEMA tenant_phase11 TO phase11_authenticated;
+GRANT SELECT ON tenant_phase11.protected_records TO phase11_authenticated;
+GRANT EXECUTE ON FUNCTION tenant_phase11.current_user_id() TO phase11_authenticated;
+GRANT EXECUTE ON FUNCTION tenant_phase11.can_read_record(uuid,uuid,uuid) TO phase11_authenticated;
 REVOKE ALL ON FUNCTION tenant_phase11.can_read_record(uuid,uuid,uuid) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION tenant_phase11.can_read_record(uuid,uuid,uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION tenant_phase11.can_read_record(uuid,uuid,uuid) TO phase11_authenticated;
 CREATE POLICY tenant_role_select ON tenant_phase11.protected_records
-  FOR SELECT TO authenticated
+  FOR SELECT TO phase11_authenticated
   USING (tenant_phase11.can_read_record(company_id,concern_id,org_unit_id));
 
 -- Execute one identity at a time and assert exact visible record IDs.
-SET ROLE authenticated;
+SET ROLE phase11_authenticated;
 SET request.jwt.claim.sub = '10000000-0000-4000-8000-000000000001';
 DO $$ BEGIN
  IF (SELECT array_agg(id ORDER BY id) FROM tenant_phase11.protected_records) <> ARRAY[1,2,3,4] THEN RAISE EXCEPTION 'Platform operator must see all tenants'; END IF;
