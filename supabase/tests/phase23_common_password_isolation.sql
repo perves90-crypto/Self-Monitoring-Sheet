@@ -131,7 +131,7 @@ RESET ROLE;
 -- Platform Super Admin oversight is cross-Concern but still never reads secret material.
 SET ROLE p23_platform_admin;
 -- The privileged service path attempts a duplicate fingerprint in another Concern.
-DO $
+DO $$
 BEGIN
  BEGIN
    INSERT INTO phase23.concern_common_passwords
@@ -140,8 +140,8 @@ BEGIN
      decode(repeat('55',32),'hex'),decode(repeat('a1',32),'hex'));
    RAISE EXCEPTION 'Duplicate Common Password fingerprint was accepted';
  EXCEPTION WHEN unique_violation THEN RAISE NOTICE 'PASS: duplicate fingerprint rejected across sibling Concerns'; END;
-END $;
-DO $
+END $$;
+DO $$
 BEGIN
  IF (SELECT count(*) FROM phase23.concern_common_passwords) <> 3
  THEN RAISE EXCEPTION 'Platform oversight cannot enumerate all Concern policies'; END IF;
