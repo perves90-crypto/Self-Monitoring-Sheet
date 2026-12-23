@@ -22,7 +22,7 @@ export default function CompanyConcernSetup() {
       setMessage('Please complete every required field.');
       return;
     }
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(companyEmail.trim())) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(companyEmail.trim())) {
       setMessage('Enter a valid official company email address.');
       return;
     }
