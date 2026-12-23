@@ -133,6 +133,8 @@ type BroadcastDetailRow = { skuCode: string; skuName: string; targetCartons: num
 function BroadcastRankPanel({ title, items, limit = 10, onSelect }: { title: string; items: BroadcastRankItem[]; limit?: number; onSelect: (item: BroadcastRankItem) => void }) {
   const [expanded, setExpanded] = useState(false);
   const totalValue = items.reduce((sum, item) => sum + item.imsValue, 0);
+  const isSO = title.includes('SO');
+  const isASM = title.includes('ASM');
   return <article className="sms-tv-rank-panel">
     <button type="button" className="sms-tv-rank-heading" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
       <span><strong>{title}</strong><small>{items.length ? `৳ ${totalValue.toLocaleString('en-BD',{maximumFractionDigits:0})}` : 'তথ্য পাওয়া যায়নি'}</small></span>
@@ -141,7 +143,7 @@ function BroadcastRankPanel({ title, items, limit = 10, onSelect }: { title: str
     {expanded && <div className="sms-tv-rank-list">{items.slice(0, limit).map((item, index) => <div className="sms-tv-rank-row" key={item.key}>
       <span className="sms-tv-rank-index">{index + 1}</span>
       <div className="sms-tv-rank-fields" role="group" aria-label={`${item.name} ranking details`}>
-        <span title="Region">{item.region || '—'}</span><span title="Area">{item.area || '—'}</span><span title="DB Point">{item.dbPoint || '—'}</span><button type="button" className="sms-tv-rank-name" title="বিস্তারিত SKU Achievement দেখুন" onClick={() => onSelect(item)}>{item.name}</button><b className="sms-tv-rank-ach">{item.achievementPct.toFixed(1)}%</b><b className="sms-tv-rank-value">৳{item.imsValue.toLocaleString('en-BD',{maximumFractionDigits:0})}</b>
+        <span title="Region">{item.region || '—'}</span>{(isSO||isASM)&&<span title="Area">{item.area || '—'}</span>}{isSO&&<span title="DB Point">{item.dbPoint || '—'}</span>}<button type="button" className="sms-tv-rank-name" title="বিস্তারিত SKU Achievement দেখুন" onClick={() => onSelect(item)}>{item.name}</button><b className="sms-tv-rank-ach">{item.achievementPct.toFixed(1)}%</b><b className="sms-tv-rank-value">৳{item.imsValue.toLocaleString('en-BD',{maximumFractionDigits:0})}</b>
       </div>
     </div>)}{items.length === 0 && <p className="sms-tv-empty">নির্বাচিত Reporting Date-এ অনুমোদিত Achievement তথ্য পাওয়া যায়নি।</p>}</div>}
   </article>;
