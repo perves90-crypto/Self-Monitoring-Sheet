@@ -158,9 +158,9 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
      /^no profile$/i.test(row.profile_status.trim())&&
      operational.test(row.designation.trim())
    );
-   if(!candidates.length){setNotice(automatic?'Import completed. No new operational account met all directory and role-mapping checks; incomplete or elevated roles remain pending review.':'No eligible operational accounts found. Existing accounts, incomplete records and elevated system roles were skipped.');return}
-   if(!automatic&&!window.confirm('Create login accounts for '+candidates.length+' Directory Ready operational employees? Existing accounts and elevated Admin / MIS / IT / national roles will be skipped.'))return;
-   setBusy(true);setBulkProgress({done:0,total:candidates.length});setNotice((automatic?'Import complete. Automatically creating ':'Bulk account setup started… ')+candidates.length+' employee accounts…');
+   if(!candidates.length){setNotice(automatic?'Import completed. No missing profile met all directory and role-mapping checks; incomplete or elevated roles remain pending review.':'No eligible missing profiles found. Existing profiles, incomplete records and elevated system roles were skipped.');return}
+   if(!automatic&&!window.confirm('Create missing profiles for '+candidates.length+' Directory Ready operational employees? Existing profiles will be skipped. A matching existing Auth account will be reused. Incomplete records and elevated Admin / MIS / IT / national roles will be skipped.'))return;
+   setBusy(true);setBulkProgress({done:0,total:candidates.length});setNotice((automatic?'Import complete. Automatically creating ':'Missing profile creation started… ')+candidates.length+' employee accounts…');
    let created=0;const failures:string[]=[];
    try{
      for(let i=0;i<candidates.length;i++){
@@ -181,7 +181,7 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
        setBulkProgress({done:i+1,total:candidates.length});       setNotice('Creating accounts… '+(i+1)+' / '+candidates.length+' checked.');
      }
      await runAccountPreflight();
-     setNotice('Bulk setup finished. Created: '+created+'. Failed: '+failures.length+'. Existing accounts, incomplete records and elevated roles were skipped.'+(failures.length?' Details: '+failures.slice(0,8).join(' | '):''));
+     setNotice('Profile creation finished. Completed: '+created+'. Failed: '+failures.length+'. Existing profiles, incomplete records and elevated roles were skipped.'+(failures.length?' Details: '+failures.slice(0,8).join(' | '):''));
    }finally{setBulkProgress(null);setBusy(false)}
  };
  const startMissingProfileCreation=async()=>{
