@@ -90,11 +90,7 @@ begin
   end if;
 end $$;
 
-create schema if not exists private;
-revoke all on schema private from public, anon, authenticated;
-grant usage on schema private to service_role;
-
-create or replace function private.concern_password_fingerprint(p_password text)
+create or replace function public.concern_password_fingerprint(p_password text)
 returns text
 language plpgsql
 security definer
@@ -117,8 +113,8 @@ begin
   return encode(extensions.hmac(convert_to(p_password, 'UTF8'), convert_to(v_key, 'UTF8'), 'sha256'), 'hex');
 end;
 $$;
-revoke all on function private.concern_password_fingerprint(text) from public, anon, authenticated;
-grant execute on function private.concern_password_fingerprint(text) to service_role;
+revoke all on function public.concern_password_fingerprint(text) from public, anon, authenticated;
+grant execute on function public.concern_password_fingerprint(text) to service_role;
 
 alter table public.companies enable row level security;
 alter table public.concerns enable row level security;
@@ -161,7 +157,7 @@ comment on table public.concern_common_passwords is 'Server-only password hashes
 comment on table public.concern_password_rotation_audit is 'Safe metadata only; never stores password values, hashes, or fingerprints.';
 
 
-create or replace function private.set_concern_common_password(
+create or replace function public.set_concern_common_password(
   p_concern_id uuid,
   p_password_salt text,
   p_password_hash text,
@@ -172,7 +168,7 @@ create or replace function private.set_concern_common_password(
 returns integer
 language plpgsql
 security definer
-set search_path = pg_catalog, public, private
+set search_path = pg_catalog, public
 as $$
 declare
   v_version integer;
@@ -215,5 +211,5 @@ begin
   return v_version;
 end;
 $$;
-revoke all on function private.set_concern_common_password(uuid,text,text,text,integer,uuid) from public, anon, authenticated;
-grant execute on function private.set_concern_common_password(uuid,text,text,text,integer,uuid) to service_role;
+revoke all on function public.set_concern_common_password(uuid,text,text,text,integer,uuid) from public, anon, authenticated;
+grant execute on function public.set_concern_common_password(uuid,text,text,text,integer,uuid) to service_role;
