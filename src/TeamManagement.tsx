@@ -240,7 +240,13 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
    if(!file)return;setNotice('');setImportPreview(null);
    try{
      const book=XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:true});
-     const sheet=book.Sheets['All Users']||book.Sheets[book.SheetNames[0]];
+     const mappingSheetName=book.SheetNames.find(name=>{
+       const candidate=book.Sheets[name];
+       const firstRows=XLSX.utils.sheet_to_json<Record<string,unknown>>(candidate,{defval:'',range:0});
+       const headers=firstRows[0]?Object.keys(firstRows[0]).map(key=>key.trim().toLowerCase().replace(/[^a-z0-9]/g,'')):[];
+       return headers.includes('dbpoint')&&headers.some(key=>['soid','employeeid','employeecode','employeeno'].includes(key));
+     });
+     const sheet=mappingSheetName?book.Sheets[mappingSheetName]:(book.Sheets['All Users']||book.Sheets[book.SheetNames[0]]);
      if(!sheet)throw new Error('No worksheet found.');
      const rows=XLSX.utils.sheet_to_json<Record<string,unknown>>(sheet,{defval:''});
      const hasDbPointColumn=rows.some(row=>Object.keys(row).some(key=>key.trim().toLowerCase().replace(/[^a-z0-9]/g,'')==='dbpoint'));
