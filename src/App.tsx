@@ -828,8 +828,8 @@ export default function App() {
           <div className="sms-tv-ticker" role="status" aria-label="লাইভ ব্যবসায়িক তথ্য">
             <strong><i /> লাইভ</strong>
             <div className="sms-tv-ticker-window"><div className="sms-tv-ticker-track">
-              <span>আজকের অনুমোদিত অর্ডার: {dashboardSnapshot.orderValue.toLocaleString('bn-BD',{maximumFractionDigits:0})} টাকা</span><b>◆</b>
-              <span>আজকের অনুমোদিত আইএমএস: {dashboardSnapshot.imsValue.toLocaleString('bn-BD',{maximumFractionDigits:0})} টাকা</span><b>◆</b>
+              <span>নির্বাচিত সময়ের অনুমোদিত অর্ডার: {dashboardSnapshot.orderValue.toLocaleString('bn-BD',{maximumFractionDigits:0})} টাকা</span><b>◆</b>
+              <span>নির্বাচিত সময়ের অনুমোদিত আইএমএস: {dashboardSnapshot.imsValue.toLocaleString('bn-BD',{maximumFractionDigits:0})} টাকা</span><b>◆</b>
               <span>নন-এক্সিকিউশন: {dashboardSnapshot.nonExecutionRate.toLocaleString('bn-BD',{maximumFractionDigits:1})}%</span><b>◆</b>
               <span>মোট অনুমোদিত রেকর্ড: {dashboardSnapshot.recordCount.toLocaleString('bn-BD')}</span><b>◆</b>
               <span>নির্বাচিত সময়: {appliedDashboardFromDate} থেকে {appliedDashboardToDate}</span>
