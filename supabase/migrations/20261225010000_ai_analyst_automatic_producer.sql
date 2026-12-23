@@ -62,6 +62,7 @@ declare
   actual_total numeric := 0;
   target_total numeric := 0;
   inactive_workdays integer := 0;
+  local_today date;
   inactive_threshold integer := 0;
   so_row record;
   stock_source_ready boolean := to_regclass('public.sku_stock_documents') is not null;
@@ -77,14 +78,6 @@ begin
     return jsonb_build_object('status','skipped','reason','Report is not an active approved DB Point report.');
   end if;
 
-  select * into cycle_row
-  from public.reporting_cycles
-  where report_row.report_date between cycle_start and cycle_end
-  order by cycle_start desc limit 1;
-  if not found then
-    return jsonb_build_object('status','skipped','reason','No reporting cycle covers the approved report date.');
-  end if;
-
   for tenant_row in
     select distinct m.company_id,m.concern_id
     from public.user_scope_assignments a
@@ -92,12 +85,19 @@ begin
     where a.org_unit_id=report_row.so_unit_id
       and a.role='so' and a.is_active
   loop
+    local_today := timezone(
+      coalesce((select c.time_zone from public.companies c where c.id=tenant_row.company_id),'UTC'),now()
+    )::date;
+    select * into cycle_row
+    from public.reporting_cycles
+    where local_today between cycle_start and cycle_end
+    order by cycle_start desc limit 1;
+    if not found then continue; end if;
+
     -- Count dates in the active tenant's local calendar. A day is excluded
     -- only when explicitly marked off; missing sales are never an off day.
     select
-      count(*) filter (where d::date <= timezone(
-        coalesce((select c.time_zone from public.companies c where c.id=tenant_row.company_id),'UTC'),now()
-      )::date)::integer,
+      count(*) filter (where d::date <= local_today)::integer,
       count(*)::integer
     into elapsed_workdays,total_workdays
     from generate_series(cycle_row.cycle_start::timestamp,cycle_row.cycle_end::timestamp,interval '1 day') d
@@ -148,10 +148,7 @@ begin
           where r.db_point_unit_id=report_row.db_point_unit_id
             and r.status='approved' and r.deleted_at is null
             and r.rolled_back_at is null
-            and r.report_date between cycle_row.cycle_start and least(
-              timezone(coalesce((select c.time_zone from public.companies c where c.id=tenant_row.company_id),'UTC'),now())::date,
-              cycle_row.cycle_end
-            )
+            and r.report_date between cycle_row.cycle_start and least(local_today,cycle_row.cycle_end)
             and l.sku_id=mt.sku_id
         ),0)::numeric as actual_qty
       from public.monthly_targets mt
@@ -207,10 +204,7 @@ begin
         join public.sales_entry_lines l on l.report_id=r.id
         where r.db_point_unit_id=report_row.db_point_unit_id
           and r.status='approved' and r.deleted_at is null and r.rolled_back_at is null
-          and r.report_date between cycle_row.cycle_start and least(
-            timezone(coalesce((select c.time_zone from public.companies c where c.id=tenant_row.company_id),'UTC'),now())::date,
-            cycle_row.cycle_end
-          )
+          and r.report_date between cycle_row.cycle_start and least(local_today,cycle_row.cycle_end)
       ),0)::numeric
     into target_total,actual_total
     from public.monthly_targets mt
@@ -291,7 +285,7 @@ begin
     loop
       select count(*)::integer into inactive_workdays
       from generate_series((so_row.last_report_date+1)::timestamp,
-        timezone(coalesce((select c.time_zone from public.companies c where c.id=tenant_row.company_id),'UTC'),now())::date::timestamp,
+        local_today::timestamp,
         interval '1 day') d
       where not exists (
         select 1 from public.sales_work_calendar c
