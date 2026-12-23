@@ -980,7 +980,7 @@ export default function App() {
             {broadcastCategory==='asm'&&<><BroadcastRankPanel title="▲ TOP 10 ASM" items={broadcastRankings.asmTop} onSelect={setBroadcastEmployee}/><BroadcastRankPanel title="▼ BELOW 10 ASM" items={broadcastRankings.asmBottom} onSelect={setBroadcastEmployee}/></>}
             {broadcastCategory==='rsm'&&<><BroadcastRankPanel title="▲ TOP 5 RSM" items={broadcastRankings.rsmTop} limit={5} onSelect={setBroadcastEmployee}/><BroadcastRankPanel title="▼ BELOW 5 RSM" items={broadcastRankings.rsmBottom} limit={5} onSelect={setBroadcastEmployee}/></>}
           </div>
-          {broadcastEmployee&&<BroadcastEmployeeDialog employee={broadcastEmployee} rows={broadcastEmployeeDetails} onClose={()=>setBroadcastEmployee(null)}/>
+          {broadcastEmployee&&<BroadcastEmployeeDialog employee={broadcastEmployee} rows={broadcastEmployeeDetails} onClose={()=>setBroadcastEmployee(null)}/>}
           <footer className="sms-tv-footer"><span>লাল-সবুজের SMS · Self Monitoring System</span><span>{dashboardDataLoading ? 'তথ্য হালনাগাদ হচ্ছে…' : dashboardDataError ? 'তথ্য আপডেট করা যায়নি' : 'শুধু অনুমোদিত তথ্য প্রদর্শিত হচ্ছে'}</span></footer>
         </section>
         <footer className="dashboard-footer"><span>Self Monitoring System</span><span>© 2026 Self Monitoring System. All rights reserved.</span></footer>
