@@ -57,12 +57,10 @@ export default function AIStockLiftingPlanner() {
       setLoading(true);
       setSourceErrors([]);
       const fromDate = dateOffset(180);
-      const { data: authData, error: authError } = await supabase.auth.getUser();
-      const [unitResult, reportResult, skuResult, stockResult, demandResult, locationResult, roleResult] = await Promise.all([
+      const [unitResult, reportResult, skuResult, stockResult, demandResult, locationResult] = await Promise.all([
         supabase.from('org_units').select('id,code,name,unit_type,parent_id').eq('is_active', true).in('unit_type', ['so', 'db_point']),
         supabase.from('sales_entry_reports').select('id,report_date,so_unit_id,db_point_unit_id,status').in('status', ['approved', 'pending_approval']).is('deleted_at', null).gte('report_date', fromDate).lte('report_date', today).order('report_date', { ascending: false }).limit(5000),
         supabase.from('sku_items').select('id,sku_code,sku_name,category,sub_category').eq('is_active', true).order('sku_code'),
-        Promise.resolve({ data: [], error: null }),
         Promise.resolve({ data: [], error: null }),
         Promise.resolve({ data: [], error: null }),
         Promise.resolve({ data: [], error: null }),
@@ -79,8 +77,6 @@ export default function AIStockLiftingPlanner() {
       if (stockResult.error) failures.push('Central Distributor Stock: ' + stockResult.error.message);
       if (demandResult.error) failures.push('Pending Demand: ' + demandResult.error.message);
       if (locationResult.error) failures.push('Distributor Mapping: ' + locationResult.error.message);
-      if (roleResult.error) failures.push('Pending Demand: ' + roleResult.error.message);
-      else if (!roleResult.data?.length) failures.push('Pending Demand: No active Supply Chain role is assigned to this account.');
 
       const reportRows = reportResult.data || [];
       const demandRows = demandResult.data || [];
