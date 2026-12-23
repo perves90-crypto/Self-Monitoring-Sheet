@@ -279,13 +279,12 @@ export default function SelfMonitoringAnalysis() {
   const variance = achievement - (totalWorking > 0 ? elapsedWorking / totalWorking : 0);
   const timePassRate = calendarComplete && totalWorking > 0 ? elapsedWorking / totalWorking : null;
   const assessedAnalysis = analysis.map(row => {
-    const assessmentRate = row.current.achievement;
-    const achievementPct = assessmentRate === null ? null : Number((assessmentRate * 100).toFixed(1));
+    const landingPct = row.current.landing === null ? null : Number((row.current.landing * 100).toFixed(1));
     const timePassPct = timePassRate === null ? null : Number((timePassRate * 100).toFixed(1));
-    const assessmentStatus = achievementPct === null || timePassPct === null
+    const assessmentStatus = landingPct === null || timePassPct === null
       ? 'RED' as const
-      : achievementPct === timePassPct ? 'GREEN' as const
-      : achievementPct > timePassPct ? 'ORANGE' as const : 'RED' as const;
+      : landingPct === timePassPct ? 'GREEN' as const
+      : landingPct > timePassPct ? 'ORANGE' as const : 'RED' as const;
     return { ...row, assessmentStatus };
   });
   const greenSkuCount = assessedAnalysis.filter(row => row.assessmentStatus === 'GREEN').length;
@@ -302,11 +301,12 @@ export default function SelfMonitoringAnalysis() {
     }
     const counts = { GREEN: 0, ORANGE: 0, RED: 0 };
     for (const group of groups.values()) {
-      const groupAchievement = group.target > 0 ? Number(((group.achieved / group.target) * 100).toFixed(1)) : null;
+      const groupLanding = group.target > 0 && elapsedWorking > 0 && calendarComplete
+        ? Number((((group.achieved / elapsedWorking * totalWorking) / group.target) * 100).toFixed(1)) : null;
       const timePassPct = timePassRate === null ? null : Number((timePassRate * 100).toFixed(1));
-      const status = groupAchievement === null || timePassPct === null ? 'RED'
-        : groupAchievement === timePassPct ? 'GREEN'
-        : groupAchievement > timePassPct ? 'ORANGE' : 'RED';
+      const status = groupLanding === null || timePassPct === null ? 'RED'
+        : groupLanding === timePassPct ? 'GREEN'
+        : groupLanding > timePassPct ? 'ORANGE' : 'RED';
       counts[status]++;
     }
     return counts;
@@ -340,10 +340,10 @@ export default function SelfMonitoringAnalysis() {
       const current = values[currentDayIndex] || values[values.length - 1];
       const adt = calendarComplete && totalWorking > 0 ? targetQty / totalWorking : null;
       const timePassPct = timePassRate === null ? null : Number((timePassRate * 100).toFixed(1));
-      const achievementPct = current.achievement === null ? null : Number((current.achievement * 100).toFixed(1));
-      const assessmentStatus = achievementPct === null || timePassPct === null ? 'RED' as const
-        : achievementPct === timePassPct ? 'GREEN' as const
-        : achievementPct > timePassPct ? 'ORANGE' as const : 'RED' as const;
+      const landingPct = current.landing === null ? null : Number((current.landing * 100).toFixed(1));
+      const assessmentStatus = landingPct === null || timePassPct === null ? 'RED' as const
+        : landingPct === timePassPct ? 'GREEN' as const
+        : landingPct > timePassPct ? 'ORANGE' as const : 'RED' as const;
       return { name, totalSku, targetQty, adt, values, current, assessmentStatus };
     }).sort((a, b) => sortText(a.name, b.name));
   }, [assessedAnalysis, sheetView, days, safeDate, calendarComplete, totalWorking, timePassRate]);
@@ -439,9 +439,9 @@ export default function SelfMonitoringAnalysis() {
           const remaining=days.filter(d=>d.working&&d.date>day.date).length;
           return {todayQty,cumulative,rdt:calendarComplete&&remaining>0?Math.max(target-cumulative,0)/remaining:null,achievement:target>0?cumulative/target:null,landing:calendarComplete&&target>0&&elapsed>0?(cumulative/elapsed*totalWorking)/target:null};
         });
-        const achievementPct=values[currentDayIndex]?.achievement==null?null:Number((values[currentDayIndex].achievement!*100).toFixed(1));
+        const landingPct=values[currentDayIndex]?.landing==null?null:Number((values[currentDayIndex].landing!*100).toFixed(1));
         const timePct=timePassRate===null?null:Number((timePassRate*100).toFixed(1));
-        const status=achievementPct===null||timePct===null?'RED':achievementPct===timePct?'GREEN':achievementPct>timePct?'ORANGE':'RED';
+        const status=landingPct===null||timePct===null?'RED':landingPct===timePct?'GREEN':landingPct>timePct?'ORANGE':'RED';
         const adt=calendarComplete&&totalWorking>0?target/totalWorking:null;
         for(const metric of METRICS) rows.push([name,totalSku,status,target,adt??'',metric,...values.map(v=>metricValue(v,metric))]);
       }
@@ -464,7 +464,7 @@ export default function SelfMonitoringAnalysis() {
     const makeStatusGroups=(field:'category'|'subcategory')=>{
       const map=new Map<string,{target:number;achieved:number;totalSku:number}>();
       for(const row of assessedAnalysis){const name=(row.sku[field]||'').trim()||'Uncategorized';const item=map.get(name)||{target:0,achieved:0,totalSku:0};item.target+=targetBySku.get(row.sku.code)||0;item.achieved+=days.reduce((sum,day)=>sum+(dailySku.get(day.date)?.get(row.sku.code)||0),0);item.totalSku++;map.set(name,item);}
-      return [...map.entries()].map(([name,item])=>{const achievementPct=item.target>0?Number((item.achieved/item.target*100).toFixed(1)):null;const timePct=timePassRate===null?null:Number((timePassRate*100).toFixed(1));const status=achievementPct===null||timePct===null?'RED':achievementPct===timePct?'GREEN':achievementPct>timePct?'ORANGE':'RED';return {name,status,totalSku:item.totalSku,target:item.target,achieved:item.achieved};});
+      return [...map.entries()].map(([name,item])=>{const landingPct=item.target>0&&elapsedWorking>0&&calendarComplete?Number(((item.achieved/elapsedWorking*totalWorking)/item.target*100).toFixed(1)):null;const timePct=timePassRate===null?null:Number((timePassRate*100).toFixed(1));const status=landingPct===null||timePct===null?'RED':landingPct===timePct?'GREEN':landingPct>timePct?'ORANGE':'RED';return {name,status,totalSku:item.totalSku,target:item.target,achieved:item.achieved};});
     };
     addStatusSheet('SKU Status Analysis',skuStatusRows);
     addStatusSheet('Category Status Analysis',makeStatusGroups('category'));
