@@ -184,6 +184,8 @@ function LoginScreen({ onLogin, recoveryMode, onPasswordUpdate }: { onLogin: (id
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [loginOverlay, setLoginOverlay] = useState(false);
+  const [loginTakingLong, setLoginTakingLong] = useState(false);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [recoveryBusy, setRecoveryBusy] = useState(false);
@@ -199,10 +201,11 @@ function LoginScreen({ onLogin, recoveryMode, onPasswordUpdate }: { onLogin: (id
     finally { setRecoveryBusy(false); }
   };
   const submit = async (event: FormEvent) => {
-    event.preventDefault(); setError(''); setBusy(true);
+    event.preventDefault(); setError(''); setLoginTakingLong(false); setBusy(true); setLoginOverlay(true);
+    const overlayWatchdog = window.setTimeout(() => { setLoginOverlay(false); setLoginTakingLong(true); }, 10000);
     try { await onLogin(identifier, password); }
     catch (err) { setError(err instanceof Error ? err.message : 'Login failed. Check your credentials.'); }
-    finally { setBusy(false); }
+    finally { window.clearTimeout(overlayWatchdog); setLoginOverlay(false); setBusy(false); }
   };
   if (recoveryMode) return <main className="login-screen"><form className="login-card" onSubmit={updatePassword}>
     <div className="login-mark"><svg className="sms-brand-art" viewBox="0 0 64 64" role="img" aria-label="Self Monitoring System logo"><circle cx="32" cy="32" r="25" fill="#ed1c24"/><path d="M8 34a25 25 0 0 1 44-16M5 39a29 29 0 0 0 52 7" fill="none" stroke="#159447" strokeWidth="7" strokeLinecap="round"/><path d="M14 43l13-12 9 6 16-20" fill="none" stroke="#fff" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round"/><path d="M41 17h11v11" fill="none" stroke="#fff" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round"/></svg></div><h1>Set New Password</h1><p>Choose a secure password for your account.</p>
@@ -229,10 +232,12 @@ function LoginScreen({ onLogin, recoveryMode, onPasswordUpdate }: { onLogin: (id
     <input id="login-password" autoComplete="current-password" type={showPassword ? 'text' : 'password'} value={password} onChange={e => setPassword(e.target.value)} placeholder="Enter Password" required />
     <label className="show-password"><input type="checkbox" checked={showPassword} onChange={e => setShowPassword(e.target.checked)}/> Show password</label>
     {error && <div className="login-error" role="alert">{error}</div>}
+    {loginTakingLong && busy && <div className="login-error" role="status">Login is taking longer than expected. The welcome animation has closed while authentication continues.</div>}
     {!supabase && <div className="login-error" role="status">Authentication is not configured. Add the Supabase project URL and anonymous key.</div>}
     <button className="login-submit" type="submit" disabled={busy || !supabase}>{busy ? 'Signing in…' : 'Login'}</button>
     <button type="button" className="login-recovery-link" onClick={()=>{setShowRecovery(true);setError('');}}>Forgot Password?</button>
     <small>Use your registered Employee ID or Mobile Number.</small>
+    {loginOverlay && <div className="sms-login-flower-overlay" role="status" aria-live="polite"><div className="sms-login-flower-bouquet" aria-hidden="true"><span>🌹</span><span>🌷</span><span>🌸</span><span>💐</span><span>🌺</span><span>🌼</span></div><strong>Welcome</strong><span>Signing in securely…</span></div>}
   </form></main>;
 }
 
