@@ -281,15 +281,15 @@ export default function SelfMonitoringAnalysis() {
   const assessedAnalysis = analysis.map(row => {
     const landingPct = row.current.landing === null ? null : Number((row.current.landing * 100).toFixed(1));
     const timePassPct = timePassRate === null ? null : Number((timePassRate * 100).toFixed(1));
-    const assessmentStatus = landingPct === null || timePassPct === null
-      ? 'RED' as const
-      : landingPct === timePassPct ? 'GREEN' as const
-      : landingPct > timePassPct ? 'ORANGE' as const : 'RED' as const;
-    return { ...row, assessmentStatus };
+    const assessmentStatus = landingPct === null ? 'RED' as const : landingPct < 80 ? 'RED' as const : landingPct < 100 ? 'ORANGE' as const : 'GREEN' as const;
+    const achievementStatus = row.current.achievement === null || timePassRate === null || row.current.achievement < timePassRate ? 'RED' as const : 'GREEN' as const;
+    return { ...row, assessmentStatus, achievementStatus };
   });
   const greenSkuCount = assessedAnalysis.filter(row => row.assessmentStatus === 'GREEN').length;
   const orangeSkuCount = assessedAnalysis.filter(row => row.assessmentStatus === 'ORANGE').length;
   const redSkuCount = assessedAnalysis.filter(row => row.assessmentStatus === 'RED').length;
+  const achievementGreenSkuCount = assessedAnalysis.filter(row => row.achievementStatus === 'GREEN').length;
+  const achievementRedSkuCount = assessedAnalysis.filter(row => row.achievementStatus === 'RED').length;
   const groupedAssessmentCounts = (field: 'category' | 'subcategory') => {
     const groups = new Map<string, { target: number; achieved: number }>();
     for (const row of assessedAnalysis) {
@@ -304,9 +304,7 @@ export default function SelfMonitoringAnalysis() {
       const groupLanding = group.target > 0 && elapsedWorking > 0 && calendarComplete
         ? Number((((group.achieved / elapsedWorking * totalWorking) / group.target) * 100).toFixed(1)) : null;
       const timePassPct = timePassRate === null ? null : Number((timePassRate * 100).toFixed(1));
-      const status = groupLanding === null || timePassPct === null ? 'RED'
-        : groupLanding === timePassPct ? 'GREEN'
-        : groupLanding > timePassPct ? 'ORANGE' : 'RED';
+      const status = groupLanding === null ? 'RED' : groupLanding < 80 ? 'RED' : groupLanding < 100 ? 'ORANGE' : 'GREEN';
       counts[status]++;
     }
     return counts;
@@ -504,9 +502,19 @@ export default function SelfMonitoringAnalysis() {
       <article><span>REMAINING TARGET</span><strong>{fmt(Math.max(totalTarget - totalSales, 0))} {displayUnitLabel}</strong></article>
     </section>
 
-    <section className="sma-assessment-summary" style={{display:reportReady?"":"none"}} aria-label="Assessment summary">
-      <div className="sma-assessment-heading"><strong>{sheetView === 'REGISTER' ? 'SKU ASSESSMENT SUMMARY' : sheetView === 'SUB CATEGORY' ? 'SUB CATEGORY ASSESSMENT SUMMARY' : 'CATEGORY ASSESSMENT SUMMARY'}</strong><span>Time Pass: {pct(timePassRate)}</span></div>
-      {sheetView === 'REGISTER' ? <div className="sma-assessment-counts"><div className="sma-assessment-green"><strong>{greenSkuCount}</strong><span>GREEN SKU</span></div><div className="sma-assessment-orange"><strong>{orangeSkuCount}</strong><span>ORANGE SKU</span></div><div className="sma-assessment-red"><strong>{redSkuCount}</strong><span>RED SKU</span></div><div className="sma-assessment-total"><strong>{assessedAnalysis.length}</strong><span>TOTAL SKU</span></div></div> : <div className="sma-assessment-counts"><div className="sma-assessment-green"><strong>{(sheetView === 'SUB CATEGORY' ? subCategoryAssessmentCounts : categoryAssessmentCounts).GREEN}</strong><span>GREEN {sheetView === 'SUB CATEGORY' ? 'SUB CATEGORY' : 'CATEGORY'}</span></div><div className="sma-assessment-orange"><strong>{(sheetView === 'SUB CATEGORY' ? subCategoryAssessmentCounts : categoryAssessmentCounts).ORANGE}</strong><span>ORANGE {sheetView === 'SUB CATEGORY' ? 'SUB CATEGORY' : 'CATEGORY'}</span></div><div className="sma-assessment-red"><strong>{(sheetView === 'SUB CATEGORY' ? subCategoryAssessmentCounts : categoryAssessmentCounts).RED}</strong><span>RED {sheetView === 'SUB CATEGORY' ? 'SUB CATEGORY' : 'CATEGORY'}</span></div></div>}
+    <section className="sma-assessment-summary" style={{display:reportReady?"":"none"}} aria-label="Achievement and Landing status summary">
+      <div className="sma-assessment-heading"><strong>SKU STATUS OVERVIEW · {sheetView === 'REGISTER' ? 'SKU WISE' : sheetView}</strong><span>Time Pass: {pct(timePassRate)}</span></div>
+      <div className="sma-status-columns">
+        <div className="sma-status-group"><strong>ACHIEVEMENT BASED</strong><div className="sma-status-boxes sma-achievement-boxes">
+          <div className="sma-status-box sma-status-green"><span className="sma-status-lights" aria-hidden="true">{Array.from({length:5},(_,i)=><i key={i}/>)}</span><b>{achievementGreenSkuCount}</b><small>GREEN</small></div>
+          <div className="sma-status-box sma-status-red"><span className="sma-status-lights" aria-hidden="true">{Array.from({length:5},(_,i)=><i key={i}/>)}</span><b>{achievementRedSkuCount}</b><small>RED</small></div>
+        </div></div>
+        <div className="sma-status-group"><strong>LANDING BASED</strong><div className="sma-status-boxes sma-landing-boxes">
+          <div className="sma-status-box sma-status-red"><span className="sma-status-lights" aria-hidden="true">{Array.from({length:5},(_,i)=><i key={i}/>)}</span><b>{redSkuCount}</b><small>RED</small></div>
+          <div className="sma-status-box sma-status-orange"><span className="sma-status-lights" aria-hidden="true">{Array.from({length:5},(_,i)=><i key={i}/>)}</span><b>{orangeSkuCount}</b><small>ORANGE</small></div>
+          <div className="sma-status-box sma-status-green"><span className="sma-status-lights" aria-hidden="true">{Array.from({length:5},(_,i)=><i key={i}/>)}</span><b>{greenSkuCount}</b><small>GREEN</small></div>
+        </div></div>
+      </div>
     </section>
 
     <nav className="sma-sheet-tabs" style={{display:reportReady?"":"none",gap:5,overflowX:"auto",padding:"7px 8px 0",borderBottom:"1px solid #d7dee8"}} aria-label="SKU analysis sheets">{(['REGISTER','SUB CATEGORY','CATEGORY'] as const).map(tab => <button key={tab} type="button" onClick={() => setSheetView(tab)} aria-pressed={sheetView===tab} style={{whiteSpace:'nowrap',fontSize:10,fontWeight:700,padding:'7px 12px',border:'1px solid '+(sheetView===tab?'#2563eb':'#cbd5e1'),borderBottom:sheetView===tab?'2px solid #2563eb':'1px solid #cbd5e1',borderRadius:'6px 6px 0 0',background:sheetView===tab?'linear-gradient(180deg,#eff6ff,#dbeafe)':'#f8fafc',color:sheetView===tab?'#1d4ed8':'#475569',boxShadow:sheetView===tab?'0 2px 4px rgba(37,99,235,.16)':'none'}}>{tab==='REGISTER'?'SKU-WISE DAILY ANALYSIS · 60 SKU REGISTER':tab}</button>)}</nav>
