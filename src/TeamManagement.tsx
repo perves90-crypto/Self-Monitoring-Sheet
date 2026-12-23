@@ -442,11 +442,11 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
  const exportCsv=()=>exportSingleSheetXlsx('team-management.xlsx','Team Directory',['Employee ID','Employee Name','Designation','Zone','Division','Region','Area','DB Point','Access Scope','Status'],filtered.map(m=>[m.employeeId,m.name,m.role,m.zone,m.division,m.region,m.area,m.dbPoint,m.accessScope,m.status]),{'Zones':scope.zones.join(', '),'Divisions':scope.divisions.join(', '),'Regions':scope.regions.join(', '),'Areas':scope.areas.join(', '),'Employee IDs':scope.employees.join(', ')});
  const filteredDivisions=unique(members.filter(m=>!draft.zone||m.zone===draft.zone).map(m=>m.division));
  const filteredRegions=unique(members.filter(m=>(!draft.zone||m.zone===draft.zone)&&(!draft.division||m.division===draft.division)).map(m=>m.region));
- const filteredAreas=unique(members.filter(m=>(!draft.region||m.region===draft.region)).map(m=>m.area));
- const filteredDbPoints=unique(members.filter(m=>(!draft.area||m.area===draft.area)).map(m=>m.dbPoint));
+ const filteredAreas=unique(members.filter(m=>(!draft.zone||m.zone===draft.zone)&&(!draft.division||m.division===draft.division)&&(!draft.region||m.region===draft.region)).map(m=>m.area));
+ const filteredDbPoints=unique(members.filter(m=>(!draft.region||m.region===draft.region)&&(!draft.area||m.area===draft.area)).map(m=>m.dbPoint));
  const accessScopes=unique(members.map(m=>m.accessScope));
  const parentTypes=unique([...members.map(m=>m.reportingParentType),'AREA','REGION','ZONE','DIVISION']);
- const parentNames=unique(members.map(m=>m.reportingParentName));
+ const parentNames=unique(members.filter(m=>!draft.reportingParentType||m.reportingParentType===draft.reportingParentType).map(m=>m.reportingParentName));
  const setLocation=(field:'zone'|'division'|'region'|'area'|'dbPoint',value:string)=>{
    const normalized=field==='dbPoint'?value:orgName(value);
    if(field==='zone')setDraft({...draft,zone:normalized,division:'',region:'',area:'',dbPoint:''});
