@@ -657,7 +657,7 @@ export default function App() {
     startDate: monthStart,
     endDate: monthEnd,
     reportDate: safeReportDate,
-  }), [periodMonth, dashboardRevision, dashboardScopedRows, dashboardScopedTargets, appliedDashboardFromDate, appliedDashboardToDate]);
+  }), [periodMonth, dashboardRevision, dashboardScopedRows, dashboardScopedTargets, centralDashboardCalendar, appliedDashboardFromDate, appliedDashboardToDate]);
   useEffect(() => {
     const client = supabase;
     if (!client || !authenticated) {
