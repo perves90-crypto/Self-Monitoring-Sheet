@@ -11,7 +11,7 @@ Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return Response.json({ error: "Method not allowed" }, { status: 405, headers: corsHeaders });
 
   try {
-    const token = (req.headers.get("Authorization") || "").replace(/^Bearer\\s+/i, "");
+    const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
     if (!token) return Response.json({ error: "Sign-in is required." }, { status: 401, headers: corsHeaders });
 
     const body = await req.json();
@@ -21,7 +21,7 @@ Deno.serve(async (req: Request) => {
         return Response.json({ error: "Please complete all required Company, Concern and Brand fields." }, { status: 400, headers: corsHeaders });
       }
     }
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(body.company_email.trim())) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.company_email.trim())) {
       return Response.json({ error: "Enter a valid official company email address." }, { status: 400, headers: corsHeaders });
     }
 
