@@ -1,7 +1,5 @@
 -- Harden notification recipient workflow: self-scoped RPCs and immutable lifecycle audit.
-alter table public.concerns
-  add constraint concerns_id_company_id_unique unique (id, company_id);
-
+-- The existing concerns_id_company_key constraint already guarantees (id, company_id).
 alter table public.ai_notifications
   add constraint ai_notifications_concern_company_match_fk
   foreign key (concern_id, company_id)

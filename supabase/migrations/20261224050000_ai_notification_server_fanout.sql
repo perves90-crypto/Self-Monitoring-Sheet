@@ -107,7 +107,7 @@ begin
         or (a.role='rsm' and a.org_unit_id=os.region_id)
         or (a.role='division_manager' and a.org_unit_id=os.division_id)
         or (a.role='zone_manager' and a.org_unit_id=os.zone_id)
-        or a.role in ('mis','national_admin')
+        or a.role in ('mis','national_admin','admin')
       )
   ),
   inserted as (
