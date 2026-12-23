@@ -21,7 +21,7 @@ type Notice = {
   } | null;
 };
 
-type CommentRow = { id: string; action_type: string; comment: string; created_at: string; user_id: string };
+type CommentRow = { id: string; action_type: string; comment: string; created_at: string; user_id: string };\ntype FolderNode = { name: string; children: Map<string,FolderNode>; notices: Notice[] };
 
 const statusLabel: Record<string,string> = {
   unread:'Unread', read_comment_pending:'Read – Comment Pending', acknowledged:'Acknowledged',
@@ -88,21 +88,38 @@ export default function NotificationCenter() {
     setSaving(false);
   };
 
-  const folderGroups = useMemo(() => {
-    const groups = new Map<string,Notice[]>();
-    for (const row of rows) {
-      const path = (row.folder_path || []).filter(Boolean);
-      const key = path.length ? path.join(' / ') : 'Unclassified / Needs folder mapping';
-      groups.set(key,[...(groups.get(key)||[]),row]);
-    }
-    return [...groups.entries()].sort(([a],[b])=>a.localeCompare(b));
-  },[rows]);
-
   const visibleRows = rows.filter(row => {
     const statusMatch = filter==='all' || row.status===filter;
     const haystack = [row.ai_notifications?.title,row.ai_notifications?.body,row.ai_notifications?.category,(row.folder_path||[]).join(' ')].join(' ').toLowerCase();
     return statusMatch && haystack.includes(search.toLowerCase());
   });
+
+  const folderTree = useMemo(() => {
+    const root: FolderNode = {name:'',children:new Map(),notices:[]};
+    for (const row of rows) {
+      const path = (row.folder_path || []).filter(Boolean);
+      const segments = path.length ? path : ['Unclassified / Needs folder mapping'];
+      let node = root;
+      for (const segment of segments) {
+        if (!node.children.has(segment)) node.children.set(segment,{name:segment,children:new Map(),notices:[]});
+        node = node.children.get(segment)!;
+      }
+      node.notices.push(row);
+    }
+    const sortNodes = (node:FolderNode):FolderNode[] => [...node.children.values()].sort((a,b)=>a.name.localeCompare(b.name));
+    return sortNodes(root);
+  },[rows]);
+
+  const countFolderItems = (node:FolderNode):number => node.notices.length + [...node.children.values()].reduce((sum,child)=>sum+countFolderItems(child),0);
+  const renderFolderNodes = (nodes:FolderNode[],depth=0):React.ReactNode => nodes.map(node=><div className="notification-folder-node" key={node.name} style={{marginLeft:depth*13}}>
+    <div className="notification-folder-title"><Folder size={15}/><span>{node.name}</span><small>{countFolderItems(node)}</small></div>
+    {node.notices.filter(row=>visibleRows.some(item=>item.id===row.id)).map(row=><button type="button" key={row.id} className={'notification-row '+(selected?.id===row.id?'selected':'')} onClick={()=>void openNotice(row)}>
+      <span className={'notification-severity '+(row.ai_notifications?.severity||'info')}/><span className="notification-row-copy"><strong>{row.ai_notifications?.title||'AI Observation'}</strong><small>{statusLabel[row.status]||row.status} · {new Date(row.created_at).toLocaleString()}</small></span><ChevronRight size={15}/>
+    </button>)}
+    {renderFolderNodes(sortFolderChildren(node),depth+1)}
+  </div>);
+
+  function sortFolderChildren(node:FolderNode):FolderNode[] { return [...node.children.values()].sort((a,b)=>a.name.localeCompare(b.name)); }
 
   const exportExcel = () => {
     const master = visibleRows.map(row=>({
@@ -138,12 +155,8 @@ export default function NotificationCenter() {
     </div>
     {loading ? <div className="notification-empty">Loading assigned notifications…</div> : <div className="notification-layout">
       <aside className="notification-folder-pane"><h3><FolderOpen size={16}/> My Folders</h3>
-        {folderGroups.length===0 && <p className="notification-empty">No notifications assigned to this account yet.</p>}
-        {folderGroups.map(([folder,items])=><div className="notification-folder-group" key={folder}><div className="notification-folder-title"><Folder size={15}/><span>{folder}</span><small>{items.length}</small></div>
-          {items.filter(row=>visibleRows.some(v=>v.id===row.id)).map(row=><button type="button" key={row.id} className={'notification-row '+(selected?.id===row.id?'selected':'')} onClick={()=>void openNotice(row)}>
-            <span className={'notification-severity '+(row.ai_notifications?.severity||'info')}/><span className="notification-row-copy"><strong>{row.ai_notifications?.title||'AI Observation'}</strong><small>{statusLabel[row.status]||row.status} · {new Date(row.created_at).toLocaleString()}</small></span><ChevronRight size={15}/>
-          </button>)}
-        </div>)}
+        {rows.length===0 && <p className="notification-empty">No notifications assigned to this account yet.</p>}
+        {renderFolderNodes(folderTree)}
       </aside>
       <article className="notification-detail-pane">
         {!selected ? <div className="notification-empty"><Bell size={28}/><p>Select a notification to read its details and respond.</p></div> : <>
