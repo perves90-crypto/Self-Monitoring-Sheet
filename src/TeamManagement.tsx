@@ -14,7 +14,8 @@ type Member = {
 type DbMember = Record<string, unknown>;
 type PreflightRow = { employee_id:string; full_name:string; designation:string; auth_status:string; profile_status:string; assignment_status:string; validation_status:string; validation_notes:string };
 type PreflightResult = { summary:Record<string,number>; rows:PreflightRow[] };
-type V5ImportAudit = { allUsers:number; dbPoints:number; rules:number; existing:number; newRows:number; provisional:number; warnings:string[]; errors:string[] };\ntype V5DbPoint = { name:string; area_reference:string; status:string };
+type V5ImportAudit = { allUsers:number; dbPoints:number; rules:number; existing:number; newRows:number; provisional:number; warnings:string[]; errors:string[] };
+type V5DbPoint = { name:string; area_reference:string; status:string };
 const STORAGE_KEY='sms-team-directory-v3';
 const empty: Member = {id:'',name:'',employeeId:'',role:'SO',accessScope:'',zone:'',division:'',region:'',area:'',dbPoint:'',status:'Active',loginId:'',mobile:'',email:'',joiningDate:'',serviceDuration:'',reportingParentType:'',reportingParentName:'',remarks:''};
 const cleanText=(v:unknown):string=>{
@@ -341,7 +342,8 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
      const referencedDbPoints=new Set(imported.filter(m=>/^(SO|SALES OFFICER)$/i.test(m.role.trim())).map(m=>orgName(m.dbPoint)).filter(Boolean));
      for(const [masterName] of master){if(!referencedDbPoints.has(masterName))warnings.push('DB Point Master entry "'+masterName+'" is not assigned to any SO in All Users; it is retained for validation but will not be provisioned by the employee import.');}
      const existing=imported.filter(m=>members.some(old=>old.employeeId.trim().toLowerCase()===m.employeeId.trim().toLowerCase())).length;
-     const audit:V5ImportAudit={allUsers:imported.length,dbPoints:master.size,rules:requiredRules.length,existing,newRows:imported.length-existing,provisional:warnings.filter(w=>w.startsWith('Provisional DB Point')).length,warnings:[...new Set(warnings)],errors:[...new Set(errors)]};\n     setV5DbPointMaster([...master.values()].map(value=>({name:value.name,area_reference:value.area,status:value.status})));
+     const audit:V5ImportAudit={allUsers:imported.length,dbPoints:master.size,rules:requiredRules.length,existing,newRows:imported.length-existing,provisional:warnings.filter(w=>w.startsWith('Provisional DB Point')).length,warnings:[...new Set(warnings)],errors:[...new Set(errors)]};
+     setV5DbPointMaster([...master.values()].map(value=>({name:value.name,area_reference:value.area,status:value.status})));
      setImportMode('full');setSkippedRows(0);setImportPreview(imported);setImportAudit(audit);
      setNotice(errors.length?'V5 workbook preview created with '+errors.length+' validation error(s). Import is blocked until corrected.':'V5 workbook preview ready: '+imported.length+' employees and '+master.size+' DB Point Master entries checked. Review warnings before confirming.');
    }catch(e){setNotice(e instanceof Error?e.message:'Unable to read this V5 workbook.')}
