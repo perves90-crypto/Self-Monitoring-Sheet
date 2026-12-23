@@ -244,6 +244,7 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
      return hasProblem?{row,member,issues}:null;
    }).filter((item):item is NonNullable<typeof item>=>!!item);
  },[preflight,members]);
+ const hasBlockingDiagnostics=profileDiagnostics.some(({issues})=>issues.some(issue=>issue.title!=='DB Point pending'));
  useEffect(()=>{if(preflight&&profileDiagnostics.length===0){const index=Math.floor(Math.random()*INTELLIGENT_TEAM_WISHES.length);setWishingMessage(INTELLIGENT_TEAM_WISHES[index]);}else{setWishingMessage('');}},[preflight,profileDiagnostics]);
 const INTELLIGENT_TEAM_WISHES = [
   "Congratulations! You are an intelligent person. Keep shining!",
@@ -567,7 +568,7 @@ const INTELLIGENT_TEAM_WISHES = [
     </button>
    </div>
    {!preflight&&<div style={{fontSize:9,lineHeight:1.5}}>চেক সুইচে ক্লিক করলে সর্বশেষ Employee Directory, Login Account, Profile, Role/Scope এবং Concern Membership পরীক্ষা হবে। এটি শুধু Read Only Check—কোনো তথ্য বা অ্যাকাউন্ট নিজে থেকে পরিবর্তন করবে না।</div>}
-   {preflight&&profileDiagnostics.length===0&&<div role="status" style={{padding:'10px 11px',border:'1px solid #86c99b',borderRadius:8,background:'#effcf2',color:'#166534',fontSize:11,fontWeight:850}}>🎉 {wishingMessage||'Congratulations! You are an intelligent person. All checks passed!'}</div>}
+   {preflight&&!hasBlockingDiagnostics&&<div role="status" style={{padding:'10px 11px',border:'1px solid #86c99b',borderRadius:8,background:'#effcf2',color:'#166534',fontSize:11,fontWeight:850}}>🎉 {wishingMessage||'Congratulations! You are an intelligent person. All required checks passed! Optional DB Point assignments can be completed later.'}</div>}
    {preflight&&<div style={{display:'grid',gap:6}}>
     <button type="button" aria-expanded={diagnosticSections.account} onClick={()=>setDiagnosticSections(v=>({...v,account:!v.account}))} style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,textAlign:'left',padding:'8px 9px',border:'1px solid #cbd5e1',borderRadius:7,background:'#fff',color:'#163b3a',fontSize:9,fontWeight:800,cursor:'pointer'}}><span>Account opening diagnostics</span><span>{diagnosticSections.account?'−':'+'}</span></button>
     {diagnosticSections.account&&<div style={{padding:'8px 9px',border:'1px solid #d7e7e4',borderRadius:7,background:'#fff',display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(105px,1fr))',gap:7}}>
