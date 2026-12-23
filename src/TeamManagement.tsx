@@ -440,6 +440,13 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
    setNotice('Completion template exported with '+members.length+' employee rows and '+dbRows.length+' currently assigned DB Point names. Complete verified blanks, add any missing DB Point Master rows, keep sheet names and headers unchanged, then re-import.');
  };
  const exportCsv=()=>exportSingleSheetXlsx('team-management.xlsx','Team Directory',['Employee ID','Employee Name','Designation','Zone','Division','Region','Area','DB Point','Access Scope','Status'],filtered.map(m=>[m.employeeId,m.name,m.role,m.zone,m.division,m.region,m.area,m.dbPoint,m.accessScope,m.status]),{'Zones':scope.zones.join(', '),'Divisions':scope.divisions.join(', '),'Regions':scope.regions.join(', '),'Areas':scope.areas.join(', '),'Employee IDs':scope.employees.join(', ')});
+ const filteredDivisions=unique(members.filter(m=>!draft.zone||m.zone===draft.zone).map(m=>m.division));
+ const filteredRegions=unique(members.filter(m=>(!draft.zone||m.zone===draft.zone)&&(!draft.division||m.division===draft.division)).map(m=>m.region));
+ const filteredAreas=unique(members.filter(m=>(!draft.region||m.region===draft.region)).map(m=>m.area));
+ const filteredDbPoints=unique(members.filter(m=>(!draft.area||m.area===draft.area)).map(m=>m.dbPoint));
+ const accessScopes=unique(members.map(m=>m.accessScope));
+ const parentTypes=unique([...members.map(m=>m.reportingParentType),'AREA','REGION','ZONE','DIVISION']);
+ const parentNames=unique(members.map(m=>m.reportingParentName));
  const setLocation=(field:'zone'|'division'|'region'|'area'|'dbPoint',value:string)=>{
    const normalized=field==='dbPoint'?value:orgName(value);
    if(field==='zone')setDraft({...draft,zone:normalized,division:'',region:'',area:'',dbPoint:''});
@@ -448,7 +455,7 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
    else if(field==='area')setDraft({...draft,area:normalized,dbPoint:''});
    else setDraft({...draft,dbPoint:normalized});
  };
- const locationField=(label:string,field:'zone'|'division'|'region'|'area'|'dbPoint',values:string[])=><label>{label}<input list={'team-'+field+'-options'} disabled={modal==='view'} value={field==='dbPoint'?draft.dbPoint:field==='zone'?draft.zone:field==='division'?draft.division:field==='region'?draft.region:draft.area} onChange={e=>setLocation(field,e.target.value)} /><datalist id={'team-'+field+'-options'}>{values.map(v=><option key={v} value={v}/>)}</datalist></label>;
+ const locationField=(label:string,field:'zone'|'division'|'region'|'area'|'dbPoint',values:string[])=><label>{label}<input list={'team-'+field+'-options'} autoComplete="off" placeholder="Type to search or select" disabled={modal==='view'} value={field==='dbPoint'?draft.dbPoint:field==='zone'?draft.zone:field==='division'?draft.division:field==='region'?draft.region:draft.area} onChange={e=>setLocation(field,e.target.value)} /><datalist id={'team-'+field+'-options'}>{values.map(v=><option key={v} value={v}/>)}</datalist></label>;
 
  if(!canManage)return <main className="secondary-page"><section className="team-panel"><h2>Team Management</h2><p>Admin access is required to view or modify the central employee directory.</p></section></main>;
  return <main className="secondary-page team-page" data-copy-allowed>
@@ -480,16 +487,16 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
    <div className="team-form-grid">
     <label>Full Name<input disabled={modal==='view'} value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})}/></label>
     <label>Employee ID<input disabled={modal==='view'} value={draft.employeeId} onChange={e=>setDraft({...draft,employeeId:e.target.value})}/></label>
-    <label>Designation<select disabled={modal==='view'} value={draft.role} onChange={e=>setDraft({...draft,role:e.target.value})}>{designations.map(x=><option key={x}>{x}</option>)}</select></label>
-    <label>Account Status<select disabled={modal==='view'} value={draft.status} onChange={e=>setDraft({...draft,status:e.target.value as Member['status']})}><option>Active</option><option>Inactive</option></select></label>
-    {locationField('Zone','zone',zones)}{locationField('Division','division',divisions)}{locationField('Region','region',regions)}{locationField('Area','area',areas)}{locationField('DB Point (Optional — can be assigned later)','dbPoint',dbPoints)}
-    <label>Access Scope<input disabled={modal==='view'} value={draft.accessScope} onChange={e=>setDraft({...draft,accessScope:e.target.value})}/></label>
+    <label>Designation<input list="team-designation-options" autoComplete="off" placeholder="Type to search or select" disabled={modal==='view'} value={draft.role} onChange={e=>setDraft({...draft,role:e.target.value})}/><datalist id="team-designation-options">{designations.map(x=><option key={x} value={x}/>)}</datalist></label>
+    <label>Account Status<input list="team-status-options" autoComplete="off" disabled={modal==='view'} value={draft.status} onChange={e=>setDraft({...draft,status:e.target.value as Member['status']})}/><datalist id="team-status-options"><option value="Active"/><option value="Inactive"/></datalist></label>
+    {locationField('Zone','zone',zones)}{locationField('Division','division',filteredDivisions)}{locationField('Region','region',filteredRegions)}{locationField('Area','area',filteredAreas)}{locationField('DB Point (Optional — can be assigned later)','dbPoint',filteredDbPoints)}
+    <label>Access Scope<input list="team-access-scope-options" autoComplete="off" placeholder="Type to search or select" disabled={modal==='view'} value={draft.accessScope} onChange={e=>setDraft({...draft,accessScope:e.target.value})}/><datalist id="team-access-scope-options">{accessScopes.map(x=><option key={x} value={x}/>)}</datalist></label>
     <label>Login ID<input disabled={modal==='view'} value={draft.loginId} onChange={e=>setDraft({...draft,loginId:e.target.value})}/></label>
     <label>Mobile Number<input disabled={modal==='view'} value={draft.mobile} onChange={e=>setDraft({...draft,mobile:e.target.value})}/></label>
     <label>Email<input disabled={modal==='view'} value={draft.email} onChange={e=>setDraft({...draft,email:e.target.value})}/></label>
     <label>Joining Date<input type="date" disabled={modal==='view'} value={draft.joiningDate} onChange={e=>setDraft({...draft,joiningDate:e.target.value})}/></label>
-    <label>Reporting Parent Type<input disabled={modal==='view'} value={draft.reportingParentType} onChange={e=>setDraft({...draft,reportingParentType:e.target.value})}/></label>
-    <label>Reporting Parent Name<input disabled={modal==='view'} value={draft.reportingParentName} onChange={e=>setDraft({...draft,reportingParentName:e.target.value})}/></label>
+    <label>Reporting Parent Type<input list="team-parent-type-options" autoComplete="off" placeholder="Type to search or select" disabled={modal==='view'} value={draft.reportingParentType} onChange={e=>setDraft({...draft,reportingParentType:e.target.value,reportingParentName:''})}/><datalist id="team-parent-type-options">{parentTypes.map(x=><option key={x} value={x}/>)}</datalist></label>
+    <label>Reporting Parent Name<input list="team-parent-name-options" autoComplete="off" placeholder="Type to search or select" disabled={modal==='view'} value={draft.reportingParentName} onChange={e=>setDraft({...draft,reportingParentName:e.target.value})}/><datalist id="team-parent-name-options">{parentNames.map(x=><option key={x} value={x}/>)}</datalist></label>
     <label>Remarks<input disabled={modal==='view'} value={draft.remarks} onChange={e=>setDraft({...draft,remarks:e.target.value})}/></label>
    </div>
    <footer>{modal==='view'?<button onClick={()=>setModal(null)}>Close</button>:<><button className="team-cancel" onClick={()=>setModal(null)}>Cancel</button><button className="team-primary" disabled={busy} onClick={()=>void save()}>{busy?'Saving…':'Save Member'}</button></>}</footer>
