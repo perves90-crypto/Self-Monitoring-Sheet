@@ -2064,3 +2064,17 @@ html, body, #root, .app-shell, .app-shell *, .secondary-page, .secondary-page * 
 .team-page>.team-head .team-actions-toggle{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:27px;padding:4px 8px;border:1px solid var(--accent-border,#cbd5e1);border-radius:7px;background:var(--accent-soft,#edf4fb);color:var(--accent-ink,#245783);font-size:9px;font-weight:800;cursor:pointer}
 .team-page>.team-head .team-actions-toggle:focus-visible{outline:2px solid var(--accent-color,#1769aa);outline-offset:2px}
 .team-page>.team-head #team-management-action-boxes{grid-column:1/-1}
+
+
+/* Full-screen login bouquet: shown only while authentication is actively running (10s visual watchdog). */
+.sms-login-flower-overlay{position:fixed;inset:0;z-index:10000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;background:radial-gradient(circle at 50% 35%,#fff9f1 0%,#fce7ef 48%,#e8f5ed 100%);color:#214b35;text-align:center;animation:sms-flower-fade-in .28s ease-out both}
+.sms-login-flower-bouquet{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;max-width:92vw;gap:4px;font-size:clamp(54px,17vw,112px);line-height:1.15;filter:drop-shadow(0 12px 14px #69334a30);animation:sms-bouquet-float 1.8s ease-in-out infinite}
+.sms-login-flower-overlay>strong{font-size:clamp(22px,6vw,32px);font-weight:900;letter-spacing:.03em}.sms-login-flower-overlay>span{font-size:14px;font-weight:700;color:#526b5c}
+@keyframes sms-flower-fade-in{from{opacity:0}to{opacity:1}}@keyframes sms-bouquet-float{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-9px) scale(1.025)}}
+/* Team Management welcomes and success celebrations are isolated to this page. */
+.sms-team-celebration{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:22px;background:radial-gradient(circle at 50% 38%,#fffdf4 0%,#fff0f3 55%,#eaf8ef 100%);text-align:center;animation:sms-flower-fade-in .25s ease-out both;pointer-events:none;overflow:hidden}
+.sms-team-bouquet{font-size:clamp(38px,11vw,76px);line-height:1.2;filter:drop-shadow(0 8px 10px #683b4930);animation:sms-bouquet-float 1.8s ease-in-out infinite}
+.sms-team-celebration>strong{font-size:clamp(24px,7vw,38px);font-weight:950;color:#17633c;text-shadow:0 2px 0 #fff}.sms-team-celebration>span{font-size:clamp(12px,3.5vw,16px);font-weight:750;color:#395c49}
+.sms-team-fireworks{position:absolute;inset:0;overflow:hidden}.sms-team-fireworks i{position:absolute;width:8px;height:8px;border-radius:50%;background:#ef4444;box-shadow:0 0 0 5px #ef444433,0 0 22px 8px #f59e0b88;animation:sms-firework-pop 1.2s ease-out infinite}.sms-team-fireworks i:nth-child(1){left:15%;top:20%;background:#ef4444}.sms-team-fireworks i:nth-child(2){left:82%;top:18%;background:#0ea5e9;animation-delay:.2s}.sms-team-fireworks i:nth-child(3){left:24%;top:72%;background:#a855f7;animation-delay:.4s}.sms-team-fireworks i:nth-child(4){left:76%;top:68%;background:#22c55e;animation-delay:.6s}.sms-team-fireworks i:nth-child(5){left:50%;top:12%;background:#f59e0b;animation-delay:.3s}.sms-team-fireworks i:nth-child(6){left:50%;top:84%;background:#ec4899;animation-delay:.5s}
+@keyframes sms-firework-pop{0%{transform:scale(.15);opacity:0}35%{transform:scale(1.5);opacity:1;box-shadow:0 0 0 13px #ffffff00,0 0 35px 18px #f59e0b66}100%{transform:scale(.2);opacity:0}}
+@media(prefers-reduced-motion:reduce){.sms-login-flower-bouquet,.sms-team-bouquet,.sms-team-fireworks i{animation:none}}
