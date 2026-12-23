@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
 import * as XLSX from 'xlsx';
 import { Bell, BellRing, CheckCheck, ChevronRight, Download, Folder, FolderOpen, MessageSquare, RefreshCw, Search, ShieldCheck } from 'lucide-react';
 import { supabase } from './lib/supabase';
@@ -106,12 +107,11 @@ export default function NotificationCenter() {
       }
       node.notices.push(row);
     }
-    const sortNodes = (node:FolderNode):FolderNode[] => [...node.children.values()].sort((a,b)=>a.name.localeCompare(b.name));
-    return sortNodes(root);
+    return [...root.children.values()].sort((a,b)=>a.name.localeCompare(b.name));
   },[rows]);
 
   const countFolderItems = (node:FolderNode):number => node.notices.length + [...node.children.values()].reduce((sum,child)=>sum+countFolderItems(child),0);
-  const renderFolderNodes = (nodes:FolderNode[],depth=0):React.ReactNode => nodes.map(node=><div className="notification-folder-node" key={node.name} style={{marginLeft:depth*13}}>
+  const renderFolderNodes = (nodes:FolderNode[],depth=0):ReactNode => nodes.map(node=><div className="notification-folder-node" key={node.name} style={{marginLeft:depth*13}}>
     <div className="notification-folder-title"><Folder size={15}/><span>{node.name}</span><small>{countFolderItems(node)}</small></div>
     {node.notices.filter(row=>visibleRows.some(item=>item.id===row.id)).map(row=><button type="button" key={row.id} className={'notification-row '+(selected?.id===row.id?'selected':'')} onClick={()=>void openNotice(row)}>
       <span className={'notification-severity '+(row.ai_notifications?.severity||'info')}/><span className="notification-row-copy"><strong>{row.ai_notifications?.title||'AI Observation'}</strong><small>{statusLabel[row.status]||row.status} · {new Date(row.created_at).toLocaleString()}</small></span><ChevronRight size={15}/>
