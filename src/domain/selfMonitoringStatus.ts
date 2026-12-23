@@ -1,3 +1,23 @@
+export type CentralWorkCalendarRow = { work_date: string; day_status: string };
+
+/** Missing calendar rows are working days. Only an explicitly saved weekly off/holiday is off. */
+export function buildWorkCalendarMap(
+  rows: readonly CentralWorkCalendarRow[],
+  startDate: string,
+  endDate: string,
+): Record<string, 'working' | 'off'> {
+  const calendar: Record<string, 'working' | 'off'> = {};
+  for (let cursor = new Date(startDate + 'T12:00:00Z'); cursor <= new Date(endDate + 'T12:00:00Z'); cursor.setUTCDate(cursor.getUTCDate() + 1)) {
+    calendar[cursor.toISOString().slice(0, 10)] = 'working';
+  }
+  for (const row of rows) {
+    if (!(row.work_date in calendar)) continue;
+    if (row.day_status === 'weekly_off' || row.day_status === 'holiday') calendar[row.work_date] = 'off';
+    else if (row.day_status === 'working_day') calendar[row.work_date] = 'working';
+  }
+  return calendar;
+}
+
 export type MonitoringStatus = 'RED' | 'ORANGE' | 'GREEN';
 export type MonitoringSku = { code: string; name: string; category?: string; subcategory?: string; piecesPerCarton?: number; tpRate?: number; price?: number; dpRate?: number; active?: boolean };
 export type MonitoringTarget = { soId?: string; skuCode: string; targetCartons: number; month?: string };
