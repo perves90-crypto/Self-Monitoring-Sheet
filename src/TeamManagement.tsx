@@ -283,7 +283,7 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
      const rows=XLSX.utils.sheet_to_json<Record<string,unknown>>(book.Sheets[allUsersName],{defval:'',range:headerIndex});
      const imported=rows.map(fromWorkbookRow).filter(m=>m.employeeId||m.name||m.role);
      const rulesGrid=XLSX.utils.sheet_to_json<unknown[]>(book.Sheets[rulesName],{header:1,defval:''});
-     const ruleText=rulesGrid.flat().map(cleanText).filter(Boolean).join(' ').toLowerCase().replace(/\\s+/g,' ');
+     const ruleText=rulesGrid.flat().map(cleanText).filter(Boolean).join(' ').toLowerCase().replace(/\s+/g,' ');
      const requiredRules=['so assignment','area parent','region parent','so reporting parent','asm / asi reporting parent','rsm / rsi reporting parent','division / zone leadership','access scope','employee id / login id'];
      const missingRules=requiredRules.filter(rule=>!ruleText.includes(rule));
      const masterGrid=XLSX.utils.sheet_to_json<unknown[]>(book.Sheets[masterName],{header:1,defval:''});
