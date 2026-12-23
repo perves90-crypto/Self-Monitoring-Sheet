@@ -104,7 +104,7 @@ The live Supabase migration history currently reports only three timestamped mig
 - `20261222133624_monthly_target_require_so_and_add_db_point_master`
 - `20261223063635_dashboard_target_reporting_access`
 
-The GitHub repository contains a much larger numbered migration history (including 0001–0032 and additional timestamped SQL files). This is a significant repository-versus-live migration history discrepancy that must be reconciled before any new production DDL. Do not assume all repository migrations have been applied, and do not blindly replay old migrations. Build a migration ledger comparison and schema diff first.
+The GitHub repository contains a much larger numbered migration history (files numbered from 0001 through 0032, with gaps in the directory listing, plus additional timestamped SQL files). This is a significant repository-versus-live migration history discrepancy that must be reconciled before any new production DDL. Do not assume all repository migrations have been applied, and do not blindly replay old migrations. Build a migration ledger comparison and schema diff first.
 
 ## 8. Required migration architecture
 
