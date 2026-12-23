@@ -246,7 +246,33 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
      const rulesName=findSheet('Hirearchy Rules')||findSheet('Hierarchy Rules');
      const masterName=findSheet('DB Point Master');
      if(!allUsersName||!rulesName||!masterName){
-       throw new Error('V5 workbook must contain all three worksheets: All Users, Hirearchy Rules (or Hierarchy Rules), and DB Point Master. No data was changed.');
+       const mappingSheet=book.SheetNames.map(name=>{
+         const candidate=book.Sheets[name];
+         const grid=XLSX.utils.sheet_to_json<unknown[]>(candidate,{header:1,defval:''});
+         const headerRow=grid.slice(0,15).findIndex(row=>{
+           const headers=row.map(value=>cleanText(value).toLowerCase().replace(/[^a-z0-9]/g,''));
+           return headers.includes('dbpoint')&&headers.some(key=>['soid','employeeid','employeecode','employeeno'].includes(key));
+         });
+         return headerRow>=0?{sheet:candidate,headerRow}:null;
+       }).find(Boolean);
+       if(mappingSheet){
+         const mapRows=XLSX.utils.sheet_to_json<Record<string,unknown>>(mappingSheet.sheet,{defval:'',range:mappingSheet.headerRow});
+         const mapped:Member[]=[];const seen=new Set<string>();
+         for(const row of mapRows){
+           const employeeId=cell(row,'SO ID','Employee ID','Employee Code','Employee No');const dbPoint=cell(row,'DB Point');
+           if(!employeeId&&!dbPoint)continue;
+           if(!employeeId||!dbPoint)throw new Error('DB Point mapping rows must contain both SO ID and DB Point. No changes were made.');
+           const key=employeeId.trim().toLowerCase();if(seen.has(key))throw new Error('Duplicate SO ID found: '+employeeId);seen.add(key);
+           const existing=members.find(m=>m.employeeId.trim().toLowerCase()===key);
+           if(!existing)throw new Error('SO ID '+employeeId+' was not found in the existing Team Directory. No changes were made.');
+           if(!/^(SO|SALES OFFICER)$/i.test(existing.role.trim()))throw new Error('Employee '+employeeId+' is not designated as SO. No changes were made.');
+           mapped.push({...existing,dbPoint});
+         }
+         if(!mapped.length)throw new Error('No SO ID and DB Point mapping rows were found.');
+         setImportMode('dbpoint');setSkippedRows(0);setImportPreview(mapped);
+         setNotice('Legacy SO DB Point-only preview ready: '+mapped.length+' existing SO records.');return;
+       }
+       throw new Error('V5 workbook must contain All Users, Hirearchy Rules (or Hierarchy Rules), and DB Point Master. A legacy SO ID + DB Point mapping sheet is also supported.');
      }
      const allGrid=XLSX.utils.sheet_to_json<unknown[]>(book.Sheets[allUsersName],{header:1,defval:''});
      const headerIndex=allGrid.slice(0,25).findIndex(row=>{
@@ -312,6 +338,8 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
        }
      }
      if(!master.size)errors.push('DB Point Master contains no usable DB Point records.');
+     const referencedDbPoints=new Set(imported.filter(m=>/^(SO|SALES OFFICER)$/i.test(m.role.trim())).map(m=>orgName(m.dbPoint)).filter(Boolean));
+     for(const [masterName] of master){if(!referencedDbPoints.has(masterName))warnings.push('DB Point Master entry "'+masterName+'" is not assigned to any SO in All Users; it is retained for validation but will not be provisioned by the employee import.');}
      const existing=imported.filter(m=>members.some(old=>old.employeeId.trim().toLowerCase()===m.employeeId.trim().toLowerCase())).length;
      const audit:V5ImportAudit={allUsers:imported.length,dbPoints:master.size,rules:requiredRules.length,existing,newRows:imported.length-existing,provisional:warnings.filter(w=>w.startsWith('Provisional DB Point')).length,warnings:[...new Set(warnings)],errors:[...new Set(errors)]};
      setImportMode('full');setSkippedRows(0);setImportPreview(imported);setImportAudit(audit);
