@@ -26,7 +26,7 @@ type Notice = {
 };
 
 type CommentRow = { id: string; action_type: string; comment: string; created_at: string; user_id: string };
-type FolderNode = { name: string; children: Map<string,FolderNode>; notices: Notice[] };
+type FolderNode = { name: string; children: Map<string,FolderNode>; notices: Notice[] };\ntype ContactRow = { recipient_id:string; recipient_role:string; employee_id:string|null; display_name:string|null; mobile:string|null; status:string };
 
 const statusLabel: Record<string,string> = {
   unread:'Unread', read_comment_pending:'Read – Comment Pending', acknowledged:'Acknowledged',
@@ -36,7 +36,7 @@ const statusLabel: Record<string,string> = {
 
 export default function NotificationCenter() {
   const [rows,setRows] = useState<Notice[]>([]);
-  const [comments,setComments] = useState<CommentRow[]>([]);
+  const [comments,setComments] = useState<CommentRow[]>([]);\n  const [contacts,setContacts] = useState<ContactRow[]>([]);
   const [selected,setSelected] = useState<Notice|null>(null);
   const [comment,setComment] = useState('');
   const [action,setAction] = useState('followup');
@@ -61,7 +61,7 @@ export default function NotificationCenter() {
   useEffect(() => { void load(); },[load]);
 
   const openNotice = async (row: Notice) => {
-    setSelected(row); setComment(''); setError('');
+    setSelected(row); setComment(''); setError(''); setContacts([]);
     if (!supabase) return;
     const { data, error: commentError } = await supabase.from('ai_notification_comments')
       .select('id,action_type,comment,created_at,user_id')
@@ -175,6 +175,7 @@ export default function NotificationCenter() {
         {!selected ? <div className="notification-empty"><Bell size={28}/><p>Select a notification to read its details and respond.</p></div> : <>
           <div className="notification-detail-top"><div><span className={'notification-status-pill '+(selected.ai_notifications?.severity||'info')}>{(selected.ai_notifications?.severity||'info').toUpperCase()}</span><h3>{selected.ai_notifications?.title}</h3><p>{selected.ai_notifications?.category} · {new Date(selected.ai_notifications?.detected_at||selected.created_at).toLocaleString()}</p></div><span className="notification-current-status">{statusLabel[selected.status]||selected.status}</span></div>
           <p className="notification-body">{selected.ai_notifications?.body}</p>
+          <div className="notification-contacts"><h4>Responsible Contacts</h4>{contacts.map(contact=><div className="notification-contact" key={contact.recipient_id}><span><strong>{contact.display_name||contact.recipient_role.toUpperCase()}</strong><small>{contact.recipient_role.toUpperCase()} · {contact.employee_id||'No Employee ID'}</small></span>{contact.mobile ? <a href={'tel:'+contact.mobile}>Call {contact.mobile}</a> : <small>Phone unavailable</small>}</div>)}</div>
           <div className="notification-observation"><h4>Observation & Recommended Action</h4><pre>{JSON.stringify({observation:selected.ai_notifications?.observation||{},recommendedAction:selected.ai_notifications?.recommended_action||{}},null,2)}</pre></div>
           <div className="notification-comments"><h4><MessageSquare size={16}/> Comments & Follow-up</h4>
             {comments.map(item=><div className="notification-comment" key={item.id}><strong>{item.action_type}</strong><p>{item.comment}</p><small>{new Date(item.created_at).toLocaleString()}</small></div>)}
