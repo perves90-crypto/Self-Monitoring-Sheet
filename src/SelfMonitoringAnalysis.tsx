@@ -279,8 +279,6 @@ export default function SelfMonitoringAnalysis() {
   const variance = achievement - (totalWorking > 0 ? elapsedWorking / totalWorking : 0);
   const timePassRate = calendarComplete && totalWorking > 0 ? elapsedWorking / totalWorking : null;
   const assessedAnalysis = analysis.map(row => {
-    const landingPct = row.current.landing === null ? null : Number((row.current.landing * 100).toFixed(1));
-    const timePassPct = timePassRate === null ? null : Number((timePassRate * 100).toFixed(1));
     const landingRawPct = row.current.landing === null ? null : row.current.landing * 100;
     const assessmentStatus = landingRawPct === null ? 'RED' as const : landingRawPct < 80 ? 'RED' as const : landingRawPct < 100 ? 'ORANGE' as const : 'GREEN' as const;
     const achievementStatus = row.current.achievement === null || timePassRate === null || row.current.achievement < timePassRate ? 'RED' as const : 'GREEN' as const;
@@ -291,27 +289,6 @@ export default function SelfMonitoringAnalysis() {
   const redSkuCount = assessedAnalysis.filter(row => row.assessmentStatus === 'RED').length;
   const achievementGreenSkuCount = assessedAnalysis.filter(row => row.achievementStatus === 'GREEN').length;
   const achievementRedSkuCount = assessedAnalysis.filter(row => row.achievementStatus === 'RED').length;
-  const groupedAssessmentCounts = (field: 'category' | 'subcategory') => {
-    const groups = new Map<string, { target: number; achieved: number }>();
-    for (const row of assessedAnalysis) {
-      const key = (field === 'category' ? row.sku.category : row.sku.subcategory) || 'Uncategorized';
-      const current = groups.get(key) || { target: 0, achieved: 0 };
-      current.target += row.targetQty;
-      current.achieved += row.current.cumulative;
-      groups.set(key, current);
-    }
-    const counts = { GREEN: 0, ORANGE: 0, RED: 0 };
-    for (const group of groups.values()) {
-      const groupLanding = group.target > 0 && elapsedWorking > 0 && calendarComplete
-        ? ((group.achieved / elapsedWorking * totalWorking) / group.target) * 100 : null;
-      const timePassPct = timePassRate === null ? null : Number((timePassRate * 100).toFixed(1));
-      const status = groupLanding === null ? 'RED' : groupLanding < 80 ? 'RED' : groupLanding < 100 ? 'ORANGE' : 'GREEN';
-      counts[status]++;
-    }
-    return counts;
-  };
-  const subCategoryAssessmentCounts = groupedAssessmentCounts('subcategory');
-  const categoryAssessmentCounts = groupedAssessmentCounts('category');
   const groupSkuSummary = useMemo(() => {
     const field = sheetView === 'SUB CATEGORY' ? 'subcategory' : 'category';
     const groups = new Map<string, typeof assessedAnalysis>();
