@@ -18,7 +18,6 @@ import './distribution-setup.css';
 import SelfMonitoringAnalysis from './SelfMonitoringAnalysis';
 import AIBusinessIntelligence from './AIBusinessIntelligence';
 import NotificationCenter from './NotificationCenter';
-import NotificationCenter from './NotificationCenter';
 import ExportScopeFilters from './ExportScopeFilters';
 import { emptyExportScope, filterExportRows, type ExportScopeSelection } from './domain/exportScope';
 import { useDisplayUnit, convertCartons, unitLabel } from './domain/displayUnit';
