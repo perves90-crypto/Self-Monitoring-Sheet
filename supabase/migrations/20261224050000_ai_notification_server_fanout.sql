@@ -57,23 +57,32 @@ begin
       assigned.name as assigned_unit_name,
       os.db_name,os.area_id,os.area_name,os.region_name,os.division_name,os.zone_name,
       case
-        when a.role='so' then array['DB Point - '||os.db_name,'SO - '||coalesce(assigned.name,up.display_name)]
-        when a.role='asm' then array['Area - '||os.area_name,'DB Point - '||os.db_name]
+        when a.role='so' then array['My DB Point - '||os.db_name]
+        when a.role='asm' then array[
+          coalesce(os.area_name,'Area')||' All DB Points',
+          'DB Point - '||os.db_name
+        ]
         when a.role='rsm' then array[
           'ASM - '||coalesce(asm_profile.display_name,os.area_name),
-          'Area - '||os.area_name,'DB Point - '||os.db_name
+          coalesce(os.area_name,'Area')||' All DB Points',
+          'DB Point - '||os.db_name
         ]
         when a.role='division_manager' then array[
           'Division - '||os.division_name,'Region - '||os.region_name,
-          'Area - '||os.area_name,'DB Point - '||os.db_name
+          'ASM - '||coalesce(asm_profile.display_name,os.area_name),
+          coalesce(os.area_name,'Area')||' All DB Points','DB Point - '||os.db_name
         ]
         when a.role='zone_manager' then array[
           'Zone - '||os.zone_name,'Division - '||os.division_name,
-          'Region - '||os.region_name,'Area - '||os.area_name,'DB Point - '||os.db_name
+          'Region - '||os.region_name,
+          'ASM - '||coalesce(asm_profile.display_name,os.area_name),
+          coalesce(os.area_name,'Area')||' All DB Points','DB Point - '||os.db_name
         ]
         else array[
           'National','Zone - '||os.zone_name,'Division - '||os.division_name,
-          'Region - '||os.region_name,'Area - '||os.area_name,'DB Point - '||os.db_name
+          'Region - '||os.region_name,
+          'ASM - '||coalesce(asm_profile.display_name,os.area_name),
+          coalesce(os.area_name,'Area')||' All DB Points','DB Point - '||os.db_name
         ]
       end as folder_path,
       jsonb_build_object(
@@ -113,12 +122,13 @@ begin
   inserted as (
     insert into public.ai_notification_recipients(
       notification_id,user_id,recipient_role,recipient_employee_id,recipient_name,recipient_mobile,
-      folder_path,folder_snapshot,status,comment_required,next_reminder_at
+      folder_path,folder_snapshot,status,comment_required,next_reminder_at,sound_enabled
     )
     select
       p_notification_id,r.user_id,r.role,r.employee_code,r.display_name,r.mobile,
       array_remove(r.folder_path,null),r.folder_snapshot,'unread',true,
-      now()+case when notification_row.severity in ('critical','important') then interval '10 minutes' else interval '30 minutes' end
+      now()+case when notification_row.severity in ('critical','important') then interval '10 minutes' else interval '30 minutes' end,
+      (r.role='asm')
     from recipients r
     on conflict (notification_id,user_id) do nothing
     returning id,user_id
