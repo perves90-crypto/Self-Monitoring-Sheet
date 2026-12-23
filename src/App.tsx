@@ -26,7 +26,7 @@ import { buildMonthlyTargetPerformance, readMonthlyTargets, readWorkCalendarStat
 import { buildSelfMonitoringStatusSnapshot } from './domain/selfMonitoringStatus';
 import { supabase, isPhoneIdentifier, normalizeBangladeshPhone } from './lib/supabase';
 import {
-  Activity, BarChart3, BrainCircuit, CalendarDays, ChevronDown, ChevronUp, ClipboardList, FileText, ShieldCheck, Filter,
+  Activity, BarChart3, BrainCircuit, CalendarDays, ChevronDown, ClipboardList, FileText, ShieldCheck, Filter,
   Home, LogOut, MoreVertical, Package, Settings, Phone, Heart, X, FileSpreadsheet, Printer,
   Target, UserRound, Users, Trophy
 } from 'lucide-react';
