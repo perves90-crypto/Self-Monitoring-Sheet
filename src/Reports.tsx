@@ -25,9 +25,10 @@ export default function Reports(){
  const [skuMaster,setSkuMaster]=useState(()=>getCentralSkuMaster());
  const [centralSkuMetadata,setCentralSkuMetadata]=useState<any[]>([]);
  const rowQty = (row:DetailRow,field:'order'|'ims') => displayUnit==='Value' ? (field==='order'?row.orderValue:row.imsValue) : displayUnit==='Piece' ? (field==='order'?row.orderPieces:row.imsPieces) : row[field];
- const [from,setFrom]=useState(()=>new Date().toLocaleDateString('en-CA').slice(0,8)+'01');
- const [to,setTo]=useState(()=>new Date().toLocaleDateString('en-CA'));
- const [scope,setScope]=useState<ExportScopeSelection>(emptyExportScope); const [reportReady,setReportReady]=useState(false); const [reportLoading,setReportLoading]=useState(false); const showReport=()=>{setReportLoading(true);setReportReady(false);window.setTimeout(()=>{setReportReady(true);setReportLoading(false)},250)};
+ const [from,setFrom]=useState('');
+ const [to,setTo]=useState('');
+ const [dateError,setDateError]=useState('');
+ const [scope,setScope]=useState<ExportScopeSelection>(emptyExportScope); const [reportReady,setReportReady]=useState(false); const [reportLoading,setReportLoading]=useState(false); const showReport=()=>{if(!from||!to){setDateError('Select both From Date and To Date from the calendar.');return;}if(from>to){setDateError('To Date must be the same as or later than From Date.');return;}setDateError('');setReportLoading(true);setReportReady(false);window.setTimeout(()=>{setReportReady(true);setReportLoading(false)},250)};
  const [teamDirectory,setTeamDirectory]=useState<any[]>([]);
  const reportViews:ReportView[]=['Order Report (SO SKU WISE)','Daily IMS Report (SO SKU WISE)','Area-wise Order Report (SKU WISE)','Area-wise IMS Report (SKU WISE)','Distributor-wise Order Report (SKU WISE)','Monthly Report (AREA TOTAL SKU WISE Order VS IMS)','Monthly Report (REGION TOTAL SKU WISE)','Custom Report'];
  const [reportView,setReportView]=useState<ReportView>(()=>{try{const saved=localStorage.getItem('sms-active-submenu-name')||'';return reportViews.includes(saved as ReportView)?saved as ReportView:reportViews[0]}catch{return reportViews[0]}});
@@ -36,6 +37,7 @@ export default function Reports(){
  const [reportType]=useState<ReportType>('Order & IMS'); const [query,setQuery]=useState('');
  const refresh=async()=>{
   setSkuMaster(getCentralSkuMaster());
+  if(!from||!to||from>to){setEntries([]);setTeamDirectory([]);setCentralSkuMetadata([]);setLoadError('');return;}
   if(!supabase){setCentralRecords(false);setEntries([]);setTeamDirectory([]);setLoadError('Central database connection is unavailable. Local records are not used for Reports.');return;}
   setCentralRecords(true);setLoadError('');
   const [reportsResult,unitsResult,skuResult,teamResult]=await Promise.all([
@@ -128,10 +130,11 @@ export default function Reports(){
   <ExportScopeFilters rows={dateSearchRows} optionRows={teamDirectory} value={scope} onChange={next=>{setScope(next);setReportReady(false)}} onShow={showReport} loading={reportLoading} summaryText={reportView + ' · ' + from + ' to ' + to}>
    <section className="reports-filters">
     {reportView==='Custom Report'&&<label>Group Results By<select value={customGroupBy} onChange={e=>{setCustomGroupBy(e.target.value as CustomGroupBy);setReportReady(false)}}>{['Area','Region','SO','Distributor','SKU','Category','Subcategory','Date'].map(value=><option key={value}>{value}</option>)}</select></label>}
-    <label><span><CalendarDays size={11}/> From Date</span><input type="date" value={from} onChange={e=>{setFrom(e.target.value);setReportReady(false)}}/></label>
-    <label><span><CalendarDays size={11}/> To Date</span><input type="date" value={to} onChange={e=>{setTo(e.target.value);setReportReady(false)}}/></label>
+    <label className="date-range-field"><span><CalendarDays size={11}/> From Date</span><input type="date" value={from} max={to||undefined} aria-label="Select From Date" onChange={e=>{setFrom(e.target.value);setDateError('');setReportReady(false)}}/></label>
+    <label className="date-range-field"><span><CalendarDays size={11}/> To Date</span><input type="date" value={to} min={from||undefined} aria-label="Select To Date" onChange={e=>{setTo(e.target.value);setDateError('');setReportReady(false)}}/></label>
     <label className="reports-search"><span><Search size={11}/> Search</span><input value={query} onChange={e=>{setQuery(e.target.value);setReportReady(false)}} placeholder="SO, Area, Distributor, SKU or Code"/></label>
    </section>
+   {dateError&&<p className="reports-date-error" role="alert">{dateError}</p>}
   </ExportScopeFilters>
   {reportReady ? <><section className="reports-kpis">
    <article><span>ORDER {displayLabel.toUpperCase()}</span><strong>{money(rows.reduce((n,r)=>n+rowQty(r,'order'),0))}</strong><small>Order Value: BDT {money(totals.orderValue)}</small></article>
