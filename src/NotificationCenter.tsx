@@ -9,6 +9,9 @@ type Notice = {
   id: string;
   notification_id: string;
   recipient_role: string;
+  recipient_employee_id: string | null;
+  recipient_name: string | null;
+  recipient_mobile: string | null;
   folder_path: string[] | null;
   status: string;
   read_at: string | null;
@@ -48,7 +51,7 @@ export default function NotificationCenter() {
     setLoading(true); setError('');
     const { data, error: queryError } = await supabase
       .from('ai_notification_recipients')
-      .select('id,notification_id,recipient_role,folder_path,status,read_at,created_at,action_due_at,ai_notifications!inner(title,body,category,severity,detected_at,observation,recommended_action,zone_unit_id,division_unit_id,region_unit_id,area_unit_id,db_point_unit_id)')
+      .select('id,notification_id,recipient_role,recipient_employee_id,recipient_name,recipient_mobile,folder_path,status,read_at,created_at,action_due_at,ai_notifications!inner(title,body,category,severity,detected_at,observation,recommended_action,zone_unit_id,division_unit_id,region_unit_id,area_unit_id,db_point_unit_id)')
       .order('created_at',{ascending:false});
     if (queryError) { setError(queryError.message); setRows([]); setLoading(false); return; }
     setRows((data || []) as unknown as Notice[]);
@@ -62,7 +65,7 @@ export default function NotificationCenter() {
     if (!supabase) return;
     const { data, error: commentError } = await supabase.from('ai_notification_comments')
       .select('id,action_type,comment,created_at,user_id')
-      .eq('recipient_id',row.id).order('created_at',{ascending:true});
+      .eq('notification_id',row.notification_id).order('created_at',{ascending:true});
     if (commentError) setError(commentError.message);
     setComments((data || []) as CommentRow[]);
     if (row.status === 'unread') {
@@ -122,16 +125,25 @@ export default function NotificationCenter() {
 
   function sortFolderChildren(node:FolderNode):FolderNode[] { return [...node.children.values()].sort((a,b)=>a.name.localeCompare(b.name)); }
 
-  const exportExcel = () => {
+  const exportExcel = async () => {
+    if (!supabase) return;
+    const notificationIds=[...new Set(visibleRows.map(row=>row.notification_id))];
+    const [commentResult,eventResult]=await Promise.all([
+      notificationIds.length ? supabase.from('ai_notification_comments').select('notification_id,recipient_id,user_id,action_type,comment,next_followup_at,created_at').in('notification_id',notificationIds).order('created_at',{ascending:true}) : Promise.resolve({data:[],error:null}),
+      notificationIds.length ? supabase.from('ai_notification_events').select('notification_id,recipient_id,actor_user_id,event_type,event_data,occurred_at').in('notification_id',notificationIds).order('occurred_at',{ascending:true}) : Promise.resolve({data:[],error:null})
+    ]);
+    if (commentResult.error || eventResult.error) { setError(commentResult.error?.message || eventResult.error?.message || 'Export failed.'); return; }
     const master = visibleRows.map(row=>({
       NotificationID:row.notification_id, RecipientRecordID:row.id, Folder:(row.folder_path||[]).join(' / '),
-      Role:row.recipient_role, Title:row.ai_notifications?.title||'', Category:row.ai_notifications?.category||'',
+      Role:row.recipient_role, EmployeeID:row.recipient_employee_id, Recipient:row.recipient_name, Mobile:row.recipient_mobile,
+      Title:row.ai_notifications?.title||'', Category:row.ai_notifications?.category||'',
       Severity:row.ai_notifications?.severity||'', Status:statusLabel[row.status]||row.status,
       CreatedAt:row.created_at, ReadAt:row.read_at, ActionDueAt:row.action_due_at
     }));
     const book=XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(book,XLSX.utils.json_to_sheet(master),'Notifications');
-    XLSX.utils.book_append_sheet(book,XLSX.utils.json_to_sheet(comments.map(c=>({Action:c.action_type,Comment:c.comment,CreatedAt:c.created_at,UserID:c.user_id}))), 'Comments');
+    XLSX.utils.book_append_sheet(book,XLSX.utils.json_to_sheet((commentResult.data||[]).map(c=>({NotificationID:c.notification_id,RecipientRecordID:c.recipient_id,UserID:c.user_id,Action:c.action_type,Comment:c.comment,NextFollowUpAt:c.next_followup_at,CreatedAt:c.created_at}))), 'Comments');
+    XLSX.utils.book_append_sheet(book,XLSX.utils.json_to_sheet((eventResult.data||[]).map(e=>({NotificationID:e.notification_id,RecipientRecordID:e.recipient_id,ActorUserID:e.actor_user_id,Event:e.event_type,Details:JSON.stringify(e.event_data),OccurredAt:e.occurred_at}))), 'Audit Trail');
     XLSX.writeFile(book,'AI_Notification_Audit_'+new Date().toISOString().slice(0,10)+'.xlsx');
   };
 
