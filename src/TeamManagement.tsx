@@ -301,7 +301,7 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
      // Scan the complete worksheet: imported workbooks may contain title or blank rows above the header.
      const masterHeader=masterGrid.findIndex(row=>{
        const h=row.map(normalizeWorkbookHeader);
-       return h.includes('dbpointname')&&h.includes('areareference');
+       return h.includes('dbpointname')&&h.some(value=>value==='areareference'||value==='areareferenceunchanged');
      });
      if(masterName&&masterHeader<0){
        const masterSheet=book.Sheets[masterName];
@@ -315,7 +315,7 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
      if(!rulesName)warnings.push('Hierarchy Rules sheet was not provided; role and reporting-parent rules will be checked using the built-in validation only.');
      else if(missingRules.length)warnings.push('Hierarchy Rules sheet is incomplete; missing labels: '+missingRules.join(', ')+'. Built-in validation will still apply.');
      for(const row of masterRows){
-       const name=cell(row,'DB Point Name');const area=cell(row,'Area Reference');const status=cell(row,'Status');
+       const name=cell(row,'DB Point Name');const area=cell(row,'Area Reference','Area Reference (unchanged)');const status=cell(row,'Status');
        if(!name&&!area)continue;
        if(!name||!area){errors.push('DB Point Master has a row with a blank DB Point Name or Area Reference.');continue}
        const key=orgName(name);
