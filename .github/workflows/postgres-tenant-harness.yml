@@ -6,6 +6,11 @@ on:
     paths:
       - "supabase/tests/**"
       - ".github/workflows/postgres-tenant-harness.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/tests/**"
+      - ".github/workflows/postgres-tenant-harness.yml"
   workflow_dispatch:
 
 permissions:
