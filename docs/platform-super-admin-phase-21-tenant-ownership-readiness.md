@@ -9,12 +9,12 @@
 | Decision | Current status | Required next evidence |
 |---|---|---|
 | D13-01 — Dedicated verified Host per Company; shared application/backend | Approved | Before implementation, test canonical Host resolution, trusted proxy handling, spoofing, unknown/inactive Host rejection, duplicate employee IDs across tenants, and token replay |
-| D13-02 — Common Password policy scope | Pending | Owner confirms Company-specific vs platform-wide policy and recovery model |
+| D13-02 — Common Password policy scope | **Approved — strictly separate per Concern** | Each Concern has its own independently managed Common Password. No password may be shared across Concerns, including Concerns within the same Company. Company-level defaults must not collapse or override Concern-level separation. Verify secure storage, rotation, recovery, authorization and audit controls before implementation |
 | D13-03 — Company Admin / Concern Admin capability matrix | Pending | Owner approves exact permissions, including separation from operational reporting roles |
 | D13-04 — Platform Super Admin bootstrap identity | Pending | Verify exact Supabase Auth UUID through secure Auth-side evidence; never infer or store credentials in Git |
 | D13-05 — Legacy T.K. Food Company/Concern mapping | Pending | Owner-approved mapping and reconciliation evidence for all existing data domains |
 
-No pending decision is treated as approved by this document.
+D13-02 is approved as recorded above. All other pending decisions remain unapproved and must not be inferred.
 
 ## 2. Canonical ownership model required
 
@@ -42,7 +42,7 @@ The following inventory is a required reconciliation scope, not an assumption th
 | SKU master and SKU/stock | 60 active SKU records; stock module partly localStorage/pending sync; live stock ledger tables previously absent | SKU ownership/global-vs-Company decision; DB stock ownership; history completeness; no negative-stock normalization or silent data loss |
 | Distributor, DB Point and Supply Chain | Distribution setup and Supply Chain live schema/function gaps previously identified | Distributor/DB ownership, contract relationships, DB-to-Concern assignment, stock/document tenant ownership |
 | audit_log | Existing audit events; current policy lacks tenant ownership | Event Company/Concern attribution, actor identity, retention and read scope; preserve immutable evidence |
-| security configuration | Common-password singleton and role permissions | Company vs platform policy ownership, secrets never exposed, permission migration and audit history |
+| security configuration | Common-password policy and role permissions | Strictly per-Concern unique policy; no shared Common Password between any two Concerns, including within one Company; secrets never exposed; secure rotation/recovery; permission migration and audit history |
 | exports and generated reports | Report/export surfaces use underlying records | Enforce tenant scope at query source; include correct Company/Concern context without mixing data |
 
 ## 4. Required reconciliation report format
@@ -85,10 +85,10 @@ A synthetic harness passing is necessary but does not certify the live applicati
 
 - Do not assign existing T.K. Food records to a Company or Concern by guessing.
 - Do not promote any account to Platform Super Admin without verified Auth UUID and explicit owner approval.
-- Do not change employee login, common-password behavior, admin permissions, RLS, RPCs, Edge Functions or production data under this phase.
+- Do not change employee login, common-password implementation, admin permissions, RLS, RPCs, Edge Functions or production data under this phase.
 - Preserve all current users, sales, approvals, targets, SKU, stock, reports and audit history.
 - Market Return remains paused and excluded until its workflow and stock effects are separately explained and approved.
 
 ## 8. Phase 21 exit criteria
 
-Phase 21 is complete as a readiness document only. Implementation readiness remains **blocked** until D13-02, D13-03, D13-04 and D13-05 are explicitly resolved and the isolated host/identity/tenant tests pass. Decisions can be supplied individually; unknown answers remain pending rather than being replaced by assumptions.
+Phase 21 is complete as a readiness document only. Implementation readiness remains **blocked** until D13-03, D13-04 and D13-05 are explicitly resolved and the isolated host/identity/tenant tests pass. Decisions can be supplied individually; unknown answers remain pending rather than being replaced by assumptions.
