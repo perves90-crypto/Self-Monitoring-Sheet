@@ -2,7 +2,7 @@
 
 ## Delivery model
 - Approved Sales/IMS report changes invoke the producer from a database trigger.
-- A Supabase-managed PostgreSQL cron job rechecks active DB Points every 15 minutes.
+- A Supabase-managed PostgreSQL cron job seeds all active tenant readiness states and rechecks active DB Points every 15 minutes, even when no employees are logged in.
 - No browser session, manually supplied employee, Gemini key, service-role key in the browser, or paid external scheduler is required.
 - Notifications are dispatched through the existing server-only notification dispatch function.
 - The engine is deterministic and explainable. It does not modify Order, IMS, Target, Stock, Supply, Delivery, or Approval records.
@@ -15,7 +15,7 @@
 5. Demand, Stockout & Supply Gap Analyst — blocked until canonical demand, supply, dispatch, transit and receipt sources are verified.
 6. Management/Performance Analyst — ready from approved IMS and reporting-cycle targets.
 
-The readiness table records the state per Company/Concern. If similarly named stock/demand tables appear later, they are marked blocked for schema validation, not silently enabled. Their actual workflow schema must be validated before calculations are switched on.
+The readiness table records the state per Company/Concern from the first scheduler run, even when there are no valid approved reports yet. If similarly named stock/demand tables appear later, they are marked blocked for schema validation, not silently enabled. Their actual workflow schema must be validated before calculations are switched on.
 
 ## Calculation rules
 - Only approved, non-deleted, non-rolled-back reports are included.
