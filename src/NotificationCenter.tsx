@@ -22,7 +22,8 @@ type Notice = {
   } | null;
 };
 
-type CommentRow = { id: string; action_type: string; comment: string; created_at: string; user_id: string };\ntype FolderNode = { name: string; children: Map<string,FolderNode>; notices: Notice[] };
+type CommentRow = { id: string; action_type: string; comment: string; created_at: string; user_id: string };
+type FolderNode = { name: string; children: Map<string,FolderNode>; notices: Notice[] };
 
 const statusLabel: Record<string,string> = {
   unread:'Unread', read_comment_pending:'Read – Comment Pending', acknowledged:'Acknowledged',
