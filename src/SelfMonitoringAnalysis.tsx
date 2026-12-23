@@ -198,7 +198,7 @@ export default function SelfMonitoringAnalysis() {
       window.removeEventListener('sms-monthly-targets-updated', onRefresh);
       if (channel) void supabase?.removeChannel(channel);
     };
-  }, [month]);
+  }, [month, reportDate]);
 
   const activeTeam = team.filter(m => m.status.toLowerCase() === 'active');
   // The Report Filter is the only scope selector for this analysis.
