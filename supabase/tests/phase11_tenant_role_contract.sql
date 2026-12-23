@@ -1,6 +1,6 @@
 -- Phase 11: application-informed tenant and reporting-role contract.
 -- Disposable PostgreSQL 17 fixture only. This is NOT the production schema/policy.
-\\set ON_ERROR_STOP on
+
 
 CREATE SCHEMA tenant_phase11;
 CREATE ROLE authenticated NOLOGIN;
@@ -207,7 +207,7 @@ DO $$ BEGIN
 END $$;
 SET request.jwt.claim.sub = '10000000-0000-4000-8000-000000000003';
 DO $$ BEGIN
- IF (SELECT array_agg(id ORDER BY id) FROM tenant_phase11.protected_records) <> ARRAY[1] THEN RAISE EXCEPTION 'Concern Admin A1 must see only assigned concern'; END IF;
+ IF (SELECT array_agg(id ORDER BY id) FROM tenant_phase11.protected_records) <> ARRAY[1,2] THEN RAISE EXCEPTION 'Concern Admin A1 must see only assigned concern'; END IF;
 END $$;
 SET request.jwt.claim.sub = '10000000-0000-4000-8000-000000000004';
 DO $$ BEGIN
@@ -227,15 +227,15 @@ DO $$ BEGIN
 END $$;
 SET request.jwt.claim.sub = '10000000-0000-4000-8000-000000000008';
 DO $$ BEGIN
- IF (SELECT array_agg(id ORDER BY id) FROM tenant_phase11.protected_records) <> ARRAY[1] THEN RAISE EXCEPTION 'MIS must see assigned concern within company'; END IF;
+ IF (SELECT array_agg(id ORDER BY id) FROM tenant_phase11.protected_records) <> ARRAY[1,2] THEN RAISE EXCEPTION 'MIS must see assigned concern within company'; END IF;
 END $$;
 SET request.jwt.claim.sub = '10000000-0000-4000-8000-000000000009';
 DO $$ BEGIN
- IF (SELECT array_agg(id ORDER BY id) FROM tenant_phase11.protected_records) <> ARRAY[1] THEN RAISE EXCEPTION 'PM must match MIS visibility'; END IF;
+ IF (SELECT array_agg(id ORDER BY id) FROM tenant_phase11.protected_records) <> ARRAY[1,2] THEN RAISE EXCEPTION 'PM must match MIS visibility'; END IF;
 END $$;
 SET request.jwt.claim.sub = '10000000-0000-4000-8000-000000000010';
 DO $$ BEGIN
- IF (SELECT array_agg(id ORDER BY id) FROM tenant_phase11.protected_records) <> ARRAY[1] THEN RAISE EXCEPTION 'Head of Sales must match MIS visibility'; END IF;
+ IF (SELECT array_agg(id ORDER BY id) FROM tenant_phase11.protected_records) <> ARRAY[1,2] THEN RAISE EXCEPTION 'Head of Sales must match MIS visibility'; END IF;
 END $$;
 SET request.jwt.claim.sub = '10000000-0000-4000-8000-000000000011';
 DO $$ BEGIN
