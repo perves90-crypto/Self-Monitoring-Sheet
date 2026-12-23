@@ -92,7 +92,7 @@ Deno.serve(async (req) => {
       const profile = profileByEmployee.get(employeeId.toLowerCase());
       const authUser = profile ? authById.get(profile.user_id) : authByEmail.get((employeeId + "@employee.self-monitoring-sheet.app").toLowerCase());
       const active = String(member.account_status || "").toLowerCase() === "active";
-      const designation = String(member.designation || "").trim().toUpperCase().replace(/[._-]+/g, " ").replace(/\\s+/g, " ");
+      const designation = String(member.designation || "").trim().toUpperCase().replace(/[._-]+/g, " ").replace(/\s+/g, " ");
       const missing: string[] = [];
       if (!employeeId) missing.push("Employee ID");
       if (!String(member.full_name || "").trim()) missing.push("Full Name");
