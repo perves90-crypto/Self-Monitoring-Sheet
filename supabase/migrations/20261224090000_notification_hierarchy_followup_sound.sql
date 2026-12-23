@@ -144,3 +144,45 @@ revoke all on function public.notification_send_followup(uuid,text,timestamptz)
   from public, anon;
 grant execute on function public.notification_send_followup(uuid,text,timestamptz)
   to authenticated;
+
+-- Realtime is used only for recipient-owned alert delivery; RLS still limits row visibility.
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname='supabase_realtime')
+     and not exists (
+       select 1 from pg_publication_tables
+       where pubname='supabase_realtime'
+         and schemaname='public'
+         and tablename='ai_notification_recipients'
+     ) then
+    alter publication supabase_realtime add table public.ai_notification_recipients;
+  end if;
+end $$;
+
+create or replace function public.notification_clear_followup_on_feedback()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  update public.ai_notification_recipients
+  set followup_required=false,
+      followup_requested_at=null,
+      followup_due_at=null,
+      followup_parent_recipient_id=null,
+      updated_at=now()
+  where id=new.recipient_id
+    and user_id=new.user_id;
+  return new;
+end;
+$$;
+
+revoke all on function public.notification_clear_followup_on_feedback()
+  from public, anon, authenticated;
+
+drop trigger if exists ai_notification_clear_followup_on_feedback
+  on public.ai_notification_comments;
+create trigger ai_notification_clear_followup_on_feedback
+after insert on public.ai_notification_comments
+for each row execute function public.notification_clear_followup_on_feedback();
