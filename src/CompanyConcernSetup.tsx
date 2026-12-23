@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Building2, Layers3, ShieldCheck } from 'lucide-react';
+import { Building2, ShieldCheck } from 'lucide-react';
 import { supabase } from './lib/supabase';
 
 export default function CompanyConcernSetup() {
