@@ -99,17 +99,14 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
  const [selectedImportFile,setSelectedImportFile]=useState('');
  const accountIsReady=(employeeId:string)=>{
    const row=preflight?.rows.find(item=>item.employee_id.trim().toLowerCase()===employeeId.trim().toLowerCase());
-   const authReady=/^(active|exists|present|ready|ok|complete|completed|linked|assigned|existing auth account)$/i.test(String(row?.auth_status||'').trim());
-   const profileReady=/^(active|active profile|exists|present|ready|ok|complete|completed|linked|assigned)$/i.test(String(row?.profile_status||'').trim());
-   const assignmentReady=/^(assigned|not applicable|active|ready|complete|completed)$/i.test(String(row?.assignment_status||'').trim());
-   const tenantReady=/^active concern membership$/i.test(String(row?.tenant_status||'').trim());
-   return !!row&&authReady&&profileReady&&assignmentReady&&tenantReady;
+   // Once the employee profile is Active, the Create Login Account action is complete and must not be offered again.
+   return !!row&&/^(active|active profile)$/i.test(String(row.profile_status||'').trim());
  };
  const accountStatusLabel=(m:Member)=>{
    if(m.status!=='Active')return 'Disabled';
    const row=preflight?.rows.find(item=>item.employee_id.trim().toLowerCase()===m.employeeId.trim().toLowerCase());
    if(!row)return 'Check Required';
-   return accountIsReady(m.employeeId)?'Login Active':'Not Activated';
+   return accountIsReady(m.employeeId)?'Account Success':'Not Activated';
  };
 
  const runAccountPreflight=async(openReport=false):Promise<PreflightResult|null>=>{
