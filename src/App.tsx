@@ -815,15 +815,40 @@ export default function App() {
               <div className="dashboard-sku-list-body">{dashboardSelfMonitoring.skuItems.filter(item => item.status === selectedSkuStatus).map(item => { const sku = dashboardSkus.find(row => row.code === item.code); return <div className="dashboard-sku-list-row" key={item.code}><strong>{item.name}</strong><span className="dashboard-sku-list-number">{dashboardQty(convertCartons(item.targetCartons, sku, displayUnit))}</span><span className="dashboard-sku-list-number">{dashboardQty(convertCartons(item.achievedCartons, sku, displayUnit))}</span><span className="dashboard-sku-list-number">{item.achievementPct === null ? "—" : item.achievementPct.toFixed(1) + "%"}</span><span className="dashboard-sku-list-number">{item.landingPct === null ? "—" : item.landingPct.toFixed(1) + "%"}</span></div>; })}{dashboardSelfMonitoring.skuItems.every(item => item.status !== selectedSkuStatus) && <p className="dashboard-sku-list-empty">No {selectedSkuStatus} SKUs found for the selected filters and date range.</p>}</div></div>
             </section>
           </div>}
-        <section className="sku-grid">
-          <article className="sku-panel top-sku">
-            <div className="sku-heading"><div><Trophy size={15}/><h2>TOP 10 SKU</h2></div><button onClick={() => setPage('Reports')}>View All <span>→</span></button></div>
-            {dashboardSnapshot.topSku.map((item, i) => <div className="sku-row" key={item.code}><span className="sku-rank">{i + 1}</span><span className="sku-name">{item.name}</span><strong>{(displayUnit === 'Value' ? item.value : displayUnit === 'Piece' ? item.pieces : item.cartons).toLocaleString('en-US')} {dashboardUnit}</strong></div>)}
-          </article>
-          <article className="sku-panel bottom-sku">
-            <div className="sku-heading"><div><Trophy size={15}/><h2>BOTTOM 10 SKU</h2></div><button onClick={() => setPage('Reports')}>View All <span>→</span></button></div>
-            {dashboardSnapshot.bottomSku.map((item, i) => <div className="sku-row" key={item.code}><span className="sku-rank">{i + 1}</span><span className="sku-name">{item.name}</span><strong>{(displayUnit === 'Value' ? item.value : displayUnit === 'Piece' ? item.pieces : item.cartons).toLocaleString('en-US')} {dashboardUnit}</strong></div>)}
-          </article>
+        <section className="sms-tv-shell" aria-label="SMS TV live sales and SKU trends">
+          <header className="sms-tv-header">
+            <div className="sms-tv-brand">
+              <span className="sms-tv-brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="25" fill="#ed1c24"/><path d="M8 34a25 25 0 0 1 44-16M5 39a29 29 0 0 0 52 7" fill="none" stroke="#159447" strokeWidth="7" strokeLinecap="round"/><path d="M14 43l13-12 9 6 16-20" fill="none" stroke="#fff" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round"/><path d="M41 17h11v11" fill="none" stroke="#fff" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round"/></svg></span>
+              <span className="sms-tv-brand-divider" />
+              <span className="sms-tv-title"><strong>SMS TV</strong><small>SALES MONITORING SYSTEM</small></span>
+            </div>
+            <div className="sms-tv-region"><strong>ড্যাশবোর্ড লাইভ সম্প্রচার</strong><span>{accountName} · {period}</span></div>
+            <div className="sms-tv-rotating-logo" aria-label="লাল-সবুজ SMS লোগো ৪ সেকেন্ডে একবার ৩৬০ ডিগ্রি ঘোরে"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="25" fill="#ed1c24"/><path d="M8 34a25 25 0 0 1 44-16M5 39a29 29 0 0 0 52 7" fill="none" stroke="#159447" strokeWidth="7" strokeLinecap="round"/><path d="M14 43l13-12 9 6 16-20" fill="none" stroke="#fff" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round"/><path d="M41 17h11v11" fill="none" stroke="#fff" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round"/></svg></div>
+          </header>
+          <div className="sms-tv-ticker" role="status" aria-label="লাইভ ব্যবসায়িক তথ্য">
+            <strong><i /> লাইভ</strong>
+            <div className="sms-tv-ticker-window"><div className="sms-tv-ticker-track">
+              <span>আজকের অনুমোদিত অর্ডার: {dashboardSnapshot.orderValue.toLocaleString('bn-BD',{maximumFractionDigits:0})} টাকা</span><b>◆</b>
+              <span>আজকের অনুমোদিত আইএমএস: {dashboardSnapshot.imsValue.toLocaleString('bn-BD',{maximumFractionDigits:0})} টাকা</span><b>◆</b>
+              <span>নন-এক্সিকিউশন: {dashboardSnapshot.nonExecutionRate.toLocaleString('bn-BD',{maximumFractionDigits:1})}%</span><b>◆</b>
+              <span>মোট অনুমোদিত রেকর্ড: {dashboardSnapshot.recordCount.toLocaleString('bn-BD')}</span><b>◆</b>
+              <span>নির্বাচিত সময়: {appliedDashboardFromDate} থেকে {appliedDashboardToDate}</span>
+            </div></div>
+          </div>
+          <div className="sms-tv-screen-heading"><span>বিক্রয় প্রবণতা ও SKU বিশ্লেষণ</span><small>অনুমোদিত ডেটা · {dashboardUnit}</small></div>
+          <div className="sms-tv-sku-grid">
+            <article className="sms-tv-sku-panel sms-tv-top">
+              <div className="sms-tv-panel-heading"><span>▲ সর্বোচ্চ বিক্রয় · TOP 10 SKU</span><button onClick={() => setPage('Reports')}>বিস্তারিত →</button></div>
+              {dashboardSnapshot.topSku.map((item, i) => <div className="sms-tv-sku-row" key={item.code}><span>{i + 1}</span><strong>{item.name}</strong><b>{(displayUnit === 'Value' ? item.value : displayUnit === 'Piece' ? item.pieces : item.cartons).toLocaleString('bn-BD')} {dashboardUnit}</b></div>)}
+              {dashboardSnapshot.topSku.length===0 && <p className="sms-tv-empty">নির্বাচিত সময়ে অনুমোদিত বিক্রয়ের তথ্য পাওয়া যায়নি।</p>}
+            </article>
+            <article className="sms-tv-sku-panel sms-tv-bottom">
+              <div className="sms-tv-panel-heading"><span>▼ সর্বনিম্ন বিক্রয় · BOTTOM 10 SKU</span><button onClick={() => setPage('Reports')}>বিস্তারিত →</button></div>
+              {dashboardSnapshot.bottomSku.map((item, i) => <div className="sms-tv-sku-row" key={item.code}><span>{i + 1}</span><strong>{item.name}</strong><b>{(displayUnit === 'Value' ? item.value : displayUnit === 'Piece' ? item.pieces : item.cartons).toLocaleString('bn-BD')} {dashboardUnit}</b></div>)}
+              {dashboardSnapshot.bottomSku.length===0 && <p className="sms-tv-empty">নির্বাচিত সময়ে অনুমোদিত বিক্রয়ের তথ্য পাওয়া যায়নি।</p>}
+            </article>
+          </div>
+          <footer className="sms-tv-footer"><span>লাল-সবুজের SMS · Self Monitoring System</span><span>{dashboardDataLoading ? 'তথ্য হালনাগাদ হচ্ছে…' : dashboardDataError ? 'তথ্য আপডেট করা যায়নি' : 'শুধু অনুমোদিত তথ্য প্রদর্শিত হচ্ছে'}</span></footer>
         </section>
         <footer className="dashboard-footer"><span>Self Monitoring System</span><span>© 2026 Self Monitoring System. All rights reserved.</span></footer>
         <p className="demo-note">{dashboardDataLoading ? 'Loading approved Order and IMS records from Central Supabase…' : dashboardDataError ? 'Dashboard data could not be refreshed: ' + dashboardDataError : 'Central Supabase · Approved records only. Pending drafts and unapproved submissions are excluded.'} Quantity cards and trends follow the selected global display unit; target input remains carton-based. ADT, ADS and RDT use the selected reporting calendar. {dashboardTargetPerformance.byTarget.length===0?'No monthly SO + SKU targets have been entered for this month yet.':''} {dashboardTargetError ? 'Central monthly targets could not be loaded: ' + dashboardTargetError : ''} {dashboardSnapshot.recordCount === 0 && !dashboardDataLoading && !dashboardDataError ? 'No approved entries are available for this month yet.' : ''}</p>
