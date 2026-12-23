@@ -578,7 +578,33 @@ export default function App() {
       for (const row of so) { const key=groupBy(row).trim(); if (!key) continue; const rows=groups.get(key)||[]; rows.push(row); groups.set(key,rows); }
       return [...groups.entries()].map(([key,rows])=>{ const target=rows.reduce((sum,row)=>sum+row.target,0), achieved=rows.reduce((sum,row)=>sum+row.achieved,0); const manager=dashboardDirectory.find((person:any)=>String(person.employeeName||'').trim().toUpperCase()===key.toUpperCase()); return {key,region:rows[0].region,dbPoint:'',area:rows[0].area,name:label(key,rows),achievementPct:target?achieved/target*100:0,imsValue:rows.reduce((sum,row)=>sum+row.imsValue,0),phone:manager?.mobile||''} as BroadcastRankItem; });
     };
-    const asm = rankGroup(row => row.member.reportingParentType.includes('ASM') ? row.member.reportingParentName : '', key => key);
+    const asmGroups = new Map<string, typeof so>();
+    for (const row of so) {
+      const region = String(row.member.region || row.region || '').trim().toUpperCase();
+      const area = String(row.member.area || '').trim().toUpperCase();
+      if (!region || !area) continue;
+      const key = `${region}::${area}`;
+      const rows = asmGroups.get(key) || [];
+      rows.push(row);
+      asmGroups.set(key, rows);
+    }
+    const asm: BroadcastRankItem[] = [...asmGroups.entries()].map(([key, rows]) => {
+      const [region, area] = key.split('::');
+      const target = rows.reduce((sum, row) => sum + row.target, 0);
+      const achieved = rows.reduce((sum, row) => sum + row.achieved, 0);
+      const manager = dashboardDirectory.find((person:any) =>
+        String(person.designation || '').toUpperCase().includes('ASM') &&
+        String(person.region || '').trim().toUpperCase() === region &&
+        String(person.area || '').trim().toUpperCase() === area
+      );
+      return {
+        key, region, dbPoint: '', area,
+        name: manager?.employeeName || `ASM · ${area}`,
+        achievementPct: target ? achieved / target * 100 : 0,
+        imsValue: rows.reduce((sum, row) => sum + row.imsValue, 0),
+        phone: manager?.mobile || ''
+      };
+    });
     const rsm = rankGroup(row => row.region, key => { const manager=dashboardDirectory.find((person:any)=>String(person.designation||'').toUpperCase().includes('RSM') && String(person.region||'').trim().toUpperCase()===key.toUpperCase()); return manager?.employeeName || key; });
     const asItems = (rows:typeof so):BroadcastRankItem[] => rows.map(row=>({key:row.key,region:row.region,dbPoint:row.dbPoint,area:row.area,name:row.name,achievementPct:row.achievementPct,imsValue:row.imsValue,phone:row.member?.mobile||''}));
     const sortHigh=(rows:BroadcastRankItem[])=>[...rows].sort((a,b)=>b.achievementPct-a.achievementPct || b.imsValue-a.imsValue || a.name.localeCompare(b.name));
@@ -593,7 +619,7 @@ export default function App() {
       const included = broadcastCategory === 'so'
         ? String(target.soId) === broadcastEmployee.key
         : broadcastCategory === 'asm'
-          ? String(member.reportingParentName || '').trim().toUpperCase() === broadcastEmployee.key.trim().toUpperCase()
+          ? `${String(member.region || '').trim().toUpperCase()}::${String(member.area || '').trim().toUpperCase()}` === broadcastEmployee.key
           : broadcastCategory === 'rsm'
             ? String(member.region || '').trim().toUpperCase() === broadcastEmployee.key.trim().toUpperCase()
             : false;
@@ -611,7 +637,7 @@ export default function App() {
         const included = broadcastCategory === 'so'
           ? String(entry.employeeId) === broadcastEmployee.key
           : broadcastCategory === 'asm'
-            ? String(member.reportingParentName || '').trim().toUpperCase() === broadcastEmployee.key.trim().toUpperCase()
+            ? `${String(member.region || '').trim().toUpperCase()}::${String(member.area || '').trim().toUpperCase()}` === broadcastEmployee.key
             : broadcastCategory === 'rsm'
               ? String(member.region || '').trim().toUpperCase() === broadcastEmployee.key.trim().toUpperCase()
               : false;
@@ -952,7 +978,7 @@ export default function App() {
               <span className="sms-tv-brand-divider" />
               <span className="sms-tv-title"><strong>SMS TV</strong><small>SALES MONITORING SYSTEM</small></span>
             </div>
-            <div className="sms-tv-region"><strong>ড্যাশবোর্ড লাইভ সম্প্রচার</strong><span>{accountName} · {period}</span></div>
+            <div className="sms-tv-region"><div className="sms-tv-region-title"><strong>ড্যাশবোর্ড লাইভ সম্প্রচার</strong><button type="button" className={`sms-tv-filter-trigger ${broadcastFilterOpen?'is-open':''}`} aria-label="Ranking Filter খুলুন" aria-expanded={broadcastFilterOpen} onClick={()=>setBroadcastFilterOpen(value=>!value)}><ChevronDown size={13}/><ChevronDown size={13}/><ChevronDown size={13}/></button></div><span>{accountName} · {period}</span></div>
             <div className="sms-tv-rotating-logo" aria-label="লাল-সবুজ SMS লোগো ৪ সেকেন্ডে একবার ৩৬০ ডিগ্রি ঘোরে"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="25" fill="#ed1c24"/><path d="M8 34a25 25 0 0 1 44-16M5 39a29 29 0 0 0 52 7" fill="none" stroke="#159447" strokeWidth="7" strokeLinecap="round"/><path d="M14 43l13-12 9 6 16-20" fill="none" stroke="#fff" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round"/><path d="M41 17h11v11" fill="none" stroke="#fff" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round"/></svg></div>
           </header>
           <div className="sms-tv-ticker" role="status" aria-label="লাইভ ব্যবসায়িক তথ্য">
@@ -967,7 +993,7 @@ export default function App() {
           </div>
           <div className="sms-tv-screen-heading sms-tv-screen-heading-filter">
             <span>বিক্রয় প্রবণতা ও পারফরম্যান্স বিশ্লেষণ</span>
-            <button type="button" className={`sms-tv-filter-trigger ${broadcastFilterOpen?'is-open':''}`} aria-label="Ranking Filter খুলুন" aria-expanded={broadcastFilterOpen} onClick={()=>setBroadcastFilterOpen(value=>!value)}><ChevronDown size={13}/><ChevronDown size={13}/><ChevronDown size={13}/></button>
+            
             <small>অনুমোদিত ডেটা · {dashboardUnit}</small>
           </div>
           {broadcastFilterOpen && <div className="sms-tv-filter-menu" role="menu" aria-label="Ranking নির্বাচন">
