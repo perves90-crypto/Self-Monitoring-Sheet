@@ -197,7 +197,7 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
  const filtered=useMemo(()=>filterExportRows(baseFiltered,scope),[baseFiltered,scope]);
  const active=members.filter(m=>m.status==='Active').length;
  const pendingDbPoint=members.filter(m=>m.status==='Active'&&m.role.trim().toUpperCase()==='SO'&&!m.dbPoint.trim()).length;
- const zones=unique(members.map(m=>m.zone)),divisions=unique(members.map(m=>m.division));
+ const zones=unique(members.map(m=>m.zone));
  const regions=unique(members.map(m=>m.region)),areas=unique(members.map(m=>m.area)),dbPoints=unique(members.map(m=>m.dbPoint));
  const designations=unique([...members.map(m=>m.role),'SO','ASM','ASI','RSM','RSI','Sales Manager','DSM','AGM','NSM','GM','DGM','Head of Sales','MIS','Admin','IT']);
  const open=(kind:'add'|'edit'|'view',member?:Member)=>{setNotice('');setDraft(member?{...member}:{...empty,id:crypto.randomUUID()});setModal(kind)};
