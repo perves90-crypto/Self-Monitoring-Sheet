@@ -79,7 +79,7 @@ export default function TeamManagement({canManage=false}:{canManage?:boolean}){
  const [query,setQuery]=useState(''); const [role,setRole]=useState('All Designations'); const [region,setRegion]=useState('All Regions'); const [areaFilter,setAreaFilter]=useState('All Areas'); const [dbPointFilter,setDbPointFilter]=useState('All DB Points'); const [status,setStatus]=useState('All Status');
  const [scope,setScope]=useState<ExportScopeSelection>(emptyExportScope);
  const [modal,setModal]=useState<'add'|'edit'|'view'|null>(null); const [draft,setDraft]=useState<Member>(empty); const [notice,setNotice]=useState('');
- const [importPreview,setImportPreview]=useState<Member[]|null>(null); const [importMode,setImportMode]=useState<'full'|'dbpoint'>('full'); const [skippedRows,setSkippedRows]=useState(0); const [importAudit,setImportAudit]=useState<V5ImportAudit|null>(null); const [v5DbPointMaster,setV5DbPointMaster]=useState<V5DbPoint[]>([]);
+ const [importPreview,setImportPreview]=useState<Member[]|null>(null); const [importMode,setImportMode]=useState<'full'|'dbpoint'>('full'); const [,setSkippedRows]=useState(0); const [importAudit,setImportAudit]=useState<V5ImportAudit|null>(null); const [v5DbPointMaster,setV5DbPointMaster]=useState<V5DbPoint[]>([]);
  const [preflight,setPreflight]=useState<PreflightResult|null>(null);
  const [bulkProgress,setBulkProgress]=useState<{done:number;total:number}|null>(null);
  const fileRef=useRef<HTMLInputElement>(null);
