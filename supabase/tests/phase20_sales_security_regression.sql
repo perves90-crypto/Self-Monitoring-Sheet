@@ -71,12 +71,12 @@ BEGIN
    RAISE EXCEPTION 'SECURITY DEFINER helper lacks fixed trusted search_path';
  END IF;
  IF has_function_privilege('p20_anon','phase20.can_access_company(uuid)','EXECUTE')
- OR has_function_privilege('public','phase20.can_access_company(uuid)','EXECUTE') THEN
+ OR EXISTS (SELECT 1 FROM pg_proc p, LATERAL aclexplode(COALESCE(p.proacl, acldefault('f',p.proowner))) a WHERE p.oid='phase20.can_access_company(uuid)'::regprocedure AND a.grantee=0 AND a.privilege_type='EXECUTE') THEN
    RAISE EXCEPTION 'Tenant helper executable by anon/PUBLIC';
  END IF;
  IF has_function_privilege('p20_anon','phase20.audit_probe_trigger()','EXECUTE')
  OR has_function_privilege('p20_authenticated','phase20.audit_probe_trigger()','EXECUTE')
- OR has_function_privilege('public','phase20.audit_probe_trigger()','EXECUTE') THEN
+ OR EXISTS (SELECT 1 FROM pg_proc p, LATERAL aclexplode(COALESCE(p.proacl, acldefault('f',p.proowner))) a WHERE p.oid='phase20.audit_probe_trigger()'::regprocedure AND a.grantee=0 AND a.privilege_type='EXECUTE') THEN
    RAISE EXCEPTION 'Trigger-only function has unnecessary direct EXECUTE';
  END IF;
 END $$;
@@ -99,6 +99,7 @@ CREATE POLICY daily_sales_tenant_read ON phase20.daily_sales_entries FOR SELECT 
 CREATE POLICY sales_calendar_tenant_read ON phase20.sales_work_calendar FOR SELECT TO p20_authenticated USING (phase20.can_access_company(company_id));
 CREATE POLICY work_calendar_tenant_read ON phase20.work_calendar_days FOR SELECT TO p20_authenticated USING (phase20.can_access_company(company_id));
 CREATE POLICY audit_tenant_read ON phase20.audit_log FOR SELECT TO p20_authenticated USING (phase20.can_access_company(company_id));
+CREATE POLICY audit_service_append ON phase20.audit_log FOR INSERT TO p20_service_role WITH CHECK (true);
 
 DO $$
 BEGIN
