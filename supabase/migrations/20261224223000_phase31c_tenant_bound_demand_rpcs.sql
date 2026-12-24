@@ -455,6 +455,8 @@ end;
 $$;
 
 -- New tenant-explicit submit signature only. Legacy 12-argument submit stays disabled.
+revoke all on function public.supply_chain_demand_submit(uuid,uuid,uuid,text,text,date,numeric,text,text,text,jsonb,text)
+  from public, anon, authenticated;
 revoke all on function public.supply_chain_demand_submit(uuid,uuid,uuid,text,text,date,numeric,text,text,text,jsonb,text,uuid,uuid)
   from public, anon;
 grant execute on function public.supply_chain_demand_submit(uuid,uuid,uuid,text,text,date,numeric,text,text,text,jsonb,text,uuid,uuid)
