@@ -55,6 +55,13 @@ begin
     if v_distributor.parent_location_id is null then
       raise exception 'No default Depot is assigned to this Distributor';
     end if;
+    if not exists (
+      select 1 from public.supply_chain_locations d
+      where d.id=v_distributor.parent_location_id and d.company_id=p_company_id
+        and d.concern_id=p_concern_id and d.location_type='depot' and d.is_active
+    ) then
+      raise exception 'The Distributor default Depot is not active in this Concern';
+    end if;
     return query
     select d.id,d.location_name,d.location_code,d.location_type
     from public.supply_chain_locations d
