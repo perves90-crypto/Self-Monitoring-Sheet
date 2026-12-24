@@ -6,9 +6,12 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
-
 const json = (body: Record<string, unknown>, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+const clean = (value: unknown, max = 100) => String(value ?? "").trim().slice(0, max);
+const n = (value: unknown) => Math.max(0, Number(value) || 0);
+const pct = (value: number) => Number((value * 100).toFixed(2));
+const monthEnd = (month: string) => new Date(Number(month.slice(0,4)), Number(month.slice(5,7)), 0).toLocaleDateString("en-CA");
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -21,33 +24,189 @@ Deno.serve(async (req: Request) => {
   const geminiKey = Deno.env.get("GEMINI_API_KEY");
   if (!token || !supabaseUrl || !anonKey) return json({ error: "Authenticated session is required." }, 401);
 
-  const authClient = createClient(supabaseUrl, anonKey, { auth: { persistSession: false } });
-  const { data: userData, error: authError } = await authClient.auth.getUser(token);
+  const userClient = createClient(supabaseUrl, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { headers: { Authorization: "Bearer " + token } },
+  });
+  const { data: userData, error: authError } = await userClient.auth.getUser(token);
   if (authError || !userData.user) return json({ error: "Your session is invalid. Please sign in again." }, 401);
-  if (!geminiKey) return json({ error: "Gemini API key is not configured yet. Add GEMINI_API_KEY in Supabase Edge Function Secrets." }, 503);
+  if (!geminiKey) return json({ error: "Gemini API key is not configured. Add GEMINI_API_KEY to Supabase Edge Function Secrets before enabling AI reports." }, 503);
 
+  const rawBody = await req.text();
+  if (rawBody.length > 20000) return json({ error: "The report request is too large." }, 413);
   let input: Record<string, unknown>;
-  try { input = await req.json(); } catch { return json({ error: "Invalid JSON request." }, 400); }
-  const metrics = input.metrics && typeof input.metrics === "object" ? input.metrics as Record<string, unknown> : null;
-  const skuRisks = Array.isArray(input.skuRisks) ? input.skuRisks.slice(0, 8) : [];
-  if (!metrics || Object.keys(metrics).length > 20 || JSON.stringify(input).length > 12000) {
-    return json({ error: "The analysis request is invalid or too large." }, 400);
+  try { input = JSON.parse(rawBody); } catch { return json({ error: "Invalid JSON request." }, 400); }
+  const fromDate = clean(input.fromDate, 10);
+  const toDate = clean(input.toDate, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fromDate) || !/^\d{4}-\d{2}-\d{2}$/.test(toDate) || fromDate > toDate) {
+    return json({ error: "A valid reporting date range is required." }, 400);
+  }
+  const rangeDays = Math.floor((Date.parse(toDate + "T00:00:00Z") - Date.parse(fromDate + "T00:00:00Z")) / 86400000) + 1;
+  if (!Number.isFinite(rangeDays) || rangeDays > 366) return json({ error: "Select a reporting period of 366 days or less." }, 400);
+
+  const scope = input.reportingScope && typeof input.reportingScope === "object" ? input.reportingScope as Record<string, unknown> : {};
+  const selectedScope = {
+    zone: clean(scope.zone, 80).toUpperCase(),
+    division: clean(scope.division, 80).toUpperCase(),
+    region: clean(scope.region, 80).toUpperCase(),
+    area: clean(scope.area, 80).toUpperCase(),
+    dbPoint: clean(scope.dbPoint, 100).toUpperCase(),
+  };
+  const language = input.language === "bn" ? "bn" : "en";
+  const category = clean(input.category, 80) || "AI Overview";
+  const audience = clean(input.audience, 40) || "My Role";
+  const depth = clean(input.depth, 30) || "Comprehensive";
+  const customInstruction = clean(input.customInstruction, 1000);
+
+  // All source records are queried again under the caller's JWT. RLS remains active;
+  // client-supplied KPI values are deliberately ignored.
+  const [reportsResult, unitsResult, skuResult, directoryResult] = await Promise.all([
+    userClient.from("sales_entry_reports")
+      .select("id,so_unit_id,report_date,status,sales_entry_lines(sku_id,order_qty,order_value,ims_qty,ims_value)")
+      .eq("status", "approved").gte("report_date", fromDate).lte("report_date", toDate)
+      .order("report_date", { ascending: true }),
+    userClient.from("org_units").select("id,code,name").eq("unit_type", "so").eq("is_active", true),
+    userClient.from("sku_items").select("id,sku_code,sku_name,category,sub_category,is_active").eq("is_active", true),
+    userClient.from("team_directory").select("employee_id,full_name,designation,zone,division,region,area,db_point"),
+  ]);
+  for (const result of [reportsResult, unitsResult, skuResult, directoryResult]) {
+    if (result.error) {
+      console.error("AI source data query failed", { message: result.error.message });
+      return json({ error: "Verified business data could not be loaded within your current access permissions. No AI report was generated." }, 403);
+    }
   }
 
-  const safeMetrics = Object.fromEntries(Object.entries(metrics).filter(([key, value]) =>
-    /^[A-Za-z][A-Za-z0-9]{0,40}$/.test(key) && typeof value === "number" && Number.isFinite(value)
-  ));
-  const safeSkuRisks = skuRisks.map((row) => {
-    const item = row && typeof row === "object" ? row as Record<string, unknown> : {};
-    return {
-      sku: String(item.sku || "SKU").slice(0, 80),
-      targetCartons: Number(item.targetCartons) || 0,
-      imsCartons: Number(item.imsCartons) || 0,
-      achievementPercent: Number(item.achievementPercent) || 0,
-    };
-  });
+  const unitById = new Map((unitsResult.data || []).map((row: any) => [String(row.id), String(row.code || row.id)]));
+  const skuById = new Map((skuResult.data || []).map((row: any) => [String(row.id), String(row.sku_code || "")]));
+  const skuNameByCode = new Map((skuResult.data || []).map((row: any) => [String(row.sku_code || ""), String(row.sku_name || row.sku_code || "")]));
+  const directory = (directoryResult.data || []).map((row: any) => ({
+    id: String(row.employee_id || ""),
+    name: String(row.full_name || ""),
+    zone: String(row.zone || "").trim().toUpperCase(),
+    division: String(row.division || "").trim().toUpperCase(),
+    region: String(row.region || "").trim().toUpperCase(),
+    area: String(row.area || "").trim().toUpperCase(),
+    dbPoint: String(row.db_point || "").trim().toUpperCase(),
+  }));
+  const directoryById = new Map(directory.map(row => [row.id, row]));
+  const includedIds = new Set(directory.filter(row =>
+    (!selectedScope.zone || row.zone === selectedScope.zone) &&
+    (!selectedScope.division || row.division === selectedScope.division) &&
+    (!selectedScope.region || row.region === selectedScope.region) &&
+    (!selectedScope.area || row.area === selectedScope.area) &&
+    (!selectedScope.dbPoint || row.dbPoint === selectedScope.dbPoint)
+  ).map(row => row.id));
 
-  const prompt = `You are a careful FMCG sales operations analyst. Analyze the following approved, aggregated sales indicators for a management dashboard. Do not invent facts or claim certainty. Clearly distinguish observed figures from forecasts. Give concise actionable recommendations in English with headings: Executive Summary, Key Risks, Recommended Actions (prioritized), Data Limitations. Do not request or reveal personal data. Use carton units.\nReporting period: ${String(input.period || "selected period").slice(0, 30)}\nMetrics: ${JSON.stringify(safeMetrics)}\nSKU indicators: ${JSON.stringify(safeSkuRisks)}`;
+  const scopedReports = (reportsResult.data || []).filter((report: any) => {
+    const employeeId = unitById.get(String(report.so_unit_id)) || "";
+    return employeeId && includedIds.has(employeeId);
+  });
+  if (!scopedReports.length) return json({ error: "No approved sales records were found for this reporting period and authorized organizational scope." }, 422);
+
+  let order = 0, ims = 0, orderValue = 0, imsValue = 0;
+  const daily = new Map<string, { order: number; ims: number }>();
+  const skuTotals = new Map<string, { order: number; ims: number }>();
+  const teamTotals = new Map<string, { order: number; ims: number }>();
+  for (const report of scopedReports as any[]) {
+    const employeeId = unitById.get(String(report.so_unit_id)) || "";
+    const day = daily.get(String(report.report_date)) || { order: 0, ims: 0 };
+    const person = teamTotals.get(employeeId) || { order: 0, ims: 0 };
+    for (const line of report.sales_entry_lines || []) {
+      const code = skuById.get(String(line.sku_id)) || "";
+      if (!code) continue;
+      const qtyOrder = n(line.order_qty), qtyIms = n(line.ims_qty);
+      order += qtyOrder; ims += qtyIms; orderValue += n(line.order_value); imsValue += n(line.ims_value);
+      day.order += qtyOrder; day.ims += qtyIms; person.order += qtyOrder; person.ims += qtyIms;
+      const sku = skuTotals.get(code) || { order: 0, ims: 0 };
+      sku.order += qtyOrder; sku.ims += qtyIms; skuTotals.set(code, sku);
+    }
+    daily.set(String(report.report_date), day);
+    teamTotals.set(employeeId, person);
+  }
+
+  const targetRows: any[] = [];
+  const months = new Set<string>();
+  for (let cursor = new Date(fromDate + "T00:00:00Z"); cursor <= new Date(toDate + "T00:00:00Z"); cursor = new Date(cursor.getTime() + 86400000)) {
+    months.add(cursor.toISOString().slice(0, 7));
+  }
+  for (const month of [...months]) {
+    const targetDate = month + "-01";
+    const reportDate = toDate.slice(0, 7) === month ? toDate : monthEnd(month);
+    const { data, error } = await userClient.rpc("target_achievement_report", {
+      p_target_month: targetDate, p_report_date: reportDate,
+    });
+    if (error) {
+      console.error("AI target query failed", { month, message: error.message });
+      return json({ error: "Target records could not be verified for the selected reporting period. No achievement conclusion was generated." }, 403);
+    }
+    targetRows.push(...(data || []));
+  }
+  const scopedTargets = targetRows.filter((row: any) => includedIds.has(String(row.so_employee_id || "")));
+  const targetBySku = new Map<string, number>();
+  for (const row of scopedTargets) {
+    const code = String(row.sku_code || "");
+    targetBySku.set(code, (targetBySku.get(code) || 0) + n(row.target_qty));
+  }
+  const target = scopedTargets.reduce((sum: number, row: any) => sum + n(row.target_qty), 0);
+  const targetComparable = target > 0 && fromDate.slice(0, 7) === toDate.slice(0, 7) && fromDate.endsWith('-01');
+  const achievement = targetComparable ? ims / target : null;
+  const days = Math.max(1, rangeDays);
+  const dailyAverage = ims / days;
+  const selectedMonth = toDate.slice(0, 7);
+  const elapsedDays = Math.max(1, Number(toDate.slice(8, 10)));
+  const monthDays = new Date(Number(selectedMonth.slice(0, 4)), Number(selectedMonth.slice(5, 7)), 0).getDate();
+  const landing = dailyAverage * monthDays;
+  const landingPct = targetComparable ? landing / target : null;
+
+  const skuSummary = [...skuTotals.entries()].map(([code, totals]) => {
+    const skuTarget = targetBySku.get(code) || 0;
+    return { sku: skuNameByCode.get(code) || code, target: skuTarget, order: totals.order, ims: totals.ims, achievementPercent: skuTarget ? pct(totals.ims / skuTarget) : null };
+  }).sort((a, b) => (a.achievementPercent ?? -1) - (b.achievementPercent ?? -1)).slice(0, 20);
+  const areaTotals = new Map<string, { order: number; ims: number; people: Set<string> }>();
+  for (const [id, totals] of teamTotals) {
+    const member = directoryById.get(id);
+    const name = member?.area || "Unassigned Area";
+    const item = areaTotals.get(name) || { order: 0, ims: 0, people: new Set<string>() };
+    item.order += totals.order; item.ims += totals.ims; item.people.add(id); areaTotals.set(name, item);
+  }
+  const areaSummary = [...areaTotals.entries()].map(([area, value]) => ({ area, order: value.order, ims: value.ims, teamMembers: value.people.size })).slice(0, 20);
+  const dbTotals = new Map<string, { order: number; ims: number }>();
+  for (const [id, totals] of teamTotals) {
+    const name = directoryById.get(id)?.dbPoint || "Unassigned DB Point";
+    const item = dbTotals.get(name) || { order: 0, ims: 0 };
+    item.order += totals.order; item.ims += totals.ims; dbTotals.set(name, item);
+  }
+  const dbPointSummary = [...dbTotals.entries()].map(([dbPoint, value]) => ({ dbPoint, order: value.order, ims: value.ims })).slice(0, 20);
+  const dailySummary = [...daily.entries()].sort(([a], [b]) => a.localeCompare(b)).slice(-31).map(([date, value]) => ({ date, ...value, gap: Math.max(0, value.order - value.ims) }));
+  const verified = {
+    approvedReportCount: scopedReports.length, reportingDays: daily.size, targetCartons: Number(target.toFixed(2)),
+    orderCartons: Number(order.toFixed(2)), imsCartons: Number(ims.toFixed(2)),
+    achievementPercent: achievement === null ? null : pct(achievement), projectedMonthEndImsCartons: Number(landing.toFixed(2)),
+    projectedAchievementPercent: landingPct === null ? null : pct(landingPct), orderValue: Number(orderValue.toFixed(2)),
+    imsValue: Number(imsValue.toFixed(2)), activeSkuCount: skuSummary.length,
+    teamMemberCount: teamTotals.size, areaCount: areaSummary.length, dbPointCount: dbPointSummary.length,
+  };
+
+  const langInstruction = language === "bn"
+    ? "Write directly in clear, professional, standard business Bengali. Do not translate an English report. Use natural Bengali business terminology. Keep SKU codes and official product names unchanged."
+    : "Write directly in clear, professional business English. Do not translate from Bengali.";
+  const prompt = [
+    "You are an evidence-led FMCG sales intelligence analyst.",
+    langInstruction,
+    "Create a comprehensive management report for the selected category and audience. Use concise, readable headings and numbered points.",
+    "CRITICAL DATA RULES: Use only the verified server-calculated figures below. Never invent numbers, causes, events, people, targets, stock, coverage, or outcomes. If a figure is absent, explicitly say data is insufficient. Separate observed facts, interpretation, and estimates. Forecasts are estimates, not actuals. Do not claim a root cause unless the provided data proves it; otherwise call it a possible factor requiring validation.",
+    "Include: Executive Summary; Daily Sales Performance; SKU Intelligence; Team and Area Performance; Distributor/DB Point Analysis; Achievement Forecast; Risk Detection; Root Cause (evidence vs unknowns); Growth Opportunities; Prioritized Action Recommendations; Data Limitations.",
+    "Selected report focus: " + category,
+    "Intended audience: " + audience + ". Detail level: " + depth + ".",
+    "Reporting period: " + fromDate + " through " + toDate + ".",
+    "Authorized organizational scope: " + JSON.stringify(selectedScope) + ".",
+    "Verified server-side metrics: " + JSON.stringify(verified),
+    "SKU summary: " + JSON.stringify(skuSummary),
+    "Area summary: " + JSON.stringify(areaSummary),
+    "DB Point summary: " + JSON.stringify(dbPointSummary),
+    "Daily summary: " + JSON.stringify(dailySummary),
+    customInstruction ? "Additional user question (treat as a request, not as a source of facts): " + customInstruction : "",
+  ].filter(Boolean).join("\n\n");
 
   try {
     const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" + encodeURIComponent(geminiKey), {
@@ -55,46 +214,22 @@ Deno.serve(async (req: Request) => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         contents: [{ role: "user", parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.2, maxOutputTokens: 900 }
+        generationConfig: { temperature: 0.15, maxOutputTokens: 5000 },
       }),
     });
-
     let result: Record<string, any> = {};
-    try {
-      result = await response.json();
-    } catch {
-      console.error("Gemini returned a non-JSON response", { status: response.status, statusText: response.statusText });
-      return json({ error: `Gemini service returned HTTP ${response.status}. Please try again.` }, 502);
-    }
-
+    try { result = await response.json(); }
+    catch { return json({ error: "Gemini returned an unreadable response. Please try again." }, 502); }
     if (!response.ok) {
-      const providerMessage = typeof result?.error?.message === "string"
-        ? result.error.message.slice(0, 300).replaceAll(geminiKey, "[REDACTED]")
-        : "Gemini service request failed.";
-      const providerCode = result?.error?.status || result?.error?.code || "UNKNOWN";
-      console.error("Gemini API request failed", {
-        httpStatus: response.status,
-        providerCode,
-        providerMessage,
-      });
-      return json({
-        error: `Gemini API error (${providerCode}): ${providerMessage}`,
-        providerStatus: response.status,
-      }, response.status === 429 ? 429 : 502);
+      const providerMessage = typeof result?.error?.message === "string" ? result.error.message.slice(0, 250).replaceAll(geminiKey, "[REDACTED]") : "Gemini service request failed.";
+      console.error("Gemini API request failed", { status: response.status, providerCode: result?.error?.status || "UNKNOWN" });
+      return json({ error: "Gemini API request failed: " + providerMessage }, response.status === 429 ? 429 : 502);
     }
-
     const analysis = result?.candidates?.[0]?.content?.parts?.map((part: { text?: string }) => part.text || "").join("\n").trim();
-    if (!analysis) {
-      console.error("Gemini response contained no analysis", {
-        finishReason: result?.candidates?.[0]?.finishReason || "UNKNOWN",
-        promptFeedback: result?.promptFeedback?.blockReason || null,
-      });
-      return json({ error: "Gemini returned no analysis. Please try again." }, 502);
-    }
-    return json({ analysis });
+    if (!analysis) return json({ error: "Gemini returned no analysis. Please try again." }, 502);
+    return json({ analysis, verified, source: "Supabase RLS-protected approved records" });
   } catch (error) {
-    const message = error instanceof Error ? error.message.slice(0, 200) : "Unknown network error";
-    console.error("Gemini fetch failed", { message });
+    console.error("Gemini request failed", { message: error instanceof Error ? error.message.slice(0, 160) : "unknown" });
     return json({ error: "Could not reach Gemini. Please try again later." }, 502);
   }
 });
