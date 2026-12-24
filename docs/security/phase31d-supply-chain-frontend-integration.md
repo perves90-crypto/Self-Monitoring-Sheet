@@ -13,6 +13,7 @@ Phase 31D connects the existing Supply Chain page to the tenant-bound Phase 31C 
 - Primary and Distributor entry options come from supply_chain_list_demand_entry_locations.
 - Distributor users receive only their assigned Distributor location. Primary users receive locations within their assigned organization scope.
 - Depot selection is derived from the selected Distributor's parent_location_id and returns only its active assigned default Depot. A database trigger independently rejects a Demand that attempts another Depot. Alternate Depot selection remains reserved for a future Distribution Management approval flow with reason and audit history.
+- The approved master-data workbook's Assigned Depot Code must be resolved to a Depot location ID and stored in the Distributor's parent_location_id. The current workbook screen is still preview-only; this PR does not import or seed master data.
 - Initial ASM options come from supply_chain_list_initial_asm_recipients, which verifies same-Concern membership, active primary role assignment, and Distributor hierarchy.
 - The form requires Bank Name, Branch, Deposit Date, Amount, Slip/Transaction Reference, at least one active SKU line, an initial ASM, a Depot, and a proof document.
 - Submit uses the Phase 31C tenant-explicit RPC and a stable client idempotency key. The database remains responsible for Demand Number generation and atomic writes.
