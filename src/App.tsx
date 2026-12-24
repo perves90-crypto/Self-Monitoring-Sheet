@@ -321,6 +321,8 @@ export default function App() {
   const [accountName, setAccountName] = useState(supabase ? '' : 'Development Preview');
   const [accountRole, setAccountRole] = useState(supabase ? '' : 'development_admin_preview');
   const [supplyChainRole, setSupplyChainRole] = useState<string | null>(supabase ? null : 'admin_department');
+  const [supplyChainCompanyId, setSupplyChainCompanyId] = useState<string | null>(null);
+  const [supplyChainConcernId, setSupplyChainConcernId] = useState<string | null>(null);
   const login = async (identifier: string, password: string) => {
     if (!supabase) throw new Error('Authentication is not configured.');
     const value = identifier.trim();
@@ -508,12 +510,52 @@ export default function App() {
     return () => { alive=false; };
   }, [authenticated]);
   useEffect(() => {
-    if (!supabase || !authenticated) { setSupplyChainRole(supabase ? null : 'admin_department'); return; }
+    if (!supabase || !authenticated) {
+      setSupplyChainRole(supabase ? null : 'admin_department');
+      setSupplyChainCompanyId(null);
+      setSupplyChainConcernId(null);
+      return;
+    }
     let alive = true;
-    void Promise.resolve(supabase.rpc('supply_chain_actor_role')).then(({ data, error }) => {
-      if (!alive) return;
-      setSupplyChainRole(!error && typeof data === 'string' ? data : null);
-    }).catch(() => { if (alive) setSupplyChainRole(null); });
+    void (async () => {
+      try {
+        const { data: { user }, error: userError } = await supabase.auth.getUser();
+        if (userError || !user) throw userError || new Error('Authenticated user is unavailable.');
+        const { data: memberships, error: membershipError } = await supabase
+          .from('user_concern_memberships')
+          .select('company_id,concern_id')
+          .eq('user_id', user.id)
+          .eq('is_active', true);
+        if (membershipError) throw membershipError;
+        if ((memberships || []).length !== 1) {
+          if (alive) {
+            setSupplyChainRole(null);
+            setSupplyChainCompanyId(null);
+            setSupplyChainConcernId(null);
+          }
+          return;
+        }
+        // A single active membership is an explicit tenant context. Do not infer tenant
+        // identity from organization-root labels or the membership is_primary flag.
+        const membership = memberships![0];
+        const { data: activeRole, error: roleError } = await supabase.rpc('supply_chain_actor_role', {
+          p_company_id: membership.company_id,
+          p_concern_id: membership.concern_id
+        });
+        if (roleError) throw roleError;
+        if (alive) {
+          setSupplyChainCompanyId(membership.company_id);
+          setSupplyChainConcernId(membership.concern_id);
+          setSupplyChainRole(typeof activeRole === 'string' ? activeRole : null);
+        }
+      } catch {
+        if (alive) {
+          setSupplyChainRole(null);
+          setSupplyChainCompanyId(null);
+          setSupplyChainConcernId(null);
+        }
+      }
+    })();
     return () => { alive = false; };
   }, [authenticated]);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -1149,7 +1191,7 @@ export default function App() {
         <footer className="dashboard-footer"><span>Self Monitoring System</span><span>© 2026 Self Monitoring System. All rights reserved.</span></footer>
         <p className="demo-note">{dashboardDataLoading ? 'Loading approved Order and IMS records from Central Supabase…' : dashboardDataError ? 'Dashboard data could not be refreshed: ' + dashboardDataError : 'Central Supabase · Approved records only. Pending drafts and unapproved submissions are excluded.'} Quantity cards and trends follow the selected global display unit; target input remains carton-based. ADT, ADS and RDT use the selected reporting calendar. {dashboardTargetPerformance.byTarget.length===0?'No monthly SO + SKU targets have been entered for this month yet.':''} {dashboardTargetError ? 'Central monthly targets could not be loaded: ' + dashboardTargetError : ''} {dashboardSnapshot.recordCount === 0 && !dashboardDataLoading && !dashboardDataError ? 'No approved entries are available for this month yet.' : ''}</p>
       </main> : <main className={page === 'AI Business Intelligence' ? 'secondary-page ai-bi-full-page' : 'secondary-page'}>
-        {page === 'Distribution Setup' ? (canManageDistributionSetup ? <DistributionSetup /> : <section className="coming-panel"><h2>Access Restricted</h2><p>Only System Admin and Admin Department can access Distribution Setup.</p></section>) : page === 'Supply Chain Management' ? <SupplyChainManagement role={supplyChainRole} canManageMasterData={canManageTeam} /> : page === 'Daily Sales Report' ? <CentralDailySalesReport permissions={roleKey === 'admin' || roleKey === 'development_admin_preview' ? { create: true, edit: true, delete: true, approve: true, return: true, export: true, download: true } : (permissionMatrix[roleKey]?.['Daily Sales Report'] || {})} /> : page === 'Lifting Entry' ? <TradePromotion role={accountRole} accountName={accountName} designation={accountRole} /> : page === 'SKU & Stock' ? <><CentralSkuSync /><SKUStock /></> : page === 'Work Calendar' ? <WorkCalendar canManage={canManageCalendar} /> : page === 'Target & Achievement' ? <TargetAchievement canView={allowedPanels.includes('Target & Achievement')} permissions={roleKey === 'admin' ? {create:true,edit:true,delete:true,export:true,download:true} : (permissionMatrix[roleKey]?.['Target & Achievement'] || {})} /> : page === 'Self Monitoring Analysis' ? <SelfMonitoringAnalysis /> : page === 'AI Business Intelligence' ? <AIBusinessIntelligence entries={dashboardEntries} targets={centralDashboardTargets} skus={dashboardSkus} directory={dashboardDirectory} role={accountRole} accountName={accountName} /> : page === 'Notification Center' ? <NotificationCenter /> : page === 'Team Management' ? <TeamManagement canManage={canManageTeam} /> : page === 'Reports' ? <Reports /> : (page === 'Settings' || page === 'My Profile') ? <SettingsPage fontSize={fontSize} onFontSizeChange={setFontSize} theme={theme} onThemeChange={setTheme} customColor={customColor} onCustomColorChange={setCustomColor} canManageTeam={canManageTeam} activeSection={page === 'My Profile' ? 'My Profile' : settingsSection} onSectionChange={setSettingsSection} onNavigateTeam={() => setPage('Team Management')} /> : <section className="coming-panel"><h2>{page}</h2><p>This section will be implemented in its development step.</p><button onClick={() => setPage('Dashboard')}>Back to Dashboard</button></section>}
+        {page === 'Distribution Setup' ? (canManageDistributionSetup ? <DistributionSetup /> : <section className="coming-panel"><h2>Access Restricted</h2><p>Only System Admin and Admin Department can access Distribution Setup.</p></section>) : page === 'Supply Chain Management' ? <SupplyChainManagement role={supplyChainRole} companyId={supplyChainCompanyId} concernId={supplyChainConcernId} canManageMasterData={canManageTeam} /> : page === 'Daily Sales Report' ? <CentralDailySalesReport permissions={roleKey === 'admin' || roleKey === 'development_admin_preview' ? { create: true, edit: true, delete: true, approve: true, return: true, export: true, download: true } : (permissionMatrix[roleKey]?.['Daily Sales Report'] || {})} /> : page === 'Lifting Entry' ? <TradePromotion role={accountRole} accountName={accountName} designation={accountRole} /> : page === 'SKU & Stock' ? <><CentralSkuSync /><SKUStock /></> : page === 'Work Calendar' ? <WorkCalendar canManage={canManageCalendar} /> : page === 'Target & Achievement' ? <TargetAchievement canView={allowedPanels.includes('Target & Achievement')} permissions={roleKey === 'admin' ? {create:true,edit:true,delete:true,export:true,download:true} : (permissionMatrix[roleKey]?.['Target & Achievement'] || {})} /> : page === 'Self Monitoring Analysis' ? <SelfMonitoringAnalysis /> : page === 'AI Business Intelligence' ? <AIBusinessIntelligence entries={dashboardEntries} targets={centralDashboardTargets} skus={dashboardSkus} directory={dashboardDirectory} role={accountRole} accountName={accountName} /> : page === 'Notification Center' ? <NotificationCenter /> : page === 'Team Management' ? <TeamManagement canManage={canManageTeam} /> : page === 'Reports' ? <Reports /> : (page === 'Settings' || page === 'My Profile') ? <SettingsPage fontSize={fontSize} onFontSizeChange={setFontSize} theme={theme} onThemeChange={setTheme} customColor={customColor} onCustomColorChange={setCustomColor} canManageTeam={canManageTeam} activeSection={page === 'My Profile' ? 'My Profile' : settingsSection} onSectionChange={setSettingsSection} onNavigateTeam={() => setPage('Team Management')} /> : <section className="coming-panel"><h2>{page}</h2><p>This section will be implemented in its development step.</p><button onClick={() => setPage('Dashboard')}>Back to Dashboard</button></section>}
       </main>}
       {showExitConfirm && <div className="sms-exit-overlay" role="dialog" aria-modal="true" aria-labelledby="sms-exit-title"><section className="sms-exit-dialog"><h2 id="sms-exit-title">Exit Self Monitoring System?</h2><p>Do you want to leave the app now?</p><div><button type="button" onClick={() => setShowExitConfirm(false)}>Cancel</button><button type="button" className="confirm-exit" onClick={confirmExit}>Exit App</button></div></section></div>}
       {exitNotice && <div className="sms-exit-notice" role="status">The browser may block automatic closing. You can now close this app tab/window.</div>}

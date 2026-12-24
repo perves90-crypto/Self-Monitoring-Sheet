@@ -4,6 +4,7 @@ import { supabase } from './lib/supabase';
 import SupplyChainMasterDataImport from './SupplyChainMasterDataImport';
 import CompanySetupWizard from './CompanySetupWizard';
 import DepotInventory from './DepotInventory';
+import SupplyChainDemandWorkflow from './SupplyChainDemandWorkflow';
 
 type DemandRow = {
   id: string;
@@ -34,7 +35,7 @@ const statusLabels: Record<string, string> = {
   cancelled: 'Cancelled'
 };
 
-export default function SupplyChainManagement({ role, canManageMasterData = false }: { role: string | null; canManageMasterData?: boolean }) {
+export default function SupplyChainManagement({ role, companyId, concernId, canManageMasterData = false }: { role: string | null; companyId: string | null; concernId: string | null; canManageMasterData?: boolean }) {
   const [rows, setRows] = useState<DemandRow[]>([]);
   const [locations, setLocations] = useState<LocationRow[]>([]);
   const [events, setEvents] = useState<EventRow[]>([]);
@@ -51,6 +52,12 @@ export default function SupplyChainManagement({ role, canManageMasterData = fals
   useEffect(() => {
     const saved = (() => { try { return localStorage.getItem('sms-active-submenu-name'); } catch { return null; } })();
     if (saved) setSection(saved);
+    const syncSection = (event: Event) => {
+      const nextSection = (event as CustomEvent<string>).detail;
+      if (typeof nextSection === 'string' && nextSection) setSection(nextSection);
+    };
+    window.addEventListener('sms-active-submenu-updated', syncSection);
+    return () => window.removeEventListener('sms-active-submenu-updated', syncSection);
   }, []);
 
   const load = async (manual = false) => {
@@ -61,15 +68,22 @@ export default function SupplyChainManagement({ role, canManageMasterData = fals
       setRefreshing(false);
       return;
     }
+    if (!companyId || !concernId) {
+      setRows([]); setLocations([]); setEvents([]);
+      setError('An unambiguous active Company and Concern membership is required.');
+      setLoading(false); setRefreshing(false);
+      return;
+    }
     if (manual) setRefreshing(true); else setLoading(true);
     setError('');
     try {
       const [demandResult, locationResult, eventResult] = await Promise.all([
         supabase.from('supply_chain_demands')
           .select('id,demand_number,workflow_status,assigned_role,created_at,updated_at,bank_name,deposit_amount,deposit_date,distributor_location_id,depot_location_id,remarks')
+          .eq('company_id', companyId).eq('concern_id', concernId)
           .order('created_at', { ascending: false }).limit(500),
         supabase.from('supply_chain_locations')
-          .select('id,location_name,location_code,location_type').eq('is_active', true),
+          .select('id,location_name,location_code,location_type').eq('company_id', companyId).eq('concern_id', concernId).eq('is_active', true),
         supabase.from('supply_chain_demand_events')
           .select('id,demand_id,action,actor_role,from_status,to_status,reason,created_at').order('created_at', { ascending: false }).limit(1000)
       ]);
@@ -89,7 +103,7 @@ export default function SupplyChainManagement({ role, canManageMasterData = fals
     }
   };
 
-  useEffect(() => { void load(); }, [role]);
+  useEffect(() => { void load(); }, [role, companyId, concernId]);
 
   const locationById = useMemo(() => new Map(locations.map(item => [item.id, item])), [locations]);
   const filteredRows = useMemo(() => rows.filter(row => {
@@ -127,8 +141,7 @@ export default function SupplyChainManagement({ role, canManageMasterData = fals
       <article><span>DELIVERY PENDING</span><strong>{rows.filter(row => row.workflow_status === 'delivery_pending').length}</strong></article>
       <article><span>MY ROLE</span><strong>{role ? (roleLabels[role] || role) : 'Admin Setup'}</strong></article>
     </section>
-    {isDepotInventory ? <DepotInventory role={role} canManageMasterData={canManageMasterData} /> : isMasterImport && (role === 'admin_department' || canManageMasterData) ? <><CompanySetupWizard /><SupplyChainMasterDataImport /></> : isEntry ? <section className="supply-chain-notice"><AlertCircle size={18}/><div><strong>Demand entry is not enabled yet</strong><p>Before accepting bank deposits, the secure private proof-upload bucket and scoped initial ASM recipient lookup must be completed and validated. This screen is intentionally not accepting or storing payment information until those controls are ready.</p></div></section> :
-      <section className="supply-chain-register">
+    {isDepotInventory ? <DepotInventory role={role} canManageMasterData={canManageMasterData} /> : isMasterImport && (role === 'admin_department' || canManageMasterData) ? <><CompanySetupWizard /><SupplyChainMasterDataImport /></> : isHistory ? <section className="supply-chain-register">
         <div className="supply-chain-register-head"><div><h3>{isHistory ? 'Workflow Event History' : 'Demand Register'}</h3><p>Only records permitted by your active Supply Chain role are returned by the database.</p></div><div className="supply-chain-filters"><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search demand, distributor or depot"/><select value={status} onChange={e => setStatus(e.target.value)}><option value="all">All Statuses</option>{Object.entries(statusLabels).map(([key,label]) => <option key={key} value={key}>{label}</option>)}</select></div></div>
         {error && <div className="supply-chain-error"><AlertCircle size={16}/>{error}</div>}
         {loading ? <div className="supply-chain-empty">Loading authorized demand records…</div> : isHistory ? (filteredEvents.length === 0 ? <div className="supply-chain-empty"><Clock3 size={24}/><strong>No workflow events found</strong><span>Recorded submissions, edits, forwards and rollbacks will appear here.</span></div> : <div className="supply-chain-table-wrap"><table className="supply-chain-table"><thead><tr><th>DATE & TIME</th><th>DEMAND NO.</th><th>ACTION</th><th>ACTOR ROLE</th><th>FROM STATUS</th><th>TO STATUS</th><th>REASON / NOTE</th></tr></thead><tbody>{filteredEvents.map(event => { const demand = demandById.get(event.demand_id); return <tr key={event.id}><td>{new Date(event.created_at).toLocaleString('en-GB')}</td><td><strong>{demand?.demand_number || 'Restricted demand'}</strong></td><td>{event.action.replace(/_/g,' ').toUpperCase()}</td><td>{roleLabels[event.actor_role] || event.actor_role}</td><td>{statusLabels[event.from_status || ''] || event.from_status || '—'}</td><td>{statusLabels[event.to_status] || event.to_status}</td><td>{event.reason || '—'}</td></tr>; })}</tbody></table></div>) : filteredRows.length === 0 ? <div className="supply-chain-empty"><ClipboardList size={24}/><strong>No demand records found</strong><span>New records will appear here after an authorized user submits a demand.</span></div> :
@@ -139,7 +152,7 @@ export default function SupplyChainManagement({ role, canManageMasterData = fals
               return <tr key={row.id}><td><strong>{row.demand_number}</strong><small>{row.bank_name || 'Bank details unavailable'}</small></td><td>{distributor?.location_name || '—'}<small>{distributor?.location_code || ''}</small></td><td>{depot?.location_name || 'Not allocated'}</td><td>৳ {Number(row.deposit_amount || 0).toLocaleString('en-BD',{maximumFractionDigits:2})}<small>{row.deposit_date || ''}</small></td><td>{new Date(row.created_at).toLocaleDateString('en-GB')}</td><td><span className={'supply-chain-status status-' + row.workflow_status}>{statusLabels[row.workflow_status] || row.workflow_status}</span></td><td>{roleLabels[row.assigned_role] || row.assigned_role}</td></tr>;
             })}
           </tbody></table></div>}
-      </section>}
-    <section className="supply-chain-security-note"><ShieldCheck size={15}/><span>Viewing is read-only in this phase. Forward, rollback, edit and approval actions will be enabled only through the secured database workflow RPCs and audited recipient selection.</span></section>
+      </section> : <SupplyChainDemandWorkflow mode={isEntry ? 'entry' : 'review'} role={role} companyId={companyId} concernId={concernId} section={section} onChanged={() => void load(true)} />}
+    <section className="supply-chain-security-note"><ShieldCheck size={15}/><span>Demand submission, edits, forwarding and rollback use tenant-bound database RPCs. Proof files are private and available only to the uploader and authorized demand reviewers.</span></section>
   </main>;
 }
