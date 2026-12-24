@@ -565,12 +565,7 @@ export default function App() {
   const [menuZoom, setMenuZoom] = useState(() => { const saved = Number(localStorage.getItem('sms-menu-zoom')); return Number.isFinite(saved) && saved >= 70 && saved <= 140 ? saved : 100; });
   const menuPinchStart = useRef<{ distance: number; zoom: number } | null>(null);
   const [menuExpanded, setMenuExpanded] = useState(false);
-  const [menuDragOffset, setMenuDragOffset] = useState(() => {
-    try { const saved = JSON.parse(localStorage.getItem('sms-menu-position') || '{"x":0,"y":0}'); return { x: Number(saved.x) || 0, y: Number(saved.y) || 0 }; }
-    catch { return { x: 0, y: 0 }; }
-  });
-  const menuPointerStart = useRef<{ pointerId: number; mode: 'move' | 'resize'; x: number; y: number; offsetX: number; offsetY: number; zoom: number } | null>(null);
-  useEffect(() => { try { localStorage.setItem('sms-menu-position', JSON.stringify(menuDragOffset)); } catch {} }, [menuDragOffset]);
+  const menuPointerStart = useRef<{ pointerId: number; mode: 'resize'; x: number; y: number; zoom: number } | null>(null);
   const [theme, setTheme] = useState(() => localStorage.getItem('sms-theme') || 'ocean');
   const [customColor, setCustomColor] = useState(() => localStorage.getItem('sms-custom-color') || '#1769aa');
   const [displayUnit, setDisplayUnit] = useDisplayUnit();
@@ -906,19 +901,13 @@ export default function App() {
           </div>
           <div className="menu-anchor">
             <button className="menu-trigger" aria-label="Open main menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(v => !v)}><MoreVertical size={19}/></button>
-            {menuOpen && <><button className="menu-dismiss" aria-label="Close menu" onClick={() => setMenuOpen(false)} /><div className={'main-dropdown' + (menuExpanded ? ' menu-expanded' : '')} style={{'--menu-zoom': String(menuZoom / 100), transform: `translate(${menuDragOffset.x}px, ${menuDragOffset.y}px)`} as React.CSSProperties}
+            {menuOpen && <><button className="menu-dismiss" aria-label="Close menu" onClick={() => setMenuOpen(false)} /><div className={'main-dropdown' + (menuExpanded ? ' menu-expanded' : '')} style={{'--menu-zoom': String(menuZoom / 100)} as React.CSSProperties}
               onPointerMove={event => {
                 const start = menuPointerStart.current;
                 if (!start || start.pointerId !== event.pointerId) return;
                 const dx = event.clientX - start.x;
                 const dy = event.clientY - start.y;
-                if (start.mode === 'move') {
-                  const maxX = Math.max(0, window.innerWidth - 100);
-                  const maxY = Math.max(0, window.innerHeight - 80);
-                  setMenuDragOffset({ x: Math.min(maxX, Math.max(-maxX, start.offsetX + dx)), y: Math.min(maxY, Math.max(-maxY, start.offsetY + dy)) });
-                } else {
-                  setMenuZoom(Math.min(140, Math.max(70, start.zoom + Math.round((dx + dy) / 3))));
-                }
+                setMenuZoom(Math.min(140, Math.max(70, start.zoom + Math.round((dx + dy) / 3))));
               }}
               onPointerUp={event => { if (menuPointerStart.current?.pointerId === event.pointerId) menuPointerStart.current = null; }}
               onPointerCancel={() => { menuPointerStart.current = null; }}
@@ -941,13 +930,8 @@ export default function App() {
               }}
               onTouchEnd={event => { if (event.touches.length < 2) menuPinchStart.current = null; }}
               onTouchCancel={() => { menuPinchStart.current = null; }}>
-              <div className="dropdown-heading menu-drag-handle"
-                onPointerDown={event => {
-                  if ((event.target as HTMLElement).closest('button')) return;
-                  event.currentTarget.setPointerCapture(event.pointerId);
-                  menuPointerStart.current = { pointerId: event.pointerId, mode: 'move', x: event.clientX, y: event.clientY, offsetX: menuDragOffset.x, offsetY: menuDragOffset.y, zoom: menuZoom };
-                }}>
-                <span>MAIN MENU</span><small>DRAG TO MOVE</small>
+              <div className="dropdown-heading">
+                <span>MAIN MENU</span><small>FIXED POSITION</small>
                 <button type="button" className="menu-expand-toggle" aria-label={menuExpanded ? 'Restore menu size' : 'Expand menu'} aria-pressed={menuExpanded} onPointerDown={event => event.stopPropagation()} onClick={() => setMenuExpanded(value => !value)}>{menuExpanded ? 'COMPACT' : 'EXPAND'}</button>
               </div>
               <div className="menu-zoom-controls" role="group" aria-label="Menu zoom controls">
@@ -1004,7 +988,7 @@ export default function App() {
                 onPointerDown={event => {
                   event.preventDefault();
                   event.currentTarget.setPointerCapture(event.pointerId);
-                  menuPointerStart.current = { pointerId: event.pointerId, mode: 'resize', x: event.clientX, y: event.clientY, offsetX: menuDragOffset.x, offsetY: menuDragOffset.y, zoom: menuZoom };
+                  menuPointerStart.current = { pointerId: event.pointerId, mode: 'resize', x: event.clientX, y: event.clientY, zoom: menuZoom };
                 }}><span/></button>
             </div></>}
           </div>
