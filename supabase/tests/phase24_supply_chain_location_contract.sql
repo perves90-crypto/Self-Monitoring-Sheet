@@ -124,6 +124,9 @@ INSERT INTO sc24.inventory_batches VALUES
  (3,'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','a0000000-0000-4000-8000-000000000003','SKU-1',80),
  (4,'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','b0000000-0000-4000-8000-000000000002','SKU-1',70);
 
+INSERT INTO sc24.inventory_ledger VALUES
+ (1,'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','a0000000-0000-4000-8000-000000000002','factory_receipt',120);
+
 CREATE FUNCTION sc24.reject_ledger_mutation() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog AS $$
 BEGIN
@@ -148,6 +151,8 @@ CREATE POLICY batch_scope_read ON sc24.inventory_batches FOR SELECT TO sc24_auth
  USING (sc24.can_view_location(company_id,location_id));
 CREATE POLICY ledger_scope_read ON sc24.inventory_ledger FOR SELECT TO sc24_authenticated
  USING (sc24.can_view_location(company_id,location_id));
+CREATE POLICY ledger_service_mutation ON sc24.inventory_ledger FOR ALL TO sc24_service_role
+ USING (true) WITH CHECK (true);
 
 -- Factory user sees only assigned Factory; Depot user sees only assigned Depot.
 SET ROLE sc24_authenticated;
