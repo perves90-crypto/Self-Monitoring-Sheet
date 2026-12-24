@@ -169,7 +169,7 @@ with check (
   and (storage.foldername(name))[2] ~* '^[0-9a-f-]{36}$'
   and (storage.foldername(name))[3] ~* '^[0-9a-f-]{36}$'
   and (storage.foldername(name))[4]=auth.uid()::text
-  and storage.filename(name) ~* '^[0-9a-f-]{36}\.(pdf|png|jpe?g)$'
+  and storage.filename(name) ~* '^[0-9a-f-]{36}[.](pdf|png|jpe?g)$'
   and public.supply_chain_can_upload_demand_proof(
     ((storage.foldername(name))[1])::uuid,
     ((storage.foldername(name))[2])::uuid,
@@ -224,7 +224,7 @@ begin
     or v_parts[2]<>new.concern_id::text
     or v_parts[3]<>new.distributor_location_id::text
     or v_parts[4]<>auth.uid()::text
-    or storage.filename(new.deposit_proof_path) !~* '^[0-9a-f-]{36}\.(pdf|png|jpe?g)$'
+    or storage.filename(new.deposit_proof_path) !~* '^[0-9a-f-]{36}[.](pdf|png|jpe?g)$'
     or not public.supply_chain_can_upload_demand_proof(
       new.company_id,new.concern_id,new.distributor_location_id,auth.uid()
     )
@@ -294,7 +294,7 @@ begin
     or v_parts[2]<>new.concern_id::text
     or v_parts[3]<>new.distributor_location_id::text
     or v_parts[4]<>auth.uid()::text
-    or storage.filename(new.deposit_proof_path) !~* '^[0-9a-f-]{36}\.(pdf|png|jpe?g)$'
+    or storage.filename(new.deposit_proof_path) !~* '^[0-9a-f-]{36}[.](pdf|png|jpe?g)$'
     or not public.supply_chain_can_upload_demand_proof(
       new.company_id,new.concern_id,new.distributor_location_id,auth.uid()
     )
@@ -364,7 +364,7 @@ begin
     or v_parts[2]<>new.concern_id::text
     or v_parts[3]<>new.distributor_location_id::text
     or v_parts[4]<>auth.uid()::text
-    or storage.filename(new.deposit_proof_path) !~* '^[0-9a-f-]{36}\.(pdf|png|jpe?g)$'
+    or storage.filename(new.deposit_proof_path) !~* '^[0-9a-f-]{36}[.](pdf|png|jpe?g)$'
     or not public.supply_chain_can_upload_demand_proof(
       new.company_id,new.concern_id,new.distributor_location_id,auth.uid()
     )
@@ -447,7 +447,7 @@ begin
     or v_parts[2]<>new.concern_id::text
     or v_parts[3]<>new.distributor_location_id::text
     or v_parts[4]<>auth.uid()::text
-    or storage.filename(new.deposit_proof_path) !~* '^[0-9a-f-]{36}\.(pdf|png|jpe?g)$'
+    or storage.filename(new.deposit_proof_path) !~* '^[0-9a-f-]{36}[.](pdf|png|jpe?g)$'
     or not public.supply_chain_can_upload_demand_proof(
       new.company_id,new.concern_id,new.distributor_location_id,auth.uid()
     )
@@ -504,7 +504,7 @@ begin
     or v_parts[2]<>new.concern_id::text
     or v_parts[3]<>new.distributor_location_id::text
     or v_parts[4]<>auth.uid()::text
-    or storage.filename(new.deposit_proof_path) !~* '^[0-9a-f-]{36}\.(pdf|png|jpe?g)$'
+    or storage.filename(new.deposit_proof_path) !~* '^[0-9a-f-]{36}[.](pdf|png|jpe?g)$'
     or not public.supply_chain_can_upload_demand_proof(
       new.company_id,new.concern_id,new.distributor_location_id,auth.uid()
     )
@@ -574,7 +574,7 @@ begin
     or v_parts[2]<>new.concern_id::text
     or v_parts[3]<>new.distributor_location_id::text
     or v_parts[4]<>auth.uid()::text
-    or storage.filename(new.deposit_proof_path) !~* '^[0-9a-f-]{36}\.(pdf|png|jpe?g)$'
+    or storage.filename(new.deposit_proof_path) !~* '^[0-9a-f-]{36}[.](pdf|png|jpe?g)$'
     or not public.supply_chain_can_upload_demand_proof(
       new.company_id,new.concern_id,new.distributor_location_id,auth.uid()
     )
@@ -644,7 +644,7 @@ begin
     or v_parts[2]<>new.concern_id::text
     or v_parts[3]<>new.distributor_location_id::text
     or v_parts[4]<>auth.uid()::text
-    or storage.filename(new.deposit_proof_path) !~* '^[0-9a-f-]{36}\.(pdf|png|jpe?g)$'
+    or storage.filename(new.deposit_proof_path) !~* '^[0-9a-f-]{36}[.](pdf|png|jpe?g)$'
     or not public.supply_chain_can_upload_demand_proof(
       new.company_id,new.concern_id,new.distributor_location_id,auth.uid()
     )
@@ -727,7 +727,7 @@ begin
     or v_parts[2]<>new.concern_id::text
     or v_parts[3]<>new.distributor_location_id::text
     or v_parts[4]<>auth.uid()::text
-    or storage.filename(new.deposit_proof_path) !~* '^[0-9a-f-]{36}\.(pdf|png|jpe?g)$'
+    or storage.filename(new.deposit_proof_path) !~* '^[0-9a-f-]{36}[.](pdf|png|jpe?g)$'
     or not public.supply_chain_can_upload_demand_proof(
       new.company_id,new.concern_id,new.distributor_location_id,auth.uid()
     )
@@ -784,7 +784,7 @@ begin
     or v_parts[2]<>new.concern_id::text
     or v_parts[3]<>new.distributor_location_id::text
     or v_parts[4]<>auth.uid()::text
-    or storage.filename(new.deposit_proof_path) !~* '^[0-9a-f-]{36}\.(pdf|png|jpe?g)$'
+    or storage.filename(new.deposit_proof_path) !~* '^[0-9a-f-]{36}[.](pdf|png|jpe?g)$'
     or not public.supply_chain_can_upload_demand_proof(
       new.company_id,new.concern_id,new.distributor_location_id,auth.uid()
     )
@@ -854,7 +854,7 @@ begin
     or v_parts[2]<>new.concern_id::text
     or v_parts[3]<>new.distributor_location_id::text
     or v_parts[4]<>auth.uid()::text
-    or storage.filename(new.deposit_proof_path) !~* '^[0-9a-f-]{36}\.(pdf|png|jpe?g)$'
+    or storage.filename(new.deposit_proof_path) !~* '^[0-9a-f-]{36}[.](pdf|png|jpe?g)$'
     or not public.supply_chain_can_upload_demand_proof(
       new.company_id,new.concern_id,new.distributor_location_id,auth.uid()
     )
@@ -924,7 +924,7 @@ begin
     or v_parts[2]<>new.concern_id::text
     or v_parts[3]<>new.distributor_location_id::text
     or v_parts[4]<>auth.uid()::text
-    or storage.filename(new.deposit_proof_path) !~* '^[0-9a-f-]{36}\.(pdf|png|jpe?g)$'
+    or storage.filename(new.deposit_proof_path) !~* '^[0-9a-f-]{36}[.](pdf|png|jpe?g)$'
     or not public.supply_chain_can_upload_demand_proof(
       new.company_id,new.concern_id,new.distributor_location_id,auth.uid()
     )
@@ -1007,7 +1007,7 @@ begin
     or v_parts[2]<>new.concern_id::text
     or v_parts[3]<>new.distributor_location_id::text
     or v_parts[4]<>auth.uid()::text
-    or storage.filename(new.deposit_proof_path) !~* '^[0-9a-f-]{36}\.(pdf|png|jpe?g)$'
+    or storage.filename(new.deposit_proof_path) !~* '^[0-9a-f-]{36}[.](pdf|png|jpe?g)$'
     or not public.supply_chain_can_upload_demand_proof(
       new.company_id,new.concern_id,new.distributor_location_id,auth.uid()
     )
@@ -1074,7 +1074,7 @@ begin
     or v_parts[2]<>new.concern_id::text
     or v_parts[3]<>new.distributor_location_id::text
     or v_parts[4]<>auth.uid()::text
-    or storage.filename(new.deposit_proof_path) !~* '^[0-9a-f-]{36}\.(pdf|png|jpe?g)$'
+    or storage.filename(new.deposit_proof_path) !~* '^[0-9a-f-]{36}[.](pdf|png|jpe?g)$'
     or not public.supply_chain_can_upload_demand_proof(
       new.company_id,new.concern_id,new.distributor_location_id,auth.uid()
     )
@@ -1144,7 +1144,7 @@ begin
     or v_parts[2]<>new.concern_id::text
     or v_parts[3]<>new.distributor_location_id::text
     or v_parts[4]<>auth.uid()::text
-    or storage.filename(new.deposit_proof_path) !~* '^[0-9a-f-]{36}\.(pdf|png|jpe?g)$'
+    or storage.filename(new.deposit_proof_path) !~* '^[0-9a-f-]{36}[.](pdf|png|jpe?g)$'
     or not public.supply_chain_can_upload_demand_proof(
       new.company_id,new.concern_id,new.distributor_location_id,auth.uid()
     )
@@ -1214,7 +1214,7 @@ begin
     or v_parts[2]<>new.concern_id::text
     or v_parts[3]<>new.distributor_location_id::text
     or v_parts[4]<>auth.uid()::text
-    or storage.filename(new.deposit_proof_path) !~* '^[0-9a-f-]{36}\.(pdf|png|jpe?g)$'
+    or storage.filename(new.deposit_proof_path) !~* '^[0-9a-f-]{36}[.](pdf|png|jpe?g)$'
     or not public.supply_chain_can_upload_demand_proof(
       new.company_id,new.concern_id,new.distributor_location_id,auth.uid()
     )
@@ -1297,7 +1297,7 @@ begin
     or v_parts[2]<>new.concern_id::text
     or v_parts[3]<>new.distributor_location_id::text
     or v_parts[4]<>auth.uid()::text
-    or storage.filename(new.deposit_proof_path) !~* '^[0-9a-f-]{36}\.(pdf|png|jpe?g)$'
+    or storage.filename(new.deposit_proof_path) !~* '^[0-9a-f-]{36}[.](pdf|png|jpe?g)$'
     or not public.supply_chain_can_upload_demand_proof(
       new.company_id,new.concern_id,new.distributor_location_id,auth.uid()
     )
