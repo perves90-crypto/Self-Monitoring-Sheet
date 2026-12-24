@@ -136,12 +136,12 @@ BEGIN
     '77777777-7777-4777-8777-777777777777','88888888-8888-4888-8888-888888888888',
     '33333333-3333-4333-8333-333333333333','55555555-5555-4555-8555-555555555555'
   ) THEN RAISE EXCEPTION 'Cross-Concern proof upload must be denied'; END IF;
-END $;
+END $$;
 
 -- Distributor users can select only their own Distributor Point, even when other
 -- active Distributor locations exist in the same Concern.
 SELECT set_config('request.jwt.claim.sub','99999999-9999-4999-8999-999999999998',false);
-DO $
+DO $$
 DECLARE v_count integer; v_location uuid;
 BEGIN
   SELECT count(*),(array_agg(location_id))[1] INTO v_count,v_location
@@ -155,7 +155,7 @@ BEGIN
     '11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222',
     'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','99999999-9999-4999-8999-999999999998'
   ) THEN RAISE EXCEPTION 'Distributor must not upload proof for another Distributor Point'; END IF;
-END $;
+END $$;
 SELECT set_config('request.jwt.claim.sub','55555555-5555-4555-8555-555555555555',false);
 
 -- Exercise Storage RLS for an authorized upload.
@@ -177,7 +177,7 @@ INSERT INTO public.supply_chain_demands(
   '11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222/33333333-3333-4333-8333-333333333333/55555555-5555-4555-8555-555555555555/99999999-9999-4999-8999-999999999999.pdf'
 );
 
-DO $
+DO $$
 BEGIN
   BEGIN
     INSERT INTO public.supply_chain_demands(
@@ -194,7 +194,7 @@ BEGIN
   EXCEPTION WHEN OTHERS THEN
     IF SQLERRM='Expected mismatched Distributor proof path to be rejected' THEN RAISE; END IF;
   END;
-END $;
+END $$;
 
 SELECT set_config('request.jwt.claim.sub','66666666-6666-4666-8666-666666666666',false);
 SET ROLE authenticated;
