@@ -1,0 +1,35 @@
+.depot-inventory-page{display:flex;flex-direction:column;gap:14px;margin-top:14px;min-width:0}
+.depot-inventory-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;background:#fff;border:1px solid #dbe3ea;border-radius:12px;padding:15px}
+.depot-inventory-heading h3{margin:4px 0;font-size:20px;color:#142536}
+.depot-inventory-heading p{margin:0;color:#64748b;font-size:12px}
+.depot-inventory-eyebrow{font-size:10px;font-weight:800;letter-spacing:.09em;color:#0f766e}
+.depot-inventory-heading button{display:flex;align-items:center;gap:7px;border:1px solid #cbd5e1;background:#fff;border-radius:8px;padding:8px 11px;color:#1e293b;font-weight:700;font-size:12px;white-space:nowrap}
+.depot-inventory-summary{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px}
+.depot-inventory-summary article{background:#fff;border:1px solid #dbe3ea;border-radius:10px;padding:12px;min-width:0}
+.depot-inventory-summary article span{display:block;color:#64748b;font-size:9px;font-weight:800;letter-spacing:.04em}
+.depot-inventory-summary article strong{display:block;margin:6px 0 2px;font-size:22px;line-height:1.1;color:#142536}
+.depot-inventory-summary article small{font-size:10px;color:#64748b}
+.depot-inventory-summary .expiry-warning strong{color:#b45309}
+.depot-inventory-summary .expiry-danger strong{color:#b91c1c}
+.depot-inventory-filters{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px;background:#fff;border:1px solid #dbe3ea;border-radius:10px;padding:12px}
+.depot-inventory-filters label{display:flex;flex-direction:column;gap:5px;min-width:0}
+.depot-inventory-filters label>span{font-size:9px;font-weight:800;color:#475569;letter-spacing:.05em}
+.depot-inventory-filters input,.depot-inventory-filters select{width:100%;height:36px;border:1px solid #cbd5e1;border-radius:7px;background:#fff;padding:0 9px;font-size:12px;color:#1e293b;min-width:0}
+.depot-inventory-filters label>div{display:flex;align-items:center;gap:7px;border:1px solid #cbd5e1;border-radius:7px;padding:0 9px;height:36px;color:#64748b}
+.depot-inventory-filters label>div input{border:0;outline:0;padding:0;height:32px}
+.depot-inventory-error{display:flex;align-items:flex-start;gap:8px;padding:10px 12px;border:1px solid #fecaca;background:#fff7f7;color:#991b1b;border-radius:8px;font-size:12px}
+.depot-inventory-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;min-height:150px;padding:20px;background:#fff;border:1px dashed #cbd5e1;border-radius:10px;color:#64748b;text-align:center;font-size:12px}
+.depot-inventory-empty strong{color:#1e293b;font-size:14px}
+.depot-inventory-table-wrap{width:100%;overflow:auto;background:#fff;border:1px solid #dbe3ea;border-radius:10px}
+.depot-inventory-table{width:100%;border-collapse:collapse;min-width:1000px;font-size:11px}
+.depot-inventory-table th{position:sticky;top:0;background:#f1f5f9;color:#334155;text-align:left;font-size:9px;letter-spacing:.04em;padding:10px 9px;white-space:nowrap}
+.depot-inventory-table td{padding:10px 9px;border-top:1px solid #e2e8f0;color:#334155;vertical-align:middle;white-space:nowrap}
+.depot-inventory-table td strong{font-weight:800;color:#172b3b}
+.depot-inventory-table td small{display:block;margin-top:3px;color:#64748b;font-size:9px}
+.depot-inventory-status{display:inline-flex;border-radius:20px;padding:4px 7px;font-size:9px;font-weight:800}
+.depot-inventory-status.good{background:#dcfce7;color:#166534}
+.depot-inventory-status.soon{background:#ffedd5;color:#9a3412}
+.depot-inventory-status.expired{background:#fee2e2;color:#991b1b}
+.depot-inventory-footnote{display:flex;align-items:center;flex-wrap:wrap;gap:7px;color:#64748b;font-size:10px;padding:0 2px}
+@media(max-width:900px){.depot-inventory-summary{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){.depot-inventory-heading{align-items:flex-start}.depot-inventory-heading h3{font-size:17px}.depot-inventory-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.depot-inventory-filters{grid-template-columns:1fr}.depot-inventory-footnote{align-items:flex-start}}
