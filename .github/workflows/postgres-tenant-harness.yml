@@ -57,3 +57,11 @@ jobs:
           PGPASSWORD: harness-only-password
           PGDATABASE: tenant_harness
         run: psql --set ON_ERROR_STOP=1 --file supabase/tests/phase11_tenant_role_contract.sql
+      - name: Run Phase 24 Supply Chain location and ledger contract
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: harness-only-password
+          PGDATABASE: tenant_harness
+        run: psql --set ON_ERROR_STOP=1 --file supabase/tests/phase24_supply_chain_location_contract.sql
