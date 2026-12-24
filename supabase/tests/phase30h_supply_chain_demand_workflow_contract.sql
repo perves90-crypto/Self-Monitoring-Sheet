@@ -179,7 +179,7 @@ BEGIN
 END $$;
 
 -- Depot handoff requires exact assigned Depot; valid target reaches delivery_pending.
--- User 007 is assigned to the demand's Depot (e...); user 006 is assigned elsewhere (f...).
+-- User 007 is assigned to the demand's Depot (f...); user 006 is assigned elsewhere (e...).
 SET request.jwt.claim.sub='10000000-0000-4000-8000-000000000005';
 DO $$ DECLARE failed boolean; BEGIN
  failed:=false;
