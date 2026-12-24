@@ -2274,3 +2274,14 @@ html, body, #root, .app-shell, .app-shell *, .secondary-page, .secondary-page * 
   font-variant-numeric: tabular-nums;
 }
 .main-dropdown { overscroll-behavior: contain; }
+
+/* Draggable, resizable and expandable navigation menu */
+.main-dropdown.menu-expanded{width:min(340px,calc(100vw - 24px));max-height:calc(100dvh - 24px);display:flex;flex-direction:column;overflow:hidden}
+.main-dropdown.menu-expanded .menu-sections-list{min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.menu-drag-handle{display:flex;align-items:center;gap:7px;cursor:grab;touch-action:none;user-select:none}
+.menu-drag-handle:active{cursor:grabbing}
+.menu-drag-handle small{margin-left:auto}
+.menu-expand-toggle{flex:none;border:1px solid #d5e0eb;border-radius:5px;background:#f3f7fb;color:#315b7e;padding:3px 6px;font-size:8px;font-weight:800;cursor:pointer}
+.menu-resize-handle{position:sticky;bottom:0;align-self:flex-end;flex:none;width:27px;height:24px;margin:2px 0 0;border:1px solid #d7e1eb;border-radius:6px;background:#f4f8fc;display:grid;place-items:center;cursor:nwse-resize;touch-action:none}
+.menu-resize-handle span{width:11px;height:11px;border-right:2px solid #54718d;border-bottom:2px solid #54718d;transform:translate(-1px,-1px)}
+.menu-drag-handle,.menu-resize-handle{-webkit-user-select:none;user-select:none}
