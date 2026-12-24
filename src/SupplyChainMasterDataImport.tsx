@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Download, FileSpreadsheet, Upload } from 'lucide-react';
 import * as XLSX from 'xlsx';
+import { supabase } from './lib/supabase';
+import { buildSupplyChainMasterImportPayload } from './domain/supplyChainMasterImport';
 
 type DataRow = Record<string, string>;
 type ParsedSheet = { name: string; headers: string[]; rows: DataRow[] };
@@ -229,13 +231,21 @@ function validateSheets(sheets: ParsedSheet[]): Issue[] {
   return issues;
 }
 
-export default function SupplyChainMasterDataImport() {
+export default function SupplyChainMasterDataImport({ companyId, concernId, role }: { companyId: string | null; concernId: string | null; role: string | null }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [fileName, setFileName] = useState('');
   const [sheets, setSheets] = useState<ParsedSheet[]>([]);
   const [issues, setIssues] = useState<Issue[]>([]);
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const [serverBusy, setServerBusy] = useState(false);
+  const [commitBusy, setCommitBusy] = useState(false);
+  const [serverIssues, setServerIssues] = useState<Issue[]>([]);
+  const [serverValidated, setServerValidated] = useState(false);
+  const [showCommitConfirm, setShowCommitConfirm] = useState(false);
+  const [commitResult, setCommitResult] = useState<{ success?: boolean; created?: Record<string, number> } | null>(null);
+  const idempotencyKey = useRef('');
+  const canUseImport = Boolean(supabase && companyId && concernId && (role === 'admin_department' || role === 'distribution_manager'));
   const errorCount = useMemo(() => issues.filter(issue => issue.severity === 'error').length, [issues]);
   const warningCount = useMemo(() => issues.filter(issue => issue.severity === 'warning').length, [issues]);
 
@@ -268,6 +278,63 @@ export default function SupplyChainMasterDataImport() {
     { name: 'Role Assignments', headers: roleHeaders }
   ];
   const rowCount = (name: string) => sheets.find(sheet => sheet.name === name)?.rows.length || 0;
+  const payload = () => buildSupplyChainMasterImportPayload(sheets);
+  const allIssues = [...issues, ...serverIssues];
+
+  const runServerPreflight = async () => {
+    if (!supabase || !companyId || !concernId || !canUseImport) {
+      setNotice('A valid authenticated Supply Chain Admin Department or Distribution Manager role and active Company + Concern context are required.');
+      return;
+    }
+    if (errorCount > 0) {
+      setNotice('Fix all workbook validation errors before running server validation.');
+      return;
+    }
+    setServerBusy(true); setServerIssues([]); setServerValidated(false); setShowCommitConfirm(false); setCommitResult(null);
+    try {
+      const { data, error } = await supabase.rpc('supply_chain_master_import_preflight', {
+        p_company_id: companyId,
+        p_concern_id: concernId,
+        p_payload: payload()
+      });
+      if (error) throw error;
+      const result = data as { valid?: boolean; errors?: unknown[]; counts?: Record<string, number> };
+      const messages = Array.isArray(result?.errors) ? result.errors.map(String) : [];
+      setServerIssues(messages.map(message => ({ sheet: 'Server validation', row: 1, message, severity: 'error' as const })));
+      const valid = result?.valid === true && messages.length === 0;
+      setServerValidated(valid);
+      setNotice(valid ? 'Server validation passed for the selected Company and Concern. No records have been written.' : 'Server validation found issues. Review the server errors below; no records have been written.');
+    } catch (error) {
+      setServerIssues([{ sheet: 'Server validation', row: 1, message: error instanceof Error ? error.message : 'Server validation failed.', severity: 'error' }]);
+      setNotice('Server validation failed. No records have been written.');
+    } finally {
+      setServerBusy(false);
+    }
+  };
+
+  const commitImport = async () => {
+    if (!supabase || !companyId || !concernId || !canUseImport || !serverValidated || commitResult) return;
+    setCommitBusy(true);
+    try {
+      if (!idempotencyKey.current) idempotencyKey.current = crypto.randomUUID();
+      const { data, error } = await supabase.rpc('supply_chain_master_import_commit', {
+        p_company_id: companyId,
+        p_concern_id: concernId,
+        p_payload: payload(),
+        p_idempotency_key: idempotencyKey.current
+      });
+      if (error) throw error;
+      const result = data as { success?: boolean; created?: Record<string, number> };
+      if (result?.success !== true) throw new Error('The server did not return a successful import receipt.');
+      setCommitResult(result);
+      setShowCommitConfirm(false);
+      setNotice('Import committed successfully. The server returned an idempotent import receipt.');
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Import commit failed. You may safely retry; the same idempotency key is retained.');
+    } finally {
+      setCommitBusy(false);
+    }
+  };
 
   return <section className="supply-chain-register sc-master-import">
     <div className="supply-chain-register-head">
@@ -280,8 +347,8 @@ export default function SupplyChainMasterDataImport() {
       <Upload size={22}/><strong>Upload completed Excel workbook</strong><span>Accepted formats: .xlsx and .xls · Review and validation only</span>
       <button type="button" disabled={busy} onClick={() => fileRef.current?.click()}>{busy ? 'Reading Workbook…' : 'Choose Excel File'}</button>
     </div>
-    {notice && <div className={errorCount ? 'supply-chain-error' : 'sc-import-notice'}>{errorCount ? <AlertCircle size={16}/> : <CheckCircle2 size={16}/>} {notice}</div>}
-    {fileName && <div className="sc-import-file-name"><FileSpreadsheet size={14}/> Loaded workbook: <strong>{fileName}</strong>{' '}<button type="button" onClick={() => downloadValidationReport(issues, fileName)}><Download size={13}/> Download Validation Report</button></div>}
+    {notice && <div className={errorCount || serverIssues.length ? 'supply-chain-error' : 'sc-import-notice'}>{errorCount || serverIssues.length ? <AlertCircle size={16}/> : <CheckCircle2 size={16}/>} {notice}</div>}
+    {fileName && <div className="sc-import-file-name"><FileSpreadsheet size={14}/> Loaded workbook: <strong>{fileName}</strong>{' '}<button type="button" onClick={() => downloadValidationReport(allIssues, fileName)}><Download size={13}/> Download Validation Report</button></div>}
     {sheets.length > 0 && <>
       <div className="sc-import-summary">
         <article><span>CENTRAL DEPOTS</span><strong>{rowCount('Central Depots')}</strong></article>
@@ -291,12 +358,25 @@ export default function SupplyChainMasterDataImport() {
         <article><span>ERRORS</span><strong className={errorCount ? 'sc-import-error-count' : ''}>{errorCount}</strong></article>
         <article><span>WARNINGS</span><strong>{warningCount}</strong></article>
       </div>
-      {issues.length > 0 && <div className="sc-import-issues"><h4>Validation Results</h4>{issues.slice(0, 100).map((issue, index) => <p key={index} className={issue.severity}><b>{issue.severity.toUpperCase()}</b> · {issue.sheet} · Row {issue.row}: {issue.message}</p>)}{issues.length > 100 && <small>Showing first 100 of {issues.length} validation messages.</small>}</div>}
+      <div className="sc-import-server-panel">
+        <div><strong>Secure Server Validation</strong><p>Checks existing tenant records, employee identity, active Concern membership, org-unit references and Supply Chain role permissions.</p></div>
+        {!canUseImport && <p className="sc-import-server-warning">Server validation is available only to an authenticated Admin Department or Distribution Manager with an active Company + Concern context.</p>}
+        <button type="button" disabled={!canUseImport || errorCount > 0 || serverBusy || busy || Boolean(commitResult)} onClick={() => void runServerPreflight()}>{serverBusy ? 'Checking Server…' : 'Run Server Preflight'}</button>
+        {serverValidated && <span className="sc-import-server-pass"><CheckCircle2 size={14}/> Server validation passed · No database changes yet</span>}
+        {serverValidated && !commitResult && <button type="button" className="sc-import-commit-button" disabled={commitBusy} onClick={() => setShowCommitConfirm(true)}>Continue to Final Import Confirmation</button>}
+        {commitResult?.success && <div className="sc-import-commit-result"><strong>Import receipt confirmed</strong><span>Depots: {commitResult.created?.depots ?? 0} · Factories: {commitResult.created?.factories ?? 0} · Distributors: {commitResult.created?.distributors ?? 0} · Role assignments: {commitResult.created?.assignments ?? 0}</span></div>}
+      </div>
+      {showCommitConfirm && serverValidated && !commitResult && <div className="sc-import-confirm" role="alertdialog" aria-modal="false" aria-labelledby="sc-import-confirm-title">
+        <h4 id="sc-import-confirm-title">Confirm Supply Chain Master Data Import</h4>
+        <p>This will create {rowCount('Central Depots')} Depots, {rowCount('Factories')} Factories, {rowCount('Distributor Master')} Distributors and {rowCount('Role Assignments')} employee role assignments in the selected Company + Concern. The operation is atomic: if any row fails, none of these records will be committed. Existing records will not be updated or deleted. Stock, demand and ledger data are not touched.</p>
+        <div><button type="button" disabled={commitBusy} onClick={() => setShowCommitConfirm(false)}>Cancel</button><button type="button" className="sc-import-commit-button" disabled={commitBusy} onClick={() => void commitImport()}>{commitBusy ? 'Committing…' : 'Confirm & Import Master Data'}</button></div>
+      </div>}
+      {allIssues.length > 0 && <div className="sc-import-issues"><h4>Validation Results</h4>{allIssues.slice(0, 100).map((issue, index) => <p key={index} className={issue.severity}><b>{issue.severity.toUpperCase()}</b> · {issue.sheet} · Row {issue.row}: {issue.message}</p>)}{allIssues.length > 100 && <small>Showing first 100 of {allIssues.length} validation messages.</small>}</div>}
       {sheetConfig.map(config => {
         const rows = sheets.find(sheet => sheet.name === config.name)?.rows || [];
         return <div className="sc-import-preview" key={config.name}><h4>{config.name} Preview <small>({rows.length} rows)</small></h4><div className="supply-chain-table-wrap"><table className="supply-chain-table"><thead><tr>{config.headers.map(header => <th key={header}>{header}</th>)}</tr></thead><tbody>{rows.slice(0, 12).map((row, index) => <tr key={index}>{config.headers.map(header => <td key={header}>{read(row, header) || '—'}</td>)}</tr>)}</tbody></table></div>{rows.length > 12 && <small>Showing first 12 rows.</small>}</div>;
       })}
-      <div className="sc-import-footnote"><CheckCircle2 size={15} aria-hidden="true"/> This is a workbook-only preflight preview. Existing database duplicates, employee identity, org-unit codes, tenant membership and role permissions must be rechecked server-side during a separately approved import phase. No records are written here.</div>
+      <div className="sc-import-footnote"><CheckCircle2 size={15} aria-hidden="true"/> Workbook checks run locally first. Run Secure Server Validation to check tenant records and authorization. Database changes occur only after the separate final confirmation.</div>
     </>}
   </section>;
 }
