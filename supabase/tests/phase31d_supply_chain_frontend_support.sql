@@ -92,14 +92,14 @@ GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated;
 -- Apply the exact Phase 31D migration under test.
 \i supabase/migrations/20261224235900_phase31d_supply_chain_frontend_support.sql
 
-DO $
+DO $$
 DECLARE v_definer boolean; v_config text[];
 BEGIN
-  IF NOT has_function_privilege('authenticated','public.supply_chain_list_demand_entry_locations(uuid,uuid,text)','EXECUTE')
+  IF NOT has_function_privilege('authenticated','public.supply_chain_list_demand_entry_locations(uuid,uuid,text,uuid)','EXECUTE')
     OR NOT has_function_privilege('authenticated','public.supply_chain_list_initial_asm_recipients(uuid,uuid,uuid)','EXECUTE') THEN
     RAISE EXCEPTION 'Authenticated role must execute the tenant-scoped entry lookup RPCs';
   END IF;
-  IF has_function_privilege('anon','public.supply_chain_list_demand_entry_locations(uuid,uuid,text)','EXECUTE')
+  IF has_function_privilege('anon','public.supply_chain_list_demand_entry_locations(uuid,uuid,text,uuid)','EXECUTE')
     OR has_function_privilege('anon','public.supply_chain_list_initial_asm_recipients(uuid,uuid,uuid)','EXECUTE')
     OR has_function_privilege('authenticated','public.supply_chain_validate_demand_proof_path()','EXECUTE') THEN
     RAISE EXCEPTION 'Anonymous callers or clients must not execute restricted proof/lookup functions';
@@ -109,7 +109,7 @@ BEGIN
   IF NOT v_definer OR NOT (v_config @> ARRAY['search_path=pg_catalog, public']) THEN
     RAISE EXCEPTION 'Proof authorization helper must be SECURITY DEFINER with a fixed search_path';
   END IF;
-END $;
+END $$;
 
 INSERT INTO public.companies VALUES
 ('11111111-1111-4111-8111-111111111111',true),
@@ -122,9 +122,10 @@ INSERT INTO public.user_concern_memberships VALUES
 ('66666666-6666-4666-8666-666666666666','11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222',true),
 ('99999999-9999-4999-8999-999999999998','11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222',true);
 INSERT INTO public.supply_chain_locations VALUES
-('33333333-3333-4333-8333-333333333333','distributor','DB-01','Test Distributor',null,null,true,'11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222'),
+('33333333-3333-4333-8333-333333333333','distributor','DB-01','Test Distributor',null,'44444444-4444-4444-8444-444444444444',true,'11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222'),
 ('44444444-4444-4444-8444-444444444444','depot','DEP-01','Test Depot',null,null,true,'11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222'),
-('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','distributor','DB-02','Other Distributor',null,null,true,'11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222');
+('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','distributor','DB-02','Other Distributor',null,'55555555-5555-4555-8555-555555555556',true,'11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222'),
+('55555555-5555-4555-8555-555555555556','depot','DEP-02','Other Depot',null,null,true,'11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222');
 INSERT INTO public.supply_chain_role_assignments VALUES
 ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','55555555-5555-4555-8555-555555555555','primary',null,null,'11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222',true,true,now()),
 ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','66666666-6666-4666-8666-666666666666','asm',null,null,'11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222',true,true,now()),
@@ -137,11 +138,12 @@ DO $$
 DECLARE v_count integer;
 BEGIN
   SELECT count(*) INTO v_count FROM public.supply_chain_list_demand_entry_locations(
-    '11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222','distributor'
+    '11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222','distributor',null
   );
   IF v_count<>2 THEN RAISE EXCEPTION 'Primary should see all authorized Distributor options in its Concern'; END IF;
   SELECT count(*) INTO v_count FROM public.supply_chain_list_demand_entry_locations(
-    '11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222','depot'
+    '11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222','depot',
+    '33333333-3333-4333-8333-333333333333'
   );
   IF v_count<>1 THEN RAISE EXCEPTION 'Primary should see active same-Concern Depot options'; END IF;
   SELECT count(*) INTO v_count FROM public.supply_chain_list_initial_asm_recipients(
@@ -167,7 +169,7 @@ DECLARE v_count integer; v_location uuid;
 BEGIN
   SELECT count(*),(array_agg(location_id))[1] INTO v_count,v_location
   FROM public.supply_chain_list_demand_entry_locations(
-    '11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222','distributor'
+    '11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222','distributor',null
   );
   IF v_count<>1 OR v_location<>'33333333-3333-4333-8333-333333333333'::uuid THEN
     RAISE EXCEPTION 'Distributor must receive only its assigned Distributor Point';
@@ -176,7 +178,15 @@ BEGIN
     '11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222',
     'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','99999999-9999-4999-8999-999999999998'
   ) THEN RAISE EXCEPTION 'Distributor must not upload proof for another Distributor Point'; END IF;
-END $$;
+  SELECT count(*),(array_agg(location_id))[1] INTO v_count,v_location
+  FROM public.supply_chain_list_demand_entry_locations(
+    '11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222','depot',
+    '33333333-3333-4333-8333-333333333333'
+  );
+  IF v_count<>1 OR v_location<>'44444444-4444-4444-8444-444444444444'::uuid THEN
+    RAISE EXCEPTION 'Distributor must receive only its assigned default Depot';
+  END IF;
+END $;
 SELECT set_config('request.jwt.claim.sub','55555555-5555-4555-8555-555555555555',false);
 
 -- Exercise Storage RLS for an authorized upload.
@@ -198,7 +208,26 @@ INSERT INTO public.supply_chain_demands(
   '11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222/33333333-3333-4333-8333-333333333333/55555555-5555-4555-8555-555555555555/99999999-9999-4999-8999-999999999999.pdf'
 );
 
-DO $$
+DO $
+BEGIN
+  BEGIN
+    INSERT INTO public.supply_chain_demands(
+      id,company_id,concern_id,distributor_location_id,depot_location_id,
+      submitted_by,assigned_user_id,deposit_proof_path
+    ) VALUES(
+      'dddddddd-dddd-4ddd-8ddd-dddddddddddf',
+      '11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222',
+      '33333333-3333-4333-8333-333333333333','55555555-5555-4555-8555-555555555556',
+      '55555555-5555-4555-8555-555555555555','66666666-6666-4666-8666-666666666666',
+      '11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222/33333333-3333-4333-8333-333333333333/55555555-5555-4555-8555-555555555555/99999999-9999-4999-8999-999999999999.pdf'
+    );
+    RAISE EXCEPTION 'Expected non-default Depot demand to be rejected';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM='Expected non-default Depot demand to be rejected' THEN RAISE; END IF;
+  END;
+END $;
+
+DO $
 BEGIN
   BEGIN
     INSERT INTO public.supply_chain_demands(
@@ -234,14 +263,14 @@ WHERE user_id='55555555-5555-4555-8555-555555555555'
   AND concern_id='22222222-2222-4222-8222-222222222222';
 SELECT set_config('request.jwt.claim.sub','55555555-5555-4555-8555-555555555555',false);
 SET ROLE authenticated;
-DO $
+DO $$
 DECLARE v_count integer;
 BEGIN
   SELECT count(*) INTO v_count FROM storage.objects WHERE bucket_id='supply-chain-deposit-proofs';
   IF v_count<>0 THEN RAISE EXCEPTION 'Inactive former uploader must not retain proof access'; END IF;
   DELETE FROM storage.objects WHERE bucket_id='supply-chain-deposit-proofs';
   IF FOUND THEN RAISE EXCEPTION 'Former uploader must not delete proof objects after membership revocation'; END IF;
-END $;
+END $$;
 RESET ROLE;
 
 SELECT set_config('request.jwt.claim.sub','77777777-7777-4777-8777-777777777777',false);
