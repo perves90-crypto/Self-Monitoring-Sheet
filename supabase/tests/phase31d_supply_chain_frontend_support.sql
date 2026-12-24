@@ -101,7 +101,8 @@ BEGIN
   END IF;
   IF has_function_privilege('anon','public.supply_chain_list_demand_entry_locations(uuid,uuid,text,uuid)','EXECUTE')
     OR has_function_privilege('anon','public.supply_chain_list_initial_asm_recipients(uuid,uuid,uuid)','EXECUTE')
-    OR has_function_privilege('authenticated','public.supply_chain_validate_demand_proof_path()','EXECUTE') THEN
+    OR has_function_privilege('authenticated','public.supply_chain_validate_demand_proof_path()','EXECUTE')
+    OR has_function_privilege('authenticated','public.supply_chain_validate_demand_default_depot()','EXECUTE') THEN
     RAISE EXCEPTION 'Anonymous callers or clients must not execute restricted proof/lookup functions';
   END IF;
   SELECT prosecdef,proconfig INTO v_definer,v_config
@@ -186,7 +187,7 @@ BEGIN
   IF v_count<>1 OR v_location<>'44444444-4444-4444-8444-444444444444'::uuid THEN
     RAISE EXCEPTION 'Distributor must receive only its assigned default Depot';
   END IF;
-END $;
+END $$;
 SELECT set_config('request.jwt.claim.sub','55555555-5555-4555-8555-555555555555',false);
 
 -- Exercise Storage RLS for an authorized upload.
@@ -208,7 +209,7 @@ INSERT INTO public.supply_chain_demands(
   '11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222/33333333-3333-4333-8333-333333333333/55555555-5555-4555-8555-555555555555/99999999-9999-4999-8999-999999999999.pdf'
 );
 
-DO $
+DO $$
 BEGIN
   BEGIN
     INSERT INTO public.supply_chain_demands(
@@ -225,9 +226,9 @@ BEGIN
   EXCEPTION WHEN OTHERS THEN
     IF SQLERRM='Expected non-default Depot demand to be rejected' THEN RAISE; END IF;
   END;
-END $;
+END $$;
 
-DO $
+DO $$
 BEGIN
   BEGIN
     INSERT INTO public.supply_chain_demands(
