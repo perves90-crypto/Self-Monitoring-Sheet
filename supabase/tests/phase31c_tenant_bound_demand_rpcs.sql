@@ -284,6 +284,7 @@ BEGIN
 END $$;
 SELECT public.supply_chain_demand_rollback(:'demand_id','10000000-0000-4000-8000-000000000002','return for correction');
 -- Correct assigned ASM edits; event + audit are written and finance verification is reset.
+UPDATE public.supply_chain_demands SET finance_verified_by='10000000-0000-4000-8000-000000000003',finance_verified_at=now() WHERE id=(SELECT demand_id FROM phase31c_test_state);
 SET request.jwt.claim.sub='10000000-0000-4000-8000-000000000002';
 SELECT public.supply_chain_demand_edit(:'demand_id','Bank A2','Dhaka','2026-12-24',1200,'TX-A2',null,
  'edited','[{"sku_id":"90000000-0000-4000-8000-000000000001","requested_cartons":3}]'::jsonb,'corrected bank details');
@@ -294,6 +295,12 @@ DO $$ BEGIN
  IF NOT EXISTS(SELECT 1 FROM public.supply_chain_demand_events WHERE demand_id=(SELECT demand_id FROM phase31c_test_state) AND action='edited')
    OR NOT EXISTS(SELECT 1 FROM public.audit_log WHERE entity_id=(SELECT demand_id FROM phase31c_test_state)::text AND action='edited') THEN
    RAISE EXCEPTION 'Edit did not write event and audit history';
+ END IF;
+ IF EXISTS(SELECT 1 FROM public.supply_chain_demands WHERE id=(SELECT demand_id FROM phase31c_test_state) AND (finance_verified_by IS NOT NULL OR finance_verified_at IS NOT NULL)) THEN
+   RAISE EXCEPTION 'Edit did not reset Finance verification';
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.supply_chain_demand_events WHERE demand_id=(SELECT demand_id FROM phase31c_test_state) AND action='edited' AND before_data IS NOT NULL AND after_data IS NOT NULL) THEN
+   RAISE EXCEPTION 'Edit event did not retain before/after snapshots';
  END IF;
 END $$;
 
