@@ -64,6 +64,7 @@ export default function AIBusinessIntelligence({ entries, targets, skus, directo
   const [aiLoading,setAiLoading] = useState(false);
   const [aiError,setAiError] = useState('');
   const [aiReport,setAiReport] = useState('');
+  const [aiReports,setAiReports] = useState<Partial<Record<'en'|'bn',string>>>({});
   const [reportLanguage,setReportLanguage] = useState<'en'|'bn'>('en');
   const [reportReady,setReportReady] = useState(false);
   const [rangeTargets,setRangeTargets] = useState<MonthlyTargetRow[]>(targets);
@@ -202,10 +203,16 @@ export default function AIBusinessIntelligence({ entries, targets, skus, directo
     setConfirmed(false);setReportReady(false);
   };
   const generate = async (language: 'en'|'bn'=reportLanguage)=>{
+    if(aiLoading)return;
+    const cachedReport=aiReports[language];
+    if(cachedReport){
+      setReportLanguage(language);setAiReport(cachedReport);setAiError('');setReportReady(true);
+      return;
+    }
     if(!supabase){setAiError('Secure Gemini connection is not configured.');return;}
     if(!confirmed){setAiError('Please confirm the report filters before generating.');return;}
     if(!scopedEntries.length){setAiError('No approved records are available for this selection. The system will not invent a report.');return;}
-    setAiLoading(true);setAiError('');setReportLanguage(language);
+    setAiLoading(true);setAiError('');
     try{
       const {data,error}=await supabase.functions.invoke('ai-business-insights',{body:{
         fromDate,toDate,period:fromDate+' to '+toDate,category:selectedCategory.title,language,
@@ -226,7 +233,9 @@ export default function AIBusinessIntelligence({ entries, targets, skus, directo
       }});
       if(error)throw error;
       if(!data?.analysis)throw new Error(data?.error||'Gemini returned an empty report.');
-      setAiReport(String(data.analysis));setReportReady(true);
+      const generatedReport=String(data.analysis);
+      setAiReports(previous=>({...previous,[language]:generatedReport}));
+      setReportLanguage(language);setAiReport(generatedReport);setReportReady(true);
     }catch(error){setAiError(error instanceof Error?error.message:'AI report generation failed.');}
     finally{setAiLoading(false);}
   };
@@ -268,19 +277,19 @@ export default function AIBusinessIntelligence({ entries, targets, skus, directo
           <label className="ai-master-field"><span>ANALYSIS DEPTH</span><select value={depth} onChange={e=>{setDepth(e.target.value);setConfirmed(false);}}><option>Comprehensive</option><option>Detailed</option><option>Executive</option></select></label>
         </div>
         <label className="ai-master-field ai-master-instruction"><span>ADDITIONAL INSTRUCTION (OPTIONAL)</span><textarea value={customInstruction} onChange={e=>{setCustomInstruction(e.target.value);setConfirmed(false);}} placeholder="Add a specific business question or analysis instruction…"/></label>
-        <div className="ai-master-confirm-row"><span>{targetLoading?'Loading target data…':scopedEntries.length+' approved reports · '+scopedTargets.length+' target rows · '+scopedDirectory.length+' visible team members'}</span><button type="button" disabled={targetLoading} onClick={()=>{setConfirmed(true);setFilterOpen(false);setReportReady(false);setAiReport('');setAiError('');}}><CheckCircle2 size={17}/> CONFIRM FILTERS</button></div>
+        <div className="ai-master-confirm-row"><span>{targetLoading?'Loading target data…':scopedEntries.length+' approved reports · '+scopedTargets.length+' target rows · '+scopedDirectory.length+' visible team members'}</span><button type="button" disabled={targetLoading} onClick={()=>{setConfirmed(true);setFilterOpen(false);setReportReady(false);setAiReport('');setAiReports({});setAiError('');}}><CheckCircle2 size={17}/> CONFIRM FILTERS</button></div>
       </div>}
     </section>
 
     <section className="ai-master-category-block"><div className="ai-master-block-heading"><div><Sparkles size={19}/><div><h2>SELECT INTELLIGENCE REPORT</h2><p>Choose the primary focus. The master report keeps all relevant analysis sections together.</p></div></div><span>9 REPORT TYPES</span></div>
-      <div className="ai-master-category-grid">{availableCategories.map(item=>{const Icon=item.icon;return <button type="button" key={item.id} className={'ai-master-category-card tone-'+item.color+(category===item.id?' selected':'')} onClick={()=>{setCategory(item.id);setConfirmed(false);setFilterOpen(true);setReportReady(false);}}><span className="ai-master-card-icon"><Icon size={21}/></span><span className="ai-master-card-copy"><strong>{item.title}</strong><small>{item.subtitle}</small></span><CircleDot size={16} className="ai-master-card-select"/></button>;})}</div>
+      <div className="ai-master-category-grid">{availableCategories.map(item=>{const Icon=item.icon;return <button type="button" key={item.id} className={'ai-master-category-card tone-'+item.color+(category===item.id?' selected':'')} onClick={()=>{setCategory(item.id);setConfirmed(false);setFilterOpen(true);setReportReady(false);setAiReports({});setAiReport('');}}><span className="ai-master-card-icon"><Icon size={21}/></span><span className="ai-master-card-copy"><strong>{item.title}</strong><small>{item.subtitle}</small></span><CircleDot size={16} className="ai-master-card-select"/></button>;})}</div>
     </section>
 
     <div className="ai-master-generate-row"><button type="button" className="ai-master-generate" disabled={!confirmed||aiLoading} onClick={()=>void generate()}>{aiLoading?<RefreshCw className="ai-master-spin" size={19}/>:<Sparkles size={19}/>} {aiLoading?'GENERATING INTELLIGENT REPORT':'GENERATE INTELLIGENT REPORT'}<span className="ai-master-warp">✦</span></button></div>
     {aiError&&<div className="ai-master-error" role="alert"><AlertTriangle size={17}/>{aiError}</div>}
 
     {reportReady&&<div className="ai-master-report">
-      <header className="ai-master-report-header"><div><span>{tr('MASTER BUSINESS INTELLIGENCE REPORT','মাস্টার বিজনেস ইন্টেলিজেন্স রিপোর্ট')}</span><h2>{categoryTitle}</h2><p>{fromDate} — {toDate} · {accountName} · {audience}</p></div><div className="ai-master-language"><button className={reportLanguage==='bn'?'active':''} onClick={()=>void generate('bn')}>বাংলা</button><button className={reportLanguage==='en'?'active':''} onClick={()=>void generate('en')}>English</button></div></header>
+      <header className="ai-master-report-header"><div><span>{tr('MASTER BUSINESS INTELLIGENCE REPORT','মাস্টার বিজনেস ইন্টেলিজেন্স রিপোর্ট')}</span><h2>{categoryTitle}</h2><p>{fromDate} — {toDate} · {accountName} · {audience}</p></div><div className="ai-master-language"><button disabled={aiLoading} className={reportLanguage==='bn'?'active':''} onClick={()=>void generate('bn')}>বাংলা</button><button disabled={aiLoading} className={reportLanguage==='en'?'active':''} onClick={()=>void generate('en')}>English</button></div></header>
       <div className="ai-master-report-body">
         {sectionTitle('01','EXECUTIVE SUMMARY','Business position and key outcomes',BrainCircuit,<div className="ai-master-ai-narrative">{aiReport}</div>)}
         {sectionTitle('02','KEY PERFORMANCE INDICATORS','Verified figures from approved records',Target,<div className="ai-master-kpi-grid">{[[tr('ORDER','অর্ডার'),fmt(reportData.order)],[tr('IMS ACHIEVED','আইএমএস অর্জন'),fmt(reportData.ims)],[tr('TARGET','টার্গেট'),scopedTargets.length?fmt(reportData.target):tr('No target data','টার্গেট ডেটা নেই')],[tr('ACHIEVEMENT','অর্জন'),reportData.achievement===null?tr('Not comparable','তুলনাযোগ্য নয়'):pct(reportData.achievement)],[tr('ORDER–IMS GAP','অর্ডার–আইএমএস ব্যবধান'),fmt(Math.max(0,reportData.order-reportData.ims))],[tr('IMS VALUE','আইএমএস মূল্য'),fmt(reportData.imsValue)]].map(x=><article key={x[0]}><small>{x[0]}</small><strong>{x[1]}</strong><span>{tr('Carton equivalent where applicable','প্রযোজ্য ক্ষেত্রে কার্টন-সমতুল্য')}</span></article>)}</div>)}
