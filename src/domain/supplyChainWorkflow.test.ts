@@ -34,8 +34,9 @@ describe('private deposit proof validation', () => {
     expect(() => depositProofObjectPath('c','n','d','u','f','exe')).toThrow();
   });
 
-  it('rejects a file with an unsupported MIME type or extension', () => {
-    expect(validateDepositProofFile(new File(['data'], 'proof.exe', { type: 'application/octet-stream' })))
+  it('accepts a valid PDF and rejects a file with an unsupported MIME type or extension', () => {
+    expect(validateDepositProofFile({ name: 'deposit.pdf', type: 'application/pdf', size: 1024 } as File)).toBeNull();
+    expect(validateDepositProofFile({ name: 'proof.exe', type: 'application/octet-stream', size: 4 } as File))
       .toContain('PDF, PNG');
   });
 });
