@@ -220,7 +220,8 @@ DO $$ BEGIN
 END $$;
 
 -- Same user has a second membership; same tenant demand context still determines recipients.
-DO $$
+SET request.jwt.claim.sub='10000000-0000-4000-8000-000000000002';
+DO $
 DECLARE v_count integer;
 BEGIN
  SELECT count(*) INTO v_count FROM public.supply_chain_list_demand_recipients(
@@ -239,7 +240,8 @@ BEGIN
 END $$;
 
 -- Cross-Concern ASM cannot submit a demand using another Concern's Distributor or Depot.
-DO $$
+SET request.jwt.claim.sub='10000000-0000-4000-8000-000000000001';
+DO $
 DECLARE v_rejected boolean:=false;
 BEGIN
  BEGIN
@@ -268,9 +270,8 @@ BEGIN
 END $$;
 SELECT public.supply_chain_demand_forward(:'demand_id','10000000-0000-4000-8000-000000000003','valid forward');
 
--- RSM rolls back to same-Concern ASM. Cross-Concern rollback target is rejected.
+-- RSM rejects a same-role rollback recipient in another Concern, then rolls back to its own ASM.
 SET request.jwt.claim.sub='10000000-0000-4000-8000-000000000003';
-SELECT public.supply_chain_demand_rollback(:'demand_id','10000000-0000-4000-8000-000000000002','return for correction');
 DO $$
 DECLARE v_rejected boolean:=false;
 BEGIN
@@ -279,7 +280,7 @@ BEGIN
  EXCEPTION WHEN OTHERS THEN v_rejected:=true; END;
  IF NOT v_rejected THEN RAISE EXCEPTION 'Cross-Concern rollback recipient unexpectedly accepted'; END IF;
 END $$;
-
+SELECT public.supply_chain_demand_rollback(:'demand_id','10000000-0000-4000-8000-000000000002','return for correction');
 -- Correct assigned ASM edits; event + audit are written and finance verification is reset.
 SET request.jwt.claim.sub='10000000-0000-4000-8000-000000000002';
 SELECT public.supply_chain_demand_edit(:'demand_id','Bank A2','Dhaka','2026-12-24',1200,'TX-A2',null,
@@ -295,7 +296,7 @@ DO $$ BEGIN
 END $$;
 
 -- Another-Concern actor cannot edit the demand, even though they hold the same workflow role.
-SET request.jwt.claim.sub='10000000-00000000-0000-4000-8000-000000000005';
+SET request.jwt.claim.sub='10000000-0000-4000-8000-000000000005';
 DO $$
 DECLARE v_rejected boolean:=false;
 BEGIN
