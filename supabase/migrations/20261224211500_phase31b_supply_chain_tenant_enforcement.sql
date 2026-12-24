@@ -103,6 +103,9 @@ before insert or update of role_key, location_id, company_id, concern_id
 on public.supply_chain_role_assignments
 for each row execute function public.supply_chain_validate_role_location();
 
+-- Trigger-only SECURITY DEFINER function: prevent direct client invocation.
+revoke all on function public.supply_chain_validate_role_location() from public, anon, authenticated;
+
 create or replace function public.supply_chain_has_active_concern_membership(
   p_user_id uuid, p_company_id uuid, p_concern_id uuid
 )
@@ -227,19 +230,35 @@ as $$
   );
 $$;
 
+create or replace function public.supply_chain_has_active_primary_assignment(
+  p_user_id uuid, p_company_id uuid, p_concern_id uuid
+)
+returns boolean
+language sql
+stable
+security definer
+set search_path = pg_catalog, public
+as $
+  select p_user_id is not null
+    and public.supply_chain_has_active_concern_membership(p_user_id,p_company_id,p_concern_id)
+    and exists (
+      select 1 from public.supply_chain_role_assignments a
+      where a.user_id=p_user_id
+        and a.company_id=p_company_id
+        and a.concern_id=p_concern_id
+        and a.is_active and a.is_primary
+    );
+$;
+
+revoke all on function public.supply_chain_has_active_primary_assignment(uuid,uuid,uuid) from public, anon;
+grant execute on function public.supply_chain_has_active_primary_assignment(uuid,uuid,uuid) to authenticated, service_role;
+
 drop policy if exists "supply chain users read active locations" on public.supply_chain_locations;
 create policy "supply chain users read active locations"
 on public.supply_chain_locations for select to authenticated
 using (
   is_active
-  and public.supply_chain_has_active_concern_membership(auth.uid(),company_id,concern_id)
-  and exists (
-    select 1 from public.supply_chain_role_assignments a
-    where a.user_id=auth.uid()
-      and a.company_id=supply_chain_locations.company_id
-      and a.concern_id=supply_chain_locations.concern_id
-      and a.is_active and a.is_primary
-  )
+  and public.supply_chain_has_active_primary_assignment(auth.uid(),company_id,concern_id)
 );
 
 -- Legacy mutation RPCs are intentionally disabled until Phase 31C replaces their
