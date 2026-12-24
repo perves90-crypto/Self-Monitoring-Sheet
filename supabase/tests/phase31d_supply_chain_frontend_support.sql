@@ -110,7 +110,20 @@ BEGIN
   IF NOT v_definer OR NOT (v_config @> ARRAY['search_path=pg_catalog, public']) THEN
     RAISE EXCEPTION 'Proof authorization helper must be SECURITY DEFINER with a fixed search_path';
   END IF;
-END $$;
+  SELECT prosecdef,proconfig INTO v_definer,v_config
+  FROM pg_proc WHERE oid='public.supply_chain_validate_demand_default_depot()'::regprocedure;
+  IF NOT v_definer OR NOT (v_config @> ARRAY['search_path=pg_catalog, public']) THEN
+    RAISE EXCEPTION 'Default Depot trigger must be SECURITY DEFINER with a fixed search_path';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_trigger
+    WHERE tgrelid='public.supply_chain_demands'::regclass
+      AND tgname='trg_supply_chain_validate_demand_default_depot'
+      AND NOT tgisinternal
+  ) THEN
+    RAISE EXCEPTION 'Default Depot enforcement trigger must be installed';
+  END IF;
+END $;
 
 INSERT INTO public.companies VALUES
 ('11111111-1111-4111-8111-111111111111',true),
