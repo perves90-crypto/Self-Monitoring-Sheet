@@ -523,12 +523,11 @@ export default function App() {
         if (userError || !user) throw userError || new Error('Authenticated user is unavailable.');
         const { data: memberships, error: membershipError } = await supabase
           .from('user_concern_memberships')
-          .select('company_id,concern_id,is_primary')
+          .select('company_id,concern_id')
           .eq('user_id', user.id)
           .eq('is_active', true);
         if (membershipError) throw membershipError;
-        const primaryMemberships = (memberships || []).filter(item => item.is_primary);
-        if (primaryMemberships.length !== 1) {
+        if ((memberships || []).length !== 1) {
           if (alive) {
             setSupplyChainRole(null);
             setSupplyChainCompanyId(null);
@@ -536,7 +535,9 @@ export default function App() {
           }
           return;
         }
-        const membership = primaryMemberships[0];
+        // A single active membership is an explicit tenant context. Do not infer tenant
+        // identity from organization-root labels or the membership is_primary flag.
+        const membership = memberships![0];
         const { data: activeRole, error: roleError } = await supabase.rpc('supply_chain_actor_role', {
           p_company_id: membership.company_id,
           p_concern_id: membership.concern_id
