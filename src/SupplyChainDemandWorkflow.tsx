@@ -199,6 +199,9 @@ export default function SupplyChainDemandWorkflow({
       setFields(current => current.asmId || current.depotId ? { ...current, asmId: '', depotId: '' } : current);
       return () => { alive = false; };
     }
+    setDepots([]);
+    setLocations(current => current.filter(item => item.location_type !== 'depot'));
+    setFields(current => ({ ...current, asmId: '', depotId: '' }));
     void Promise.all([
       supabase.rpc('supply_chain_list_initial_asm_recipients', {
         p_company_id: companyId, p_concern_id: concernId,
