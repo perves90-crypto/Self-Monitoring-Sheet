@@ -119,7 +119,7 @@ main.secondary-page.ai-bi-full-page{width:100%;max-width:none;margin:0;padding:0
  html,body{background:#fff!important;margin:0!important;padding:0!important}
  body *{visibility:hidden!important}
  .ai-master-report,.ai-master-report *{visibility:visible!important}
- .ai-master-report{position:absolute!important;inset:0 auto auto 0!important;width:100%!important;max-width:none!important;margin:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:#fff!important}
+ .ai-master-report{position:relative!important;width:100%!important;max-width:none!important;margin:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:#fff!important}
  .ai-master-report-header{padding:10mm 8mm!important;print-color-adjust:exact;-webkit-print-color-adjust:exact}
  .ai-master-report-tools,.ai-master-language,.ai-master-export-actions,.ai-master-chevron-menu,.ai-master-dialog-backdrop{display:none!important}
  .ai-master-report-body{padding:5mm 0!important;gap:4mm!important;background:#fff!important}
