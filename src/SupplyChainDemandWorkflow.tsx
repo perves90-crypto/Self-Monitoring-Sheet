@@ -87,14 +87,14 @@ export default function SupplyChainDemandWorkflow({
   const locationById = useMemo(() => new Map(locations.map(item => [item.location_id, item])), [locations]);
   const visibleRows = useMemo(() => {
     if (mode !== 'review') return [];
-    if (section === 'My Demand Register' || section === 'Forwarded Demands') {
+    if (section === 'My Demand Register') {
       return rows.filter(row => row.submitted_by === userId);
     }
     if (section === 'Finance Approved Demands') {
       return rows.filter(row => row.finance_verified_by === userId);
     }
     const assignedQueues = new Set([
-      'Demand Inbox','Demand Review','Returned to My Role','Admin Demand Review',
+      'Demand Inbox','Demand Review','Returned to My Role','Forwarded Demands','Admin Demand Review',
       'Order Review Queue','Order Validation','Returned Orders','Forwarded to Finance',
       'Bank Deposit Verification','Payment Exceptions','Approved Demand Queue',
       'Demand Routing','Depot Allocation','Delivery Pending','Demand Fulfillment'
