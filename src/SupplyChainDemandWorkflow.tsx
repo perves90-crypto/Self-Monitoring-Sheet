@@ -151,9 +151,12 @@ export default function SupplyChainDemandWorkflow({
             setLocations((distributorResult.data || []) as LocationOption[]);
             setDepots([]);
             setSkus((skuResult.data || []) as SkuOption[]);
-            if ((distributorResult.data || []).length === 1) {
-              setFields(current => ({ ...current, distributorId: distributorResult.data![0].location_id }));
-            }
+            setFields(current => ({
+              ...current,
+              distributorId: (distributorResult.data || []).length === 1 ? distributorResult.data![0].location_id : '',
+              depotId: '',
+              asmId: ''
+            }));
           }
         } else {
           const [demandResult, locationResult, skuResult] = await Promise.all([
@@ -207,8 +210,8 @@ export default function SupplyChainDemandWorkflow({
       })
     ]).then(([asmResult, depotResult]) => {
       if (!alive) return;
-      if (asmResult.error) { setError(asmResult.error.message); setAsmOptions([]); return; }
-      if (depotResult.error) { setError(depotResult.error.message); setDepots([]); return; }
+      if (asmResult.error) { setError(asmResult.error.message); setAsmOptions([]); setDepots([]); setFields(current => ({ ...current, asmId: '', depotId: '' })); return; }
+      if (depotResult.error) { setError(depotResult.error.message); setDepots([]); setFields(current => ({ ...current, depotId: '' })); return; }
       const options = (asmResult.data || []) as RecipientOption[];
       const assignedDepots = (depotResult.data || []) as LocationOption[];
       setAsmOptions(options);
@@ -301,8 +304,8 @@ export default function SupplyChainDemandWorkflow({
       setFields({
         distributorId: locations.filter(item => item.location_type === 'distributor').length === 1
           ? locations.find(item => item.location_type === 'distributor')!.location_id : '',
-        depotId: '',
-        asmId: '', bankName: '', bankBranch: '', depositDate: bangladeshToday(),
+        depotId: depots.length === 1 ? depots[0].location_id : '',
+        asmId: asmOptions.length === 1 ? asmOptions[0].user_id : '', bankName: '', bankBranch: '', depositDate: bangladeshToday(),
         depositAmount: '', depositReference: '', remarks: ''
       });
       setLines([emptyLine()]); setProofFile(null); setUploadedProofPath('');
