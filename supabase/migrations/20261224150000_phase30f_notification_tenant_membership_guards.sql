@@ -17,17 +17,21 @@ BEGIN
     RAISE EXCEPTION 'Authentication required';
   END IF;
 
-  SELECT r, n.company_id, n.concern_id
-    INTO recipient_row, target_company_id, target_concern_id
+  SELECT r.*
+    INTO recipient_row
   FROM public.ai_notification_recipients r
-  JOIN public.ai_notifications n ON n.id = r.notification_id
   WHERE r.id = p_recipient_id
     AND r.user_id = auth.uid()
-  FOR UPDATE OF r;
+  FOR UPDATE;
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Notification recipient not found';
   END IF;
+
+  SELECT n.company_id, n.concern_id
+    INTO target_company_id, target_concern_id
+  FROM public.ai_notifications n
+  WHERE n.id = recipient_row.notification_id;
 
   IF NOT EXISTS (
     SELECT 1
@@ -81,17 +85,21 @@ BEGIN
     RAISE EXCEPTION 'Action type is required';
   END IF;
 
-  SELECT r, n.company_id, n.concern_id
-    INTO recipient_row, target_company_id, target_concern_id
+  SELECT r.*
+    INTO recipient_row
   FROM public.ai_notification_recipients r
-  JOIN public.ai_notifications n ON n.id = r.notification_id
   WHERE r.id = p_recipient_id
     AND r.user_id = auth.uid()
-  FOR UPDATE OF r;
+  FOR UPDATE;
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Notification recipient not found';
   END IF;
+
+  SELECT n.company_id, n.concern_id
+    INTO target_company_id, target_concern_id
+  FROM public.ai_notifications n
+  WHERE n.id = recipient_row.notification_id;
 
   IF NOT EXISTS (
     SELECT 1
@@ -155,12 +163,18 @@ BEGIN
     RAISE EXCEPTION 'Follow-up instruction is required';
   END IF;
 
-  SELECT r, n.company_id, n.concern_id
-    INTO source_row, target_company_id, target_concern_id
+  SELECT r.*
+    INTO source_row
   FROM public.ai_notification_recipients r
-  JOIN public.ai_notifications n ON n.id = r.notification_id
   WHERE r.id = p_recipient_id
     AND r.user_id = caller_id;
+
+  IF FOUND THEN
+    SELECT n.company_id, n.concern_id
+      INTO target_company_id, target_concern_id
+    FROM public.ai_notifications n
+    WHERE n.id = source_row.notification_id;
+  END IF;
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Notification recipient not found';
