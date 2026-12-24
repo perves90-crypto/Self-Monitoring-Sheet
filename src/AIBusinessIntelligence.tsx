@@ -240,7 +240,7 @@ export default function AIBusinessIntelligence({ entries, targets, skus, directo
     </header>
 
     <section className={'ai-master-filter '+(!filterOpen?'is-collapsed':'')}>
-      <button type="button" className="ai-master-filter-toggle" onClick={()=>setFilterOpen(v=>!v)}><span>{filterOpen?tr('REPORT FILTER CONFIGURATION','রিপোর্ট ফিল্টার কনফিগারেশন'):tr('REPORT FILTER APPLIED','রিপোর্ট ফিল্টার প্রয়োগ করা হয়েছে')}</span>{filterOpen?<ChevronUp size={18}/>:<ChevronDown size={18}/>}</button>
+      <button type="button" className="ai-master-filter-toggle" onClick={()=>setFilterOpen(v=>!v)}><span>{filterOpen?tr('REPORT FILTER CONFIGURATION','রিপোর্ট ফিল্টার কনফিগারেশন'):confirmed?tr('REPORT FILTER APPLIED','রিপোর্ট ফিল্টার প্রয়োগ করা হয়েছে'):tr('REPORT FILTER NOT CONFIRMED','রিপোর্ট ফিল্টার নিশ্চিত করা হয়নি')}</span>{!filterOpen&&<small>{fromDate} — {toDate} · {[zone,division,region,area,dbPoint].filter(Boolean).join(' / ')||'National'} · {selectedCategory.title}</small>}{filterOpen?<ChevronUp size={18}/>:<ChevronDown size={18}/>}</button>
       {filterOpen&&<div className="ai-master-filter-content">
         <div className="ai-master-filter-title"><CalendarDays size={18}/><div><h2>REPORT DATE & ORGANIZATION SCOPE</h2><p>Select the exact reporting period and organizational level.</p></div></div>
         <div className="ai-master-date-grid">
@@ -265,10 +265,8 @@ export default function AIBusinessIntelligence({ entries, targets, skus, directo
       </div>}
     </section>
 
-    {confirmed&&<section className="ai-master-confirmed-summary"><div><CheckCircle2 size={17}/><div><strong>REPORT FILTER APPLIED</strong><small>{fromDate} — {toDate} · {[zone,division,region,area,dbPoint].filter(Boolean).join(' / ')||'National Scope'} · {selectedCategory.title}</small></div></div><button type="button" onClick={()=>setFilterOpen(true)}><ChevronDown size={16}/> EDIT FILTERS</button></section>}
-
     <section className="ai-master-category-block"><div className="ai-master-block-heading"><div><Sparkles size={19}/><div><h2>SELECT INTELLIGENCE REPORT</h2><p>Choose the primary focus. The master report keeps all relevant analysis sections together.</p></div></div><span>9 REPORT TYPES</span></div>
-      <div className="ai-master-category-grid">{availableCategories.map(item=>{const Icon=item.icon;return <button type="button" key={item.id} className={'ai-master-category-card tone-'+item.color+(category===item.id?' selected':'')} onClick={()=>{setCategory(item.id);setConfirmed(false);setReportReady(false);}}><span className="ai-master-card-icon"><Icon size={21}/></span><span className="ai-master-card-copy"><strong>{item.title}</strong><small>{item.subtitle}</small></span><CircleDot size={16} className="ai-master-card-select"/></button>;})}</div>
+      <div className="ai-master-category-grid">{availableCategories.map(item=>{const Icon=item.icon;return <button type="button" key={item.id} className={'ai-master-category-card tone-'+item.color+(category===item.id?' selected':'')} onClick={()=>{setCategory(item.id);setConfirmed(false);setFilterOpen(true);setReportReady(false);}}><span className="ai-master-card-icon"><Icon size={21}/></span><span className="ai-master-card-copy"><strong>{item.title}</strong><small>{item.subtitle}</small></span><CircleDot size={16} className="ai-master-card-select"/></button>;})}</div>
     </section>
 
     <div className="ai-master-generate-row"><button type="button" className="ai-master-generate" disabled={!confirmed||aiLoading} onClick={()=>void generate()}>{aiLoading?<RefreshCw className="ai-master-spin" size={19}/>:<Sparkles size={19}/>} {aiLoading?'GENERATING INTELLIGENT REPORT':'GENERATE INTELLIGENT REPORT'}<span className="ai-master-warp">✦</span></button></div>
