@@ -58,7 +58,7 @@ main.secondary-page.ai-bi-full-page{width:100%;max-width:none;margin:0;padding:0
 .ai-master-brand p span{display:inline-block;animation:ai-master-word-cycle 3.2s ease-in-out infinite;animation-fill-mode:both}
 .ai-master-filter-selectors .ai-master-field{padding:9px;border:1px solid #d9e8f5;border-radius:10px;background:linear-gradient(135deg,#f7fbff,#fff);animation:ai-master-selector-glow 3.6s ease-in-out infinite}
 .ai-master-filter-selectors .ai-master-field:nth-child(2){animation-delay:1.8s}
-@keyframes ai-master-word-cycle{0%,12%{opacity:0;transform:translateY(8px);filter:blur(3px)}22%,65%{opacity:1;transform:translateY(0);filter:blur(0)}78%,100%{opacity:0;transform:translateY(-7px);filter:blur(3px)}}
+@keyframes ai-master-word-cycle{0%,4%{opacity:0;transform:translateY(8px);filter:blur(3px)}9%,25%{opacity:1;transform:translateY(0);filter:blur(0)}31%,100%{opacity:0;transform:translateY(-7px);filter:blur(3px)}}
 @keyframes ai-master-selector-glow{0%,100%{border-color:#d9e8f5;box-shadow:0 0 0 #49a4d000}50%{border-color:#80bce3;box-shadow:0 0 14px #49a4d022}}
 @media(prefers-reduced-motion:reduce){.ai-master-brand p span,.ai-master-filter-selectors .ai-master-field{animation:none!important;opacity:1!important;transform:none!important;filter:none!important}}
 
