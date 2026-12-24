@@ -206,6 +206,8 @@ SELECT public.supply_chain_demand_submit(
  '[{"sku_id":"90000000-0000-4000-8000-000000000001","requested_cartons":2}]'::jsonb,'idem-a1',
  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','aaaaaaaa-0000-4000-8000-000000000001'
 ) AS demand_id \gset
+CREATE TEMP TABLE phase31c_test_state(demand_id uuid);
+INSERT INTO phase31c_test_state VALUES (:'demand_id');
 
 DO $$ BEGIN
  IF NOT EXISTS(SELECT 1 FROM public.supply_chain_demands WHERE id=(SELECT demand_id FROM phase31c_test_state)
