@@ -42,12 +42,12 @@ DECLARE v_config text[];
 BEGIN
  IF NOT has_function_privilege('authenticated','public.supply_chain_master_import_preflight(uuid,uuid,jsonb)','EXECUTE')
    OR has_function_privilege('anon','public.supply_chain_master_import_preflight(uuid,uuid,jsonb)','EXECUTE')
-   OR has_function_privilege('public','public.supply_chain_master_import_preflight(uuid,uuid,jsonb)','EXECUTE') THEN
+   OR EXISTS (SELECT 1 FROM pg_proc p, LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid='public.supply_chain_master_import_preflight(uuid,uuid,jsonb)'::regprocedure AND a.grantee=0 AND a.privilege_type='EXECUTE') THEN
    RAISE EXCEPTION 'Preflight RPC ACL incorrect';
  END IF;
  IF NOT has_function_privilege('authenticated','public.supply_chain_master_import_commit(uuid,uuid,jsonb,text)','EXECUTE')
    OR has_function_privilege('anon','public.supply_chain_master_import_commit(uuid,uuid,jsonb,text)','EXECUTE')
-   OR has_function_privilege('public','public.supply_chain_master_import_commit(uuid,uuid,jsonb,text)','EXECUTE') THEN
+   OR EXISTS (SELECT 1 FROM pg_proc p, LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid='public.supply_chain_master_import_commit(uuid,uuid,jsonb,text)'::regprocedure AND a.grantee=0 AND a.privilege_type='EXECUTE') THEN
    RAISE EXCEPTION 'Commit RPC ACL incorrect';
  END IF;
  SELECT proconfig INTO v_config FROM pg_proc WHERE oid='public.supply_chain_master_import_commit(uuid,uuid,jsonb,text)'::regprocedure;
