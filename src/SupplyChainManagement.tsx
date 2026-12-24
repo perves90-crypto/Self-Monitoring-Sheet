@@ -25,7 +25,7 @@ type EventRow = { id: string; demand_id: string; action: string; actor_role: str
 const roleLabels: Record<string, string> = {
   primary: 'Primary', distributor: 'Distributor', asm: 'ASM', rsm: 'RSM',
   admin_department: 'Admin Department', order_management: 'Order Management',
-  finance: 'Finance', distribution_manager: 'Distribution Manager', depot: 'Depot'
+  finance: 'Finance', distribution_manager: 'Distribution Manager', depot: 'Depot', factory: 'Factory'
 };
 const statusLabels: Record<string, string> = {
   pending_asm: 'Pending ASM', pending_rsm: 'Pending RSM', pending_admin: 'Pending Admin Department',
