@@ -965,14 +965,15 @@ export default function App() {
               <div className="menu-sections-list">
                 {menuSections.filter(section => categorySectionMap[selectedMenuCategory].includes(section.label)).map(section => {
                   const SectionIcon = section.icon;
-                  const visibleChildren = section.children.filter(child => child.page === 'Distribution Setup' ? canManageDistributionSetup : section.label === 'Supply Chain Management' ? Boolean((supplyChainRole && child.roles?.includes(supplyChainRole)) || (child.label === 'Master Data Import' && canManageTeam)) : child.page === 'Panel Access' ? canManagePermissions : child.page === 'Audit Trail' ? isAdminRole && allowedPanels.includes('Audit Trail') : allowedPanels.includes(child.page));
-                  if (!visibleChildren.length) return null;
+                  const isDirectPage = section.label === 'AI Business Intelligence';
+                  const visibleChildren = isDirectPage ? [] : section.children.filter(child => child.page === 'Distribution Setup' ? canManageDistributionSetup : section.label === 'Supply Chain Management' ? Boolean((supplyChainRole && child.roles?.includes(supplyChainRole)) || (child.label === 'Master Data Import' && canManageTeam)) : child.page === 'Panel Access' ? canManagePermissions : child.page === 'Audit Trail' ? isAdminRole && allowedPanels.includes('Audit Trail') : allowedPanels.includes(child.page));
+                  if (!isDirectPage && !visibleChildren.length) return null;
                   const expanded = expandedMenu === section.label;
                   return <section className={'menu-section' + (expanded ? ' expanded' : '')} key={section.label} style={{'--menu-color':section.color} as React.CSSProperties}>
-                    <button type="button" className="menu-parent" aria-expanded={expanded} onClick={() => setExpandedMenu(expanded ? null : section.label)}>
-                      <span className="menu-parent-icon"><SectionIcon size={16} strokeWidth={2.5}/></span><span className="menu-parent-label">{section.label}</span><ChevronDown className="menu-parent-chevron" size={15}/>
+                    <button type="button" className="menu-parent" aria-expanded={isDirectPage ? undefined : expanded} onClick={() => {if(isDirectPage){setMenuOpen(false);setExpandedMenu(null);setPage('AI Business Intelligence');}else setExpandedMenu(expanded ? null : section.label);}}>
+                      <span className="menu-parent-icon"><SectionIcon size={16} strokeWidth={2.5}/></span><span className="menu-parent-label">{section.label}</span>{!isDirectPage&&<ChevronDown className="menu-parent-chevron" size={15}/>}
                     </button>
-                    {expanded && <div className="menu-subitems">{visibleChildren.map(child => <button type="button" key={child.label} className="menu-subitem" style={{'--submenu-color':child.color} as React.CSSProperties} onClick={() => {try{window.localStorage.setItem('sms-active-submenu-name', child.label);}catch{}window.dispatchEvent(new CustomEvent('sms-active-submenu-updated',{detail:child.label}));if(section.label === 'Settings') setSettingsSection(child.label);setMenuOpen(false);setExpandedMenu(null);setPage(child.page);}}>
+                    {!isDirectPage&&expanded && <div className="menu-subitems">{visibleChildren.map(child => <button type="button" key={child.label} className="menu-subitem" style={{'--submenu-color':child.color} as React.CSSProperties} onClick={() => {try{window.localStorage.setItem('sms-active-submenu-name', child.label);}catch{}window.dispatchEvent(new CustomEvent('sms-active-submenu-updated',{detail:child.label}));if(section.label === 'Settings') setSettingsSection(child.label);setMenuOpen(false);setExpandedMenu(null);setPage(child.page);}}>
                       <span className="menu-subitem-dot"/><span>{child.label}</span><span className="menu-subitem-arrow">›</span>
                     </button>)}</div>}
                   </section>;
