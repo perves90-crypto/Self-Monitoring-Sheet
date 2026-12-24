@@ -92,6 +92,25 @@ GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated;
 -- Apply the exact Phase 31D migration under test.
 \i supabase/migrations/20261224235900_phase31d_supply_chain_frontend_support.sql
 
+DO $
+DECLARE v_definer boolean; v_config text[];
+BEGIN
+  IF NOT has_function_privilege('authenticated','public.supply_chain_list_demand_entry_locations(uuid,uuid,text)','EXECUTE')
+    OR NOT has_function_privilege('authenticated','public.supply_chain_list_initial_asm_recipients(uuid,uuid,uuid)','EXECUTE') THEN
+    RAISE EXCEPTION 'Authenticated role must execute the tenant-scoped entry lookup RPCs';
+  END IF;
+  IF has_function_privilege('anon','public.supply_chain_list_demand_entry_locations(uuid,uuid,text)','EXECUTE')
+    OR has_function_privilege('anon','public.supply_chain_list_initial_asm_recipients(uuid,uuid,uuid)','EXECUTE')
+    OR has_function_privilege('authenticated','public.supply_chain_validate_demand_proof_path()','EXECUTE') THEN
+    RAISE EXCEPTION 'Anonymous callers or clients must not execute restricted proof/lookup functions';
+  END IF;
+  SELECT prosecdef,proconfig INTO v_definer,v_config
+  FROM pg_proc WHERE oid='public.supply_chain_can_upload_demand_proof(uuid,uuid,uuid,uuid)'::regprocedure;
+  IF NOT v_definer OR NOT (v_config @> ARRAY['search_path=pg_catalog, public']) THEN
+    RAISE EXCEPTION 'Proof authorization helper must be SECURITY DEFINER with a fixed search_path';
+  END IF;
+END $;
+
 INSERT INTO public.companies VALUES
 ('11111111-1111-4111-8111-111111111111',true),
 ('77777777-7777-4777-8777-777777777777',true);
