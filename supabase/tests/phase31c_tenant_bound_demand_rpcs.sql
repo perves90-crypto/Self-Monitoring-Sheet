@@ -216,7 +216,7 @@ DO $$ BEGIN
    RAISE EXCEPTION 'Submit did not persist the explicit tenant pair';
  END IF;
  IF NOT EXISTS(SELECT 1 FROM public.supply_chain_demand_events WHERE demand_id=(SELECT demand_id FROM phase31c_test_state) AND action='submitted')
-   OR NOT EXISTS(SELECT 1 FROM public.audit_log WHERE entity_id=(SELECT demand_id FROM phase31c_test_state) AND action='submitted') THEN
+   OR NOT EXISTS(SELECT 1 FROM public.audit_log WHERE entity_id=(SELECT demand_id FROM phase31c_test_state)::text AND action='submitted') THEN
    RAISE EXCEPTION 'Submit did not atomically write event and audit history';
  END IF;
 END $$;
@@ -292,7 +292,7 @@ DO $$ BEGIN
    RAISE EXCEPTION 'Demand line edit failed';
  END IF;
  IF NOT EXISTS(SELECT 1 FROM public.supply_chain_demand_events WHERE demand_id=(SELECT demand_id FROM phase31c_test_state) AND action='edited')
-   OR NOT EXISTS(SELECT 1 FROM public.audit_log WHERE entity_id=(SELECT demand_id FROM phase31c_test_state) AND action='edited') THEN
+   OR NOT EXISTS(SELECT 1 FROM public.audit_log WHERE entity_id=(SELECT demand_id FROM phase31c_test_state)::text AND action='edited') THEN
    RAISE EXCEPTION 'Edit did not write event and audit history';
  END IF;
 END $$;
