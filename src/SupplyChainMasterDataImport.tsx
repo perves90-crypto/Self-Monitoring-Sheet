@@ -330,7 +330,9 @@ export default function SupplyChainMasterDataImport({ companyId, concernId, role
       setShowCommitConfirm(false);
       setNotice('Import committed successfully. The server returned an idempotent import receipt.');
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : 'Import commit failed. You may safely retry; the same idempotency key is retained.');
+      const message = error instanceof Error ? error.message : 'Import commit failed. You may safely retry; the same idempotency key is retained.';
+      setServerIssues([{ sheet: 'Import commit', row: 1, message, severity: 'error' }]);
+      setNotice(message);
     } finally {
       setCommitBusy(false);
     }
@@ -355,7 +357,7 @@ export default function SupplyChainMasterDataImport({ companyId, concernId, role
         <article><span>FACTORIES</span><strong>{rowCount('Factories')}</strong></article>
         <article><span>DISTRIBUTORS</span><strong>{rowCount('Distributor Master')}</strong></article>
         <article><span>ROLE ASSIGNMENTS</span><strong>{rowCount('Role Assignments')}</strong></article>
-        <article><span>ERRORS</span><strong className={errorCount ? 'sc-import-error-count' : ''}>{errorCount}</strong></article>
+        <article><span>ERRORS</span><strong className={errorCount + serverIssues.length ? 'sc-import-error-count' : ''}>{errorCount + serverIssues.length}</strong></article>
         <article><span>WARNINGS</span><strong>{warningCount}</strong></article>
       </div>
       <div className="sc-import-server-panel">
