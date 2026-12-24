@@ -72,7 +72,8 @@ export default function AIBusinessIntelligence({ entries, targets, skus, directo
   useEffect(()=>{
     let alive=true;
     const loadTargets=async()=>{
-      if(!supabase){setRangeTargets(targets);setTargetLoading(false);return;}
+      const client=supabase;
+      if(!client){setRangeTargets(targets);setTargetLoading(false);return;}
       setTargetLoading(true);
       try{
         const months:string[]=[];
@@ -82,7 +83,7 @@ export default function AIBusinessIntelligence({ entries, targets, skus, directo
         const results=await Promise.all(months.map(async key=>{
           const end=new Date(Number(key.slice(0,4)),Number(key.slice(5,7)),0).toLocaleDateString('en-CA');
           const reportDate=toDate.slice(0,7)===key?toDate:end;
-          return supabase.rpc('target_achievement_report',{p_target_month:key+'-01',p_report_date:reportDate});
+          return client.rpc('target_achievement_report',{p_target_month:key+'-01',p_report_date:reportDate});
         }));
         if(!alive)return;
         if(results.some(result=>result.error)){setRangeTargets([]);return;}
@@ -154,7 +155,7 @@ export default function AIBusinessIntelligence({ entries, targets, skus, directo
     const skuRows=skus.filter(s=>s.active).map(s=>{
       const t=targetBySku.get(s.code)||0, a=skuTotals.get(s.code)?.ims||0;
       return {code:s.code,name:s.name,target:t,order:skuTotals.get(s.code)?.order||0,ims:a,achievement:t&&targetComparable?a/t:null};
-    }).sort((a,b)=>a.achievement-b.achievement);
+    }).sort((a,b)=>(a.achievement??-1)-(b.achievement??-1));
     const teamRows=[...people.entries()].map(([id,v])=>{
       const p=visibleDirectory.find(x=>String(x.employeeId)===String(id));
       const t=targetByPerson.get(id)||0;
@@ -255,7 +256,7 @@ export default function AIBusinessIntelligence({ entries, targets, skus, directo
           <label className="ai-master-field"><span>TO DATE</span><input type="date" value={toDate} min={fromDate} max={today} onChange={e=>{setToDate(e.target.value);setPeriodPreset('custom');setConfirmed(false);}}/></label>
         </div>
         <div className="ai-master-scope-grid">
-          {selectField('NATIONAL',national?['Bangladesh']:['Bangladesh'],v=>{setNational(v);resetScope('zone');setConfirmed(false);})}
+          {selectField('NATIONAL',national,['Bangladesh'],v=>{setNational(v);resetScope('zone');setConfirmed(false);})}
           {selectField('ZONE',zone,zoneOptions,v=>{setZone(v);resetScope('division');setConfirmed(false);})}
           {selectField('DIVISION',division,divisionOptions,v=>{setDivision(v);resetScope('region');setConfirmed(false);},!zone&&zoneOptions.length>0)}
           {selectField('REGION',region,regionOptions,v=>{setRegion(v);resetScope('area');setConfirmed(false);},!division&&divisionOptions.length>0)}
@@ -285,7 +286,7 @@ export default function AIBusinessIntelligence({ entries, targets, skus, directo
         {sectionTitle('02','KEY PERFORMANCE INDICATORS','Verified figures from approved records',Target,<div className="ai-master-kpi-grid">{[[tr('ORDER','অর্ডার'),fmt(reportData.order)],[tr('IMS ACHIEVED','আইএমএস অর্জন'),fmt(reportData.ims)],[tr('TARGET','টার্গেট'),scopedTargets.length?fmt(reportData.target):tr('No target data','টার্গেট ডেটা নেই')],[tr('ACHIEVEMENT','অর্জন'),reportData.achievement===null?tr('Not comparable','তুলনাযোগ্য নয়'):pct(reportData.achievement)],[tr('ORDER–IMS GAP','অর্ডার–আইএমএস ব্যবধান'),fmt(Math.max(0,reportData.order-reportData.ims))],[tr('IMS VALUE','আইএমএস মূল্য'),fmt(reportData.imsValue)]].map(x=><article key={x[0]}><small>{x[0]}</small><strong>{x[1]}</strong><span>{tr('Carton equivalent where applicable','প্রযোজ্য ক্ষেত্রে কার্টন-সমতুল্য')}</span></article>)}</div>)}
         {sectionTitle('03','SALES PERFORMANCE ANALYSIS','Order and IMS movement over the selected period',BarChart3,<div className="ai-master-chart">{reportData.dailyRows.slice(-14).map(row=><div key={row.date} className="ai-master-chart-col"><div className="ai-master-chart-bars"><i style={{height:(reportData.order?Math.max(3,row.order/Math.max(...reportData.dailyRows.map(x=>x.order),1)*100):3)+'%'}}/><b style={{height:(reportData.ims?Math.max(3,row.ims/Math.max(...reportData.dailyRows.map(x=>x.ims),1)*100):3)+'%'}}/></div><small>{row.date.slice(5)}</small></div>)}</div>)}
         {sectionTitle('04','SKU INTELLIGENCE','SKU-level target, order, IMS and achievement',Package,<div className="ai-master-table-wrap"><table><thead><tr><th>{tr('SKU','এসকেইউ')}</th><th>{tr('TARGET','টার্গেট')}</th><th>{tr('ORDER','অর্ডার')}</th><th>IMS</th><th>{tr('ACHIEVEMENT','অর্জন')}</th></tr></thead><tbody>{reportData.skuRows.map(x=><tr key={x.code}><td>{x.name}</td><td>{fmt(x.target)}</td><td>{fmt(x.order)}</td><td>{fmt(x.ims)}</td><td>{!x.target?tr('No target','টার্গেট নেই'):x.achievement===null?tr('Not comparable','তুলনাযোগ্য নয়'):pct(x.achievement ?? 0)}</td></tr>)}</tbody></table></div>)}
-        {sectionTitle('05','TEAM PERFORMANCE','Performance by employee within the authorized data scope',Users,<div className="ai-master-table-wrap"><table><thead><tr><th>{tr('EMPLOYEE','কর্মী')}</th><th>{tr('AREA','এলাকা')}</th><th>DB POINT</th><th>IMS</th><th>{tr('TARGET','টার্গেট')}</th><th>{tr('ACHIEVEMENT','অর্জন')}</th></tr></thead><tbody>{reportData.teamRows.map(x=><tr key={x.id}><td>{x.name}<small>{x.designation}</small></td><td>{x.area}</td><td>{x.dbPoint}</td><td>{fmt(x.ims)}</td><td>{fmt(x.target)}</td><td>{!x.target?'No target':x.achievement===null?'Not comparable':pct(x.achievement)}</td></tr>)}</tbody></table>{!reportData.teamRows.length&&<p className="ai-master-empty">{tr('Insufficient approved team data for this period.','এই সময়ের জন্য পর্যাপ্ত অনুমোদিত টিম ডেটা নেই।')}</p>}</div>)}
+        {sectionTitle('05','TEAM PERFORMANCE','Performance by employee within the authorized data scope',Users,<div className="ai-master-table-wrap"><table><thead><tr><th>{tr('EMPLOYEE','কর্মী')}</th><th>{tr('AREA','এলাকা')}</th><th>DB POINT</th><th>IMS</th><th>{tr('TARGET','টার্গেট')}</th><th>{tr('ACHIEVEMENT','অর্জন')}</th></tr></thead><tbody>{reportData.teamRows.map(x=><tr key={x.id}><td>{x.name}<small>{x.designation}</small></td><td>{x.area}</td><td>{x.dbPoint}</td><td>{fmt(x.ims)}</td><td>{fmt(x.target)}</td><td>{!x.target?'No target':x.achievement===null?'Not comparable':pct(x.achievement ?? 0)}</td></tr>)}</tbody></table>{!reportData.teamRows.length&&<p className="ai-master-empty">{tr('Insufficient approved team data for this period.','এই সময়ের জন্য পর্যাপ্ত অনুমোদিত টিম ডেটা নেই।')}</p>}</div>)}
         {sectionTitle('06','AREA PERFORMANCE','Comparison of selected organizational areas',BarChart3,<div className="ai-master-table-wrap"><table><thead><tr><th>{tr('AREA','এলাকা')}</th><th>{tr('TEAM','টিম')}</th><th>{tr('TARGET','টার্গেট')}</th><th>IMS</th><th>{tr('ACHIEVEMENT','অর্জন')}</th></tr></thead><tbody>{reportData.areaRows.map(x=><tr key={x.name}><td>{x.name}</td><td>{x.team}</td><td>{fmt(x.target)}</td><td>{fmt(x.ims)}</td><td>{!x.target?tr('No target','টার্গেট নেই'):x.achievement===null?tr('Not comparable','তুলনাযোগ্য নয়'):pct(x.achievement)}</td></tr>)}</tbody></table>{!reportData.areaRows.length&&<p className="ai-master-empty">{tr('Insufficient area-level data.','এলাকাভিত্তিক পর্যাপ্ত তথ্য নেই।')}</p>}</div>)}
         {sectionTitle('07','DISTRIBUTOR & DB POINT ANALYSIS','Distribution signals from available DB Point records',Database,<div className="ai-master-table-wrap"><table><thead><tr><th>DB POINT</th><th>{tr('ORDER','অর্ডার')}</th><th>IMS</th><th>{tr('TEAM','টিম')}</th></tr></thead><tbody>{reportData.distributorRows.map(x=><tr key={x.name}><td>{x.name}</td><td>{fmt(x.order)}</td><td>{fmt(x.ims)}</td><td>{x.team}</td></tr>)}</tbody></table>{!reportData.distributorRows.length&&<p className="ai-master-empty">{tr('DB Point details are unavailable in the selected data.','নির্বাচিত ডেটায় ডিবি পয়েন্টের বিস্তারিত তথ্য নেই।')}</p>}</div>)}
         {sectionTitle('08','ACHIEVEMENT FORECAST','Projection based on observed pace; not a guaranteed result',TrendingUp,<div className="ai-master-forecast-grid"><article><small>{tr('PROJECTED IMS','সম্ভাব্য আইএমএস')}</small><strong>{fmt(reportData.landing)}</strong></article><article><small>{tr('PROJECTED ACHIEVEMENT','সম্ভাব্য অর্জন')}</small><strong>{reportData.landingPct===null?'Not comparable':pct(reportData.landingPct)}</strong></article><article><small>{tr('AVERAGE DAILY IMS','দৈনিক গড় আইএমএস')}</small><strong>{fmt(reportData.dailyAverage)}</strong></article></div>)}
