@@ -332,3 +332,57 @@ Authorization function inspection:
 - Existing policy/RPC dependencies on `can_access_org_unit`, `is_global_admin`, and `is_team_admin` need a complete inventory.
 - A test matrix must verify same-tenant access, cross-tenant denial, scoped manager hierarchy access, multi-tenant membership, disabled membership, and platform-admin exceptions.
 - No tenant_id backfill, constraint change, RLS replacement, or production migration is authorized by this design note.
+
+
+## 1.2 Existing authorization dependency inventory and automated test plan
+
+A read-only policy search found seven current RLS policies that directly call `can_access_org_unit(...)`:
+
+| Table | Policy | Existing dependency |
+|---|---|---|
+| `work_calendar_days` | scoped calendar read | `can_access_org_unit(so_unit_id)` |
+| `daily_sales_entries` | scoped sales read | `can_access_org_unit(so_unit_id)` |
+| `approval_events` | scoped approval event read | checks the related sales entry's `so_unit_id` |
+| `org_units` | users read organization units in assigned scope | `can_access_org_unit(id)` |
+| `user_profiles` | users read own profile or authorized team profiles | checks the target user's active scope assignment |
+| `user_scope_assignments` | users read own or authorized team assignments | checks the assignment org unit; global-admin branch separately uses `is_global_admin()` |
+| `monthly_targets` | target achievement scoped read | combines `has_role_panel_access(...)`, `is_team_admin()`, and `can_access_org_unit(COALESCE(so_unit_id, db_point_unit_id))` |
+
+The catalog dependency query did not return function-to-function dependencies. This is not proof that no functions call the helper: SQL/PLpgSQL function bodies may not create complete catalog dependency records. Before changing the helper, perform a source-text inventory across all public function definitions, views/materialized views, policies, triggers, and application RPC usage. Preserve the seven identified policies in the migration impact checklist.
+
+### Mandatory automated authorization test matrix
+
+Run these tests against an isolated Supabase test project or disposable database seeded with synthetic users and tenant/org/location fixtures. Never use live employee records as test fixtures.
+
+| Test | Setup | Expected result |
+|---|---|---|
+| Same-tenant hierarchy | Manager assigned to parent org unit; target is descendant in same tenant | Allowed only for permitted read/action |
+| Sibling isolation | Manager assigned to one area; target is sibling area | Denied |
+| Cross-tenant denial | User has membership in Tenant A; row belongs to Tenant B | Denied even if org labels/codes match |
+| Multi-tenant membership | User has active memberships in A and B and explicitly selects each context | Access only to the selected tenant and active assignments |
+| Disabled membership | Membership is inactive/suspended | Denied for that tenant |
+| Disabled assignment | Tenant membership active but location/org assignment inactive | Denied for that scope |
+| Org-unit-less admin | Admin/MIS scope is explicitly classified as tenant admin or platform admin | Only the approved scope is allowed; no implicit cross-tenant bypass |
+| Platform admin | Explicit platform-level membership and approved platform capability | Allowed only through documented platform-admin path and audited |
+| Root mapping ambiguity | A root has no approved tenant mapping | Migration preflight fails closed; no inferred mapping |
+| Factory location | Factory role assignment points to a Factory location in the same tenant | Allowed for assigned Factory only |
+| Depot location | Depot role assignment points to a Depot location in the same tenant | Allowed for assigned Depot only |
+| Role/location mismatch | Factory role points to Depot, or vice versa | Constraint/RPC rejects |
+| Self-approval | Submitter attempts to approve own transaction | Denied |
+| Cross-tenant reference | Tenant A transaction references Tenant B SKU/location/demand where cross-tenant references are prohibited | Rejected by FK/RPC validation |
+| RLS bypass attempt | Client supplies another tenant_id/user_id/location_id in request payload | Server derives identity/scope; forged values have no effect |
+| Anonymous access | anon role queries tenant data or invokes privileged helper | Denied |
+| Ledger immutability | Authenticated client attempts UPDATE/DELETE on ledger | Denied; reversal path remains available |
+| Existing workflow regression | Existing SO/ASM/RSM daily sales, calendar, target, approval-event and profile/team reads | Existing authorized behavior preserved without broadening scope |
+
+### Automated test implementation requirements
+
+- Prefer pgTAP for database-level policy, helper, constraint, and RPC tests; use the project's existing test runner for application integration tests.
+- Use at least two tenants, two roots, sibling org units, two factories, two depots, and synthetic users for each relevant role.
+- Exercise both direct SQL under authenticated JWT claims and the actual authenticated RPC path. Test with anon, authenticated, and service role only where relevant; never treat service-role access as proof of RLS correctness.
+- Include negative assertions. A test suite that only proves allowed reads is insufficient.
+- Test helper behavior with no JWT, malformed tenant context, inactive memberships, multiple memberships, and conflicting assignments.
+- Add concurrency/idempotency tests for stock RPCs separately from tenant foundation tests.
+- Capture row counts and representative allowed/denied IDs, but never log credentials, access tokens, or employee personal data.
+- The test suite must pass before any production policy switch. Production migration remains a separate approval gate.
+
