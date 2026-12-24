@@ -75,7 +75,7 @@ function downloadTemplate() {
     { Section: 'Role Assignments sheet', Details: 'Use Employee ID exactly as shown in Team Management. Supply Chain Role must use one of the allowed values listed in this sheet.' },
     { Section: 'Location Code in Role Assignments', Details: 'For a distributor role, enter the matching Distributor Code. For a depot role, enter the matching Depot Code. For a factory role, enter the matching Factory Code.' },
     { Section: 'Sample rows', Details: 'Rows containing SAMPLE- are fictional examples. Replace or delete them before submitting real data.' },
-    { Section: 'Upload process', Details: 'Upload the completed workbook here for validation and preview. Also attach the completed workbook in your ChatGPT conversation for data review before any implementation.' },
+    { Section: 'Upload process', Details: 'Upload the completed workbook here. Run local checks, then Secure Server Validation. The final Import button appears only after the server confirms the selected Company + Concern and the authorized role.' },
     { Section: 'Security', Details: 'Do not include passwords, bank account numbers, bank slips, NID numbers or other sensitive personal/payment information.' }
   ];
   XLSX.utils.book_append_sheet(workbook, makeSheet(instructions, [27, 118]), 'Instructions');
