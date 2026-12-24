@@ -160,7 +160,7 @@ BEGIN
    RAISE EXCEPTION 'Cross-tenant location assignment unexpectedly succeeded';
  EXCEPTION WHEN foreign_key_violation OR check_violation THEN NULL;
  END;
-END $;
+END $$;
 
 -- A user may have one primary role in each concern, not one globally.
 DO $$ BEGIN
