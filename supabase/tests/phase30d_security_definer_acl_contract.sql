@@ -162,7 +162,7 @@ $p30$;
 -- Trigger execution must still work even though client roles cannot call
 -- the trigger functions directly. DML grants are limited to this fixture.
 GRANT USAGE ON SCHEMA public TO p30_authenticated;
-GRANT INSERT, UPDATE, DELETE ON public.team_directory TO p30_authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.team_directory TO p30_authenticated;
 GRANT INSERT, UPDATE ON public.daily_sales_entries, public.work_calendar_days,
   public.sales_entry_reports, public.user_scope_assignments TO p30_authenticated;
 GRANT CREATE ON SCHEMA public TO p30_authenticated;
