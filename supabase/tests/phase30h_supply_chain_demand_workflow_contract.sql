@@ -179,13 +179,14 @@ BEGIN
 END $$;
 
 -- Depot handoff requires exact assigned Depot; valid target reaches delivery_pending.
+-- User 007 is assigned to the demand's Depot (e...); user 006 is assigned elsewhere (f...).
 SET request.jwt.claim.sub='10000000-0000-4000-8000-000000000005';
 DO $$ DECLARE failed boolean; BEGIN
  failed:=false;
- BEGIN PERFORM p30h.forward('90000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000007','dispatch');
+ BEGIN PERFORM p30h.forward('90000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000006','dispatch');
  EXCEPTION WHEN OTHERS THEN failed:=true; END;
  IF NOT failed THEN RAISE EXCEPTION 'Wrong Depot assignee accepted'; END IF;
- PERFORM p30h.forward('90000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000006','dispatch');
+ PERFORM p30h.forward('90000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000007','dispatch');
  IF NOT EXISTS(SELECT 1 FROM p30h.demands WHERE id='90000000-0000-4000-8000-000000000002'
   AND workflow_status='delivery_pending' AND current_stage_rank=7 AND assigned_role='depot') THEN
   RAISE EXCEPTION 'Valid Depot handoff failed';
