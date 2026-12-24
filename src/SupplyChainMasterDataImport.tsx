@@ -23,7 +23,7 @@ const depotNames = [
   'Dhaka Warehouse Central Depot'
 ];
 const allowedOrgTypes = ['zone', 'division', 'region', 'area', 'db_point_area', 'db_point', 'so'];
-const allowedRoles = ['primary', 'distributor', 'asm', 'rsm', 'admin_department', 'order_management', 'finance', 'distribution_manager', 'depot'];
+const allowedRoles = ['primary', 'distributor', 'asm', 'rsm', 'admin_department', 'order_management', 'finance', 'distribution_manager', 'depot', 'factory'];
 
 const normalize = (value: unknown) => String(value ?? '').trim();
 const keyOf = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -52,7 +52,7 @@ function downloadTemplate() {
     { Section: 'Alternate Depot Assignment', Details: 'A different Depot may be selected for an individual demand only by Distribution Management, with a reason and audit history. This exception does not change the Distributor permanent Assigned Depot.' },
     { Section: 'Challan Number', Details: 'The system-generated challan will append the Distributor Code in parentheses after the challan number, for example CH-2026-000001 (JSR001). The example is illustrative only.' },
     { Section: 'Role Assignments sheet', Details: 'Use Employee ID exactly as shown in Team Management. Supply Chain Role must use one of the allowed values listed in this sheet.' },
-    { Section: 'Location Code in Role Assignments', Details: 'For a distributor role, enter the matching Distributor Code. For a depot role, enter the matching Depot Code.' },
+    { Section: 'Location Code in Role Assignments', Details: 'For a distributor role, enter the matching Distributor Code. For a depot role, enter the matching Depot Code. For a factory role, enter the matching Factory Code.' },
     { Section: 'Sample rows', Details: 'Rows containing SAMPLE- are fictional examples. Replace or delete them before submitting real data.' },
     { Section: 'Upload process', Details: 'Upload the completed workbook here for validation and preview. Also attach the completed workbook in your ChatGPT conversation for data review before any implementation.' },
     { Section: 'Security', Details: 'Do not include passwords, bank account numbers, bank slips, NID numbers or other sensitive personal/payment information.' }
@@ -174,6 +174,7 @@ function validateSheets(sheets: ParsedSheet[]): Issue[] {
     if (role && !allowedRoles.includes(role)) issues.push({ sheet: 'Role Assignments', row: rowNo, message: 'Supply Chain Role is not in the approved role list.', severity: 'error' });
     if (role === 'distributor' && !distributorCodes.has(locationCode.toLowerCase())) issues.push({ sheet: 'Role Assignments', row: rowNo, message: 'Distributor role Location Code must match a Distributor Code in Distributor Master.', severity: 'error' });
     if (role === 'depot' && !depotCodes.has(locationCode.toLowerCase())) issues.push({ sheet: 'Role Assignments', row: rowNo, message: 'Depot role Location Code must match a Depot Code in Central Depots.', severity: 'error' });
+    if (role === 'factory' && !factoryCodes.has(locationCode.toLowerCase())) issues.push({ sheet: 'Role Assignments', row: rowNo, message: 'Factory role Location Code must match a Factory Code in Factories.', severity: 'error' });
     if (!!orgType !== !!orgCode) issues.push({ sheet: 'Role Assignments', row: rowNo, message: 'Org Unit Type and Org Unit Code must be supplied together.', severity: 'error' });
     if (orgType && !allowedOrgTypes.includes(orgType)) issues.push({ sheet: 'Role Assignments', row: rowNo, message: 'Unknown Org Unit Type.', severity: 'error' });
     if (['primary', 'asm', 'rsm'].includes(role) && !orgCode) issues.push({ sheet: 'Role Assignments', row: rowNo, message: 'Add the correct organization scope for this role before final setup.', severity: 'warning' });
