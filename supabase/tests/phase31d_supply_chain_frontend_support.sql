@@ -98,13 +98,16 @@ INSERT INTO public.concerns VALUES
 ('88888888-8888-4888-8888-888888888888','77777777-7777-4777-8777-777777777777',true);
 INSERT INTO public.user_concern_memberships VALUES
 ('55555555-5555-4555-8555-555555555555','11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222',true),
-('66666666-6666-4666-8666-666666666666','11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222',true);
+('66666666-6666-4666-8666-666666666666','11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222',true),
+('99999999-9999-4999-8999-999999999998','11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222',true);
 INSERT INTO public.supply_chain_locations VALUES
 ('33333333-3333-4333-8333-333333333333','distributor','DB-01','Test Distributor',null,null,true,'11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222'),
-('44444444-4444-4444-8444-444444444444','depot','DEP-01','Test Depot',null,null,true,'11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222');
+('44444444-4444-4444-8444-444444444444','depot','DEP-01','Test Depot',null,null,true,'11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222'),
+('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','distributor','DB-02','Other Distributor',null,null,true,'11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222');
 INSERT INTO public.supply_chain_role_assignments VALUES
 ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','55555555-5555-4555-8555-555555555555','primary',null,null,'11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222',true,true,now()),
-('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','66666666-6666-4666-8666-666666666666','asm',null,null,'11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222',true,true,now());
+('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','66666666-6666-4666-8666-666666666666','asm',null,null,'11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222',true,true,now()),
+('cccccccc-cccc-4ccc-8ccc-cccccccccccc','99999999-9999-4999-8999-999999999998','distributor',null,'33333333-3333-4333-8333-333333333333','11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222',true,true,now());
 INSERT INTO public.user_profiles VALUES
 ('66666666-6666-4666-8666-666666666666','Test ASM','ASM-01');
 
@@ -133,7 +136,27 @@ BEGIN
     '77777777-7777-4777-8777-777777777777','88888888-8888-4888-8888-888888888888',
     '33333333-3333-4333-8333-333333333333','55555555-5555-4555-8555-555555555555'
   ) THEN RAISE EXCEPTION 'Cross-Concern proof upload must be denied'; END IF;
-END $$;
+END $;
+
+-- Distributor users can select only their own Distributor Point, even when other
+-- active Distributor locations exist in the same Concern.
+SELECT set_config('request.jwt.claim.sub','99999999-9999-4999-8999-999999999998',false);
+DO $
+DECLARE v_count integer; v_location uuid;
+BEGIN
+  SELECT count(*),min(location_id) INTO v_count,v_location
+  FROM public.supply_chain_list_demand_entry_locations(
+    '11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222','distributor'
+  );
+  IF v_count<>1 OR v_location<>'33333333-3333-4333-8333-333333333333'::uuid THEN
+    RAISE EXCEPTION 'Distributor must receive only its assigned Distributor Point';
+  END IF;
+  IF public.supply_chain_can_upload_demand_proof(
+    '11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222',
+    'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','99999999-9999-4999-8999-999999999998'
+  ) THEN RAISE EXCEPTION 'Distributor must not upload proof for another Distributor Point'; END IF;
+END $;
+SELECT set_config('request.jwt.claim.sub','55555555-5555-4555-8555-555555555555',false);
 
 -- Exercise Storage RLS for an authorized upload.
 SET ROLE authenticated;
@@ -153,6 +176,25 @@ INSERT INTO public.supply_chain_demands(
   '55555555-5555-4555-8555-555555555555','66666666-6666-4666-8666-666666666666',
   '11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222/33333333-3333-4333-8333-333333333333/55555555-5555-4555-8555-555555555555/99999999-9999-4999-8999-999999999999.pdf'
 );
+
+DO $
+BEGIN
+  BEGIN
+    INSERT INTO public.supply_chain_demands(
+      id,company_id,concern_id,distributor_location_id,depot_location_id,
+      submitted_by,assigned_user_id,deposit_proof_path
+    ) VALUES(
+      'dddddddd-dddd-4ddd-8ddd-ddddddddddde',
+      '11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222',
+      '33333333-3333-4333-8333-333333333333','44444444-4444-4444-8444-444444444444',
+      '55555555-5555-4555-8555-555555555555','66666666-6666-4666-8666-666666666666',
+      '11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee/55555555-5555-4555-8555-555555555555/99999999-9999-4999-8999-999999999999.pdf'
+    );
+    RAISE EXCEPTION 'Expected mismatched Distributor proof path to be rejected';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM='Expected mismatched Distributor proof path to be rejected' THEN RAISE; END IF;
+  END;
+END $;
 
 SELECT set_config('request.jwt.claim.sub','66666666-6666-4666-8666-666666666666',false);
 SET ROLE authenticated;
