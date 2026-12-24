@@ -3,6 +3,7 @@ import { AlertCircle, ClipboardList, Clock3, RefreshCw, ShieldCheck } from 'luci
 import { supabase } from './lib/supabase';
 import SupplyChainMasterDataImport from './SupplyChainMasterDataImport';
 import CompanySetupWizard from './CompanySetupWizard';
+import DepotInventory from './DepotInventory';
 
 type DemandRow = {
   id: string;
@@ -100,6 +101,7 @@ export default function SupplyChainManagement({ role, canManageMasterData = fals
   }), [rows, locationById, status, query]);
 
   const isEntry = section === 'Demand Entry' || section === 'Bank Deposit Details';
+  const isDepotInventory = section === 'Batch-wise Stock' || section === 'Depot Inventory';
   const isMasterImport = section === 'Master Data Import';
   const isHistory = section === 'Approval History' || section === 'Finance History' || section === 'Depot Challan History' || section === 'Admin Audit History';
   const demandById = useMemo(() => new Map(rows.map(row => [row.id, row])), [rows]);
@@ -125,7 +127,7 @@ export default function SupplyChainManagement({ role, canManageMasterData = fals
       <article><span>DELIVERY PENDING</span><strong>{rows.filter(row => row.workflow_status === 'delivery_pending').length}</strong></article>
       <article><span>MY ROLE</span><strong>{role ? (roleLabels[role] || role) : 'Admin Setup'}</strong></article>
     </section>
-    {isMasterImport && (role === 'admin_department' || canManageMasterData) ? <><CompanySetupWizard /><SupplyChainMasterDataImport /></> : isEntry ? <section className="supply-chain-notice"><AlertCircle size={18}/><div><strong>Demand entry is not enabled yet</strong><p>Before accepting bank deposits, the secure private proof-upload bucket and scoped initial ASM recipient lookup must be completed and validated. This screen is intentionally not accepting or storing payment information until those controls are ready.</p></div></section> :
+    {isDepotInventory ? <DepotInventory role={role} /> : isMasterImport && (role === 'admin_department' || canManageMasterData) ? <><CompanySetupWizard /><SupplyChainMasterDataImport /></> : isEntry ? <section className="supply-chain-notice"><AlertCircle size={18}/><div><strong>Demand entry is not enabled yet</strong><p>Before accepting bank deposits, the secure private proof-upload bucket and scoped initial ASM recipient lookup must be completed and validated. This screen is intentionally not accepting or storing payment information until those controls are ready.</p></div></section> :
       <section className="supply-chain-register">
         <div className="supply-chain-register-head"><div><h3>{isHistory ? 'Workflow Event History' : 'Demand Register'}</h3><p>Only records permitted by your active Supply Chain role are returned by the database.</p></div><div className="supply-chain-filters"><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search demand, distributor or depot"/><select value={status} onChange={e => setStatus(e.target.value)}><option value="all">All Statuses</option>{Object.entries(statusLabels).map(([key,label]) => <option key={key} value={key}>{label}</option>)}</select></div></div>
         {error && <div className="supply-chain-error"><AlertCircle size={16}/>{error}</div>}
