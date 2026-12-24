@@ -61,3 +61,6 @@ main.secondary-page.ai-bi-full-page{width:100%;max-width:none;margin:0;padding:0
 @keyframes ai-master-word-cycle{0%,12%{opacity:0;transform:translateY(8px);filter:blur(3px)}22%,65%{opacity:1;transform:translateY(0);filter:blur(0)}78%,100%{opacity:0;transform:translateY(-7px);filter:blur(3px)}}
 @keyframes ai-master-selector-glow{0%,100%{border-color:#d9e8f5;box-shadow:0 0 0 #49a4d000}50%{border-color:#80bce3;box-shadow:0 0 14px #49a4d022}}
 @media(prefers-reduced-motion:reduce){.ai-master-brand p span,.ai-master-filter-selectors .ai-master-field{animation:none!important;opacity:1!important;transform:none!important;filter:none!important}}
+
+.ai-master-filter-toggle small{flex:1;min-width:0;margin-left:8px;color:#607c96;font-size:9px;font-weight:700;letter-spacing:0;white-space:normal;text-align:right;line-height:1.35}
+.ai-master-confirm-row button:disabled{opacity:.55;cursor:wait;box-shadow:none}
