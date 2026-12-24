@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
 import {
   Activity, AlertTriangle, BarChart3, BrainCircuit, CalendarDays, CheckCircle2,
   ChevronDown, ChevronUp, CircleDot, Database, Download, FileText, Lightbulb,
@@ -106,7 +107,10 @@ export default function AIBusinessIntelligence({ entries, targets, skus, directo
       daily.set(entry.date,day);people.set(entry.employeeId,person);
       const personRow=visibleDirectory.find(p=>String(p.employeeId)===String(entry.employeeId));
       const dbName=personRow?.dbPoint||'Unassigned DB Point';
-      const db=dbTotals.get(dbName)||{order:0,ims:0,people:new Set<string>()};db.order+=day.order;db.ims+=day.ims;db.people.add(entry.employeeId);dbTotals.set(dbName,db);
+      const db=dbTotals.get(dbName)||{order:0,ims:0,people:new Set<string>()};
+      db.order+=(entry.order||[]).reduce((sum,line)=>sum+num(line.cartons)+num(line.pieces)/Math.max(1,num(skuByCode.get(line.skuCode)?.piecesPerCarton)),0);
+      db.ims+=(entry.ims||[]).reduce((sum,line)=>sum+num(line.cartons)+num(line.pieces)/Math.max(1,num(skuByCode.get(line.skuCode)?.piecesPerCarton)),0);
+      db.people.add(entry.employeeId);dbTotals.set(dbName,db);
     }
     const targetBySku=new Map<string,number>(),targetByPerson=new Map<string,number>();
     for(const t of scopedTargets){targetBySku.set(t.skuCode,(targetBySku.get(t.skuCode)||0)+num(t.targetCartons));targetByPerson.set(t.soId,(targetByPerson.get(t.soId)||0)+num(t.targetCartons));}
@@ -139,7 +143,8 @@ export default function AIBusinessIntelligence({ entries, targets, skus, directo
   },[scopedEntries,scopedTargets,skus,skuByCode,visibleDirectory,scopedDirectory,fromDate,toDate,month]);
 
   const selectedCategory=categories.find(c=>c.id===category)||categories[0];
-  const categoryAllowed = isAdmin || category!=='distributor' || ['rsm','asm','zone_manager','division_manager','sales_officer'].includes(normalizedRole);
+  const categoryAllowed = isAdmin || ['rsm','asm','zone_manager','division_manager','sales_officer'].includes(normalizedRole);
+  const availableCategories = categories.filter(c => isAdmin || (['sales_officer','so'].includes(normalizedRole) ? !['team','area','distributor'].includes(c.id) : true));
   const dataCompleteness = scopedEntries.length>0 && scopedTargets.length>0 ? 'Sales and target records available' : scopedEntries.length>0 ? 'Sales records available; target data incomplete' : 'No approved sales records in the selected scope and period';
   const resetScope=(level:string)=>{
     if(level==='zone'){setZone('');setDivision('');setRegion('');setArea('');setDbPoint('');}
@@ -190,7 +195,7 @@ export default function AIBusinessIntelligence({ entries, targets, skus, directo
     finally{setAiLoading(false);}
   };
 
-  const sectionTitle = (n:string,title:string,subtitle:string,icon:typeof BrainCircuit,children:React.ReactNode) => {
+  const sectionTitle = (n:string,title:string,subtitle:string,icon:typeof BrainCircuit,children:ReactNode) => {
     const Icon=icon;
     return <section className="ai-master-section"><header><div className="ai-master-section-number">{n}</div><div className="ai-master-section-heading"><h3>{title}</h3><p>{subtitle}</p></div><Icon size={21}/></header><div className="ai-master-section-body">{children}</div></section>;
   };
@@ -220,7 +225,7 @@ export default function AIBusinessIntelligence({ entries, targets, skus, directo
           {selectField('DB POINT',dbPoint,dbOptions,v=>{setDbPoint(v);setConfirmed(false);})}
         </div>
         <div className="ai-master-filter-selectors">
-          <label className="ai-master-field"><span>REPORT AUDIENCE</span><select value={audience} onChange={e=>setAudience(e.target.value)}><option>{isAdmin?'Management':'My Role'}</option><option>Management</option><option>Field Team</option><option>Executive Summary</option></select></label>
+          <label className="ai-master-field"><span>REPORT AUDIENCE</span><select value={audience} onChange={e=>setAudience(e.target.value)}>{(isAdmin?['Management','Field Team','Executive Summary']:['My Role','Field Team']).map(x=><option key={x}>{x}</option>)}</select></label>
           <label className="ai-master-field"><span>ANALYSIS DEPTH</span><select value={depth} onChange={e=>setDepth(e.target.value)}><option>Comprehensive</option><option>Detailed</option><option>Executive</option></select></label>
         </div>
         <label className="ai-master-field ai-master-instruction"><span>ADDITIONAL INSTRUCTION (OPTIONAL)</span><textarea value={customInstruction} onChange={e=>setCustomInstruction(e.target.value)} placeholder="Add a specific business question or analysis instruction…"/></label>
@@ -231,7 +236,7 @@ export default function AIBusinessIntelligence({ entries, targets, skus, directo
     {confirmed&&<section className="ai-master-confirmed-summary"><div><CheckCircle2 size={17}/><div><strong>REPORT FILTER APPLIED</strong><small>{fromDate} — {toDate} · {[zone,division,region,area,dbPoint].filter(Boolean).join(' / ')||'National Scope'} · {selectedCategory.title}</small></div></div><button type="button" onClick={()=>setFilterOpen(true)}><ChevronDown size={16}/> EDIT FILTERS</button></section>}
 
     <section className="ai-master-category-block"><div className="ai-master-block-heading"><div><Sparkles size={19}/><div><h2>SELECT INTELLIGENCE REPORT</h2><p>Choose the primary focus. The master report keeps all relevant analysis sections together.</p></div></div><span>9 REPORT TYPES</span></div>
-      <div className="ai-master-category-grid">{categories.filter(c=>isAdmin||c.id!=='distributor'||categoryAllowed).map(item=>{const Icon=item.icon;return <button type="button" key={item.id} className={'ai-master-category-card tone-'+item.color+(category===item.id?' selected':'')} onClick={()=>{setCategory(item.id);setConfirmed(false);setReportReady(false);}}><span className="ai-master-card-icon"><Icon size={21}/></span><span className="ai-master-card-copy"><strong>{item.title}</strong><small>{item.subtitle}</small></span><CircleDot size={16} className="ai-master-card-select"/></button>;})}</div>
+      <div className="ai-master-category-grid">{availableCategories.map(item=>{const Icon=item.icon;return <button type="button" key={item.id} className={'ai-master-category-card tone-'+item.color+(category===item.id?' selected':'')} onClick={()=>{setCategory(item.id);setConfirmed(false);setReportReady(false);}}><span className="ai-master-card-icon"><Icon size={21}/></span><span className="ai-master-card-copy"><strong>{item.title}</strong><small>{item.subtitle}</small></span><CircleDot size={16} className="ai-master-card-select"/></button>;})}</div>
     </section>
 
     <div className="ai-master-generate-row"><button type="button" className="ai-master-generate" disabled={!confirmed||aiLoading} onClick={()=>void generate()}>{aiLoading?<RefreshCw className="ai-master-spin" size={19}/>:<Sparkles size={19}/>} {aiLoading?'GENERATING INTELLIGENT REPORT':'GENERATE INTELLIGENT REPORT'}<span className="ai-master-warp">✦</span></button></div>
