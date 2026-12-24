@@ -24,6 +24,15 @@ The live audit previously found zero rows in Supply Chain locations, role assign
 
 Known schema issue: the role assignment CHECK currently requires `location_id IS NULL` for most roles, including `factory`. Factory users therefore cannot be assigned to a Factory location. Correct this in a dedicated compatibility migration, while validating role/location type consistency.
 
+Additional live policy findings from the read-only audit:
+- `supply_chain_locations` currently has a SELECT policy using only `is_active`; this is broader than a future tenant-isolated policy and must be replaced only after a tested tenant/location access function exists.
+- `supply_chain_role_assignments` currently allows users to read their own assignments only. Future admin/team assignment views must add explicit scoped manager policies rather than broad directory access.
+- Existing demand tables expose SELECT through `supply_chain_can_view_demand(...)`; preserve that workflow and extend its checks with tenant identity when the tenant migration is designed.
+- Existing Depot batches and ledger expose SELECT through `supply_chain_can_view_depot_inventory(...)`. The current function allows `admin_department` and `distribution_manager` across all Depot locations; future scope must be explicitly defined and tested before tightening or broadening it.
+- Existing demand tables, location tables, and role assignments do not currently carry `tenant_id`. `org_units`, `user_profiles`, and `user_scope_assignments` also lack a tenant key in the inspected schema. SaaS tenancy therefore requires a deliberate identity/membership mapping layer; do not simply add a nullable tenant_id and assume it is correctly populated.
+- Existing triggers on demand headers/lines notify the AI notification system. Preserve and regression-test them when extending demand tables.
+
+
 The existing demand workflow is already implemented. Extend it; do not create another demand master/workflow.
 
 ## 2. Architectural invariants
