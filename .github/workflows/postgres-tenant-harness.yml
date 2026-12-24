@@ -73,3 +73,13 @@ jobs:
           PGPASSWORD: harness-only-password
           PGDATABASE: tenant_harness
         run: psql --set ON_ERROR_STOP=1 --file supabase/tests/phase28_tenant_authorization_contract.sql
+      - name: Run Phase 30D SECURITY DEFINER ACL and trigger contract (isolated database)
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: harness-only-password
+          PGDATABASE: tenant_harness
+        run: |
+          createdb phase30d_acl_harness
+          PGDATABASE=phase30d_acl_harness psql --set ON_ERROR_STOP=1 --file supabase/tests/phase30d_security_definer_acl_contract.sql
