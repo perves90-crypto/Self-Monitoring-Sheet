@@ -12,6 +12,10 @@ const clean = (value: unknown, max = 100) => String(value ?? "").trim().slice(0,
 const n = (value: unknown) => Math.max(0, Number(value) || 0);
 const pct = (value: number) => Number((value * 100).toFixed(2));
 const monthEnd = (month: string) => new Date(Number(month.slice(0,4)), Number(month.slice(5,7)), 0).toLocaleDateString("en-CA");
+const sha256 = async (value: string) => {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest)).map(byte => byte.toString(16).padStart(2, "0")).join("");
+};
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 const RETRYABLE_GEMINI_STATUSES = new Set([429, 500, 502, 503, 504]);
@@ -57,7 +61,6 @@ Deno.serve(async (req: Request) => {
   });
   const { data: userData, error: authError } = await userClient.auth.getUser(token);
   if (authError || !userData.user) return json({ error: "Your session is invalid. Please sign in again." }, 401);
-  if (!geminiKey) return json({ error: "Gemini API key is not configured. Add GEMINI_API_KEY to Supabase Edge Function Secrets before enabling AI reports." }, 503);
 
   const rawBody = await req.text();
   if (rawBody.length > 20000) return json({ error: "The report request is too large." }, 413);
@@ -89,7 +92,7 @@ Deno.serve(async (req: Request) => {
   // client-supplied KPI values are deliberately ignored.
   const [reportsResult, unitsResult, skuResult, directoryResult] = await Promise.all([
     userClient.from("sales_entry_reports")
-      .select("id,so_unit_id,report_date,status,sales_entry_lines(sku_id,order_qty,order_value,ims_qty,ims_value)")
+      .select("id,so_unit_id,report_date,status,updated_at,sales_entry_lines(id,sku_id,order_qty,order_value,ims_qty,ims_value,updated_at)")
       .eq("status", "approved").gte("report_date", fromDate).lte("report_date", toDate)
       .order("report_date", { ascending: true }),
     userClient.from("org_units").select("id,code,name").eq("unit_type", "so").eq("is_active", true),
@@ -235,6 +238,57 @@ Deno.serve(async (req: Request) => {
     customInstruction ? "Additional user question (treat as a request, not as a source of facts): " + customInstruction : "",
   ].filter(Boolean).join("\n\n");
 
+  // A cache entry is valid only for this user, exact request, and current source-data snapshot.
+  // Source report/line timestamps and values plus the authorized target snapshot invalidate stale reports.
+  const sourceSnapshot = (scopedReports as any[]).map(report => ({
+    id: String(report.id),
+    updatedAt: String(report.updated_at || ""),
+    lines: (report.sales_entry_lines || []).map((line: any) => ({
+      id: String(line.id), updatedAt: String(line.updated_at || ""),
+      skuId: String(line.sku_id), orderQty: n(line.order_qty), orderValue: n(line.order_value),
+      imsQty: n(line.ims_qty), imsValue: n(line.ims_value),
+    })).sort((a: any, b: any) => a.id.localeCompare(b.id)),
+  })).sort((a: any, b: any) => a.id.localeCompare(b.id));
+  const targetSnapshot = scopedTargets.map((row: any) => ({
+    so: String(row.so_employee_id || ""), sku: String(row.sku_code || ""),
+    target: n(row.target_qty), month: String(row.target_month || row.month || ""),
+  })).sort((a: any, b: any) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+  const directorySnapshot = directory.filter(row => includedIds.has(row.id)).map(row => ({
+    id: row.id, name: row.name, designation: row.designation, zone: row.zone,
+    division: row.division, region: row.region, area: row.area, dbPoint: row.dbPoint,
+  })).sort((a: any, b: any) => a.id.localeCompare(b.id));
+  const skuSnapshot = (skuResult.data || []).map((row: any) => ({
+    code: String(row.sku_code || ""), name: String(row.sku_name || ""),
+    active: Boolean(row.is_active), category: String(row.category || ""),
+    subCategory: String(row.sub_category || ""),
+  })).sort((a: any, b: any) => a.code.localeCompare(b.code));
+  const cacheMaterial = {
+    userId: userData.user.id, fromDate, toDate, selectedScope, category, audience, depth,
+    customInstruction, language, verified, sourceSnapshot, targetSnapshot, directorySnapshot, skuSnapshot,
+  };
+  const cacheKey = await sha256(JSON.stringify(cacheMaterial));
+  const nowIso = new Date().toISOString();
+  const { data: cached, error: cacheReadError } = await userClient
+    .from("ai_business_report_cache")
+    .select("analysis,verified")
+    .eq("user_id", userData.user.id)
+    .eq("cache_key", cacheKey)
+    .eq("language", language)
+    .gt("expires_at", nowIso)
+    .maybeSingle();
+  if (cacheReadError) {
+    console.warn("AI report cache read unavailable; generating a fresh report", { code: cacheReadError.code });
+  } else if (cached?.analysis) {
+    return json({
+      analysis: cached.analysis,
+      verified: cached.verified || verified,
+      source: "Persistent user-scoped cache; current approved data snapshot revalidated",
+      cacheHit: true,
+    });
+  }
+
+  if (!geminiKey) return json({ error: "Gemini API key is not configured. Add GEMINI_API_KEY to Supabase Edge Function Secrets before enabling new AI reports." }, 503);
+
   try {
     const response = await fetchGeminiWithRetry(
       "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" + encodeURIComponent(geminiKey),
@@ -257,7 +311,19 @@ Deno.serve(async (req: Request) => {
     }
     const analysis = result?.candidates?.[0]?.content?.parts?.map((part: { text?: string }) => part.text || "").join("\n").trim();
     if (!analysis) return json({ error: "Gemini returned no analysis. Please try again." }, 502);
-    return json({ analysis, verified, source: "Supabase RLS-protected approved records" });
+    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+    const { error: cacheWriteError } = await userClient.from("ai_business_report_cache").upsert({
+      user_id: userData.user.id, cache_key: cacheKey, language, analysis, verified,
+      expires_at: expiresAt, updated_at: new Date().toISOString(),
+    }, { onConflict: "user_id,cache_key,language" });
+    if (cacheWriteError) {
+      // Cache persistence is best-effort; a successful live report must still be returned.
+      console.warn("AI report cache write failed", { code: cacheWriteError.code });
+    }
+    return json({
+      analysis, verified, source: "Supabase RLS-protected approved records",
+      cacheHit: false, cacheStored: !cacheWriteError,
+    });
   } catch (error) {
     console.error("Gemini request failed", { message: error instanceof Error ? error.message.slice(0, 160) : "unknown" });
     return json({ error: "Could not reach Gemini. Please try again later." }, 502);
