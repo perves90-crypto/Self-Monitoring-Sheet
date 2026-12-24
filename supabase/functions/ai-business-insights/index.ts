@@ -32,8 +32,10 @@ Deno.serve(async (req: Request) => {
   if (authError || !userData.user) return json({ error: "Your session is invalid. Please sign in again." }, 401);
   if (!geminiKey) return json({ error: "Gemini API key is not configured. Add GEMINI_API_KEY to Supabase Edge Function Secrets before enabling AI reports." }, 503);
 
+  const rawBody = await req.text();
+  if (rawBody.length > 20000) return json({ error: "The report request is too large." }, 413);
   let input: Record<string, unknown>;
-  try { input = await req.json(); } catch { return json({ error: "Invalid JSON request." }, 400); }
+  try { input = JSON.parse(rawBody); } catch { return json({ error: "Invalid JSON request." }, 400); }
   const fromDate = clean(input.fromDate, 10);
   const toDate = clean(input.toDate, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fromDate) || !/^\d{4}-\d{2}-\d{2}$/.test(toDate) || fromDate > toDate) {
@@ -146,14 +148,15 @@ Deno.serve(async (req: Request) => {
     targetBySku.set(code, (targetBySku.get(code) || 0) + n(row.target_qty));
   }
   const target = scopedTargets.reduce((sum: number, row: any) => sum + n(row.target_qty), 0);
-  const achievement = target ? ims / target : 0;
+  const targetComparable = target > 0 && fromDate.slice(0, 7) === toDate.slice(0, 7) && fromDate.endsWith('-01');
+  const achievement = targetComparable ? ims / target : null;
   const days = Math.max(1, rangeDays);
   const dailyAverage = ims / days;
   const selectedMonth = toDate.slice(0, 7);
   const elapsedDays = Math.max(1, Number(toDate.slice(8, 10)));
   const monthDays = new Date(Number(selectedMonth.slice(0, 4)), Number(selectedMonth.slice(5, 7)), 0).getDate();
   const landing = dailyAverage * monthDays;
-  const landingPct = target ? landing / target : 0;
+  const landingPct = targetComparable ? landing / target : null;
 
   const skuSummary = [...skuTotals.entries()].map(([code, totals]) => {
     const skuTarget = targetBySku.get(code) || 0;
@@ -178,8 +181,8 @@ Deno.serve(async (req: Request) => {
   const verified = {
     approvedReportCount: scopedReports.length, reportingDays: daily.size, targetCartons: Number(target.toFixed(2)),
     orderCartons: Number(order.toFixed(2)), imsCartons: Number(ims.toFixed(2)),
-    achievementPercent: pct(achievement), projectedMonthEndImsCartons: Number(landing.toFixed(2)),
-    projectedAchievementPercent: pct(landingPct), orderValue: Number(orderValue.toFixed(2)),
+    achievementPercent: achievement === null ? null : pct(achievement), projectedMonthEndImsCartons: Number(landing.toFixed(2)),
+    projectedAchievementPercent: landingPct === null ? null : pct(landingPct), orderValue: Number(orderValue.toFixed(2)),
     imsValue: Number(imsValue.toFixed(2)), activeSkuCount: skuSummary.length,
     teamMemberCount: teamTotals.size, areaCount: areaSummary.length, dbPointCount: dbPointSummary.length,
   };
