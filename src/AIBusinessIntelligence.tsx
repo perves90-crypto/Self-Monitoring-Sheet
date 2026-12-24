@@ -67,28 +67,34 @@ export default function AIBusinessIntelligence({ entries, targets, skus, directo
   const [reportLanguage,setReportLanguage] = useState<'en'|'bn'>('en');
   const [reportReady,setReportReady] = useState(false);
   const [rangeTargets,setRangeTargets] = useState<MonthlyTargetRow[]>(targets);
+  const [targetLoading,setTargetLoading] = useState(Boolean(supabase));
 
   useEffect(()=>{
     let alive=true;
     const loadTargets=async()=>{
-      if(!supabase){setRangeTargets(targets);return;}
-      const months:string[]=[];
-      for(let cursor=new Date(fromDate+'T00:00:00Z');cursor<=new Date(toDate+'T00:00:00Z');cursor=new Date(cursor.getTime()+86400000)){
-        const key=cursor.toISOString().slice(0,7);if(!months.includes(key))months.push(key);
-      }
-      const results=await Promise.all(months.map(async key=>{
-        const end=new Date(Number(key.slice(0,4)),Number(key.slice(5,7)),0).toLocaleDateString('en-CA');
-        const reportDate=toDate.slice(0,7)===key?toDate:end;
-        return supabase.rpc('target_achievement_report',{p_target_month:key+'-01',p_report_date:reportDate});
-      }));
-      if(!alive)return;
-      if(results.some(result=>result.error)){setRangeTargets([]);return;}
-      const rows=results.flatMap((result,index)=>(result.data||[]).map((row:any)=>({
-        id:String(row.target_id||row.so_employee_id+'-'+row.sku_code+'-'+months[index]),
-        month:months[index],soId:String(row.so_employee_id||''),soName:String(row.so_name||row.so_employee_id||''),
-        skuCode:String(row.sku_code||''),skuName:String(row.sku_name||''),targetCartons:num(row.target_qty)
-      })));
-      setRangeTargets(rows);
+      if(!supabase){setRangeTargets(targets);setTargetLoading(false);return;}
+      setTargetLoading(true);
+      try{
+        const months:string[]=[];
+        for(let cursor=new Date(fromDate+'T00:00:00Z');cursor<=new Date(toDate+'T00:00:00Z');cursor=new Date(cursor.getTime()+86400000)){
+          const key=cursor.toISOString().slice(0,7);if(!months.includes(key))months.push(key);
+        }
+        const results=await Promise.all(months.map(async key=>{
+          const end=new Date(Number(key.slice(0,4)),Number(key.slice(5,7)),0).toLocaleDateString('en-CA');
+          const reportDate=toDate.slice(0,7)===key?toDate:end;
+          return supabase.rpc('target_achievement_report',{p_target_month:key+'-01',p_report_date:reportDate});
+        }));
+        if(!alive)return;
+        if(results.some(result=>result.error)){setRangeTargets([]);return;}
+        const rows=results.flatMap((result,index)=>(result.data||[]).map((row:any)=>({
+          id:String(row.target_id||row.so_employee_id+'-'+row.sku_code+'-'+months[index]),
+          month:months[index],soId:String(row.so_employee_id||''),soName:String(row.so_name||row.so_employee_id||''),
+          skuCode:String(row.sku_code||''),skuName:String(row.sku_name||''),targetCartons:num(row.target_qty)
+        })));
+        setRangeTargets(rows);
+      }catch{
+        if(alive)setRangeTargets([]);
+      }finally{if(alive)setTargetLoading(false);}
     };
     void loadTargets();
     return ()=>{alive=false;};
@@ -261,7 +267,7 @@ export default function AIBusinessIntelligence({ entries, targets, skus, directo
           <label className="ai-master-field"><span>ANALYSIS DEPTH</span><select value={depth} onChange={e=>{setDepth(e.target.value);setConfirmed(false);}}><option>Comprehensive</option><option>Detailed</option><option>Executive</option></select></label>
         </div>
         <label className="ai-master-field ai-master-instruction"><span>ADDITIONAL INSTRUCTION (OPTIONAL)</span><textarea value={customInstruction} onChange={e=>{setCustomInstruction(e.target.value);setConfirmed(false);}} placeholder="Add a specific business question or analysis instruction…"/></label>
-        <div className="ai-master-confirm-row"><span>{scopedEntries.length} approved reports · {scopedTargets.length} target rows · {scopedDirectory.length} visible team members</span><button type="button" onClick={()=>{setConfirmed(true);setFilterOpen(false);setReportReady(false);setAiReport('');setAiError('');}}><CheckCircle2 size={17}/> CONFIRM FILTERS</button></div>
+        <div className="ai-master-confirm-row"><span>{targetLoading?'Loading target data…':scopedEntries.length+' approved reports · '+scopedTargets.length+' target rows · '+scopedDirectory.length+' visible team members'}</span><button type="button" disabled={targetLoading} onClick={()=>{setConfirmed(true);setFilterOpen(false);setReportReady(false);setAiReport('');setAiError('');}}><CheckCircle2 size={17}/> CONFIRM FILTERS</button></div>
       </div>}
     </section>
 
