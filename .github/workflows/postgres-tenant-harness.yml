@@ -117,6 +117,17 @@ jobs:
           createdb phase31b_supply_chain_tenant_harness
           PGDATABASE=phase31b_supply_chain_tenant_harness psql --set ON_ERROR_STOP=1 --file supabase/tests/phase31b_supply_chain_tenant_enforcement.sql
 
+      - name: Run Phase 31C tenant-bound Supply Chain demand RPC integration contract (isolated database)
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: harness-only-password
+          PGDATABASE: tenant_harness
+        run: |
+          createdb phase31c_supply_chain_demand_harness
+          PGDATABASE=phase31c_supply_chain_demand_harness psql --set ON_ERROR_STOP=1 --file supabase/tests/phase31c_tenant_bound_demand_rpcs.sql
+
       - name: Run Phase 30H Supply Chain demand workflow authorization contract (isolated database)
         env:
           PGHOST: 127.0.0.1
