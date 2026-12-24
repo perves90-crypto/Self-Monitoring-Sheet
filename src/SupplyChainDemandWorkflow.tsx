@@ -227,7 +227,7 @@ export default function SupplyChainDemandWorkflow({
       }));
     });
     return () => { alive = false; };
-  }, [mode, companyId, concernId, fields.distributorId]);
+  }, [mode, companyId, concernId, fields.distributorId, reloadKey]);
 
   const refresh = () => setReloadKey(value => value + 1);
   const updateField = (key: keyof EntryFields, value: string) => setFields(current => ({ ...current, [key]: value }));
