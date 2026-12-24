@@ -3,7 +3,7 @@ import { AlertCircle, CheckCircle2, Download, FileSpreadsheet, Upload } from 'lu
 import * as XLSX from 'xlsx';
 
 type DataRow = Record<string, string>;
-type ParsedSheet = { name: string; rows: DataRow[] };
+type ParsedSheet = { name: string; headers: string[]; rows: DataRow[] };
 type Issue = { sheet: string; row: number; message: string; severity: 'error' | 'warning' };
 
 const depotHeaders = ['Depot Code', 'Depot Name', 'Depot Address', 'Active'];
@@ -31,6 +31,11 @@ const toRows = (sheet: XLSX.WorkSheet): DataRow[] => XLSX.utils.sheet_to_json<Re
   .map(row => Object.fromEntries(Object.entries(row).map(([key, value]) => [keyOf(key), normalize(value)])) as DataRow)
   .filter(row => Object.values(row).some(Boolean));
 const read = (row: DataRow, header: string) => row[keyOf(header)] || '';
+const sheetHeaders = (sheet: XLSX.WorkSheet) => {
+  const matrix = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: '' });
+  return (matrix[0] || []).map(normalize).filter(Boolean);
+};
+const yesNo = (value: string) => !value || ['yes', 'no'].includes(value.trim().toLowerCase());
 const makeSheet = (rows: Record<string, unknown>[], widths: number[]) => {
   const sheet = XLSX.utils.json_to_sheet(rows);
   sheet['!cols'] = widths.map(wch => ({ wch }));
@@ -38,6 +43,20 @@ const makeSheet = (rows: Record<string, unknown>[], widths: number[]) => {
   sheet['!freeze'] = { xSplit: 0, ySplit: 1, topLeftCell: 'A2', activePane: 'bottomLeft', state: 'frozen' };
   return sheet;
 };
+
+function downloadValidationReport(issues: Issue[], fileName: string) {
+  const workbook = XLSX.utils.book_new();
+  const reportRows = issues.length
+    ? issues.map(issue => ({
+        Severity: issue.severity.toUpperCase(),
+        Worksheet: issue.sheet,
+        'Excel Row': issue.row,
+        Message: issue.message
+      }))
+    : [{ Severity: 'PASS', Worksheet: '', 'Excel Row': '', Message: 'No workbook-level validation errors or warnings were found.' }];
+  XLSX.utils.book_append_sheet(workbook, makeSheet(reportRows, [14, 26, 14, 100]), 'Validation Report');
+  XLSX.writeFile(workbook, 'Supply_Chain_Validation_' + fileName.replace(/[^a-z0-9]+/gi, '_').replace(/^_+|_+$/g, '') + '.xlsx');
+}
 
 function downloadTemplate() {
   const workbook = XLSX.utils.book_new();
@@ -101,11 +120,19 @@ function validateSheets(sheets: ParsedSheet[]): Issue[] {
   const distributors = sheets.find(sheet => sheet.name === 'Distributor Master');
   const assignments = sheets.find(sheet => sheet.name === 'Role Assignments');
   const required = [
-    ['Central Depots', depots], ['Factories', factories],
-    ['Distributor Master', distributors], ['Role Assignments', assignments]
+    ['Central Depots', depots, depotHeaders], ['Factories', factories, factoryHeaders],
+    ['Distributor Master', distributors, distributorHeaders], ['Role Assignments', assignments, roleHeaders]
   ] as const;
-  required.forEach(([name, sheet]) => {
-    if (!sheet) issues.push({ sheet: name, row: 1, message: 'Required worksheet is missing. Download and use the current sample template.', severity: 'error' });
+  required.forEach(([name, sheet, expectedHeaders]) => {
+    if (!sheet) {
+      issues.push({ sheet: name, row: 1, message: 'Required worksheet is missing. Download and use the current sample template.', severity: 'error' });
+      return;
+    }
+    const actual = new Set(sheet.headers.map(keyOf));
+    expectedHeaders.filter(header => !actual.has(keyOf(header))).forEach(header => {
+      issues.push({ sheet: name, row: 1, message: 'Required column is missing: ' + header + '.', severity: 'error' });
+    });
+    if (sheet.rows.length === 0) issues.push({ sheet: name, row: 2, message: 'Add at least one data row to this worksheet.', severity: 'error' });
   });
   if (!depots || !factories || !distributors || !assignments) return issues;
 
@@ -116,8 +143,8 @@ function validateSheets(sheets: ParsedSheet[]): Issue[] {
     const code = read(row, 'Depot Code');
     const name = read(row, 'Depot Name');
     if (!code || !name) issues.push({ sheet: 'Central Depots', row: rowNo, message: 'Depot Code and Depot Name are required.', severity: 'error' });
-    if (code && depotCodes.has(code.toLowerCase())) issues.push({ sheet: 'Central Depots', row: rowNo, message: 'Duplicate Depot Code.', severity: 'error' });
-    if (code) depotCodes.add(code.toLowerCase());
+    if (code && depotCodes.has(keyOf(code))) issues.push({ sheet: 'Central Depots', row: rowNo, message: 'Duplicate Depot Code.', severity: 'error' });
+    if (code) depotCodes.add(keyOf(code));
     if (name) depotNameSet.add(name.toLowerCase());
     if (read(row, 'Active') && !['yes', 'no'].includes(read(row, 'Active').toLowerCase())) issues.push({ sheet: 'Central Depots', row: rowNo, message: 'Active must be YES or NO.', severity: 'error' });
   });
@@ -131,8 +158,8 @@ function validateSheets(sheets: ParsedSheet[]): Issue[] {
     const code = read(row, 'Factory Code');
     const name = read(row, 'Factory Name');
     if (!code || !name) issues.push({ sheet: 'Factories', row: rowNo, message: 'Factory Code and Factory Name are required.', severity: 'error' });
-    if (code && factoryCodes.has(code.toLowerCase())) issues.push({ sheet: 'Factories', row: rowNo, message: 'Duplicate Factory Code.', severity: 'error' });
-    if (code) factoryCodes.add(code.toLowerCase());
+    if (code && factoryCodes.has(keyOf(code))) issues.push({ sheet: 'Factories', row: rowNo, message: 'Duplicate Factory Code.', severity: 'error' });
+    if (code) factoryCodes.add(keyOf(code));
     if (code.toUpperCase().startsWith('SAMPLE-')) issues.push({ sheet: 'Factories', row: rowNo, message: 'Replace this fictional SAMPLE row with real Factory data or delete it.', severity: 'warning' });
   });
 
@@ -149,18 +176,20 @@ function validateSheets(sheets: ParsedSheet[]): Issue[] {
     requiredFields.forEach(field => {
       if (!read(row, field)) issues.push({ sheet: 'Distributor Master', row: rowNo, message: field + ' is required.', severity: 'error' });
     });
-    if (code && distributorCodes.has(code.toLowerCase())) issues.push({ sheet: 'Distributor Master', row: rowNo, message: 'Duplicate Distributor Code.', severity: 'error' });
-    if (code) distributorCodes.add(code.toLowerCase());
-    if (dbId && dbIds.has(dbId.toLowerCase())) issues.push({ sheet: 'Distributor Master', row: rowNo, message: 'Duplicate DB ID.', severity: 'error' });
-    if (dbId) dbIds.add(dbId.toLowerCase());
-    if (loginId && loginIds.has(loginId.toLowerCase())) issues.push({ sheet: 'Distributor Master', row: rowNo, message: 'Duplicate Login ID.', severity: 'error' });
-    if (loginId) loginIds.add(loginId.toLowerCase());
-    if (depotCode && !depotCodes.has(depotCode.toLowerCase())) issues.push({ sheet: 'Distributor Master', row: rowNo, message: 'Assigned Depot Code does not exist in Central Depots.', severity: 'error' });
+    if (code && distributorCodes.has(keyOf(code))) issues.push({ sheet: 'Distributor Master', row: rowNo, message: 'Duplicate Distributor Code.', severity: 'error' });
+    if (code) distributorCodes.add(keyOf(code));
+    if (dbId && dbIds.has(keyOf(dbId))) issues.push({ sheet: 'Distributor Master', row: rowNo, message: 'Duplicate DB ID.', severity: 'error' });
+    if (dbId) dbIds.add(keyOf(dbId));
+    if (loginId && loginIds.has(keyOf(loginId))) issues.push({ sheet: 'Distributor Master', row: rowNo, message: 'Duplicate Login ID.', severity: 'error' });
+    if (loginId) loginIds.add(keyOf(loginId));
+    if (depotCode && !depotCodes.has(keyOf(depotCode))) issues.push({ sheet: 'Distributor Master', row: rowNo, message: 'Assigned Depot Code does not exist in Central Depots.', severity: 'error' });
     if (read(row, 'Active') && !['yes', 'no'].includes(read(row, 'Active').toLowerCase())) issues.push({ sheet: 'Distributor Master', row: rowNo, message: 'Active must be YES or NO.', severity: 'error' });
     if (code.toUpperCase().startsWith('SAMPLE-') || dbId.toUpperCase().startsWith('SAMPLE-')) issues.push({ sheet: 'Distributor Master', row: rowNo, message: 'Replace this fictional SAMPLE row with real Distributor data or delete it.', severity: 'warning' });
   });
 
-  const employeeIds = new Set<string>();
+  const assignmentKeys = new Set<string>();
+  const employeeKeys = new Set<string>();
+  const activePrimaryCounts = new Map<string, number>();
   assignments.rows.forEach((row, index) => {
     const rowNo = index + 2;
     const employeeId = read(row, 'Employee ID');
@@ -168,17 +197,34 @@ function validateSheets(sheets: ParsedSheet[]): Issue[] {
     const locationCode = read(row, 'Location Code');
     const orgType = read(row, 'Org Unit Type').toLowerCase();
     const orgCode = read(row, 'Org Unit Code');
-    if (!employeeId || !role) issues.push({ sheet: 'Role Assignments', row: rowNo, message: 'Employee ID and Supply Chain Role are required.', severity: 'error' });
-    if (employeeId && employeeIds.has(employeeId.toLowerCase())) issues.push({ sheet: 'Role Assignments', row: rowNo, message: 'Duplicate Employee ID. Keep one active primary role per employee in this template.', severity: 'error' });
-    if (employeeId) employeeIds.add(employeeId.toLowerCase());
+    const employeeName = read(row, 'Employee Name');
+    const active = (read(row, 'Active') || 'YES').toLowerCase();
+    const isPrimary = (read(row, 'Primary Assignment') || 'YES').toLowerCase();
+    if (!employeeId || !employeeName || !role) issues.push({ sheet: 'Role Assignments', row: rowNo, message: 'Employee ID, Employee Name and Supply Chain Role are required.', severity: 'error' });
+    if (!yesNo(active)) issues.push({ sheet: 'Role Assignments', row: rowNo, message: 'Active must be YES or NO.', severity: 'error' });
+    if (!yesNo(isPrimary)) issues.push({ sheet: 'Role Assignments', row: rowNo, message: 'Primary Assignment must be YES or NO.', severity: 'error' });
+    const assignmentKey = [employeeId, role, locationCode, orgType, orgCode].map(keyOf).join('|');
+    if (employeeId && assignmentKeys.has(assignmentKey)) issues.push({ sheet: 'Role Assignments', row: rowNo, message: 'Duplicate employee role and scope assignment.', severity: 'error' });
+    if (employeeId) {
+      assignmentKeys.add(assignmentKey);
+      employeeKeys.add(keyOf(employeeId));
+    }
+    if (employeeId && active === 'yes' && isPrimary === 'yes') activePrimaryCounts.set(keyOf(employeeId), (activePrimaryCounts.get(keyOf(employeeId)) || 0) + 1);
     if (role && !allowedRoles.includes(role)) issues.push({ sheet: 'Role Assignments', row: rowNo, message: 'Supply Chain Role is not in the approved role list.', severity: 'error' });
-    if (role === 'distributor' && !distributorCodes.has(locationCode.toLowerCase())) issues.push({ sheet: 'Role Assignments', row: rowNo, message: 'Distributor role Location Code must match a Distributor Code in Distributor Master.', severity: 'error' });
-    if (role === 'depot' && !depotCodes.has(locationCode.toLowerCase())) issues.push({ sheet: 'Role Assignments', row: rowNo, message: 'Depot role Location Code must match a Depot Code in Central Depots.', severity: 'error' });
-    if (role === 'factory' && !factoryCodes.has(locationCode.toLowerCase())) issues.push({ sheet: 'Role Assignments', row: rowNo, message: 'Factory role Location Code must match a Factory Code in Factories.', severity: 'error' });
+    if (role === 'distributor' && !locationCode) issues.push({ sheet: 'Role Assignments', row: rowNo, message: 'Distributor role requires a Location Code.', severity: 'error' });
+    if (role === 'distributor' && !distributorCodes.has(keyOf(locationCode))) issues.push({ sheet: 'Role Assignments', row: rowNo, message: 'Distributor role Location Code must match a Distributor Code in Distributor Master.', severity: 'error' });
+    if (role === 'depot' && !locationCode) issues.push({ sheet: 'Role Assignments', row: rowNo, message: 'Depot role requires a Location Code.', severity: 'error' });
+    if (role === 'depot' && !depotCodes.has(keyOf(locationCode))) issues.push({ sheet: 'Role Assignments', row: rowNo, message: 'Depot role Location Code must match a Depot Code in Central Depots.', severity: 'error' });
+    if (role === 'factory' && !locationCode) issues.push({ sheet: 'Role Assignments', row: rowNo, message: 'Factory role requires a Location Code.', severity: 'error' });
+    if (role === 'factory' && !factoryCodes.has(keyOf(locationCode))) issues.push({ sheet: 'Role Assignments', row: rowNo, message: 'Factory role Location Code must match a Factory Code in Factories.', severity: 'error' });
     if (!!orgType !== !!orgCode) issues.push({ sheet: 'Role Assignments', row: rowNo, message: 'Org Unit Type and Org Unit Code must be supplied together.', severity: 'error' });
     if (orgType && !allowedOrgTypes.includes(orgType)) issues.push({ sheet: 'Role Assignments', row: rowNo, message: 'Unknown Org Unit Type.', severity: 'error' });
-    if (['primary', 'asm', 'rsm'].includes(role) && !orgCode) issues.push({ sheet: 'Role Assignments', row: rowNo, message: 'Add the correct organization scope for this role before final setup.', severity: 'warning' });
+    if (['primary', 'asm', 'rsm'].includes(role) && (!orgType || !orgCode)) issues.push({ sheet: 'Role Assignments', row: rowNo, message: 'Primary, ASM and RSM roles require an Org Unit Type and Org Unit Code.', severity: 'error' });
     if (employeeId.toUpperCase().startsWith('SAMPLE-')) issues.push({ sheet: 'Role Assignments', row: rowNo, message: 'Replace this fictional SAMPLE row with a real employee or delete it.', severity: 'warning' });
+  });
+  employeeKeys.forEach(employeeKey => {
+    const count = activePrimaryCounts.get(employeeKey) || 0;
+    if (count !== 1) issues.push({ sheet: 'Role Assignments', row: 1, message: 'Each employee must have exactly one active primary assignment in this workbook; employee key ' + employeeKey + ' currently has ' + count + '.', severity: 'error' });
   });
   return issues;
 }
@@ -198,8 +244,9 @@ export default function SupplyChainMasterDataImport() {
     setBusy(true); setNotice(''); setSheets([]); setIssues([]);
     try {
       if (!/\.xlsx?$|\.xls$/i.test(file.name)) throw new Error('Please upload an Excel workbook (.xlsx or .xls).');
+      if (file.size > 10 * 1024 * 1024) throw new Error('Workbook must be 10 MB or smaller.');
       const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array' });
-      const parsed = workbook.SheetNames.map(name => ({ name, rows: toRows(workbook.Sheets[name]) }));
+      const parsed = workbook.SheetNames.map(name => ({ name, headers: sheetHeaders(workbook.Sheets[name]), rows: toRows(workbook.Sheets[name]) }));
       const required = ['Central Depots', 'Factories', 'Distributor Master', 'Role Assignments'];
       const missing = required.filter(name => !parsed.some(sheet => sheet.name === name));
       if (missing.length) throw new Error('Missing required worksheet(s): ' + missing.join(', ') + '. Please download the latest sample template.');
@@ -234,7 +281,7 @@ export default function SupplyChainMasterDataImport() {
       <button type="button" disabled={busy} onClick={() => fileRef.current?.click()}>{busy ? 'Reading Workbook…' : 'Choose Excel File'}</button>
     </div>
     {notice && <div className={errorCount ? 'supply-chain-error' : 'sc-import-notice'}>{errorCount ? <AlertCircle size={16}/> : <CheckCircle2 size={16}/>} {notice}</div>}
-    {fileName && <div className="sc-import-file-name"><FileSpreadsheet size={14}/> Loaded workbook: <strong>{fileName}</strong></div>}
+    {fileName && <div className="sc-import-file-name"><FileSpreadsheet size={14}/> Loaded workbook: <strong>{fileName}</strong>{' '}<button type="button" onClick={() => downloadValidationReport(issues, fileName)}><Download size={13}/> Download Validation Report</button></div>}
     {sheets.length > 0 && <>
       <div className="sc-import-summary">
         <article><span>CENTRAL DEPOTS</span><strong>{rowCount('Central Depots')}</strong></article>
@@ -249,7 +296,7 @@ export default function SupplyChainMasterDataImport() {
         const rows = sheets.find(sheet => sheet.name === config.name)?.rows || [];
         return <div className="sc-import-preview" key={config.name}><h4>{config.name} Preview <small>({rows.length} rows)</small></h4><div className="supply-chain-table-wrap"><table className="supply-chain-table"><thead><tr>{config.headers.map(header => <th key={header}>{header}</th>)}</tr></thead><tbody>{rows.slice(0, 12).map((row, index) => <tr key={index}>{config.headers.map(header => <td key={header}>{read(row, header) || '—'}</td>)}</tr>)}</tbody></table></div>{rows.length > 12 && <small>Showing first 12 rows.</small>}</div>;
       })}
-      <div className="sc-import-footnote"><CheckCircle2 size={15} aria-hidden="true"/> This is a preflight preview only. Importing, creating role assignments or changing database records remains disabled until the data is reviewed and the secure server-side import process is approved.</div>
+      <div className="sc-import-footnote"><CheckCircle2 size={15} aria-hidden="true"/> This is a workbook-only preflight preview. Existing database duplicates, employee identity, org-unit codes, tenant membership and role permissions must be rechecked server-side during a separately approved import phase. No records are written here.</div>
     </>}
   </section>;
 }
