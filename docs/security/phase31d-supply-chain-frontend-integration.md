@@ -21,8 +21,8 @@ Phase 31D connects the existing Supply Chain page to the tenant-bound Phase 31C 
 - Bucket: supply-chain-deposit-proofs (private, 10 MB maximum, PDF/PNG/JPEG only).
 - Object path: company_id/concern_id/distributor_location_id/uploader_user_id/random-file.ext.
 - Storage INSERT policy validates the exact tenant membership, role assignment, Distributor scope, uploader, bucket and file type.
-- Storage SELECT policy allows the uploader or a user authorized to view the linked demand.
-- Storage DELETE policy allows only the uploader and only while the object is not linked to a demand. No UPDATE policy is created.
+- Storage SELECT policy allows only users authorized to view the linked demand. Unlinked uploads are not readable through Storage.
+- Storage DELETE policy allows only the active uploader while the object is not linked to a demand. Membership or role revocation removes unlinked-object access. No UPDATE policy is created.
 - A database trigger rejects demand inserts or proof-path changes unless the uploaded private object exists and matches the exact Company, Concern, Distributor and authenticated submitter.
 - The frontend creates short-lived signed URLs only after an authorized proof read; it never makes the bucket public.
 
