@@ -966,6 +966,7 @@ export default function App() {
                 {menuSections.filter(section => categorySectionMap[selectedMenuCategory].includes(section.label)).map(section => {
                   const SectionIcon = section.icon;
                   const isDirectPage = section.label === 'AI Business Intelligence';
+                  if (isDirectPage && !allowedPanels.includes('AI Business Intelligence') && !isAdminRole) return null;
                   const visibleChildren = isDirectPage ? [] : section.children.filter(child => child.page === 'Distribution Setup' ? canManageDistributionSetup : section.label === 'Supply Chain Management' ? Boolean((supplyChainRole && child.roles?.includes(supplyChainRole)) || (child.label === 'Master Data Import' && canManageTeam)) : child.page === 'Panel Access' ? canManagePermissions : child.page === 'Audit Trail' ? isAdminRole && allowedPanels.includes('Audit Trail') : allowedPanels.includes(child.page));
                   if (!isDirectPage && !visibleChildren.length) return null;
                   const expanded = expandedMenu === section.label;
