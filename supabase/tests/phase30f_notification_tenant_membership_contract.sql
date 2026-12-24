@@ -49,6 +49,7 @@ GRANT EXECUTE ON FUNCTION public.notification_submit_comment(uuid,text,text,time
 GRANT EXECUTE ON FUNCTION public.notification_send_followup(uuid,text,timestamptz) TO p30f_client;
 -- The harness client verifies the comment side effect after invoking the SECURITY DEFINER RPC.
 GRANT SELECT ON public.ai_notification_comments TO p30f_client;
+GRANT SELECT ON public.ai_notification_recipients TO p30f_client;
 
 INSERT INTO public.ai_notifications VALUES
  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','aaaaaaaa-0000-4000-8000-aaaaaaaaaaaa','aaaa0000-0000-4000-8000-aaaaaaaaaaaa');
