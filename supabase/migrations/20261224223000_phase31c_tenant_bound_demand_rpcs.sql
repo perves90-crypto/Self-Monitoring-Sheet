@@ -403,6 +403,9 @@ begin
   if not found or v_d.assigned_user_id<>auth.uid() then
     raise exception 'Demand is not assigned to you';
   end if;
+  if v_d.workflow_status in ('delivery_pending','cancelled') then
+    raise exception 'Recipient lookup is closed after final approval handoff';
+  end if;
   if not public.supply_chain_has_active_concern_membership(auth.uid(),v_d.company_id,v_d.concern_id) then
     raise exception 'Active membership in the demand Concern is required';
   end if;
