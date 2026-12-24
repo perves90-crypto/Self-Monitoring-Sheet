@@ -121,19 +121,29 @@ begin
   for v_row in select value from jsonb_array_elements(p_payload->'assignments') loop
     v_employee:=nullif(btrim(v_row->>'employee_id'),'');
     v_role_key:=lower(nullif(btrim(v_row->>'role'),''));
-    if v_employee is null or v_role_key is null then v_errors:=v_errors||jsonb_build_array('Role assignment requires Employee ID and Supply Chain Role'); continue; end if;
+    if v_employee is null or v_role_key is null then
+      v_errors:=v_errors||jsonb_build_array('Role assignment requires Employee ID and Supply Chain Role');
+      continue;
+    end if;
     if (select count(*) from public.user_profiles p where p.is_active and lower(p.employee_code)=lower(v_employee))<>1 then
       v_errors:=v_errors||jsonb_build_array('Employee ID must resolve to exactly one active employee profile: '||v_employee);
     end if;
     if v_role_key not in ('primary','distributor','asm','rsm','admin_department','order_management','finance','distribution_manager','depot','factory') then
       v_errors:=v_errors||jsonb_build_array('Unsupported Supply Chain role for employee: '||v_employee);
     end if;
-    if coalesce((v_row->>'active')::boolean,true) and coalesce((v_row->>'primary')::boolean,true) then
+    if coalesce(lower(v_row->>'active'),'yes') in ('yes','true','1')
+       and coalesce(lower(v_row->>'primary'),'yes') in ('yes','true','1') then
       if exists (
         select 1 from public.supply_chain_role_assignments a
         join public.user_profiles p on p.user_id=a.user_id
         where lower(p.employee_code)=lower(v_employee) and a.company_id=p_company_id and a.concern_id=p_concern_id and a.is_active and a.is_primary
       ) then v_errors:=v_errors||jsonb_build_array('Employee already has an active primary Supply Chain assignment: '||v_employee); end if;
+      if (select count(*) from jsonb_array_elements(p_payload->'assignments') x
+        where lower(x->>'employee_id')=lower(v_employee)
+          and coalesce(lower(x->>'active'),'yes') in ('yes','true','1')
+          and coalesce(lower(x->>'primary'),'yes') in ('yes','true','1'))<>1 then
+        v_errors:=v_errors||jsonb_build_array('Employee must have exactly one active primary assignment in workbook: '||v_employee);
+      end if;
     end if;
     if v_role_key in ('asm','rsm','primary') then
       v_org_code:=nullif(btrim(v_row->>'org_unit_code'),'');
@@ -142,7 +152,22 @@ begin
       end if;
     elsif v_role_key in ('depot','factory','distributor') then
       v_code:=nullif(btrim(v_row->>'location_code'),'');
-      if v_code is null then v_errors:=v_errors||jsonb_build_array('Employee '||v_employee||' requires a location code for role '||v_role_key); end if;
+      if v_code is null then
+        v_errors:=v_errors||jsonb_build_array('Employee '||v_employee||' requires a location code for role '||v_role_key);
+      elsif v_role_key='depot' and not exists(select 1 from public.supply_chain_locations l where l.company_id=p_company_id and l.concern_id=p_concern_id and l.location_type='depot' and lower(l.location_code)=lower(v_code) and l.is_active)
+        and not exists(select 1 from jsonb_array_elements(p_payload->'depots') d where lower(d->>'code')=lower(v_code) and coalesce(lower(d->>'active'),'yes') in ('yes','true','1')) then
+        v_errors:=v_errors||jsonb_build_array('Depot role location does not resolve to an active Depot: '||v_code);
+      elsif v_role_key='factory' and not exists(select 1 from jsonb_array_elements(p_payload->'factories') d where lower(d->>'code')=lower(v_code))
+        and not exists(select 1 from public.supply_chain_locations l where l.company_id=p_company_id and l.concern_id=p_concern_id and l.location_type='factory' and lower(l.location_code)=lower(v_code) and l.is_active) then
+        v_errors:=v_errors||jsonb_build_array('Factory role location does not resolve: '||v_code);
+      elsif v_role_key='distributor' and not exists(select 1 from jsonb_array_elements(p_payload->'distributors') d where lower(d->>'code')=lower(v_code))
+        and not exists(select 1 from public.supply_chain_locations l where l.company_id=p_company_id and l.concern_id=p_concern_id and l.location_type='distributor' and lower(l.location_code)=lower(v_code) and l.is_active) then
+        v_errors:=v_errors||jsonb_build_array('Distributor role location does not resolve: '||v_code);
+      end if;
+    end if;
+    if not exists(select 1 from public.user_profiles p join public.user_concern_memberships m on m.user_id=p.user_id
+      where p.is_active and lower(p.employee_code)=lower(v_employee) and m.company_id=p_company_id and m.concern_id=p_concern_id and m.is_active) then
+      v_errors:=v_errors||jsonb_build_array('Employee '||v_employee||' has no active membership in the selected Concern');
     end if;
   end loop;
 
