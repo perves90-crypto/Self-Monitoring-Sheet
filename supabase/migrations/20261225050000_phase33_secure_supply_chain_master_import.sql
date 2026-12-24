@@ -57,14 +57,14 @@ begin
   where a.user_id=v_actor and a.company_id=p_company_id and a.concern_id=p_concern_id
     and a.is_active and a.is_primary
   order by a.created_at desc limit 1;
-  if v_role not in ('admin_department','distribution_manager') then
+  if v_role is null or v_role not in ('admin_department','distribution_manager') then
     raise exception 'Only an assigned Admin Department or Distribution Manager may import Supply Chain master data';
   end if;
 
-  if jsonb_typeof(p_payload->'depots') <> 'array'
-     or jsonb_typeof(p_payload->'factories') <> 'array'
-     or jsonb_typeof(p_payload->'distributors') <> 'array'
-     or jsonb_typeof(p_payload->'assignments') <> 'array' then
+  if jsonb_typeof(p_payload->'depots') is distinct from 'array'
+     or jsonb_typeof(p_payload->'factories') is distinct from 'array'
+     or jsonb_typeof(p_payload->'distributors') is distinct from 'array'
+     or jsonb_typeof(p_payload->'assignments') is distinct from 'array' then
     return jsonb_build_object('valid',false,'errors',jsonb_build_array('Payload must contain depots, factories, distributors and assignments arrays'));
   end if;
 
@@ -170,6 +170,7 @@ declare
   v_key text;
   v_result jsonb;
   v_fingerprint text;
+  v_role_key text;
   v_existing public.supply_chain_master_import_runs%rowtype;
 begin
   if v_actor is null then raise exception 'Authentication required'; end if;
