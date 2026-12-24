@@ -94,3 +94,14 @@ jobs:
         run: |
           createdb phase30f_notification_harness
           PGDATABASE=phase30f_notification_harness psql --set ON_ERROR_STOP=1 --file supabase/tests/phase30f_notification_tenant_membership_contract.sql
+
+      - name: Run Phase 30G legacy scope and Sales/SKU Stock regression contract (isolated database)
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: harness-only-password
+          PGDATABASE: tenant_harness
+        run: |
+          createdb phase30g_scope_harness
+          PGDATABASE=phase30g_scope_harness psql --set ON_ERROR_STOP=1 --file supabase/tests/phase30g_legacy_scope_regression.sql
