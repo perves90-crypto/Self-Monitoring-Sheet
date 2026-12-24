@@ -84,6 +84,7 @@ const menuSections: MenuSection[] = [
     {label:"Depot Allocation",page:"Supply Chain Management",color:"#1672A8",roles:['distribution_manager']},
     {label:"Delivery Pending",page:"Supply Chain Management",color:"#C26B19",roles:['distribution_manager','depot']},
     {label:"Dispatch Tracking",page:"Supply Chain Management",color:"#5B55B8",roles:['distribution_manager']},
+    {label:"Depot Inventory Overview",page:"Supply Chain Management",color:"#0B8F75",roles:['distribution_manager','admin_department']},
     {label:"Batch-wise Stock",page:"Supply Chain Management",color:"#1672A8",roles:['depot']},
     {label:"Demand Fulfillment",page:"Supply Chain Management",color:"#0B8F75",roles:['depot']},
     {label:"Depot Challan History",page:"Supply Chain Management",color:"#64748B",roles:['depot']}
