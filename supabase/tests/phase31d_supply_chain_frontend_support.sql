@@ -144,7 +144,7 @@ SELECT set_config('request.jwt.claim.sub','99999999-9999-4999-8999-999999999998'
 DO $
 DECLARE v_count integer; v_location uuid;
 BEGIN
-  SELECT count(*),min(location_id) INTO v_count,v_location
+  SELECT count(*),(array_agg(location_id))[1] INTO v_count,v_location
   FROM public.supply_chain_list_demand_entry_locations(
     '11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222','distributor'
   );
