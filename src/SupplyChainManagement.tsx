@@ -52,6 +52,12 @@ export default function SupplyChainManagement({ role, companyId, concernId, canM
   useEffect(() => {
     const saved = (() => { try { return localStorage.getItem('sms-active-submenu-name'); } catch { return null; } })();
     if (saved) setSection(saved);
+    const syncSection = (event: Event) => {
+      const nextSection = (event as CustomEvent<string>).detail;
+      if (typeof nextSection === 'string' && nextSection) setSection(nextSection);
+    };
+    window.addEventListener('sms-active-submenu-updated', syncSection);
+    return () => window.removeEventListener('sms-active-submenu-updated', syncSection);
   }, []);
 
   const load = async (manual = false) => {
