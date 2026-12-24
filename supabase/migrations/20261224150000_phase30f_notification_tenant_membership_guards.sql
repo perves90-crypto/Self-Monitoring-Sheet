@@ -17,7 +17,7 @@ BEGIN
     RAISE EXCEPTION 'Authentication required';
   END IF;
 
-  SELECT r.*, n.company_id, n.concern_id
+  SELECT r, n.company_id, n.concern_id
     INTO recipient_row, target_company_id, target_concern_id
   FROM public.ai_notification_recipients r
   JOIN public.ai_notifications n ON n.id = r.notification_id
@@ -81,7 +81,7 @@ BEGIN
     RAISE EXCEPTION 'Action type is required';
   END IF;
 
-  SELECT r.*, n.company_id, n.concern_id
+  SELECT r, n.company_id, n.concern_id
     INTO recipient_row, target_company_id, target_concern_id
   FROM public.ai_notification_recipients r
   JOIN public.ai_notifications n ON n.id = r.notification_id
@@ -155,7 +155,7 @@ BEGIN
     RAISE EXCEPTION 'Follow-up instruction is required';
   END IF;
 
-  SELECT r.*, n.company_id, n.concern_id
+  SELECT r, n.company_id, n.concern_id
     INTO source_row, target_company_id, target_concern_id
   FROM public.ai_notification_recipients r
   JOIN public.ai_notifications n ON n.id = r.notification_id
