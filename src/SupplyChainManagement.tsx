@@ -114,7 +114,7 @@ export default function SupplyChainManagement({ role, canManageMasterData = fals
   }), [events, demandById, locationById, status, query]);
   const title = section || 'Demand Status & Tracking';
 
-  if (!role && !(isMasterImport && canManageMasterData)) return <main className="secondary-page"><section className="coming-panel"><h2>Supply Chain Management</h2><p>No active Supply Chain role is assigned to this account. Ask the administrator to assign an approved Supply Chain role.</p></section></main>;
+  if (!role && !((isMasterImport || isDepotInventory) && canManageMasterData)) return <main className="secondary-page"><section className="coming-panel"><h2>Supply Chain Management</h2><p>No active Supply Chain role is assigned to this account. Ask the administrator to assign an approved Supply Chain role.</p></section></main>;
 
   return <main className="secondary-page supply-chain-page">
     <section className="supply-chain-heading">
@@ -127,7 +127,7 @@ export default function SupplyChainManagement({ role, canManageMasterData = fals
       <article><span>DELIVERY PENDING</span><strong>{rows.filter(row => row.workflow_status === 'delivery_pending').length}</strong></article>
       <article><span>MY ROLE</span><strong>{role ? (roleLabels[role] || role) : 'Admin Setup'}</strong></article>
     </section>
-    {isDepotInventory ? <DepotInventory role={role} /> : isMasterImport && (role === 'admin_department' || canManageMasterData) ? <><CompanySetupWizard /><SupplyChainMasterDataImport /></> : isEntry ? <section className="supply-chain-notice"><AlertCircle size={18}/><div><strong>Demand entry is not enabled yet</strong><p>Before accepting bank deposits, the secure private proof-upload bucket and scoped initial ASM recipient lookup must be completed and validated. This screen is intentionally not accepting or storing payment information until those controls are ready.</p></div></section> :
+    {isDepotInventory ? <DepotInventory role={role} canManageMasterData={canManageMasterData} /> : isMasterImport && (role === 'admin_department' || canManageMasterData) ? <><CompanySetupWizard /><SupplyChainMasterDataImport /></> : isEntry ? <section className="supply-chain-notice"><AlertCircle size={18}/><div><strong>Demand entry is not enabled yet</strong><p>Before accepting bank deposits, the secure private proof-upload bucket and scoped initial ASM recipient lookup must be completed and validated. This screen is intentionally not accepting or storing payment information until those controls are ready.</p></div></section> :
       <section className="supply-chain-register">
         <div className="supply-chain-register-head"><div><h3>{isHistory ? 'Workflow Event History' : 'Demand Register'}</h3><p>Only records permitted by your active Supply Chain role are returned by the database.</p></div><div className="supply-chain-filters"><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search demand, distributor or depot"/><select value={status} onChange={e => setStatus(e.target.value)}><option value="all">All Statuses</option>{Object.entries(statusLabels).map(([key,label]) => <option key={key} value={key}>{label}</option>)}</select></div></div>
         {error && <div className="supply-chain-error"><AlertCircle size={16}/>{error}</div>}
