@@ -12,7 +12,7 @@ Phase 31D connects the existing Supply Chain page to the tenant-bound Phase 31C 
 ## Demand entry
 - Primary and Distributor entry options come from supply_chain_list_demand_entry_locations.
 - Distributor users receive only their assigned Distributor location. Primary users receive locations within their assigned organization scope.
-- Depot options are restricted to active Depots in the selected Concern.
+- Depot selection is derived from the selected Distributor's parent_location_id and returns only its active assigned default Depot. A database trigger independently rejects a Demand that attempts another Depot. Alternate Depot selection remains reserved for a future Distribution Management approval flow with reason and audit history.
 - Initial ASM options come from supply_chain_list_initial_asm_recipients, which verifies same-Concern membership, active primary role assignment, and Distributor hierarchy.
 - The form requires Bank Name, Branch, Deposit Date, Amount, Slip/Transaction Reference, at least one active SKU line, an initial ASM, a Depot, and a proof document.
 - Submit uses the Phase 31C tenant-explicit RPC and a stable client idempotency key. The database remains responsible for Demand Number generation and atomic writes.
@@ -23,7 +23,7 @@ Phase 31D connects the existing Supply Chain page to the tenant-bound Phase 31C 
 - Storage INSERT policy validates the exact tenant membership, role assignment, Distributor scope, uploader, bucket and file type.
 - Storage SELECT policy allows only users authorized to view the linked demand. Unlinked uploads are not readable through Storage.
 - Storage DELETE policy allows only the active uploader while the object is not linked to a demand. Membership or role revocation removes unlinked-object access. No UPDATE policy is created.
-- A database trigger rejects demand inserts or proof-path changes unless the uploaded private object exists and matches the exact Company, Concern, Distributor and authenticated submitter.
+- Database triggers reject Demand inserts or Distributor/Depot changes unless the Distributor's assigned default Depot matches, and reject proof-path changes unless the uploaded private object exists and matches the exact Company, Concern, Distributor and authenticated submitter.
 - The frontend creates short-lived signed URLs only after an authorized proof read; it never makes the bucket public.
 
 ## Review workflow
