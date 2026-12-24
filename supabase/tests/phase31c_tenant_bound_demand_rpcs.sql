@@ -208,13 +208,13 @@ SELECT public.supply_chain_demand_submit(
 ) AS demand_id \gset
 
 DO $$ BEGIN
- IF NOT EXISTS(SELECT 1 FROM public.supply_chain_demands WHERE id=:'demand_id'
+ IF NOT EXISTS(SELECT 1 FROM public.supply_chain_demands WHERE id=(SELECT demand_id FROM phase31c_test_state)
    AND company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
    AND concern_id='aaaaaaaa-0000-4000-8000-000000000001') THEN
    RAISE EXCEPTION 'Submit did not persist the explicit tenant pair';
  END IF;
- IF NOT EXISTS(SELECT 1 FROM public.supply_chain_demand_events WHERE demand_id=:'demand_id' AND action='submitted')
-   OR NOT EXISTS(SELECT 1 FROM public.audit_log WHERE entity_id=:'demand_id' AND action='submitted') THEN
+ IF NOT EXISTS(SELECT 1 FROM public.supply_chain_demand_events WHERE demand_id=(SELECT demand_id FROM phase31c_test_state) AND action='submitted')
+   OR NOT EXISTS(SELECT 1 FROM public.audit_log WHERE entity_id=(SELECT demand_id FROM phase31c_test_state) AND action='submitted') THEN
    RAISE EXCEPTION 'Submit did not atomically write event and audit history';
  END IF;
 END $$;
@@ -224,16 +224,16 @@ DO $$
 DECLARE v_count integer;
 BEGIN
  SELECT count(*) INTO v_count FROM public.supply_chain_list_demand_recipients(
-   :'demand_id','rsm'
+   (SELECT demand_id FROM phase31c_test_state),'rsm'
  );
  IF v_count<>1 OR NOT EXISTS(
-   SELECT 1 FROM public.supply_chain_list_demand_recipients(:'demand_id','rsm')
+   SELECT 1 FROM public.supply_chain_list_demand_recipients((SELECT demand_id FROM phase31c_test_state),'rsm')
    WHERE user_id='10000000-0000-4000-8000-000000000003'
  ) THEN
    RAISE EXCEPTION 'Recipient list leaked or omitted same-Concern recipient';
  END IF;
  IF EXISTS(
-   SELECT 1 FROM public.supply_chain_list_demand_recipients(:'demand_id','rsm')
+   SELECT 1 FROM public.supply_chain_list_demand_recipients((SELECT demand_id FROM phase31c_test_state),'rsm')
    WHERE user_id='10000000-0000-4000-8000-000000000004'
  ) THEN RAISE EXCEPTION 'Recipient list leaked another Concern'; END IF;
 END $$;
@@ -262,7 +262,7 @@ DO $$
 DECLARE v_rejected boolean:=false;
 BEGIN
  BEGIN
-   PERFORM public.supply_chain_demand_forward(:'demand_id','10000000-0000-4000-8000-000000000004','forward');
+   PERFORM public.supply_chain_demand_forward((SELECT demand_id FROM phase31c_test_state),'10000000-0000-4000-8000-000000000004','forward');
  EXCEPTION WHEN OTHERS THEN v_rejected:=true; END;
  IF NOT v_rejected THEN RAISE EXCEPTION 'Cross-Concern forward recipient unexpectedly accepted'; END IF;
 END $$;
@@ -275,7 +275,7 @@ DO $$
 DECLARE v_rejected boolean:=false;
 BEGIN
  BEGIN
-   PERFORM public.supply_chain_demand_rollback(:'demand_id','10000000-0000-4000-8000-000000000005','cross concern');
+   PERFORM public.supply_chain_demand_rollback((SELECT demand_id FROM phase31c_test_state),'10000000-0000-4000-8000-000000000005','cross concern');
  EXCEPTION WHEN OTHERS THEN v_rejected:=true; END;
  IF NOT v_rejected THEN RAISE EXCEPTION 'Cross-Concern rollback recipient unexpectedly accepted'; END IF;
 END $$;
@@ -285,11 +285,11 @@ SET request.jwt.claim.sub='10000000-0000-4000-8000-000000000002';
 SELECT public.supply_chain_demand_edit(:'demand_id','Bank A2','Dhaka','2026-12-24',1200,'TX-A2',null,
  'edited','[{"sku_id":"90000000-0000-4000-8000-000000000001","requested_cartons":3}]'::jsonb,'corrected bank details');
 DO $$ BEGIN
- IF (SELECT count(*) FROM public.supply_chain_demand_lines WHERE demand_id=:'demand_id')<>1 THEN
+ IF (SELECT count(*) FROM public.supply_chain_demand_lines WHERE demand_id=(SELECT demand_id FROM phase31c_test_state))<>1 THEN
    RAISE EXCEPTION 'Demand line edit failed';
  END IF;
- IF NOT EXISTS(SELECT 1 FROM public.supply_chain_demand_events WHERE demand_id=:'demand_id' AND action='edited')
-   OR NOT EXISTS(SELECT 1 FROM public.audit_log WHERE entity_id=:'demand_id' AND action='edited') THEN
+ IF NOT EXISTS(SELECT 1 FROM public.supply_chain_demand_events WHERE demand_id=(SELECT demand_id FROM phase31c_test_state) AND action='edited')
+   OR NOT EXISTS(SELECT 1 FROM public.audit_log WHERE entity_id=(SELECT demand_id FROM phase31c_test_state) AND action='edited') THEN
    RAISE EXCEPTION 'Edit did not write event and audit history';
  END IF;
 END $$;
@@ -300,7 +300,7 @@ DO $$
 DECLARE v_rejected boolean:=false;
 BEGIN
  BEGIN
-   PERFORM public.supply_chain_demand_edit(:'demand_id','X','X','2026-12-24',1,'X',null,'X',
+   PERFORM public.supply_chain_demand_edit((SELECT demand_id FROM phase31c_test_state),'X','X','2026-12-24',1,'X',null,'X',
      '[{"sku_id":"90000000-0000-4000-8000-000000000001","requested_cartons":1}]'::jsonb,'unauthorized');
  EXCEPTION WHEN OTHERS THEN v_rejected:=true; END;
  IF NOT v_rejected THEN RAISE EXCEPTION 'Cross-Concern edit unexpectedly succeeded'; END IF;
