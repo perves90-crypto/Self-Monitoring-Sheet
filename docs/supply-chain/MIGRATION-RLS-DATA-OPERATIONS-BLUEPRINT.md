@@ -287,3 +287,48 @@ Before adding any index, compare with existing indexes to avoid duplicates. Use 
 - [ ] Every applicable filter panel has visible Expand/Collapse behavior.
 - [ ] Automated tests cover tenant isolation, role scope, self-approval denial, idempotency, concurrency, and rollback.
 - [ ] Production rollout is separately approved by the user.
+
+
+## 1.1 Phase 1 pre-design audit — exact identity and authorization findings
+
+A second read-only schema/function inspection confirmed the exact identity columns:
+
+- `org_units`: `id`, `parent_id`, `unit_type`, `code`, `name`, `is_active`, `effective_from`, `effective_to`, timestamps. It has no tenant/company identifier.
+- `user_profiles`: `user_id` (FK to `auth.users`), `display_name`, `employee_code`, `phone`, `is_active`, timestamps. This is suitable to remain the global identity directory; do not turn it into a tenant-owned employee table.
+- `user_scope_assignments`: `id`, `user_id`, `role`, nullable `org_unit_id`, `is_primary`, `is_active`, `created_at`. It has no tenant identifier or effective-date columns.
+
+Exact root-unit audit:
+- All three root records have `unit_type = 'zone'`, not company/tenant types.
+- WEST has 5 immediate children; EAST has 5; HEAD OFFICE has 1.
+- The roots are therefore organizational hierarchy roots, not proven legal-company boundaries. Their ownership must be confirmed by an explicit company/tenant mapping exercise. Never derive tenant IDs from root count, root labels, or names alone.
+
+Exact org-unit-less assignment audit:
+- Six active, primary assignments have no `org_unit_id`: five `admin` and one `mis`.
+- Do not fabricate org units for these users. Classify each assignment as tenant-scoped administrative membership, explicitly authorized cross-tenant/platform membership, or another approved system scope. The classification must be confirmed before a non-null tenant constraint is introduced.
+- Existing role check values include `so`, `asm`, `rsm`, `zone_manager`, `division_manager`, `national_admin`, `system_admin`, `admin`, `mis`, and `it`.
+
+Authorization function inspection:
+- `is_global_admin()` returns true for active `system_admin` or `national_admin` assignments.
+- `is_team_admin()` returns true for an active, primary `admin` assignment.
+- `can_access_org_unit(target_unit_id)` is SECURITY DEFINER and currently grants access when an active assignment role is any of `system_admin`, `national_admin`, `admin`, `mis`, or `it`, OR when the target is a descendant of an assigned org unit.
+- This means the current `can_access_org_unit` authorization rule is broader than `is_global_admin()`; the two functions must not be treated as equivalent. In particular, do not silently preserve this broad bypass as the future tenant authorization rule.
+- Before changing these existing functions, inventory every policy, view, RPC, and application path that calls them. Replace the broad rule only with a tested tenant-aware authorization path, preserving the existing operational access model during rollout.
+
+### Phase 1 implementation design — still not production-approved
+
+1. Add a stable tenant registry and tenant membership table first. Membership must support one auth user belonging to multiple tenants, with explicit membership status and a controlled platform-level scope distinct from tenant membership.
+2. Keep `user_profiles` global. Do not add a mandatory tenant_id to this global identity directory.
+3. Add a reviewed mapping table that links each existing `org_units.id` to exactly one tenant. Keep the mapping separate from the hierarchy itself so the existing parent/child tree and foreign keys remain unchanged.
+4. Add tenant membership linkage to scoped assignments. A scoped assignment must resolve to the same tenant as its mapped org unit. Org-unit-less assignments must be explicitly classified; do not backfill them from employee names, role labels, or assumptions.
+5. For Supply Chain locations and role assignments, introduce tenant ownership and enforce location-type/role consistency. Factory and Depot assignments must reference a matching location type; hierarchy roles must resolve to a tenant-mapped org scope.
+6. Build new tenant-aware helper functions alongside the existing helpers. Test them against every current policy/RPC consumer before switching any policy. Revoke PUBLIC/anon execution on privileged SECURITY DEFINER helpers and pin their search_path.
+7. Roll out in additive stages: create registry/membership and mapping tables; populate only explicitly approved mappings; run orphan/conflict reports; test RLS with representative users from every role and root; only then switch policies and consider NOT NULL/unique constraints.
+8. Do not change existing production access policies, org-unit rows, employee assignments, or tenant ownership until the mapping review and automated cross-tenant isolation tests pass.
+
+### Phase 1 blockers before any migration
+
+- Business owner must confirm whether WEST, EAST, and HEAD OFFICE all belong to one legal company/tenant or whether any represent separate companies/concerns.
+- The six org-unit-less administrative assignments need an approved scope classification.
+- Existing policy/RPC dependencies on `can_access_org_unit`, `is_global_admin`, and `is_team_admin` need a complete inventory.
+- A test matrix must verify same-tenant access, cross-tenant denial, scoped manager hierarchy access, multi-tenant membership, disabled membership, and platform-admin exceptions.
+- No tenant_id backfill, constraint change, RLS replacement, or production migration is authorized by this design note.
