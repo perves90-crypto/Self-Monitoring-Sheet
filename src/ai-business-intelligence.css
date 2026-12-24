@@ -64,3 +64,73 @@ main.secondary-page.ai-bi-full-page{width:100%;max-width:none;margin:0;padding:0
 
 .ai-master-filter-toggle small{flex:1;min-width:0;margin-left:8px;color:#607c96;font-size:9px;font-weight:700;letter-spacing:0;white-space:normal;text-align:right;line-height:1.35}
 .ai-master-confirm-row button:disabled{opacity:.55;cursor:wait;box-shadow:none}
+
+
+/* AI Business Intelligence: SKU assessment, accessible status colors and report actions */
+.ai-master-sku-filter{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:13px;margin-bottom:14px;border:1px solid #dce8f3;border-radius:12px;background:linear-gradient(120deg,#f2f8ff,#fff)}
+.ai-master-sku-filter>strong{grid-column:1/-1;color:#234e72;font-size:10px;letter-spacing:.08em}
+.ai-master-sku-filter label{display:grid;gap:6px;min-width:0}
+.ai-master-sku-filter label span{font-size:9px;font-weight:900;letter-spacing:.07em;color:#526e88}
+.ai-master-sku-filter select{width:100%;min-width:0;min-height:39px;padding:8px 10px;border:1px solid #bfd0e0;border-radius:8px;background:#fff;color:#183d5d;font-size:11px}
+.ai-master-sku-chart{display:grid;gap:10px;margin:8px 0 12px}
+.ai-master-sku-chart-row{display:grid;grid-template-columns:minmax(110px,1fr) minmax(100px,1.5fr) minmax(145px,1fr);align-items:center;gap:12px;padding:10px 11px;border:1px solid #e3ebf3;border-radius:10px;background:#fff}
+.ai-master-sku-chart-name{display:grid;gap:3px;min-width:0}
+.ai-master-sku-chart-name strong{font-size:10px;color:#1e405f;overflow-wrap:anywhere}
+.ai-master-sku-chart-name small{font-size:8px;color:#7b8ea1}
+.ai-master-sku-chart-bars{display:grid;gap:4px}
+.ai-master-sku-chart-bars span{display:block;height:7px;min-width:2px;border-radius:8px}
+.ai-master-sku-chart-bars .target{background:#9aa9bb}
+.ai-master-sku-chart-bars .order{background:#3c91d2}
+.ai-master-sku-chart-bars .ims{background:#20a66c}
+.ai-master-sku-chart-metrics{display:flex;flex-wrap:wrap;align-items:center;gap:5px 9px;font-size:8px;color:#5e748a}
+.ai-master-chart-legend{display:flex;flex-wrap:wrap;gap:13px;margin:4px 0 12px;color:#647b91;font-size:9px}
+.ai-master-chart-legend span{display:flex;align-items:center;gap:5px}
+.ai-master-chart-legend i{width:9px;height:9px;border-radius:3px;background:#9aa9bb}
+.ai-master-chart-legend i.order{background:#3c91d2}.ai-master-chart-legend i.ims{background:#20a66c}
+.ai-master-status{display:inline-flex;align-items:center;justify-content:center;min-width:58px;padding:4px 7px;border-radius:6px;font-size:8px;font-weight:950;letter-spacing:.04em;white-space:nowrap}
+.ai-master-status.negative{background:#fee2e2;color:#b42318;border:1px solid #f4b7b7}
+.ai-master-status.medium{background:#ffedd5;color:#b45309;border:1px solid #f5c58e}
+.ai-master-status.positive{background:#dcfce7;color:#16703b;border:1px solid #a9e6bc}
+.ai-master-status.neutral{background:#eef2f6;color:#586b7d;border:1px solid #d6dee7}
+.ai-master-chevron-menu{display:flex;align-items:center;gap:1px;margin-left:auto}
+.ai-master-chevron-menu button{display:grid;place-items:center;width:22px;height:27px;padding:0;border:0;background:transparent;color:#2784b9;cursor:pointer}
+.ai-master-chevron-menu button:hover{color:#0a5d8d;transform:translateY(1px)}
+.ai-master-dialog-backdrop{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:16px;background:#10243b55}
+.ai-master-dialog{width:min(330px,100%);display:grid;gap:5px;padding:13px;border:1px solid #dbe6ef;border-radius:13px;background:#fff;box-shadow:0 18px 55px #10243b35}
+.ai-master-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:2px 3px 8px;color:#1c4a70;font-size:10px;letter-spacing:.05em}
+.ai-master-dialog-head button{border:0;background:transparent;color:#647b90;font-size:22px;cursor:pointer}
+.ai-master-dialog>button:not(.ai-master-dialog-head button){padding:10px 9px;border:0;border-radius:7px;background:transparent;text-align:left;color:#294d6d;font-size:11px;cursor:pointer}
+.ai-master-dialog>button:not(.ai-master-dialog-head button):hover{background:#eff7ff;color:#116da5}
+.ai-master-report-tools{display:grid;justify-items:end;gap:8px}
+.ai-master-export-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+.ai-master-export-actions button{display:flex;align-items:center;gap:5px;padding:7px 9px;border:1px solid #ffffff55;border-radius:7px;background:#ffffff14;color:#fff;font-size:9px;font-weight:800;cursor:pointer}
+.ai-master-export-actions button:hover{background:#ffffff2a}
+@media(max-width:620px){
+ .ai-master-sku-filter{grid-template-columns:1fr;padding:10px}
+ .ai-master-sku-chart-row{grid-template-columns:1fr;gap:7px}
+ .ai-master-sku-chart-metrics{font-size:9px}
+ .ai-master-report-tools{justify-items:start;width:100%}
+ .ai-master-export-actions{justify-content:flex-start}
+ .ai-master-report-header{width:100%}
+ .ai-master-chevron-menu{gap:0}
+}
+@page{size:A4;margin:8mm}
+@media print{
+ html,body{background:#fff!important;margin:0!important;padding:0!important}
+ body *{visibility:hidden!important}
+ .ai-master-report,.ai-master-report *{visibility:visible!important}
+ .ai-master-report{position:relative!important;width:100%!important;max-width:none!important;margin:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:#fff!important}
+ .ai-master-report-header{padding:10mm 8mm!important;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ .ai-master-report-tools,.ai-master-language,.ai-master-export-actions,.ai-master-chevron-menu,.ai-master-dialog-backdrop{display:none!important}
+ .ai-master-report-body{padding:5mm 0!important;gap:4mm!important;background:#fff!important}
+ .ai-master-section{break-inside:auto!important;box-shadow:none!important;border:1px solid #d8e1e9!important;margin:0 0 4mm!important}
+ .ai-master-section>header,.ai-master-table-wrap th,.ai-master-status{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ .ai-master-section>header{break-after:avoid-page}
+ .ai-master-table-wrap{overflow:visible!important}
+ .ai-master-table-wrap table{width:100%!important;white-space:normal!important;font-size:7.5pt!important}
+ .ai-master-table-wrap th,.ai-master-table-wrap td{padding:5px 6px!important;overflow-wrap:anywhere}
+ .ai-master-table-wrap tr{break-inside:avoid-page}
+ .ai-master-report-footer{padding:5mm 0!important;background:#fff!important;border-top:1px solid #d8e1e9}
+ .ai-master-ai-narrative{font-size:9pt!important}
+ a{color:inherit!important;text-decoration:none!important}
+}
