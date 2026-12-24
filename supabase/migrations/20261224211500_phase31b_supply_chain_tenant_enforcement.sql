@@ -248,7 +248,7 @@ as $$
         and a.concern_id=p_concern_id
         and a.is_active and a.is_primary
     );
-$;
+$$;
 
 revoke all on function public.supply_chain_has_active_primary_assignment(uuid,uuid,uuid) from public, anon;
 grant execute on function public.supply_chain_has_active_primary_assignment(uuid,uuid,uuid) to authenticated, service_role;
