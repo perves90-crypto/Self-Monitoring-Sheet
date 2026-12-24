@@ -13,6 +13,33 @@ const n = (value: unknown) => Math.max(0, Number(value) || 0);
 const pct = (value: number) => Number((value * 100).toFixed(2));
 const monthEnd = (month: string) => new Date(Number(month.slice(0,4)), Number(month.slice(5,7)), 0).toLocaleDateString("en-CA");
 
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+const RETRYABLE_GEMINI_STATUSES = new Set([429, 500, 502, 503, 504]);
+
+async function fetchGeminiWithRetry(url: string, init: RequestInit, maxAttempts = 3): Promise<Response> {
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const response = await fetch(url, { ...init, signal: AbortSignal.timeout(25000) });
+      if (response.ok || !RETRYABLE_GEMINI_STATUSES.has(response.status) || attempt === maxAttempts) {
+        return response;
+      }
+      console.warn("Gemini transient response; retrying", { status: response.status, attempt, maxAttempts });
+      const retryAfter = Number(response.headers.get("retry-after"));
+      const delayMs = Number.isFinite(retryAfter) && retryAfter > 0
+        ? Math.min(3000, retryAfter * 1000)
+        : Math.min(2500, 600 * (2 ** (attempt - 1)) + Math.floor(Math.random() * 250));
+      await sleep(delayMs);
+    } catch (error) {
+      lastError = error;
+      if (attempt === maxAttempts) throw error;
+      console.warn("Gemini network/timeout failure; retrying", { attempt, maxAttempts });
+      await sleep(Math.min(2500, 600 * (2 ** (attempt - 1)) + Math.floor(Math.random() * 250)));
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("Gemini request failed after retries.");
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Method not allowed." }, 405);
@@ -209,14 +236,17 @@ Deno.serve(async (req: Request) => {
   ].filter(Boolean).join("\n\n");
 
   try {
-    const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" + encodeURIComponent(geminiKey), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.15, maxOutputTokens: 5000 },
-      }),
-    });
+    const response = await fetchGeminiWithRetry(
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" + encodeURIComponent(geminiKey),
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.15, maxOutputTokens: 5000 },
+        }),
+      },
+    );
     let result: Record<string, any> = {};
     try { result = await response.json(); }
     catch { return json({ error: "Gemini returned an unreadable response. Please try again." }, 502); }
