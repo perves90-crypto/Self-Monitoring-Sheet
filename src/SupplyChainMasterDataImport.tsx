@@ -44,6 +44,20 @@ const makeSheet = (rows: Record<string, unknown>[], widths: number[]) => {
   return sheet;
 };
 
+function downloadValidationReport(issues: Issue[], fileName: string) {
+  const workbook = XLSX.utils.book_new();
+  const reportRows = issues.length
+    ? issues.map(issue => ({
+        Severity: issue.severity.toUpperCase(),
+        Worksheet: issue.sheet,
+        'Excel Row': issue.row,
+        Message: issue.message
+      }))
+    : [{ Severity: 'PASS', Worksheet: '', 'Excel Row': '', Message: 'No workbook-level validation errors or warnings were found.' }];
+  XLSX.utils.book_append_sheet(workbook, makeSheet(reportRows, [14, 26, 14, 100]), 'Validation Report');
+  XLSX.writeFile(workbook, 'Supply_Chain_Validation_' + fileName.replace(/[^a-z0-9]+/gi, '_').replace(/^_+|_+$/g, '') + '.xlsx');
+}
+
 function downloadTemplate() {
   const workbook = XLSX.utils.book_new();
   const instructions = [
@@ -262,7 +276,7 @@ export default function SupplyChainMasterDataImport() {
       <button type="button" disabled={busy} onClick={() => fileRef.current?.click()}>{busy ? 'Reading Workbook…' : 'Choose Excel File'}</button>
     </div>
     {notice && <div className={errorCount ? 'supply-chain-error' : 'sc-import-notice'}>{errorCount ? <AlertCircle size={16}/> : <CheckCircle2 size={16}/>} {notice}</div>}
-    {fileName && <div className="sc-import-file-name"><FileSpreadsheet size={14}/> Loaded workbook: <strong>{fileName}</strong></div>}
+    {fileName && <div className="sc-import-file-name"><FileSpreadsheet size={14}/> Loaded workbook: <strong>{fileName}</strong>{' '}<button type="button" onClick={() => downloadValidationReport(issues, fileName)}><Download size={13}/> Download Validation Report</button></div>}
     {sheets.length > 0 && <>
       <div className="sc-import-summary">
         <article><span>CENTRAL DEPOTS</span><strong>{rowCount('Central Depots')}</strong></article>
@@ -277,7 +291,7 @@ export default function SupplyChainMasterDataImport() {
         const rows = sheets.find(sheet => sheet.name === config.name)?.rows || [];
         return <div className="sc-import-preview" key={config.name}><h4>{config.name} Preview <small>({rows.length} rows)</small></h4><div className="supply-chain-table-wrap"><table className="supply-chain-table"><thead><tr>{config.headers.map(header => <th key={header}>{header}</th>)}</tr></thead><tbody>{rows.slice(0, 12).map((row, index) => <tr key={index}>{config.headers.map(header => <td key={header}>{read(row, header) || '—'}</td>)}</tr>)}</tbody></table></div>{rows.length > 12 && <small>Showing first 12 rows.</small>}</div>;
       })}
-      <div className="sc-import-footnote"><CheckCircle2 size={15} aria-hidden="true"/> This is a preflight preview only. Importing, creating role assignments or changing database records remains disabled until the data is reviewed and the secure server-side import process is approved.</div>
+      <div className="sc-import-footnote"><CheckCircle2 size={15} aria-hidden="true"/> This is a workbook-only preflight preview. Existing database duplicates, employee identity, org-unit codes, tenant membership and role permissions must be rechecked server-side during a separately approved import phase. No records are written here.</div>
     </>}
   </section>;
 }
