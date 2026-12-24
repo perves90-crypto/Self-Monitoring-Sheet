@@ -238,7 +238,7 @@ language sql
 stable
 security definer
 set search_path = pg_catalog, public
-as $
+as $$
   select p_user_id is not null
     and public.supply_chain_has_active_concern_membership(p_user_id,p_company_id,p_concern_id)
     and exists (
@@ -248,7 +248,7 @@ as $
         and a.concern_id=p_concern_id
         and a.is_active and a.is_primary
     );
-$;
+$$
 
 revoke all on function public.supply_chain_has_active_primary_assignment(uuid,uuid,uuid) from public, anon;
 grant execute on function public.supply_chain_has_active_primary_assignment(uuid,uuid,uuid) to authenticated, service_role;
