@@ -564,7 +564,7 @@ export default function App() {
   const [fontSize, setFontSize] = useState(() => { const saved = Number(localStorage.getItem('sms-font-size')); return !Number.isFinite(saved) || saved === 12 ? 8 : Math.min(36, Math.max(4, saved)); });
   const [menuZoom, setMenuZoom] = useState(() => { const saved = Number(localStorage.getItem('sms-menu-zoom')); return Number.isFinite(saved) && saved >= 70 && saved <= 140 ? saved : 100; });
   const menuPinchStart = useRef<{ distance: number; zoom: number } | null>(null);
-  const [menuExpanded, setMenuExpanded] = useState(false);
+  const [menuZoomControlsOpen, setMenuZoomControlsOpen] = useState(false);
   const menuPointerStart = useRef<{ pointerId: number; mode: 'resize'; x: number; y: number; zoom: number } | null>(null);
   const [theme, setTheme] = useState(() => localStorage.getItem('sms-theme') || 'ocean');
   const [customColor, setCustomColor] = useState(() => localStorage.getItem('sms-custom-color') || '#1769aa');
@@ -901,7 +901,7 @@ export default function App() {
           </div>
           <div className="menu-anchor">
             <button className="menu-trigger" aria-label="Open main menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(v => !v)}><MoreVertical size={19}/></button>
-            {menuOpen && <><button className="menu-dismiss" aria-label="Close menu" onClick={() => setMenuOpen(false)} /><div className={'main-dropdown' + (menuExpanded ? ' menu-expanded' : '')} style={{'--menu-zoom': String(menuZoom / 100)} as React.CSSProperties}
+            {menuOpen && <><button className="menu-dismiss" aria-label="Close menu" onClick={() => setMenuOpen(false)} /><div className="main-dropdown" style={{'--menu-zoom': String(menuZoom / 100)} as React.CSSProperties}
               onPointerMove={event => {
                 const start = menuPointerStart.current;
                 if (!start || start.pointerId !== event.pointerId) return;
@@ -932,20 +932,23 @@ export default function App() {
               onTouchCancel={() => { menuPinchStart.current = null; }}>
               <div className="dropdown-heading">
                 <span>MAIN MENU</span><small>FIXED POSITION</small>
-                <button type="button" className="menu-expand-toggle" aria-label={menuExpanded ? 'Restore menu size' : 'Expand menu'} aria-pressed={menuExpanded} onPointerDown={event => event.stopPropagation()} onClick={() => setMenuExpanded(value => !value)}>{menuExpanded ? 'COMPACT' : 'EXPAND'}</button>
               </div>
-              <div className="menu-zoom-controls" role="group" aria-label="Menu zoom controls">
-                <span>MENU ZOOM</span>
-                <button type="button" aria-label="Zoom out menu" title="Zoom out" disabled={menuZoom <= 70} onClick={() => setMenuZoom(value => Math.max(70, value - 10))}>−</button>
-                <strong aria-live="polite">{menuZoom}%</strong>
-                <button type="button" aria-label="Zoom in menu" title="Zoom in" disabled={menuZoom >= 140} onClick={() => setMenuZoom(value => Math.min(140, value + 10))}>+</button>
-                <button type="button" className="menu-zoom-reset" onClick={() => setMenuZoom(100)}>RESET</button>
-              </div>
-              <label className="menu-zoom-slider">
-                <span>DRAG TO ZOOM</span>
-                <input type="range" min="70" max="140" step="1" value={menuZoom} aria-label="Menu zoom slider" onChange={event => setMenuZoom(Number(event.target.value))}/>
-                <output>{menuZoom}%</output>
-              </label>
+              <button type="button" className="menu-zoom-toggle" aria-expanded={menuZoomControlsOpen} aria-controls="main-menu-zoom-controls" onClick={() => setMenuZoomControlsOpen(value => !value)}>
+                <span>MENU ZOOM</span><span className="menu-zoom-toggle-value">{menuZoom}%</span>{menuZoomControlsOpen ? <ChevronUp size={16}/> : <ChevronDown size={16}/>}
+              </button>
+              {menuZoomControlsOpen && <div id="main-menu-zoom-controls" className="menu-zoom-control-panel">
+                <div className="menu-zoom-controls" role="group" aria-label="Menu zoom controls">
+                  <button type="button" aria-label="Zoom out menu" title="Zoom out" disabled={menuZoom <= 70} onClick={() => setMenuZoom(value => Math.max(70, value - 10))}>−</button>
+                  <strong aria-live="polite">{menuZoom}%</strong>
+                  <button type="button" aria-label="Zoom in menu" title="Zoom in" disabled={menuZoom >= 140} onClick={() => setMenuZoom(value => Math.min(140, value + 10))}>+</button>
+                  <button type="button" className="menu-zoom-reset" onClick={() => setMenuZoom(100)}>RESET</button>
+                </div>
+                <label className="menu-zoom-slider">
+                  <span>DRAG TO ZOOM</span>
+                  <input type="range" min="70" max="140" step="1" value={menuZoom} aria-label="Menu zoom slider" onChange={event => setMenuZoom(Number(event.target.value))}/>
+                  <output>{menuZoom}%</output>
+                </label>
+              </div>}
               <div className="menu-category-filter">
                 <button type="button" className="menu-category-filter-trigger" aria-expanded={categoryFilterOpen} onClick={() => setCategoryFilterOpen(value => !value)}>
                   <Filter size={14}/><span>FILTER</span><strong>{selectedMenuCategory}</strong><ChevronDown size={14} className={categoryFilterOpen ? 'filter-chevron open' : 'filter-chevron'}/>
