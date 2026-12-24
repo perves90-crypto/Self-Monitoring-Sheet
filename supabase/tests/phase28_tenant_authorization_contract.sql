@@ -264,7 +264,7 @@ CREATE POLICY location_stock_write ON p28.location_stock FOR ALL TO p28_authenti
 
 -- Factory/depot role must match actual location type; cross-tenant location FK is impossible.
 CREATE FUNCTION p28.validate_location_role() RETURNS trigger
-LANGUAGE plpgsql SET search_path=pg_catalog,p28 AS $
+LANGUAGE plpgsql SET search_path=pg_catalog,p28 AS $p28$
 DECLARE actual_type text;
 BEGIN
  IF NEW.location_id IS NULL THEN RETURN NEW; END IF;
@@ -274,10 +274,10 @@ BEGIN
    RAISE EXCEPTION 'Role/location type mismatch' USING ERRCODE='23514';
  END IF;
  RETURN NEW;
-END $;
+END $p28$;
 CREATE TRIGGER validate_location_role BEFORE INSERT OR UPDATE ON p28.role_assignments
  FOR EACH ROW EXECUTE FUNCTION p28.validate_location_role();
-DO $
+DO $p28$
 BEGIN
   BEGIN
     INSERT INTO p28.role_assignments(tenant_id,user_id,role_key,location_id)
@@ -288,7 +288,7 @@ BEGIN
   EXCEPTION WHEN check_violation THEN
     RAISE NOTICE 'PASS: Factory/Depot location role mismatch rejected';
   END;
-END $;
+END $p28$;
 
 -- RLS assertions: every actor has a selected tenant context; no accidental A+B union.
 SET ROLE p28_authenticated;
