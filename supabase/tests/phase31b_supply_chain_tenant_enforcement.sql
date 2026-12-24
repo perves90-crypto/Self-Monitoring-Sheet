@@ -176,7 +176,17 @@ BEGIN
    'public.supply_chain_demand_submit(uuid,uuid,uuid,text,text,date,numeric,text,text,text,jsonb,text)','EXECUTE') THEN
    RAISE EXCEPTION 'Legacy tenant-unaware submit RPC remains executable';
  END IF;
-END $$;
+END $;
+
+-- Trigger-only SECURITY DEFINER code must not be callable directly by clients.
+DO $ BEGIN
+ IF has_function_privilege('authenticated','public.supply_chain_validate_role_location()','EXECUTE') THEN
+   RAISE EXCEPTION 'Trigger-only role/location validator remains directly executable';
+ END IF;
+ IF NOT has_function_privilege('authenticated','public.supply_chain_has_active_primary_assignment(uuid,uuid,uuid)','EXECUTE') THEN
+   RAISE EXCEPTION 'Tenant assignment policy helper is not executable by authenticated';
+ END IF;
+END $;
 
 -- Tenant-aware demand and depot inventory helpers require a live membership in exact tenant.
 INSERT INTO public.supply_chain_demands(id,distributor_location_id,depot_location_id,submitted_by,assigned_user_id,assigned_role,
