@@ -139,6 +139,17 @@ jobs:
           createdb phase31d_supply_chain_frontend_harness
           PGDATABASE=phase31d_supply_chain_frontend_harness psql --set ON_ERROR_STOP=1 --file supabase/tests/phase31d_supply_chain_frontend_support.sql
 
+      - name: Run Phase 33 secure Supply Chain master import contract (isolated database)
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: harness-only-password
+          PGDATABASE: tenant_harness
+        run: |
+          createdb phase33_supply_chain_import_harness
+          PGDATABASE=phase33_supply_chain_import_harness psql --set ON_ERROR_STOP=1 --file supabase/tests/phase33_supply_chain_master_import.sql
+
       - name: Run Phase 30H Supply Chain demand workflow authorization contract (isolated database)
         env:
           PGHOST: 127.0.0.1
