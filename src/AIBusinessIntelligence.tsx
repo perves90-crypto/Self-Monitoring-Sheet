@@ -143,7 +143,6 @@ export default function AIBusinessIntelligence({ entries, targets, skus, directo
   },[scopedEntries,scopedTargets,skus,skuByCode,visibleDirectory,scopedDirectory,fromDate,toDate,month]);
 
   const selectedCategory=categories.find(c=>c.id===category)||categories[0];
-  const categoryAllowed = isAdmin || ['rsm','asm','zone_manager','division_manager','sales_officer'].includes(normalizedRole);
   const availableCategories = categories.filter(c => isAdmin || (['sales_officer','so'].includes(normalizedRole) ? !['team','area','distributor'].includes(c.id) : true));
   const dataCompleteness = scopedEntries.length>0 && scopedTargets.length>0 ? 'Sales and target records available' : scopedEntries.length>0 ? 'Sales records available; target data incomplete' : 'No approved sales records in the selected scope and period';
   const resetScope=(level:string)=>{
@@ -203,7 +202,7 @@ export default function AIBusinessIntelligence({ entries, targets, skus, directo
 
   return <div className="ai-bi-page ai-master-page">
     <header className="ai-master-hero">
-      <div className="ai-master-brand"><span className="ai-master-brand-icon"><BrainCircuit size={26}/></span><div><h1>AI BUSINESS INTELLIGENCE</h1><p>INTELLIGENT SALES MONITORING</p></div></div>
+      <div className="ai-master-brand"><span className="ai-master-brand-icon"><BrainCircuit size={26}/></span><div><h1>AI BUSINESS INTELLIGENCE</h1><p>{'INTELLIGENT SALES MONITORING'.split(' ').map((word,index)=><span key={word} style={{animationDelay:(index*0.32)+'s'}}>{word}</span>)}</p></div></div>
       <div className={'ai-master-engine '+(aiLoading?'is-active':'')}><span className="ai-master-engine-led"/><strong>{aiLoading?'ANALYSIS ENGINE ACTIVE':'ANALYSIS ENGINE READY'}</strong><div className="ai-master-engine-dots"><i/><i/><i/><i/><i/></div></div>
     </header>
 
