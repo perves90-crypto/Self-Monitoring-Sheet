@@ -19,7 +19,7 @@ declare
   v_distributor public.supply_chain_locations%rowtype;
 begin
   if auth.uid() is null then raise exception 'Authentication required'; end if;
-  if p_location_type not in ('distributor','depot') then
+  if p_location_type is null or p_location_type not in ('distributor','depot') then
     raise exception 'Only Distributor and Depot locations are available for demand entry';
   end if;
   if not public.supply_chain_has_active_concern_membership(auth.uid(),p_company_id,p_concern_id) then
