@@ -2291,3 +2291,22 @@ html, body, #root, .app-shell, .app-shell *, .secondary-page, .secondary-page * 
 .menu-resize-handle{position:sticky;bottom:0;align-self:flex-end;flex:none;width:27px;height:24px;margin:2px 0 0;border:1px solid #d7e1eb;border-radius:6px;background:#f4f8fc;display:grid;place-items:center;cursor:nwse-resize;touch-action:none}
 .menu-resize-handle span{width:11px;height:11px;border-right:2px solid #54718d;border-bottom:2px solid #54718d;transform:translate(-1px,-1px)}
 .menu-drag-handle,.menu-resize-handle{-webkit-user-select:none;user-select:none}
+
+
+/* Phase 34 — secure Supply Chain master import actions */
+.sc-import-server-panel{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:14px 16px;padding:14px;border:1px solid #cbd9e4;border-radius:11px;background:#f8fbfd}
+.sc-import-server-panel>div:first-child{flex:1 1 260px}
+.sc-import-server-panel strong{display:block;color:#173b55;font-size:12px}
+.sc-import-server-panel p{margin:5px 0 0;color:#64788a;font-size:10px;line-height:1.5}
+.sc-import-server-panel>button,.sc-import-confirm button{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:9px 13px;border:1px solid #1769aa;border-radius:8px;background:#1769aa;color:#fff;font-size:10px;font-weight:800;cursor:pointer}
+.sc-import-server-panel>button:disabled,.sc-import-confirm button:disabled{opacity:.5;cursor:not-allowed}
+.sc-import-server-warning{flex-basis:100%;color:#a33b28!important}
+.sc-import-server-pass{display:inline-flex;align-items:center;gap:5px;color:#13734c;font-size:10px;font-weight:800}
+.sc-import-commit-button{background:#13734c!important;border-color:#13734c!important}
+.sc-import-commit-result{display:flex;flex-direction:column;gap:4px;flex-basis:100%;padding:10px;border:1px solid #a8d9bf;border-radius:8px;background:#f0fdf4;color:#166534;font-size:10px}
+.sc-import-confirm{margin:14px 16px;padding:15px;border:1px solid #d5a34a;border-radius:11px;background:#fffaf0}
+.sc-import-confirm h4{margin:0 0 8px;color:#754b0a;font-size:13px}
+.sc-import-confirm p{margin:0;color:#604f36;font-size:11px;line-height:1.6}
+.sc-import-confirm>div{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:12px}
+.sc-import-confirm button:first-child{background:#fff;color:#475569;border-color:#cbd5e1}
+@media(max-width:650px){.sc-import-server-panel>button,.sc-import-confirm button{width:100%}.sc-import-confirm>div{flex-direction:column-reverse}}
