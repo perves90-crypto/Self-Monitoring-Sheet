@@ -61,6 +61,7 @@ export default function SupplyChainDemandWorkflow({
   const [success, setSuccess] = useState('');
   const [userId, setUserId] = useState('');
   const [locations, setLocations] = useState<LocationOption[]>([]);
+  const [depots, setDepots] = useState<LocationOption[]>([]);
   const [skus, setSkus] = useState<SkuOption[]>([]);
   const [asmOptions, setAsmOptions] = useState<RecipientOption[]>([]);
   const [rows, setRows] = useState<Demand[]>([]);
@@ -137,26 +138,21 @@ export default function SupplyChainDemandWorkflow({
     void (async () => {
       try {
         if (mode === 'entry') {
-          const [distributorResult, depotResult, skuResult] = await Promise.all([
+          const [distributorResult, skuResult] = await Promise.all([
             supabase.rpc('supply_chain_list_demand_entry_locations', {
-              p_company_id: companyId, p_concern_id: concernId, p_location_type: 'distributor'
-            }),
-            supabase.rpc('supply_chain_list_demand_entry_locations', {
-              p_company_id: companyId, p_concern_id: concernId, p_location_type: 'depot'
+              p_company_id: companyId, p_concern_id: concernId,
+              p_location_type: 'distributor', p_distributor_location_id: null
             }),
             supabase.from('sku_items').select('id,sku_code,sku_name').eq('is_active', true).order('sku_name')
           ]);
           if (distributorResult.error) throw distributorResult.error;
-          if (depotResult.error) throw depotResult.error;
           if (skuResult.error) throw skuResult.error;
           if (alive) {
-            setLocations([...(distributorResult.data || []), ...(depotResult.data || [])] as LocationOption[]);
+            setLocations((distributorResult.data || []) as LocationOption[]);
+            setDepots([]);
             setSkus((skuResult.data || []) as SkuOption[]);
             if ((distributorResult.data || []).length === 1) {
               setFields(current => ({ ...current, distributorId: distributorResult.data![0].location_id }));
-            }
-            if ((depotResult.data || []).length === 1) {
-              setFields(current => ({ ...current, depotId: depotResult.data![0].location_id }));
             }
           }
         } else {
@@ -195,18 +191,37 @@ export default function SupplyChainDemandWorkflow({
     let alive = true;
     if (mode !== 'entry' || !supabase || !companyId || !concernId || !fields.distributorId) {
       setAsmOptions([]);
-      setFields(current => current.asmId ? { ...current, asmId: '' } : current);
+      setDepots([]);
+      setLocations(current => current.filter(item => item.location_type !== 'depot'));
+      setFields(current => current.asmId || current.depotId ? { ...current, asmId: '', depotId: '' } : current);
       return () => { alive = false; };
     }
-    void supabase.rpc('supply_chain_list_initial_asm_recipients', {
-      p_company_id: companyId, p_concern_id: concernId,
-      p_distributor_location_id: fields.distributorId
-    }).then(({ data, error: rpcError }) => {
+    void Promise.all([
+      supabase.rpc('supply_chain_list_initial_asm_recipients', {
+        p_company_id: companyId, p_concern_id: concernId,
+        p_distributor_location_id: fields.distributorId
+      }),
+      supabase.rpc('supply_chain_list_demand_entry_locations', {
+        p_company_id: companyId, p_concern_id: concernId,
+        p_location_type: 'depot', p_distributor_location_id: fields.distributorId
+      })
+    ]).then(([asmResult, depotResult]) => {
       if (!alive) return;
-      if (rpcError) { setError(rpcError.message); setAsmOptions([]); return; }
-      const options = (data || []) as RecipientOption[];
+      if (asmResult.error) { setError(asmResult.error.message); setAsmOptions([]); return; }
+      if (depotResult.error) { setError(depotResult.error.message); setDepots([]); return; }
+      const options = (asmResult.data || []) as RecipientOption[];
+      const assignedDepots = (depotResult.data || []) as LocationOption[];
       setAsmOptions(options);
-      setFields(current => ({ ...current, asmId: options.length === 1 ? options[0].user_id : '' }));
+      setDepots(assignedDepots);
+      setLocations(current => [
+        ...current.filter(item => item.location_type !== 'depot'),
+        ...assignedDepots
+      ]);
+      setFields(current => ({
+        ...current,
+        asmId: options.length === 1 ? options[0].user_id : '',
+        depotId: assignedDepots.length === 1 ? assignedDepots[0].location_id : ''
+      }));
     });
     return () => { alive = false; };
   }, [mode, companyId, concernId, fields.distributorId]);
@@ -229,7 +244,7 @@ export default function SupplyChainDemandWorkflow({
       setProofInputKey(key => key + 1);
       setIdempotencyKey(newIdempotencyKey());
     }
-    updateField('distributorId', value);
+    setFields(current => ({ ...current, distributorId: value, depotId: '', asmId: '' }));
   };
 
   const submitDemand = async (event: FormEvent<HTMLFormElement>) => {
@@ -286,8 +301,7 @@ export default function SupplyChainDemandWorkflow({
       setFields({
         distributorId: locations.filter(item => item.location_type === 'distributor').length === 1
           ? locations.find(item => item.location_type === 'distributor')!.location_id : '',
-        depotId: locations.filter(item => item.location_type === 'depot').length === 1
-          ? locations.find(item => item.location_type === 'depot')!.location_id : '',
+        depotId: '',
         asmId: '', bankName: '', bankBranch: '', depositDate: bangladeshToday(),
         depositAmount: '', depositReference: '', remarks: ''
       });
@@ -419,7 +433,7 @@ export default function SupplyChainDemandWorkflow({
       {loading ? <div className="sc-loading"><Loader2 size={18}/> Loading authorized entry options…</div> : <form className="sc-entry-form" onSubmit={submitDemand}>
         <div className="sc-form-grid">
           <label>Distributor / DB Point<select required value={fields.distributorId} onChange={e => handleDistributorChange(e.target.value)}><option value="">Select Distributor</option>{locations.filter(item => item.location_type === 'distributor').map(item => <option key={item.location_id} value={item.location_id}>{item.location_name} ({item.location_code})</option>)}</select></label>
-          <label>Supply Depot<select required value={fields.depotId} onChange={e => updateField('depotId',e.target.value)}><option value="">Select Depot</option>{locations.filter(item => item.location_type === 'depot').map(item => <option key={item.location_id} value={item.location_id}>{item.location_name} ({item.location_code})</option>)}</select></label>
+          <label>Supply Depot<select required value={fields.depotId} disabled={depots.length===1} onChange={e => updateField('depotId',e.target.value)}><option value="">Select Assigned Depot</option>{depots.map(item => <option key={item.location_id} value={item.location_id}>{item.location_name} ({item.location_code})</option>)}</select></label>
           <label>Initial ASM<select required value={fields.asmId} onChange={e => updateField('asmId',e.target.value)}><option value="">Select ASM</option>{asmOptions.map(item => <option key={item.user_id} value={item.user_id}>{item.display_name}{item.employee_code ? ' · '+item.employee_code : ''}</option>)}</select></label>
           <label>Bank Name<input required value={fields.bankName} onChange={e => updateField('bankName',e.target.value)} maxLength={120}/></label>
           <label>Bank Branch<input required value={fields.bankBranch} onChange={e => updateField('bankBranch',e.target.value)} maxLength={120}/></label>
