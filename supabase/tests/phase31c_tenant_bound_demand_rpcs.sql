@@ -223,7 +223,7 @@ END $$;
 
 -- Same user has a second membership; same tenant demand context still determines recipients.
 SET request.jwt.claim.sub='10000000-0000-4000-8000-000000000002';
-DO $
+DO $$
 DECLARE v_count integer;
 BEGIN
  SELECT count(*) INTO v_count FROM public.supply_chain_list_demand_recipients(
@@ -243,7 +243,7 @@ END $$;
 
 -- Cross-Concern ASM cannot submit a demand using another Concern's Distributor or Depot.
 SET request.jwt.claim.sub='10000000-0000-4000-8000-000000000001';
-DO $
+DO $$
 DECLARE v_rejected boolean:=false;
 BEGIN
  BEGIN
