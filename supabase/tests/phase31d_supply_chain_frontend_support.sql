@@ -82,7 +82,9 @@ $$;
 CREATE OR REPLACE FUNCTION public.supply_chain_can_view_demand(p_demand_id uuid)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,public AS $$
   SELECT EXISTS(SELECT 1 FROM public.supply_chain_demands d
-    WHERE d.id=p_demand_id AND (d.submitted_by=auth.uid() OR d.assigned_user_id=auth.uid()));
+    WHERE d.id=p_demand_id
+      AND public.supply_chain_has_active_concern_membership(auth.uid(),d.company_id,d.concern_id)
+      AND (d.submitted_by=auth.uid() OR d.assigned_user_id=auth.uid()));
 $$;
 GRANT USAGE ON SCHEMA public TO authenticated;
 GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated;
@@ -204,6 +206,23 @@ BEGIN
   SELECT count(*) INTO v_count FROM storage.objects WHERE bucket_id='supply-chain-deposit-proofs';
   IF v_count<>1 THEN RAISE EXCEPTION 'Assigned ASM should be able to read linked proof'; END IF;
 END $$;
+RESET ROLE;
+
+-- Revoked membership must remove the former uploader's access to their own proof.
+UPDATE public.user_concern_memberships
+SET is_active=false
+WHERE user_id='55555555-5555-4555-8555-555555555555'
+  AND concern_id='22222222-2222-4222-8222-222222222222';
+SELECT set_config('request.jwt.claim.sub','55555555-5555-4555-8555-555555555555',false);
+SET ROLE authenticated;
+DO $
+DECLARE v_count integer;
+BEGIN
+  SELECT count(*) INTO v_count FROM storage.objects WHERE bucket_id='supply-chain-deposit-proofs';
+  IF v_count<>0 THEN RAISE EXCEPTION 'Inactive former uploader must not retain proof access'; END IF;
+  DELETE FROM storage.objects WHERE bucket_id='supply-chain-deposit-proofs';
+  IF FOUND THEN RAISE EXCEPTION 'Former uploader must not delete proof objects after membership revocation'; END IF;
+END $;
 RESET ROLE;
 
 SELECT set_config('request.jwt.claim.sub','77777777-7777-4777-8777-777777777777',false);
