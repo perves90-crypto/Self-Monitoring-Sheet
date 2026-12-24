@@ -2243,3 +2243,34 @@ html, body, #root, .app-shell, .app-shell *, .secondary-page, .secondary-page * 
   }
   .menu-zoom-controls button { min-height: 32px; min-width: 32px; }
 }
+
+/* Touch-first menu zoom: slider + two-finger pinch, applied to menu and nested submenus. */
+.menu-zoom-slider {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 5px 10px;
+  padding: 5px 9px 9px;
+  margin: 0 2px 7px;
+  color: #dce8f5;
+  border-bottom: 1px solid #526176;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .45px;
+}
+.menu-zoom-slider input[type="range"] {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-height: 32px;
+  margin: 0;
+  accent-color: #38a4ed;
+  cursor: grab;
+  touch-action: pan-y;
+}
+.menu-zoom-slider output {
+  color: #fff;
+  font-size: 10px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+.main-dropdown { overscroll-behavior: contain; }

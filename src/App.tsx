@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import DailyFlowerBouquet from './DailyFlowerBouquet';
 import type { FormEvent } from 'react';
@@ -563,6 +563,7 @@ export default function App() {
   const [expandedMenu, setExpandedMenu] = useState<string | null>(null);
   const [fontSize, setFontSize] = useState(() => { const saved = Number(localStorage.getItem('sms-font-size')); return !Number.isFinite(saved) || saved === 12 ? 8 : Math.min(36, Math.max(4, saved)); });
   const [menuZoom, setMenuZoom] = useState(() => { const saved = Number(localStorage.getItem('sms-menu-zoom')); return Number.isFinite(saved) && saved >= 70 && saved <= 140 ? saved : 100; });
+  const menuPinchStart = useRef<{ distance: number; zoom: number } | null>(null);
   const [theme, setTheme] = useState(() => localStorage.getItem('sms-theme') || 'ocean');
   const [customColor, setCustomColor] = useState(() => localStorage.getItem('sms-custom-color') || '#1769aa');
   const [displayUnit, setDisplayUnit] = useDisplayUnit();
@@ -898,7 +899,26 @@ export default function App() {
           </div>
           <div className="menu-anchor">
             <button className="menu-trigger" aria-label="Open main menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(v => !v)}><MoreVertical size={19}/></button>
-            {menuOpen && <><button className="menu-dismiss" aria-label="Close menu" onClick={() => setMenuOpen(false)} /><div className="main-dropdown" style={{'--menu-zoom': String(menuZoom / 100)} as React.CSSProperties}>
+            {menuOpen && <><button className="menu-dismiss" aria-label="Close menu" onClick={() => setMenuOpen(false)} /><div className="main-dropdown" style={{'--menu-zoom': String(menuZoom / 100)} as React.CSSProperties}
+              onTouchStart={event => {
+                if (event.touches.length === 2) {
+                  const dx = event.touches[0].clientX - event.touches[1].clientX;
+                  const dy = event.touches[0].clientY - event.touches[1].clientY;
+                  menuPinchStart.current = { distance: Math.hypot(dx, dy), zoom: menuZoom };
+                }
+              }}
+              onTouchMove={event => {
+                if (event.touches.length === 2 && menuPinchStart.current) {
+                  event.preventDefault();
+                  const dx = event.touches[0].clientX - event.touches[1].clientX;
+                  const dy = event.touches[0].clientY - event.touches[1].clientY;
+                  const distance = Math.hypot(dx, dy);
+                  const nextZoom = Math.round((menuPinchStart.current.zoom * distance / Math.max(1, menuPinchStart.current.distance)) / 2) * 2;
+                  setMenuZoom(Math.min(140, Math.max(70, nextZoom)));
+                }
+              }}
+              onTouchEnd={event => { if (event.touches.length < 2) menuPinchStart.current = null; }}
+              onTouchCancel={() => { menuPinchStart.current = null; }}>
               <div className="dropdown-heading"><span>MAIN MENU</span><small>SELECT A SECTION</small></div>
               <div className="menu-zoom-controls" role="group" aria-label="Menu zoom controls">
                 <span>MENU ZOOM</span>
@@ -907,6 +927,11 @@ export default function App() {
                 <button type="button" aria-label="Zoom in menu" title="Zoom in" disabled={menuZoom >= 140} onClick={() => setMenuZoom(value => Math.min(140, value + 10))}>+</button>
                 <button type="button" className="menu-zoom-reset" onClick={() => setMenuZoom(100)}>RESET</button>
               </div>
+              <label className="menu-zoom-slider">
+                <span>DRAG TO ZOOM</span>
+                <input type="range" min="70" max="140" step="1" value={menuZoom} aria-label="Menu zoom slider" onChange={event => setMenuZoom(Number(event.target.value))}/>
+                <output>{menuZoom}%</output>
+              </label>
               <div className="menu-category-filter">
                 <button type="button" className="menu-category-filter-trigger" aria-expanded={categoryFilterOpen} onClick={() => setCategoryFilterOpen(value => !value)}>
                   <Filter size={14}/><span>FILTER</span><strong>{selectedMenuCategory}</strong><ChevronDown size={14} className={categoryFilterOpen ? 'filter-chevron open' : 'filter-chevron'}/>
