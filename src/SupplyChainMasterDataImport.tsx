@@ -188,6 +188,7 @@ function validateSheets(sheets: ParsedSheet[]): Issue[] {
   });
 
   const assignmentKeys = new Set<string>();
+  const employeeKeys = new Set<string>();
   const activePrimaryCounts = new Map<string, number>();
   assignments.rows.forEach((row, index) => {
     const rowNo = index + 2;
@@ -204,7 +205,10 @@ function validateSheets(sheets: ParsedSheet[]): Issue[] {
     if (!yesNo(isPrimary)) issues.push({ sheet: 'Role Assignments', row: rowNo, message: 'Primary Assignment must be YES or NO.', severity: 'error' });
     const assignmentKey = [employeeId, role, locationCode, orgType, orgCode].map(keyOf).join('|');
     if (employeeId && assignmentKeys.has(assignmentKey)) issues.push({ sheet: 'Role Assignments', row: rowNo, message: 'Duplicate employee role and scope assignment.', severity: 'error' });
-    if (employeeId) assignmentKeys.add(assignmentKey);
+    if (employeeId) {
+      assignmentKeys.add(assignmentKey);
+      employeeKeys.add(keyOf(employeeId));
+    }
     if (employeeId && active === 'yes' && isPrimary === 'yes') activePrimaryCounts.set(keyOf(employeeId), (activePrimaryCounts.get(keyOf(employeeId)) || 0) + 1);
     if (role && !allowedRoles.includes(role)) issues.push({ sheet: 'Role Assignments', row: rowNo, message: 'Supply Chain Role is not in the approved role list.', severity: 'error' });
     if (role === 'distributor' && !locationCode) issues.push({ sheet: 'Role Assignments', row: rowNo, message: 'Distributor role requires a Location Code.', severity: 'error' });
@@ -218,8 +222,9 @@ function validateSheets(sheets: ParsedSheet[]): Issue[] {
     if (['primary', 'asm', 'rsm'].includes(role) && (!orgType || !orgCode)) issues.push({ sheet: 'Role Assignments', row: rowNo, message: 'Primary, ASM and RSM roles require an Org Unit Type and Org Unit Code.', severity: 'error' });
     if (employeeId.toUpperCase().startsWith('SAMPLE-')) issues.push({ sheet: 'Role Assignments', row: rowNo, message: 'Replace this fictional SAMPLE row with a real employee or delete it.', severity: 'warning' });
   });
-  activePrimaryCounts.forEach((count, employeeKey) => {
-    if (count > 1) issues.push({ sheet: 'Role Assignments', row: 1, message: 'Employee ' + employeeKey + ' has more than one active primary assignment in this workbook.', severity: 'error' });
+  employeeKeys.forEach(employeeKey => {
+    const count = activePrimaryCounts.get(employeeKey) || 0;
+    if (count !== 1) issues.push({ sheet: 'Role Assignments', row: 1, message: 'Each employee must have exactly one active primary assignment in this workbook; employee key ' + employeeKey + ' currently has ' + count + '.', severity: 'error' });
   });
   return issues;
 }
