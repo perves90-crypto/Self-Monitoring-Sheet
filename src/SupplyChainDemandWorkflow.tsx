@@ -1,5 +1,6 @@
-import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, ArrowRight, CheckCircle2, FileText, Loader2, Plus, RefreshCw, ShieldCheck, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import type { FormEvent } from 'react';
+import { AlertCircle, CheckCircle2, FileText, Loader2, Plus, RefreshCw, ShieldCheck, X } from 'lucide-react';
 import { supabase } from './lib/supabase';
 import './supply-chain-workflow.css';
 import {
@@ -138,7 +139,7 @@ export default function SupplyChainDemandWorkflow({
             }
           }
         } else {
-          const [demandResult, locationResult] = await Promise.all([
+          const [demandResult, locationResult, skuResult] = await Promise.all([
             supabase.from('supply_chain_demands')
               .select('id,company_id,concern_id,demand_number,workflow_status,assigned_role,assigned_user_id,submitted_by,current_stage_rank,created_at,bank_name,bank_branch,deposit_amount,deposit_date,deposit_reference,deposit_proof_path,remarks,distributor_location_id,depot_location_id')
               .eq('company_id', companyId).eq('concern_id', concernId)
@@ -150,6 +151,7 @@ export default function SupplyChainDemandWorkflow({
           ]);
           if (demandResult.error) throw demandResult.error;
           if (locationResult.error) throw locationResult.error;
+          if (skuResult.error) throw skuResult.error;
           if (alive) {
             setRows((demandResult.data || []) as Demand[]);
             setLocations((locationResult.data || []).map(item => ({
@@ -307,14 +309,15 @@ export default function SupplyChainDemandWorkflow({
   };
 
   const loadActionRecipients = async (kind: 'forward' | 'rollback') => {
-    if (!supabase || !selected) return;
+    const client = supabase;
+    if (!client || !selected) return;
     setBusy(true); setError(''); setRecipients([]); setRecipientId(''); setReason('');
     try {
       const targetRoles = kind === 'forward'
         ? [nextSupplyChainRole(selected.current_stage_rank)].filter(Boolean) as string[]
         : rollbackSupplyChainRoles(selected.current_stage_rank);
       if (!targetRoles.length) throw new Error(kind === 'forward' ? 'No next approval stage is available.' : 'This is the earliest approval stage; rollback is not available.');
-      const results = await Promise.all(targetRoles.map(targetRole => supabase.rpc('supply_chain_list_demand_recipients', {
+      const results = await Promise.all(targetRoles.map(targetRole => client.rpc('supply_chain_list_demand_recipients', {
         p_demand_id: selected.id, p_target_role: targetRole
       })));
       const failed = results.find(result => result.error);
