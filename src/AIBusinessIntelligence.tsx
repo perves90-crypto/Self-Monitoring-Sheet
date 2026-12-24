@@ -241,7 +241,7 @@ export default function AIBusinessIntelligence({ entries, targets, skus, directo
 
   return <div className="ai-bi-page ai-master-page">
     <header className="ai-master-hero">
-      <div className="ai-master-brand"><span className="ai-master-brand-icon"><BrainCircuit size={26}/></span><div><h1>AI BUSINESS INTELLIGENCE</h1><p>{'INTELLIGENT SALES MONITORING'.split(' ').map((word,index)=><span key={word} style={{animationDelay:(index*0.32)+'s'}}>{word}</span>)}</p></div></div>
+      <div className="ai-master-brand"><span className="ai-master-brand-icon"><BrainCircuit size={26}/></span><div><h1>AI BUSINESS INTELLIGENCE</h1><p>{'INTELLIGENT SALES MONITORING'.split(' ').map((word,index)=><span key={word} style={{animationDelay:(index*1)+'s'}}>{word}</span>)}</p></div></div>
       <div className={'ai-master-engine '+(aiLoading?'is-active':'')}><span className="ai-master-engine-led"/><strong>{aiLoading?'ANALYSIS ENGINE ACTIVE':'ANALYSIS ENGINE READY'}</strong><div className="ai-master-engine-dots"><i/><i/><i/><i/><i/></div></div>
     </header>
 
