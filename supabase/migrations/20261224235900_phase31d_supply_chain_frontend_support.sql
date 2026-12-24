@@ -287,7 +287,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = pg_catalog, public
-as $
+as $$
 declare
   v_default_depot_id uuid;
 begin
@@ -310,7 +310,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 
 drop trigger if exists trg_supply_chain_validate_demand_default_depot on public.supply_chain_demands;
 create trigger trg_supply_chain_validate_demand_default_depot
