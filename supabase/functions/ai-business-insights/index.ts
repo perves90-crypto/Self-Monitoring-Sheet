@@ -61,7 +61,6 @@ Deno.serve(async (req: Request) => {
   });
   const { data: userData, error: authError } = await userClient.auth.getUser(token);
   if (authError || !userData.user) return json({ error: "Your session is invalid. Please sign in again." }, 401);
-  if (!geminiKey) return json({ error: "Gemini API key is not configured. Add GEMINI_API_KEY to Supabase Edge Function Secrets before enabling AI reports." }, 503);
 
   const rawBody = await req.text();
   if (rawBody.length > 20000) return json({ error: "The report request is too large." }, 413);
@@ -254,6 +253,10 @@ Deno.serve(async (req: Request) => {
     so: String(row.so_employee_id || ""), sku: String(row.sku_code || ""),
     target: n(row.target_qty), month: String(row.target_month || row.month || ""),
   })).sort((a: any, b: any) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+  const directorySnapshot = directory.filter(row => includedIds.has(row.id)).map(row => ({
+    id: row.id, name: row.name, designation: row.designation, zone: row.zone,
+    division: row.division, region: row.region, area: row.area, dbPoint: row.dbPoint,
+  })).sort((a: any, b: any) => a.id.localeCompare(b.id));
   const skuSnapshot = (skuResult.data || []).map((row: any) => ({
     code: String(row.sku_code || ""), name: String(row.sku_name || ""),
     active: Boolean(row.is_active), category: String(row.category || ""),
@@ -261,7 +264,7 @@ Deno.serve(async (req: Request) => {
   })).sort((a: any, b: any) => a.code.localeCompare(b.code));
   const cacheMaterial = {
     userId: userData.user.id, fromDate, toDate, selectedScope, category, audience, depth,
-    customInstruction, language, verified, sourceSnapshot, targetSnapshot, skuSnapshot,
+    customInstruction, language, verified, sourceSnapshot, targetSnapshot, directorySnapshot, skuSnapshot,
   };
   const cacheKey = await sha256(JSON.stringify(cacheMaterial));
   const nowIso = new Date().toISOString();
@@ -283,6 +286,8 @@ Deno.serve(async (req: Request) => {
       cacheHit: true,
     });
   }
+
+  if (!geminiKey) return json({ error: "Gemini API key is not configured. Add GEMINI_API_KEY to Supabase Edge Function Secrets before enabling new AI reports." }, 503);
 
   try {
     const response = await fetchGeminiWithRetry(
