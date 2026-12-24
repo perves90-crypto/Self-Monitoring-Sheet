@@ -3,7 +3,7 @@ import { AlertCircle, CheckCircle2, Download, FileSpreadsheet, Upload } from 'lu
 import * as XLSX from 'xlsx';
 
 type DataRow = Record<string, string>;
-type ParsedSheet = { name: string; rows: DataRow[] };
+type ParsedSheet = { name: string; headers: string[]; rows: DataRow[] };
 type Issue = { sheet: string; row: number; message: string; severity: 'error' | 'warning' };
 
 const depotHeaders = ['Depot Code', 'Depot Name', 'Depot Address', 'Active'];
@@ -31,6 +31,11 @@ const toRows = (sheet: XLSX.WorkSheet): DataRow[] => XLSX.utils.sheet_to_json<Re
   .map(row => Object.fromEntries(Object.entries(row).map(([key, value]) => [keyOf(key), normalize(value)])) as DataRow)
   .filter(row => Object.values(row).some(Boolean));
 const read = (row: DataRow, header: string) => row[keyOf(header)] || '';
+const sheetHeaders = (sheet: XLSX.WorkSheet) => {
+  const matrix = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: '' });
+  return (matrix[0] || []).map(normalize).filter(Boolean);
+};
+const yesNo = (value: string) => !value || ['yes', 'no'].includes(value.trim().toLowerCase());
 const makeSheet = (rows: Record<string, unknown>[], widths: number[]) => {
   const sheet = XLSX.utils.json_to_sheet(rows);
   sheet['!cols'] = widths.map(wch => ({ wch }));
@@ -101,11 +106,19 @@ function validateSheets(sheets: ParsedSheet[]): Issue[] {
   const distributors = sheets.find(sheet => sheet.name === 'Distributor Master');
   const assignments = sheets.find(sheet => sheet.name === 'Role Assignments');
   const required = [
-    ['Central Depots', depots], ['Factories', factories],
-    ['Distributor Master', distributors], ['Role Assignments', assignments]
+    ['Central Depots', depots, depotHeaders], ['Factories', factories, factoryHeaders],
+    ['Distributor Master', distributors, distributorHeaders], ['Role Assignments', assignments, roleHeaders]
   ] as const;
-  required.forEach(([name, sheet]) => {
-    if (!sheet) issues.push({ sheet: name, row: 1, message: 'Required worksheet is missing. Download and use the current sample template.', severity: 'error' });
+  required.forEach(([name, sheet, expectedHeaders]) => {
+    if (!sheet) {
+      issues.push({ sheet: name, row: 1, message: 'Required worksheet is missing. Download and use the current sample template.', severity: 'error' });
+      return;
+    }
+    const actual = new Set(sheet.headers.map(keyOf));
+    expectedHeaders.filter(header => !actual.has(keyOf(header))).forEach(header => {
+      issues.push({ sheet: name, row: 1, message: 'Required column is missing: ' + header + '.', severity: 'error' });
+    });
+    if (sheet.rows.length === 0) issues.push({ sheet: name, row: 2, message: 'Add at least one data row to this worksheet.', severity: 'error' });
   });
   if (!depots || !factories || !distributors || !assignments) return issues;
 
@@ -198,8 +211,9 @@ export default function SupplyChainMasterDataImport() {
     setBusy(true); setNotice(''); setSheets([]); setIssues([]);
     try {
       if (!/\.xlsx?$|\.xls$/i.test(file.name)) throw new Error('Please upload an Excel workbook (.xlsx or .xls).');
+      if (file.size > 10 * 1024 * 1024) throw new Error('Workbook must be 10 MB or smaller.');
       const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array' });
-      const parsed = workbook.SheetNames.map(name => ({ name, rows: toRows(workbook.Sheets[name]) }));
+      const parsed = workbook.SheetNames.map(name => ({ name, headers: sheetHeaders(workbook.Sheets[name]), rows: toRows(workbook.Sheets[name]) }));
       const required = ['Central Depots', 'Factories', 'Distributor Master', 'Role Assignments'];
       const missing = required.filter(name => !parsed.some(sheet => sheet.name === name));
       if (missing.length) throw new Error('Missing required worksheet(s): ' + missing.join(', ') + '. Please download the latest sample template.');
