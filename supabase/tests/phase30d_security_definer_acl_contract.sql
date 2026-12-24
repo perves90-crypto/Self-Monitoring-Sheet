@@ -10,9 +10,9 @@ SELECT current_setting('server_version_num')::integer >= 140000 AS supported_pg 
   \quit 1
 \endif
 
-CREATE ROLE anon NOLOGIN;
-CREATE ROLE authenticated NOLOGIN;
-CREATE ROLE service_role NOLOGIN;
+CREATE ROLE p30_anon NOLOGIN;
+CREATE ROLE p30_authenticated NOLOGIN;
+CREATE ROLE p30_service_role NOLOGIN;
 
 -- Minimal tables matching the production trigger attachment points.
 CREATE TABLE public.team_directory(id integer PRIMARY KEY, employee_id text, zone text, division text, region text, area text, db_point text);
@@ -55,8 +55,8 @@ BEGIN
 END
 $p30$;
 
--- Four authorization helpers remain callable by authenticated clients while
--- PUBLIC and anon lose access. Fixture return values are intentionally simple.
+-- Four authorization helpers remain callable by p30_authenticated clients while
+-- PUBLIC and p30_anon lose access. Fixture return values are intentionally simple.
 CREATE FUNCTION public.can_access_org_unit(uuid) RETURNS boolean LANGUAGE sql STABLE AS $p30$
   SELECT true
 $p30$;
@@ -99,24 +99,24 @@ WHEN TAG IN ('CREATE TABLE', 'CREATE TABLE AS', 'SELECT INTO')
 EXECUTE FUNCTION public.rls_auto_enable();
 
 -- Apply the proposed ACL policy in this disposable database only.
-REVOKE ALL ON FUNCTION public.audit_team_directory_change() FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION public.fill_sales_hierarchy_snapshot() FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION public.provision_team_directory_so_unit() FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION public.rls_auto_enable() FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION public.sales_entry_snapshot_hierarchy() FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION public.sync_team_directory_hierarchy() FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION public.validate_user_scope_assignment() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.audit_team_directory_change() FROM PUBLIC, p30_anon, p30_authenticated;
+REVOKE ALL ON FUNCTION public.fill_sales_hierarchy_snapshot() FROM PUBLIC, p30_anon, p30_authenticated;
+REVOKE ALL ON FUNCTION public.provision_team_directory_so_unit() FROM PUBLIC, p30_anon, p30_authenticated;
+REVOKE ALL ON FUNCTION public.rls_auto_enable() FROM PUBLIC, p30_anon, p30_authenticated;
+REVOKE ALL ON FUNCTION public.sales_entry_snapshot_hierarchy() FROM PUBLIC, p30_anon, p30_authenticated;
+REVOKE ALL ON FUNCTION public.sync_team_directory_hierarchy() FROM PUBLIC, p30_anon, p30_authenticated;
+REVOKE ALL ON FUNCTION public.validate_user_scope_assignment() FROM PUBLIC, p30_anon, p30_authenticated;
 
-REVOKE ALL ON FUNCTION public.can_access_org_unit(uuid) FROM PUBLIC, anon;
-REVOKE ALL ON FUNCTION public.is_global_admin() FROM PUBLIC, anon;
-REVOKE ALL ON FUNCTION public.is_team_admin() FROM PUBLIC, anon;
-REVOKE ALL ON FUNCTION public.org_unit_is_descendant(uuid,uuid) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.can_access_org_unit(uuid) FROM PUBLIC, p30_anon;
+REVOKE ALL ON FUNCTION public.is_global_admin() FROM PUBLIC, p30_anon;
+REVOKE ALL ON FUNCTION public.is_team_admin() FROM PUBLIC, p30_anon;
+REVOKE ALL ON FUNCTION public.org_unit_is_descendant(uuid,uuid) FROM PUBLIC, p30_anon;
 
-GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO service_role;
-GRANT EXECUTE ON FUNCTION public.can_access_org_unit(uuid) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.is_global_admin() TO authenticated;
-GRANT EXECUTE ON FUNCTION public.is_team_admin() TO authenticated;
-GRANT EXECUTE ON FUNCTION public.org_unit_is_descendant(uuid,uuid) TO authenticated;
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO p30_service_role;
+GRANT EXECUTE ON FUNCTION public.can_access_org_unit(uuid) TO p30_authenticated;
+GRANT EXECUTE ON FUNCTION public.is_global_admin() TO p30_authenticated;
+GRANT EXECUTE ON FUNCTION public.is_team_admin() TO p30_authenticated;
+GRANT EXECUTE ON FUNCTION public.org_unit_is_descendant(uuid,uuid) TO p30_authenticated;
 
 -- ACL assertions for all 11 functions.
 DO $p30$
@@ -131,11 +131,11 @@ BEGIN
     'public.sync_team_directory_hierarchy()'::regprocedure,
     'public.validate_user_scope_assignment()'::regprocedure
   ] LOOP
-    IF has_function_privilege('anon', f, 'EXECUTE')
-       OR has_function_privilege('authenticated', f, 'EXECUTE') THEN
+    IF has_function_privilege('p30_anon', f, 'EXECUTE')
+       OR has_function_privilege('p30_authenticated', f, 'EXECUTE') THEN
       RAISE EXCEPTION 'Trigger-only function remains client-executable: %', f;
     END IF;
-    IF NOT has_function_privilege('service_role', f, 'EXECUTE')
+    IF NOT has_function_privilege('p30_service_role', f, 'EXECUTE')
        OR NOT has_function_privilege('postgres', f, 'EXECUTE') THEN
       RAISE EXCEPTION 'Owner/service execution was not retained: %', f;
     END IF;
@@ -147,11 +147,11 @@ BEGIN
     'public.is_team_admin()'::regprocedure,
     'public.org_unit_is_descendant(uuid,uuid)'::regprocedure
   ] LOOP
-    IF has_function_privilege('anon', f, 'EXECUTE') THEN
-      RAISE EXCEPTION 'Authorization helper remains anon-executable: %', f;
+    IF has_function_privilege('p30_anon', f, 'EXECUTE') THEN
+      RAISE EXCEPTION 'Authorization helper remains p30_anon-executable: %', f;
     END IF;
-    IF NOT has_function_privilege('authenticated', f, 'EXECUTE')
-       OR NOT has_function_privilege('service_role', f, 'EXECUTE')
+    IF NOT has_function_privilege('p30_authenticated', f, 'EXECUTE')
+       OR NOT has_function_privilege('p30_service_role', f, 'EXECUTE')
        OR NOT has_function_privilege('postgres', f, 'EXECUTE') THEN
       RAISE EXCEPTION 'Authorization helper required execution grant missing: %', f;
     END IF;
@@ -161,20 +161,20 @@ $p30$;
 
 -- Trigger execution must still work even though client roles cannot call
 -- the trigger functions directly. DML grants are limited to this fixture.
-GRANT USAGE ON SCHEMA public TO authenticated;
-GRANT INSERT, UPDATE, DELETE ON public.team_directory TO authenticated;
+GRANT USAGE ON SCHEMA public TO p30_authenticated;
+GRANT INSERT, UPDATE, DELETE ON public.team_directory TO p30_authenticated;
 GRANT INSERT, UPDATE ON public.daily_sales_entries, public.work_calendar_days,
-  public.sales_entry_reports, public.user_scope_assignments TO authenticated;
-GRANT CREATE ON SCHEMA public TO authenticated;
+  public.sales_entry_reports, public.user_scope_assignments TO p30_authenticated;
+GRANT CREATE ON SCHEMA public TO p30_authenticated;
 
-SET ROLE authenticated;
+SET ROLE p30_authenticated;
 DO $p30$
 BEGIN
   BEGIN
     PERFORM public.audit_team_directory_change();
     RAISE EXCEPTION 'Direct trigger-function call unexpectedly succeeded';
   EXCEPTION WHEN insufficient_privilege THEN
-    RAISE NOTICE 'PASS: authenticated direct trigger-function call denied';
+    RAISE NOTICE 'PASS: p30_authenticated direct trigger-function call denied';
   WHEN feature_not_supported THEN
     RAISE NOTICE 'PASS: trigger function cannot be directly invoked';
   END;
@@ -199,7 +199,7 @@ END
 $p30$;
 
 -- Authenticated can still call the four helper functions used by RLS/RPCs.
-SET ROLE authenticated;
+SET ROLE p30_authenticated;
 DO $p30$
 BEGIN
   PERFORM public.can_access_org_unit(NULL);
