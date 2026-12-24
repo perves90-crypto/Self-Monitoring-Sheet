@@ -138,6 +138,7 @@ BEGIN
   RETURN true;
 END $$;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA p28 FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION p28.current_tenant_id() TO p28_authenticated;
 GRANT EXECUTE ON FUNCTION p28.is_platform_admin() TO p28_authenticated;
 GRANT EXECUTE ON FUNCTION p28.has_active_tenant_membership(uuid) TO p28_authenticated;
 GRANT EXECUTE ON FUNCTION p28.has_tenant_role(uuid,text) TO p28_authenticated;
@@ -262,21 +263,8 @@ CREATE POLICY location_stock_write ON p28.location_stock FOR ALL TO p28_authenti
  );
 
 -- Factory/depot role must match actual location type; cross-tenant location FK is impossible.
-DO $$
-BEGIN
-  BEGIN
-    INSERT INTO p28.role_assignments(tenant_id,user_id,role_key,location_id)
-    VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-      '10000000-0000-4000-8000-000000000005','factory',
-      'a1000000-0000-4000-8000-000000000002');
-    RAISE EXCEPTION 'Factory role accepted a Depot location';
-  EXCEPTION WHEN check_violation THEN
-    RAISE NOTICE 'PASS: Factory/Depot location role mismatch rejected by contract';
-  END;
-END $$;
--- Explicit trigger validates role/location type.
 CREATE FUNCTION p28.validate_location_role() RETURNS trigger
-LANGUAGE plpgsql SET search_path=pg_catalog,p28 AS $$
+LANGUAGE plpgsql SET search_path=pg_catalog,p28 AS $
 DECLARE actual_type text;
 BEGIN
  IF NEW.location_id IS NULL THEN RETURN NEW; END IF;
@@ -286,9 +274,21 @@ BEGIN
    RAISE EXCEPTION 'Role/location type mismatch' USING ERRCODE='23514';
  END IF;
  RETURN NEW;
-END $$;
+END $;
 CREATE TRIGGER validate_location_role BEFORE INSERT OR UPDATE ON p28.role_assignments
  FOR EACH ROW EXECUTE FUNCTION p28.validate_location_role();
+DO $
+BEGIN
+  BEGIN
+    INSERT INTO p28.role_assignments(tenant_id,user_id,role_key,location_id)
+    VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      '10000000-0000-4000-8000-000000000005','factory',
+      'a1000000-0000-4000-8000-000000000002');
+    RAISE EXCEPTION 'Factory role accepted a Depot location';
+  EXCEPTION WHEN check_violation THEN
+    RAISE NOTICE 'PASS: Factory/Depot location role mismatch rejected';
+  END;
+END $;
 
 -- RLS assertions: every actor has a selected tenant context; no accidental A+B union.
 SET ROLE p28_authenticated;
