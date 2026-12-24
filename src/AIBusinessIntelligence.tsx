@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
-  Activity, AlertTriangle, BarChart3, BrainCircuit, CalendarDays, CheckCircle2,
-  ChevronDown, ChevronUp, CircleDot, Database, Download, FileText, Lightbulb,
-  Package, RefreshCw, ShieldCheck, Sparkles, Target, TrendingUp, Users, X
+  AlertTriangle, BarChart3, BrainCircuit, CalendarDays, CheckCircle2,
+  ChevronDown, ChevronUp, CircleDot, Database, Lightbulb,
+  Package, RefreshCw, ShieldCheck, Sparkles, Target, TrendingUp, Users
 } from 'lucide-react';
 import type { LocalOrderImsEntry } from './domain/dashboardLocal';
 import type { MonthlyTargetRow } from './domain/monthlyTargets';
@@ -171,7 +171,7 @@ export default function AIBusinessIntelligence({ entries, targets, skus, directo
     setAiLoading(true);setAiError('');setReportLanguage(language);
     try{
       const {data,error}=await supabase.functions.invoke('ai-business-insights',{body:{
-        period:fromDate+' to '+toDate,category:selectedCategory.title,language,
+        fromDate,toDate,period:fromDate+' to '+toDate,category:selectedCategory.title,language,
         audience,depth,customInstruction:customInstruction.slice(0,1000),
         reportingScope:{national,zone,division,region,area,dbPoint},
         metrics:{
@@ -253,9 +253,9 @@ export default function AIBusinessIntelligence({ entries, targets, skus, directo
         {sectionTitle('07','DISTRIBUTOR & DB POINT ANALYSIS','Distribution signals from available DB Point records',Database,<div className="ai-master-table-wrap"><table><thead><tr><th>DB POINT</th><th>ORDER</th><th>IMS</th><th>TEAM</th></tr></thead><tbody>{reportData.distributorRows.map(x=><tr key={x.name}><td>{x.name}</td><td>{fmt(x.order)}</td><td>{fmt(x.ims)}</td><td>{x.team}</td></tr>)}</tbody></table>{!reportData.distributorRows.length&&<p className="ai-master-empty">DB Point details are unavailable in the selected data.</p>}</div>)}
         {sectionTitle('08','ACHIEVEMENT FORECAST','Projection based on observed pace; not a guaranteed result',TrendingUp,<div className="ai-master-forecast-grid"><article><small>PROJECTED IMS</small><strong>{fmt(reportData.landing)}</strong></article><article><small>PROJECTED ACHIEVEMENT</small><strong>{reportData.target?pct(reportData.landingPct):'Insufficient data'}</strong></article><article><small>AVERAGE DAILY IMS</small><strong>{fmt(reportData.dailyAverage)}</strong></article></div>)}
         {sectionTitle('09','RISK DETECTION','Evidence-based exceptions and data limitations',AlertTriangle,<div className="ai-master-risk-list">{!reportData.target&&<p>Target data is unavailable. Achievement and forecast conclusions cannot be validated.</p>}{reportData.order>reportData.ims&&<p>Order exceeds IMS by {fmt(reportData.order-reportData.ims)} carton-equivalent units in the selected period. This is a gap indicator, not proof of a supply failure.</p>}{reportData.skuRows.filter(x=>x.target>0&&x.achievement<0.8).slice(0,8).map(x=><p key={x.code}>{x.name}: achievement is {pct(x.achievement)} against its available target.</p>)}{!scopedEntries.length&&<p>No approved sales data was found.</p>}</div>)}
-        {sectionTitle('10','ROOT CAUSE ANALYSIS','AI interpretation must cite observed evidence',Lightbulb,<div className="ai-master-ai-narrative">{aiReport||'No AI analysis available.'}</div>)}
+        {sectionTitle('10','ROOT CAUSE ANALYSIS','AI interpretation must cite observed evidence',Lightbulb,<div className="ai-master-risk-list"><p>Aggregate sales and IMS totals alone cannot prove why a gap occurred. Outlet availability, order fulfilment, stock and field execution evidence must be reviewed before assigning a root cause.</p><p>{reportData.target?'Target and achievement figures are available for the selected scope.':'Target records are missing or incomplete; achievement conclusions are limited.'}</p></div>)}
         {sectionTitle('11','OPPORTUNITY & GROWTH','Potential improvement areas grounded in the selected data',TrendingUp,<div className="ai-master-ai-narrative">{reportData.skuRows.filter(x=>x.target>0&&x.achievement>=1).length} SKU records currently meet or exceed their available target. Compare these with lower-performing SKU and area records to identify transferable practices.</div>)}
-        {sectionTitle('12','AI ACTION RECOMMENDATIONS','Prioritized actions based on available evidence',Lightbulb,<div className="ai-master-ai-narrative">{aiReport||'AI recommendations will appear after a successful generation.'}</div>)}
+        {sectionTitle('12','AI ACTION RECOMMENDATIONS','Prioritized actions based on available evidence',Lightbulb,<div className="ai-master-risk-list">{reportData.target&&reportData.achievement<1&&<p>High priority: review the target gap and daily required IMS pace using the current approved target.</p>}{reportData.skuRows.filter(x=>x.target>0&&x.achievement<0.8).slice(0,5).map(x=><p key={x.code}>Review {x.name}: current achievement is {pct(x.achievement)}. Validate availability and coverage before setting a corrective action.</p>)}{reportData.order>reportData.ims&&<p>Reconcile order-to-IMS differences with approved supply and delivery records before concluding the cause.</p>}{!reportData.target&&<p>First complete target data before making achievement-based decisions.</p>}</div>)}
         {sectionTitle('13','DATA AUTHENTICITY & SOURCE','Scope, source and completeness declaration',ShieldCheck,<div className="ai-master-source"><p><Database size={15}/> Source: authenticated Self Monitoring System data returned by Supabase.</p><p><ShieldCheck size={15}/> Status: approved sales records only.</p><p><CalendarDays size={15}/> Period: {fromDate} — {toDate}.</p><p><Users size={15}/> Scope: {[zone,division,region,area,dbPoint].filter(Boolean).join(' / ')||'National / all visible scope'}.</p><p><CircleDot size={15}/> Completeness: {dataCompleteness}.</p></div>)}
       </div>
       <footer className="ai-master-report-footer"><span>AI-generated interpretation is separate from verified source figures. Forecasts are estimates.</span><span>SELF MONITORING SYSTEM · AI BUSINESS INTELLIGENCE</span></footer>
