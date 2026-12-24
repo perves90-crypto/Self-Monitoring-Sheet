@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   AlertTriangle, BarChart3, BrainCircuit, CalendarDays, CheckCircle2,
@@ -66,8 +66,35 @@ export default function AIBusinessIntelligence({ entries, targets, skus, directo
   const [aiReport,setAiReport] = useState('');
   const [reportLanguage,setReportLanguage] = useState<'en'|'bn'>('en');
   const [reportReady,setReportReady] = useState(false);
+  const [rangeTargets,setRangeTargets] = useState<MonthlyTargetRow[]>(targets);
 
-  const visibleIds = useMemo(()=>new Set([...entries.map(e=>String(e.employeeId)),...targets.map(t=>String(t.soId))]),[entries,targets]);
+  useEffect(()=>{
+    let alive=true;
+    const loadTargets=async()=>{
+      if(!supabase){setRangeTargets(targets);return;}
+      const months:string[]=[];
+      for(let cursor=new Date(fromDate+'T00:00:00Z');cursor<=new Date(toDate+'T00:00:00Z');cursor=new Date(cursor.getTime()+86400000)){
+        const key=cursor.toISOString().slice(0,7);if(!months.includes(key))months.push(key);
+      }
+      const results=await Promise.all(months.map(async key=>{
+        const end=new Date(Number(key.slice(0,4)),Number(key.slice(5,7)),0).toLocaleDateString('en-CA');
+        const reportDate=toDate.slice(0,7)===key?toDate:end;
+        return supabase.rpc('target_achievement_report',{p_target_month:key+'-01',p_report_date:reportDate});
+      }));
+      if(!alive)return;
+      if(results.some(result=>result.error)){setRangeTargets([]);return;}
+      const rows=results.flatMap((result,index)=>(result.data||[]).map((row:any)=>({
+        id:String(row.target_id||row.so_employee_id+'-'+row.sku_code+'-'+months[index]),
+        month:months[index],soId:String(row.so_employee_id||''),soName:String(row.so_name||row.so_employee_id||''),
+        skuCode:String(row.sku_code||''),skuName:String(row.sku_name||''),targetCartons:num(row.target_qty)
+      })));
+      setRangeTargets(rows);
+    };
+    void loadTargets();
+    return ()=>{alive=false;};
+  },[fromDate,toDate]);
+
+  const visibleIds = useMemo(()=>new Set([...entries.map(e=>String(e.employeeId)),...rangeTargets.map(t=>String(t.soId))]),[entries,rangeTargets]);
   const visibleDirectory = useMemo(()=>directory.filter(p=>visibleIds.has(String(p.employeeId))),[directory,visibleIds]);
   const zoneOptions = useMemo(()=>unique(visibleDirectory.map(p=>p.zone)),[visibleDirectory]);
   const divisionOptions = useMemo(()=>unique(visibleDirectory.filter(p=>!zone||p.zone===zone).map(p=>p.division)),[visibleDirectory,zone]);
@@ -80,7 +107,7 @@ export default function AIBusinessIntelligence({ entries, targets, skus, directo
   ),[visibleDirectory,zone,division,region,area,dbPoint]);
   const scopedIds = useMemo(()=>new Set(scopedDirectory.map(p=>String(p.employeeId))),[scopedDirectory]);
   const scopedEntries = useMemo(()=>entries.filter(e=>approved(e.status)&&e.date>=fromDate&&e.date<=toDate&&scopedIds.has(String(e.employeeId))),[entries,fromDate,toDate,scopedIds]);
-  const scopedTargets = useMemo(()=>targets.filter(t=>scopedIds.has(String(t.soId))&&t.month>=monthOf(fromDate)&&t.month<=monthOf(toDate)),[targets,scopedIds,fromDate,toDate]);
+  const scopedTargets = useMemo(()=>rangeTargets.filter(t=>scopedIds.has(String(t.soId))&&t.month>=monthOf(fromDate)&&t.month<=monthOf(toDate)),[rangeTargets,scopedIds,fromDate,toDate]);
   const skuByCode = useMemo(()=>new Map(skus.map(s=>[s.code,s])),[skus]);
 
   const reportData = useMemo(()=>{
