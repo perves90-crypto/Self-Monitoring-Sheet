@@ -123,7 +123,7 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Default Depot enforcement trigger must be installed';
   END IF;
-END $;
+END $$;
 
 INSERT INTO public.companies VALUES
 ('11111111-1111-4111-8111-111111111111',true),
