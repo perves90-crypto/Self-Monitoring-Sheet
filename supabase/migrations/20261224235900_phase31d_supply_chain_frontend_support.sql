@@ -6,7 +6,8 @@ begin;
 create or replace function public.supply_chain_list_demand_entry_locations(
   p_company_id uuid,
   p_concern_id uuid,
-  p_location_type text
+  p_location_type text,
+  p_distributor_location_id uuid
 ) returns table(location_id uuid, location_name text, location_code text, location_type text)
 language plpgsql
 stable
@@ -15,6 +16,7 @@ set search_path = pg_catalog, public
 as $$
 declare
   v_assignment public.supply_chain_role_assignments%rowtype;
+  v_distributor public.supply_chain_locations%rowtype;
 begin
   if auth.uid() is null then raise exception 'Authentication required'; end if;
   if p_location_type not in ('distributor','depot') then
@@ -33,14 +35,41 @@ begin
     raise exception 'Only Primary or Distributor can access demand entry locations';
   end if;
 
+  if p_location_type='depot' then
+    if p_distributor_location_id is null then
+      raise exception 'Select a Distributor before loading its assigned Depot';
+    end if;
+    select * into v_distributor
+    from public.supply_chain_locations l
+    where l.id=p_distributor_location_id and l.company_id=p_company_id
+      and l.concern_id=p_concern_id and l.location_type='distributor' and l.is_active;
+    if not found then raise exception 'Select a valid active Distributor in this Concern'; end if;
+    if v_assignment.role_key='distributor' and v_assignment.location_id<>v_distributor.id then
+      raise exception 'Distributor account can access only its assigned Distributor Point';
+    end if;
+    if v_assignment.role_key='primary' and v_assignment.org_unit_id is not null
+      and (v_distributor.org_unit_id is null
+        or not public.org_unit_is_descendant(v_distributor.org_unit_id,v_assignment.org_unit_id)) then
+      raise exception 'Selected Distributor is outside your assigned Primary scope';
+    end if;
+    if v_distributor.parent_location_id is null then
+      raise exception 'No default Depot is assigned to this Distributor';
+    end if;
+    return query
+    select d.id,d.location_name,d.location_code,d.location_type
+    from public.supply_chain_locations d
+    where d.id=v_distributor.parent_location_id and d.company_id=p_company_id
+      and d.concern_id=p_concern_id and d.location_type='depot' and d.is_active;
+    return;
+  end if;
+
   return query
   select l.id,l.location_name,l.location_code,l.location_type
   from public.supply_chain_locations l
   where l.company_id=p_company_id and l.concern_id=p_concern_id
-    and l.location_type=p_location_type and l.is_active
+    and l.location_type='distributor' and l.is_active
     and (
-      p_location_type='depot'
-      or (v_assignment.role_key='distributor' and l.id=v_assignment.location_id)
+      (v_assignment.role_key='distributor' and l.id=v_assignment.location_id)
       or (v_assignment.role_key='primary' and (
         v_assignment.org_unit_id is null
         or (l.org_unit_id is not null
@@ -253,11 +282,47 @@ before insert or update of deposit_proof_path,company_id,concern_id,distributor_
 on public.supply_chain_demands
 for each row execute function public.supply_chain_validate_demand_proof_path();
 
-revoke all on function public.supply_chain_list_demand_entry_locations(uuid,uuid,text) from public,anon;
+create or replace function public.supply_chain_validate_demand_default_depot()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $
+declare
+  v_default_depot_id uuid;
+begin
+  select l.parent_location_id into v_default_depot_id
+  from public.supply_chain_locations l
+  where l.id=new.distributor_location_id and l.company_id=new.company_id
+    and l.concern_id=new.concern_id and l.location_type='distributor' and l.is_active;
+  if not found or v_default_depot_id is null then
+    raise exception 'The selected Distributor has no active default Depot assignment';
+  end if;
+  if new.depot_location_id is distinct from v_default_depot_id then
+    raise exception 'Demand Depot must match the Distributor default Depot; alternate Depot selection requires Distribution Management approval';
+  end if;
+  if not exists (
+    select 1 from public.supply_chain_locations d
+    where d.id=v_default_depot_id and d.company_id=new.company_id
+      and d.concern_id=new.concern_id and d.location_type='depot' and d.is_active
+  ) then
+    raise exception 'The Distributor default Depot is not active in this Concern';
+  end if;
+  return new;
+end;
+$;
+
+drop trigger if exists trg_supply_chain_validate_demand_default_depot on public.supply_chain_demands;
+create trigger trg_supply_chain_validate_demand_default_depot
+before insert or update of distributor_location_id,depot_location_id
+on public.supply_chain_demands
+for each row execute function public.supply_chain_validate_demand_default_depot();
+revoke all on function public.supply_chain_list_demand_entry_locations(uuid,uuid,text,uuid) from public,anon;
 revoke all on function public.supply_chain_list_initial_asm_recipients(uuid,uuid,uuid) from public,anon;
 revoke all on function public.supply_chain_can_upload_demand_proof(uuid,uuid,uuid,uuid) from public,anon;
 revoke all on function public.supply_chain_validate_demand_proof_path() from public,anon,authenticated;
-grant execute on function public.supply_chain_list_demand_entry_locations(uuid,uuid,text) to authenticated,service_role;
+revoke all on function public.supply_chain_validate_demand_default_depot() from public,anon,authenticated;
+grant execute on function public.supply_chain_list_demand_entry_locations(uuid,uuid,text,uuid) to authenticated,service_role;
 grant execute on function public.supply_chain_list_initial_asm_recipients(uuid,uuid,uuid) to authenticated,service_role;
 grant execute on function public.supply_chain_can_upload_demand_proof(uuid,uuid,uuid,uuid) to authenticated,service_role;
 
