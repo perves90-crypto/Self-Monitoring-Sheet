@@ -88,7 +88,7 @@ GRANT USAGE ON SCHEMA public TO authenticated;
 GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated;
 
 -- Apply the exact Phase 31D migration under test.
-\i supabase/migrations/20261225050000_phase31d_supply_chain_frontend_support.sql
+\i supabase/migrations/20261224235900_phase31d_supply_chain_frontend_support.sql
 
 INSERT INTO public.companies VALUES
 ('11111111-1111-4111-8111-111111111111',true),
