@@ -66,6 +66,7 @@ CREATE TABLE public.supply_chain_demands(
   deposit_date date not null default current_date,deposit_amount numeric not null default 1,
   deposit_reference text not null default '',remarks text not null default ''
 );
+GRANT SELECT ON public.supply_chain_demands TO authenticated;
 
 CREATE OR REPLACE FUNCTION public.supply_chain_has_active_concern_membership(
   p_user_id uuid,p_company_id uuid,p_concern_id uuid
