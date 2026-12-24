@@ -131,13 +131,6 @@ BEGIN
   IF public.supply_chain_can_upload_demand_proof(
     '77777777-7777-4777-8777-777777777777','88888888-8888-4888-8888-888888888888',
     '33333333-3333-4333-8333-333333333333','55555555-5555-4555-8555-555555555555'
-  ) IS NOT TRUE THEN
-    -- This is expected to be false; the condition below is intentionally unreachable.
-    NULL;
-  END IF;
-  IF public.supply_chain_can_upload_demand_proof(
-    '77777777-7777-4777-8777-777777777777','88888888-8888-4888-8888-888888888888',
-    '33333333-3333-4333-8333-333333333333','55555555-5555-4555-8555-555555555555'
   ) THEN RAISE EXCEPTION 'Cross-Concern proof upload must be denied'; END IF;
 END $$;
 
