@@ -22,7 +22,7 @@ type SkuRow = { id: string; sku_code: string; sku_name: string; category: string
 const today = () => new Date().toISOString().slice(0, 10);
 const daysUntil = (date: string) => Math.ceil((new Date(date + 'T00:00:00').getTime() - new Date(today() + 'T00:00:00').getTime()) / 86400000);
 
-export default function DepotInventory({ role }: { role: string | null }) {
+export default function DepotInventory({ role, canManageMasterData = false }: { role: string | null; canManageMasterData?: boolean }) {
   const [batches, setBatches] = useState<BatchRow[]>([]);
   const [locations, setLocations] = useState<LocationRow[]>([]);
   const [skus, setSkus] = useState<SkuRow[]>([]);
@@ -90,7 +90,7 @@ export default function DepotInventory({ role }: { role: string | null }) {
   const totalReserved = rows.reduce((sum, row) => sum + Number(row.quantity_reserved), 0);
   const expiringSoon = rows.filter(row => row.expiryStatus === 'soon').length;
   const expired = rows.filter(row => row.expiryStatus === 'expired').length;
-  const authorizedRole = ['depot', 'distribution_manager', 'admin_department'].includes(role || '');
+  const authorizedRole = canManageMasterData || ['depot', 'distribution_manager', 'admin_department', 'system_admin', 'admin'].includes(role || '');
 
   if (!authorizedRole) return <section className="depot-inventory-page"><div className="depot-inventory-empty"><ShieldCheck size={22}/><strong>Depot Inventory access is restricted</strong><span>This view is available to your authorized Depot, Distribution Management or Admin Department scope.</span></div></section>;
 
