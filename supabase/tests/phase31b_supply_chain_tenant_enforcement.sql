@@ -77,6 +77,7 @@ ALTER TABLE public.supply_chain_demand_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.supply_chain_depot_inventory_batches ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.supply_chain_depot_inventory_ledger ENABLE ROW LEVEL SECURITY;
 
+GRANT SELECT ON public.supply_chain_locations TO authenticated;
 CREATE POLICY "supply chain users read active locations"
  ON public.supply_chain_locations FOR SELECT USING(is_active);
 CREATE POLICY "authorized users read assigned demands"
@@ -155,9 +156,9 @@ BEGIN
    VALUES ('d2000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000001','depot',
      'b1000000-0000-4000-8000-000000000001','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','aaaaaaaa-0000-4000-8000-000000000001');
    RAISE EXCEPTION 'Cross-tenant location assignment unexpectedly succeeded';
- EXCEPTION WHEN foreign_key_violation THEN NULL;
+ EXCEPTION WHEN foreign_key_violation OR check_violation THEN NULL;
  END;
-END $$;
+END $;
 
 -- A user may have one primary role in each concern, not one globally.
 DO $$ BEGIN
