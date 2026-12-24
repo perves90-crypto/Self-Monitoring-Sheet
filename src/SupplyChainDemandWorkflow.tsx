@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, ArrowRight, CheckCircle2, FileText, Loader2, Plus, RefreshCw, ShieldCheck, X } from 'lucide-react';
 import { supabase } from './lib/supabase';
+import './supply-chain-workflow.css';
 import {
   depositProofObjectPath,
   nextSupplyChainRole,
@@ -144,7 +145,8 @@ export default function SupplyChainDemandWorkflow({
               .order('created_at', { ascending: false }).limit(500),
             supabase.from('supply_chain_locations')
               .select('id,location_name,location_code,location_type,company_id,concern_id')
-              .eq('company_id', companyId).eq('concern_id', concernId).eq('is_active', true)
+              .eq('company_id', companyId).eq('concern_id', concernId).eq('is_active', true),
+            supabase.from('sku_items').select('id,sku_code,sku_name').eq('is_active', true).order('sku_name')
           ]);
           if (demandResult.error) throw demandResult.error;
           if (locationResult.error) throw locationResult.error;
@@ -154,6 +156,7 @@ export default function SupplyChainDemandWorkflow({
               location_id: item.id, location_name: item.location_name,
               location_code: item.location_code, location_type: item.location_type
             })));
+            setSkus((skuResult.data || []) as SkuOption[]);
           }
         }
       } catch (e) {
