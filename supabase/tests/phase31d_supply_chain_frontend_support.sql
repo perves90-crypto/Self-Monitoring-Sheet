@@ -120,7 +120,7 @@ BEGIN
   SELECT count(*) INTO v_count FROM public.supply_chain_list_demand_entry_locations(
     '11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222','distributor'
   );
-  IF v_count<>1 THEN RAISE EXCEPTION 'Primary should see its authorized Distributor option'; END IF;
+  IF v_count<>2 THEN RAISE EXCEPTION 'Primary should see all authorized Distributor options in its Concern'; END IF;
   SELECT count(*) INTO v_count FROM public.supply_chain_list_demand_entry_locations(
     '11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222','depot'
   );
