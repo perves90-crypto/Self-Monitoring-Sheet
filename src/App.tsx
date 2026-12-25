@@ -528,7 +528,6 @@ export default function App() {
   };
   const savePanelAccess = (role:string,panel:string,enabled:boolean) => {
     const existing=panelAccess[role]||[];
-    const granular=existing.includes('__granular__');
     const next={...panelAccess,[role]:enabled?[...new Set([...existing,'__granular__',panel])]: [...existing.filter(x=>x!==panel),'__granular__']};
     setPanelAccess(next);
     void persistRolePermission(role,next[role],permissionMatrix).catch(error=>window.alert(error instanceof Error?error.message:'Permission save failed.'));
