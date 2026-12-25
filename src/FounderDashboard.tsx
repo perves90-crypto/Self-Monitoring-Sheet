@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import './founder-dashboard.css';
 import {
   Activity, AlertTriangle, ArrowDownRight, ArrowUpRight, Building2, ChartNoAxesCombined,
   GripVertical, LayoutDashboard, Maximize2, Minimize2, Plus, RotateCcw, ShieldCheck,
