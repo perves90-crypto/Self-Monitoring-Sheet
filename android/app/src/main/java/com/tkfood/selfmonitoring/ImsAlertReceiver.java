@@ -128,7 +128,7 @@ public class ImsAlertReceiver extends BroadcastReceiver {
         java.util.concurrent.ConcurrentHashMap<String,String> outcomes = new java.util.concurrent.ConcurrentHashMap<>();
         final TextToSpeech[] holder = new TextToSpeech[1];
         android.os.Handler main = new android.os.Handler(context.getMainLooper());
-        main.post(() -> holder[0] = new TextToSpeech(context, status -> initialized.countDown(), "com.google.android.tts"));
+        main.post(() -> holder[0] = new TextToSpeech(context, status -> initialized.countDown()));
         if (!initialized.await(12, java.util.concurrent.TimeUnit.SECONDS) || holder[0] == null
                 || holder[0].getLanguage() == null) {
             recordAll(context, url, anonKey, credential, alerts, "failed", "Android Text-to-Speech engine could not initialize.");
