@@ -80,6 +80,13 @@ export default function IMSManagement() {
   const [roleFilter, setRoleFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [healthFilter, setHealthFilter] = useState('all');
+  const [zoneFilter, setZoneFilter] = useState('all');
+  const [divisionFilter, setDivisionFilter] = useState('all');
+  const [regionFilter, setRegionFilter] = useState('all');
+  const [areaFilter, setAreaFilter] = useState('all');
+  const [dbPointFilter, setDbPointFilter] = useState('all');
+  const [lastSeenFrom, setLastSeenFrom] = useState('');
+  const [lastSeenTo, setLastSeenTo] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detailDevice, setDetailDevice] = useState<Device | null>(null);
   const [approvalEvents, setApprovalEvents] = useState<ApprovalEvent[]>([]);
@@ -145,18 +152,22 @@ export default function IMSManagement() {
   const unitMap = useMemo(() => new Map(units.map(unit => [unit.id, unit])), [units]);
   const unitPath = (device: Device) => {
     const names: Record<string, string> = {};
+    const ids: Record<string, string> = {};
     let current = device.org_unit_id ? unitMap.get(device.org_unit_id) : undefined;
     let depth = 0;
     while (current && depth < 6) {
       names[current.unit_type] = current.name;
+      ids[current.unit_type] = current.id;
       current = current.parent_id ? unitMap.get(current.parent_id) : undefined;
       depth += 1;
     }
     return {
       zone: names.zone || '—',
+      division: names.division || '—',
       region: names.region || '—',
       area: names.asm_area || '—',
-      dbPoint: names.db_point || (device.role_snapshot === 'so' ? names.so || '—' : '—')
+      dbPoint: names.db_point || (device.role_snapshot === 'so' ? names.so || '—' : '—'),
+      zoneId: ids.zone || '', divisionId: ids.division || '', regionId: ids.region || '', areaId: ids.asm_area || '', dbPointId: ids.db_point || ''
     };
   };
   const visibleDevices = useMemo(() => devices.filter(device => {
@@ -170,8 +181,18 @@ export default function IMSManagement() {
     const matchesStatus = statusFilter === 'all' || (statusFilter === 'pending' ? isPending : device.status === statusFilter);
     const health = latestTelemetry.get(device.id)?.health_state || device.health_state || 'unknown';
     const matchesHealth = healthFilter === 'all' || health === healthFilter;
-    return matchesSearch && matchesRole && matchesStatus && matchesHealth;
-  }), [devices, search, roleFilter, statusFilter, healthFilter, latestTelemetry]);
+    const path = unitPath(device);
+    const lastSeen = device.last_seen_at ? new Date(device.last_seen_at).toISOString().slice(0, 10) : '';
+    const matchesDateFrom = !lastSeenFrom || (lastSeen && lastSeen >= lastSeenFrom);
+    const matchesDateTo = !lastSeenTo || (lastSeen && lastSeen <= lastSeenTo);
+    return matchesSearch && matchesRole && matchesStatus && matchesHealth
+      && (zoneFilter === 'all' || path.zoneId === zoneFilter)
+      && (divisionFilter === 'all' || path.divisionId === divisionFilter)
+      && (regionFilter === 'all' || path.regionId === regionFilter)
+      && (areaFilter === 'all' || path.areaId === areaFilter)
+      && (dbPointFilter === 'all' || path.dbPointId === dbPointFilter)
+      && matchesDateFrom && matchesDateTo;
+  }), [devices, search, roleFilter, statusFilter, healthFilter, zoneFilter, divisionFilter, regionFilter, areaFilter, dbPointFilter, lastSeenFrom, lastSeenTo, latestTelemetry, unitMap]);
 
   const counts = useMemo(() => ({
     registered: devices.length,
@@ -219,6 +240,8 @@ export default function IMSManagement() {
         'Employee Name': device.employee_name_snapshot,
         Role: device.role_snapshot.toUpperCase(),
         Zone: path.zone,
+        Zone: path.zone,
+        Division: path.division,
         Region: path.region,
         Area: path.area,
         'DB Point': path.dbPoint,
@@ -295,8 +318,15 @@ export default function IMSManagement() {
         <div className="ims-list-heading"><div><h3>Registered Device List</h3><span>{visibleDevices.length} matching device(s) · RLS-authorized records only</span></div></div>
         <div className="ims-filters ims-no-print">
           <input aria-label="Search devices" placeholder="Search employee, code, device or ID" value={search} onChange={event => setSearch(event.target.value)} />
+          <select aria-label="Filter by zone" value={zoneFilter} onChange={event => setZoneFilter(event.target.value)}><option value="all">All Zones</option>{units.filter(unit => unit.unit_type === 'zone').map(unit => <option key={unit.id} value={unit.id}>{unit.name} · {unit.code}</option>)}</select>
+          <select aria-label="Filter by division" value={divisionFilter} onChange={event => setDivisionFilter(event.target.value)}><option value="all">All Divisions</option>{units.filter(unit => unit.unit_type === 'division').map(unit => <option key={unit.id} value={unit.id}>{unit.name} · {unit.code}</option>)}</select>
+          <select aria-label="Filter by region" value={regionFilter} onChange={event => setRegionFilter(event.target.value)}><option value="all">All Regions</option>{units.filter(unit => unit.unit_type === 'region').map(unit => <option key={unit.id} value={unit.id}>{unit.name} · {unit.code}</option>)}</select>
+          <select aria-label="Filter by area" value={areaFilter} onChange={event => setAreaFilter(event.target.value)}><option value="all">All Areas</option>{units.filter(unit => unit.unit_type === 'asm_area').map(unit => <option key={unit.id} value={unit.id}>{unit.name} · {unit.code}</option>)}</select>
+          <select aria-label="Filter by DB Point" value={dbPointFilter} onChange={event => setDbPointFilter(event.target.value)}><option value="all">All DB Points</option>{units.filter(unit => unit.unit_type === 'db_point').map(unit => <option key={unit.id} value={unit.id}>{unit.name} · {unit.code}</option>)}</select>
           <select aria-label="Filter by role" value={roleFilter} onChange={event => setRoleFilter(event.target.value)}><option value="all">All Roles</option>{['so','asm','rsm','admin','system_admin','national_admin','division_manager','zone_manager','mis','it'].map(role => <option key={role} value={role}>{role.toUpperCase()}</option>)}</select>
-          <select aria-label="Filter by status" value={statusFilter} onChange={event => setStatusFilter(event.target.value)}><option value="all">All Statuses</option>{Object.entries(STATUS_LABEL).map(([key,label]) => <option key={key} value={key}>{label}</option>)}</select>
+          <select aria-label="Filter by status" value={statusFilter} onChange={event => setStatusFilter(event.target.value)}><option value="all">All Statuses</option><option value="pending">All Pending Approval Stages</option>{Object.entries(STATUS_LABEL).map(([key,label]) => <option key={key} value={key}>{label}</option>)}</select>
+          <label className="ims-date-filter">Last Seen From<input aria-label="Last seen from" type="date" value={lastSeenFrom} onChange={event => setLastSeenFrom(event.target.value)} /></label>
+          <label className="ims-date-filter">Last Seen To<input aria-label="Last seen to" type="date" value={lastSeenTo} onChange={event => setLastSeenTo(event.target.value)} /></label>
           <select aria-label="Filter by health" value={healthFilter} onChange={event => setHealthFilter(event.target.value)}><option value="all">All Health States</option>{Object.entries(HEALTH_LABEL).map(([key,label]) => <option key={key} value={key}>{label}</option>)}</select>
         </div>
         {loading ? <div className="ims-empty">Loading authorized device records…</div> : error && !devices.length ? <div className="ims-error" role="alert">{error}</div> : <div className="ims-table-scroll ims-print-area">
