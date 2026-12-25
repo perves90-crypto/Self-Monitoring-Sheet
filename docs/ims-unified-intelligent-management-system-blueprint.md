@@ -93,3 +93,13 @@ Store a secure central record per app installation, linked to the authenticated 
 - Preserve all existing Self Monitoring System features and data.
 - Do not claim a feature is implemented or deployed until verified by tests and live checks.
 - The user cannot pay for services or infrastructure; all implementation choices must remain free.
+
+## Initial live repository / database audit (2026-12-26)
+- Existing public tables `org_units`, `user_profiles`, `user_scope_assignments`, `sales_work_calendar`, and `sales_entry_reports` are present; the inspected tables have RLS enabled.
+- `user_profiles.user_id` links to `auth.users.id`; `user_scope_assignments` links users to role and organizational unit; `org_units` is a parent-child hierarchy.
+- Active scope assignments observed during audit: 418 SO users assigned to SO units; 59 ASM users assigned to asm_area units; 15 RSM users assigned to region units. Other active administrative roles also exist. These are aggregate counts only, not a permanent staffing assumption.
+- `sales_work_calendar` currently exposes `work_date`, `day_status`, `note`, `updated_by`, and `updated_at`; `sales_entry_reports` exposes SO, report date, status, submitter, approver, and organizational scope columns needed for later read-only integration.
+- Active Edge Functions currently include employee-login and team/account administration functions, but no IMS device registry, device health, or IMS reminder functions.
+- The existing React navigation is centralized in `src/App.tsx` via `PageName`, `routablePages`, and `menuSections`. The module should be integrated there after its route and role gates are designed; Settings is not the intended location.
+- The role-to-unit mapping is consistent with the expected base hierarchy for SO/ASM/RSM, but exact SO-to-ASM and ASM-to-RSM parent-chain traversal and device approver resolution still require a targeted hierarchy/RLS audit before database implementation.
+- No database schema, production data, Edge Function, or production app was modified during this audit.
