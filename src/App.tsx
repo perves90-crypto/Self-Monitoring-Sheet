@@ -260,7 +260,7 @@ const roleScopes:Record<string,string>={
   rsm:'Assigned Region + Areas + SOs',
   zone_manager:'Assigned Zone + Regions + Areas + SOs',
   national_admin:'All Bangladesh Business Data',
-  system_admin:'Founder / System Owner — Unrestricted All-System Access',
+  system_admin:'System Admin — Assigned Permissions Only',
   primary:'Primary Sales / Supply Chain Scope', distributor:'Assigned Distributor Only', admin_department:'Admin Department — Assigned Concern', order_management:'Order Management — Assigned Concern', finance:'Finance — Assigned Concern', distribution_manager:'Distribution Management — Assigned Concern', depot:'Assigned Depot Only', factory:'Assigned Factory Only', human_resource:'Human Resources — Assigned Organization', production:'Production — Assigned Factory', audit:'Audit — Authorized Organization Scope',
 };
 function defaultPermissionMatrix():PermissionMatrix {
@@ -579,7 +579,7 @@ export default function App() {
         // A single active membership is an explicit tenant context. Do not infer tenant
         // identity from organization-root labels or the membership is_primary flag.
         const membership = memberships![0];
-        if (roleKey === 'system_admin') {
+        if (isFounder) {
           if (alive) {
             setSupplyChainCompanyId(membership.company_id);
             setSupplyChainConcernId(membership.concern_id);
@@ -1104,7 +1104,7 @@ export default function App() {
               const technicalLock=selectedPermissionRole==='system_admin';
               return <tr key={panel}>
                 <td><strong>{panel}</strong></td>
-                <td><input type="checkbox" aria-label={selectedPermissionRole+' '+panel+' view'} disabled={technicalLock} checked={selectedPermissionRole==='system_admin' || (panelAccess[selectedPermissionRole]||[]).includes(panel)} onChange={e=>savePanelAccess(selectedPermissionRole,panel,e.target.checked)}/></td>
+                <td><input type="checkbox" aria-label={selectedPermissionRole+' '+panel+' view'} disabled={technicalLock} checked={selectedPermissionRole==='system_admin' ? (panelAccess[selectedPermissionRole]||[]).includes(panel) : (panelAccess[selectedPermissionRole]||[]).includes(panel)} onChange={e=>savePanelAccess(selectedPermissionRole,panel,e.target.checked)}/></td>
                 {permissionActions.map(action=><td key={action}><input type="checkbox" aria-label={selectedPermissionRole+' '+panel+' '+action} disabled={technicalLock} checked={Boolean(permissionMatrix[selectedPermissionRole]?.[panel]?.[action])} onChange={e=>saveActionPermission(selectedPermissionRole,panel,action,e.target.checked)}/></td>)}
                 <td><span className="permission-scope-chip">{roleScopes[selectedPermissionRole]}</span></td>
               </tr>;
@@ -1207,7 +1207,7 @@ export default function App() {
           {broadcastFilterOpen && <section className="sms-tv-filter-dialog" role="dialog" aria-label="র‍্যাঙ্কিং রিপোর্ট নির্বাচন">
             <div className="sms-tv-filter-dialog-title"><strong>র‍্যাঙ্কিং রিপোর্ট নির্বাচন</strong><button type="button" aria-label="বন্ধ করুন" onClick={()=>setBroadcastFilterOpen(false)}><X size={14}/></button></div>
             <div className="sms-tv-filter-menu" role="menu" aria-label="Ranking নির্বাচন">
-              {([{key:'sku',label:'SKU Ranking'},{key:'so',label:'SO Ranking'},{key:'asm',label:'ASM Ranking'},{key:'rsm',label:'RSM Ranking'}] as const).filter(option=>accountRole==='development_admin_preview'||accountRole==='admin'||accountRole==='national_admin'||accountRole==='system_admin'||option.key==='sku'||option.key==='so'||(option.key==='asm'&&(accountRole==='asm'||accountRole==='region_manager'))||(option.key==='rsm'&&accountRole==='region_manager')).map(option=><button type="button" role="menuitem" className={broadcastCategory===option.key?'active':''} key={option.key} onClick={()=>{setBroadcastCategory(option.key);setBroadcastFilterOpen(false);}}>{option.label}{broadcastCategory===option.key&&<span>✓</span>}</button>)}
+              {([{key:'sku',label:'SKU Ranking'},{key:'so',label:'SO Ranking'},{key:'asm',label:'ASM Ranking'},{key:'rsm',label:'RSM Ranking'}] as const).filter(option=>isFounder||accountRole==='development_admin_preview'||accountRole==='admin'||accountRole==='national_admin'||option.key==='sku'||option.key==='so'||(option.key==='asm'&&(accountRole==='asm'||accountRole==='region_manager'))||(option.key==='rsm'&&accountRole==='region_manager')).map(option=><button type="button" role="menuitem" className={broadcastCategory===option.key?'active':''} key={option.key} onClick={()=>{setBroadcastCategory(option.key);setBroadcastFilterOpen(false);}}>{option.label}{broadcastCategory===option.key&&<span>✓</span>}</button>)}
             </div>
           </section>}
           <div className="sms-tv-ticker" role="status" aria-label="লাইভ ব্যবসায়িক তথ্য">
