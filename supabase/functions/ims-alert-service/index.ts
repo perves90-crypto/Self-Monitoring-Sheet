@@ -123,7 +123,8 @@ async function buildAsmAlerts(admin:SupabaseClient,device:Device,reportDate:stri
     const name=profile?.display_name||so.name;
     const code=profile?.employee_code||so.code;
     const message="IMS pending for Sales Officer "+name+(code?" ("+code+")":"")+". DB Point "+(db?.name||"not assigned")+".";
-    const job=await createJob(admin,device,reportDate,"asm_pending_so_voice",so.id,message,{soUnitId:so.id,employeeName:name,employeeCode:code,dbPoint:db?.name||"",areaName:area.name});
+    const messageBn="ASM সতর্কতা। "+name+" ("+code+")। "+area.name+" এলাকার "+(db?.name||"") +" ডিবি পয়েন্টের Sales Officer এখনো IMS জমা দেননি.";
+    const job=await createJob(admin,device,reportDate,"asm_pending_so_voice",so.id,message,{soUnitId:so.id,employeeName:name,employeeCode:code,dbPoint:db?.name||"",areaName:area.name,message_bn:messageBn});
     if(job)alerts.push(job);
   }
   return {alerts,hasMore:remaining.length>batch.length};
@@ -155,7 +156,8 @@ async function buildRsmAlerts(admin:SupabaseClient,device:Device,reportDate:stri
     const name=profile?.display_name||"Assigned ASM";
     const code=profile?.employee_code||"";
     const message="ASM "+name+(code?" ("+code+")":"")+" has "+count+" pending IMS approval record"+(count===1?"":"s")+".";
-    const job=await createJob(admin,device,reportDate,"rsm_pending_approval_voice",owners[0],message,{asmUserId:owners[0],asmName:name,asmCode:code,pendingCount:count,areaUnitId:areaId});
+    const messageBn="RSM সতর্কতা। "+regionName+" অঞ্চলে ASM "+name+"-এর অধীনে "+count+"টি IMS অনুমোদনের অপেক্ষায় রয়েছে.";
+    const job=await createJob(admin,device,reportDate,"rsm_pending_approval_voice",owners[0],message,{asmUserId:owners[0],asmName:name,asmCode:code,pendingCount:count,areaUnitId:areaId,message_bn:messageBn});
     if(job)alerts.push(job);
   }
   return alerts;
@@ -285,7 +287,8 @@ Deno.serve(async(req)=>{
       const {data:profile}=await admin.from("user_profiles").select("display_name,employee_code").eq("user_id",device.owner_user_id).maybeSingle();
       const name=profile?.display_name||"Sales Officer";
       const message="Reminder. "+name+", your IMS entry for "+reportingDate+" has not been submitted. Please complete your IMS entry now.";
-      const job=await createJob(admin,device,reportingDate,"so_ims_reminder",String(slot),message,{employeeName:name,reportDate:reportingDate,intervalMinutes:interval,slot});
+      const messageBn="প্রিয় "+name+", "+reportingDate+" তারিখের IMS এখনো জমা হয়নি। অনুগ্রহ করে IMS এন্ট্রি সম্পন্ন করুন.";
+      const job=await createJob(admin,device,reportingDate,"so_ims_reminder",String(slot),message,{employeeName:name,reportDate:reportingDate,intervalMinutes:interval,slot,message_bn:messageBn});
       if(job)alerts=[job];
       return response({alerts,reportingDate,timezone:"Asia/Dhaka",observedAt:now.toISOString(),nextPollMinutes:interval,telemetryWarning:telemetryWarning||undefined,skipReason:alerts.length?undefined:"This reminder slot was already processed."});
     }else if(device.role_snapshot==="asm"){
