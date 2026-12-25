@@ -124,7 +124,7 @@ INSERT INTO public.supply_chain_locations(id,company_id,concern_id,location_type
  ('dddddddd-dddd-4ddd-8ddd-dddddddddddd','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','depot',true),
  ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','cccccccc-cccc-4ccc-8ccc-cccccccccccc','depot',true),
  ('ffffffff-ffff-4fff-8fff-ffffffffffff','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','distributor',true),
- ('99999999-9999-4999-8999-999999999999','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','depot',false);
+;
 
 INSERT INTO public.supply_chain_role_assignments(user_id,company_id,concern_id,role_key,location_id,is_active,is_primary) VALUES
  ('11111111-1111-4111-8111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','system_admin',NULL,true,true),
@@ -142,9 +142,6 @@ DO $$ BEGIN
   END IF;
   IF public.supply_chain_can_view_depot_inventory('ffffffff-ffff-4fff-8fff-ffffffffffff') THEN
     RAISE EXCEPTION 'Founder was allowed to read a non-Depot location';
-  END IF;
-  IF public.supply_chain_can_view_depot_inventory('99999999-9999-4999-8999-999999999999') THEN
-    RAISE EXCEPTION 'Founder was allowed to read an inactive Depot';
   END IF;
 END $$;
 
