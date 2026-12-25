@@ -12,6 +12,7 @@ import android.os.Build;
 import android.os.PowerManager;
 import android.provider.Settings;
 import android.webkit.JavascriptInterface;
+import android.speech.tts.TextToSpeech;
 
 import org.json.JSONObject;
 
@@ -145,7 +146,8 @@ public class ImsNativeBridge {
             result.put("osVersion", Build.VERSION.RELEASE == null ? "" : Build.VERSION.RELEASE);
             result.put("appVersion", context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName);
             BatteryManager battery = (BatteryManager) context.getSystemService(Context.BATTERY_SERVICE);
-            result.put("batteryPercent", battery == null ? JSONObject.NULL : battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY));
+            int batteryPercent = battery == null ? -1 : battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+            result.put("batteryPercent", batteryPercent < 0 || batteryPercent > 100 ? JSONObject.NULL : batteryPercent);
             result.put("isCharging", isCharging());
             result.put("networkType", networkType());
             result.put("networkConnected", isNetworkConnected());
@@ -155,7 +157,8 @@ public class ImsNativeBridge {
             result.put("exactAlarmAllowed", Build.VERSION.SDK_INT < Build.VERSION_CODES.S || (alarm != null && alarm.canScheduleExactAlarms()));
             PowerManager power = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
             result.put("backgroundRestricted", power != null && !power.isIgnoringBatteryOptimizations(context.getPackageName()));
-            result.put("ttsAvailable", true);
+            Intent ttsCheck = new Intent(TextToSpeech.Engine.ACTION_CHECK_TTS_DATA);
+            result.put("ttsAvailable", context.getPackageManager().resolveActivity(ttsCheck, 0) != null);
             return result.toString();
         } catch (Exception e) { return "{\"error\":\"device_info_unavailable\"}"; }
     }
