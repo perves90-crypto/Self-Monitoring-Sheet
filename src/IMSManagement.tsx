@@ -166,7 +166,8 @@ export default function IMSManagement() {
       device.installation_id, device.device_model, device.manufacturer
     ].some(value => (value || '').toLowerCase().includes(needle));
     const matchesRole = roleFilter === 'all' || device.role_snapshot === roleFilter;
-    const matchesStatus = statusFilter === 'all' || device.status === statusFilter;
+    const isPending = ['pending_asm_review','pending_rsm_decision','pending_division_manager','pending_admin_exception'].includes(device.status);
+    const matchesStatus = statusFilter === 'all' || (statusFilter === 'pending' ? isPending : device.status === statusFilter);
     const health = latestTelemetry.get(device.id)?.health_state || device.health_state || 'unknown';
     const matchesHealth = healthFilter === 'all' || health === healthFilter;
     return matchesSearch && matchesRole && matchesStatus && matchesHealth;
@@ -279,7 +280,7 @@ export default function IMSManagement() {
           ['Registered', counts.registered, 'all'],
           ['Active', counts.active, 'approved_active'],
           ['Offline', counts.offline, 'offline'],
-          ['Pending Registration', counts.pending, 'pending_asm_review'],
+          ['Pending Registration', counts.pending, 'pending'],
           ['Rejected', counts.rejected, 'rejected'],
           ['Revoked', counts.revoked, 'revoked'],
           ['Permission Blocked', counts.blocked, 'permission_blocked']
