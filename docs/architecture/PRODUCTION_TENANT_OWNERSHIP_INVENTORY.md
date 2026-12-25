@@ -237,3 +237,42 @@ A source-level batch reviewed 18 high-impact functions covering Sales Entry corr
 
 - The batch source review is selective. It does not yet establish complete safety of all function overloads, all 93 SECURITY DEFINER bodies, all caller grants, or all Edge Function call chains.
 - No Production RPC was invoked with forged identifiers or cross-tenant payloads. All adversarial validation belongs in disposable PostgreSQL with a production-shaped second-Company fixture.
+
+
+## SECURITY DEFINER authorization matrix — complete catalog pass
+
+A complete metadata pass enumerated all 93 public SECURITY DEFINER routines in the current Production snapshot. This is a catalog/authorization-classification pass; it is not equivalent to manually proving every branch of every routine.
+
+### Complete inventory-level controls
+
+- All 93 routines are owned by `postgres` and have a fixed function-level `search_path`.
+- 52 are executable by `authenticated`; 41 are not executable by `authenticated` and are principally trigger/service/internal helpers.
+- Exactly one routine is executable by `anon`: `public.is_founder_system_owner()`. Its implementation compares `auth.uid()` to the immutable Founder Auth UUID and verifies the active profile + Founder phone; with anonymous `auth.uid() = NULL`, it returns false. The anonymous grant is unnecessary and should be removed in a minimal ACL-only proposal while preserving authenticated/service/internal execution.
+- No SECURITY DEFINER routine has a dynamic SQL pattern other than `rls_auto_enable()`; that routine safely quotes identifiers with `format('%I.%I', ...)`, is attached only to the postgres-owned DDL event trigger, and is not executable by anon/authenticated.
+- No routine has an unset function-level search_path.
+- The previous selected-source review plus this catalog pass is not a full manual review of all 93 source bodies. High-impact write paths, Supply Chain workflows, notification paths and helper routines have been sampled in source; remaining read/report and helper paths still require detailed review.
+
+### Authenticated-callable functions without a direct auth.uid() reference
+
+Six routines surfaced in the direct-source pattern scan. Manual source inspection classifies them as follows:
+
+| Routine | Authorization / behavior | Assessment |
+|---|---|---|
+| `admin_import_team_directory_v5(jsonb,jsonb)` | Calls `is_team_admin()` before any write; validates JSON arrays, row limits, duplicate IDs and all Area references before calling the existing authenticated admin upsert and DB Point provisioning | Authentication is delegated to `is_team_admin()`; global org hierarchy remains a multi-Company tenant-lineage gap |
+| `current_role_permission_key()` | Delegates to `sales_entry_actor_role()`, mapping SO to sales_officer | Read-only helper; verify delegated actor identity source and callers |
+| `org_unit_is_descendant(uuid,uuid)` | Pure recursive hierarchy-existence query, with no caller identity check | Low-risk metadata oracle candidate; restrict to internal callers or add scoped authorization if client use is unnecessary |
+| `sales_entry_admin_sync_skus(jsonb)` | Calls `sku_stock_can_edit()` before writing SKU master rows; validates payload and upserts by SKU code | Permission delegated to team-admin / SKU Stock permission helper; global SKU master must remain Company/Concern-aware if catalog diverges by tenant |
+| `sales_entry_is_admin()` | Delegates to `is_team_admin()` | Safe wrapper if helper remains correct |
+| `sku_stock_can_edit()` | Delegates to `is_team_admin()` or `has_role_permission('SKU & Stock','edit')` | Safe wrapper if permission helper remains correct |
+
+Absence of a literal `auth.uid()` string is not by itself a vulnerability: several routines delegate to authenticated identity/permission helpers. However, pure helper `org_unit_is_descendant` can disclose whether arbitrary org-unit IDs share a parent/descendant relationship to authenticated callers; consider removing its client EXECUTE grant if no client-facing use is required.
+
+### Immediate remediation candidate (not applied)
+
+Prepare a minimal migration that only revokes `EXECUTE` on `public.is_founder_system_owner()` from `anon`, then explicitly confirms the intended authenticated and service_role grants remain. Before requesting Production approval:
+1. Execute the exact ACL migration in disposable PostgreSQL 17 with the same baseline grants.
+2. Assert anon cannot execute the predicate.
+3. Assert authenticated Founder returns true only for the immutable Founder identity and non-Founder returns false.
+4. Assert `is_team_admin()`, Founder Supply Chain helpers, and existing authenticated application calls still work.
+5. Run the security advisor and read back ACLs.
+No Production ACL or function definition was changed in this audit.
