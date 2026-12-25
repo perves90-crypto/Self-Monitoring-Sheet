@@ -119,7 +119,9 @@ export default function IMSDeviceManagement({ view = 'management' }: { view?: 'm
       actions.push({label:'Admin Override Approve',operation:'admin_exception_decide',decision:'approve'});
       actions.push({label:'Admin Override Reject',operation:'admin_exception_decide',decision:'reject',kind:'danger'});
     }
-    if (row.owner_user_id === actorId && row.status === 'approved_active' && window.ImsNative) actions.push({label:'Enable Background Voice Alerts',operation:'enable_background'});
+    let currentInstallationId='';
+    try{currentInstallationId=JSON.parse(window.ImsNative?.getDeviceInfo()||'{}').installationId||'';}catch{}
+    if (row.owner_user_id === actorId && row.status === 'approved_active' && row.installation_id===currentInstallationId && window.ImsNative) actions.push({label:'Enable Background Voice Alerts',operation:'enable_background'});
     if (row.owner_user_id === actorId || canManageGlobal) {
       if (row.status !== 'revoked') actions.push({label:'Revoke',operation:'revoke_device',kind:'danger'});
       if (row.status === 'approved_active') actions.push({label:row.device_designation === 'primary' ? 'Mark Secondary' : 'Mark Primary',operation:'set_designation',designation:row.device_designation === 'primary' ? 'secondary' : 'primary'});
