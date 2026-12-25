@@ -242,7 +242,6 @@ export default function IMSManagement() {
         'Employee Name': device.employee_name_snapshot,
         Role: device.role_snapshot.toUpperCase(),
         Zone: path.zone,
-        Zone: path.zone,
         Division: path.division,
         Region: path.region,
         Area: path.area,
