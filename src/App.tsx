@@ -564,10 +564,15 @@ export default function App() {
       try {
         const {data:userData,error:userError}=await supabase.auth.getUser();
         if(userError||!userData.user||!installationId){if(alive)setDeviceAuthorized(false);return;}
-        const {data,error}=await supabase.from('ims_device_registry').select('id')
-          .eq('owner_user_id',userData.user.id).eq('installation_id',installationId)
-          .eq('installation_type','native_android').eq('status','approved_active').maybeSingle();
-        if(alive)setDeviceAuthorized(!error&&Boolean(data));
+        const [{data:assignment,error:assignmentError},{data,error}]=await Promise.all([
+          supabase.from('user_scope_assignments').select('role,org_unit_id').eq('user_id',userData.user.id).eq('is_active',true).eq('is_primary',true).maybeSingle(),
+          supabase.from('ims_device_registry').select('id,role_snapshot,org_unit_id')
+            .eq('owner_user_id',userData.user.id).eq('installation_id',installationId)
+            .eq('installation_type','native_android').eq('status','approved_active').maybeSingle()
+        ]);
+        const normalizedRole=assignment?.role==='region_manager'?'rsm':assignment?.role==='sales_officer'?'so':assignment?.role;
+        const matches=Boolean(data&&assignment&&!assignmentError&&!error&&data.role_snapshot===normalizedRole&&data.org_unit_id===assignment.org_unit_id);
+        if(alive)setDeviceAuthorized(matches);
       } catch { if(alive)setDeviceAuthorized(false); }
       finally { if(alive)setDeviceGateLoading(false); }
     };
