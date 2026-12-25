@@ -222,12 +222,24 @@ END $test$;
 SET ROLE authenticated;
 SET request.jwt.claim.sub = '00000000-0000-0000-0000-000000000003';
 DO $test$
-DECLARE v_count integer;
+DECLARE v_count integer; v_policy_count integer;
 BEGIN
+  SELECT count(*) INTO v_policy_count FROM public.ims_reminder_policies
+    WHERE region_unit_id='20000000-0000-0000-0000-000000000001';
+  IF v_policy_count <> 1 THEN RAISE EXCEPTION 'RSM must read reminder policy for assigned Region'; END IF;
   SELECT count(*) INTO v_count FROM public.ims_device_audit_events
     WHERE action='reminder_policy_updated'
       AND after_data->>'region_unit_id'='20000000-0000-0000-0000-000000000001';
   IF v_count <> 1 THEN RAISE EXCEPTION 'RSM must read reminder policy audit for assigned Region only'; END IF;
+END $test$;
+RESET ROLE;
+SET ROLE authenticated;
+SET request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+DO $test$
+DECLARE v_count integer;
+BEGIN
+  SELECT count(*) INTO v_count FROM public.ims_reminder_policies;
+  IF v_count <> 0 THEN RAISE EXCEPTION 'SO must not read regional RSM reminder policy'; END IF;
 END $test$;
 RESET ROLE;
 
