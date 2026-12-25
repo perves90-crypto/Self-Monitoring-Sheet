@@ -109,6 +109,13 @@ Deno.serve(async (req) => {
     const body = await req.json();
     const operation = textValue(body?.operation, 48);
 
+    if (operation === "list_capabilities") {
+      const { data: grants, error: grantError } = await admin.from("ims_device_role_permissions")
+        .select("capability_key,scope_unit_id").eq("user_id", actorId);
+      if (grantError) throw grantError;
+      return response({ capabilities: grants || [] });
+    }
+
     if (operation === "request_registration") {
       if (!ownAssignment || !allowedDeviceRoles.has(ownAssignment.role)) return response({ error: "A single active primary organization assignment is required before device registration." }, 403);
       const installationId = textValue(body.installationId, 64);
