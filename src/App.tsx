@@ -327,6 +327,34 @@ function readPermissionMatrix():PermissionMatrix {
 }
 
 function DashboardClock({ visible }: { visible: boolean }) {
+  const [now, setNow] = useState(() => new Date());
+  const [usage, setUsage] = useState(() => readUsage(new Date().toLocaleDateString('en-CA')));
+
+  useEffect(() => {
+    const tick = () => {
+      const current = new Date();
+      const dateKey = current.toLocaleDateString('en-CA');
+      setNow(current);
+      if (document.visibilityState === 'visible') {
+        const next = readUsage(dateKey) + 1;
+        try {
+          const saved = JSON.parse(localStorage.getItem('sms-active-usage') || '{}');
+          saved[dateKey] = next;
+          localStorage.setItem('sms-active-usage', JSON.stringify(saved));
+        } catch { /* storage may be unavailable */ }
+        setUsage(next);
+      } else {
+        setUsage(readUsage(dateKey));
+      }
+    };
+    const timer = window.setInterval(tick, 1000);
+    const onVisibility = () => { setUsage(readUsage(new Date().toLocaleDateString('en-CA'))); };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
 
   if (!visible) return null;
   return (
@@ -911,32 +939,6 @@ export default function App() {
     return () => { window.removeEventListener('storage', refresh); window.removeEventListener('focus', refresh); window.removeEventListener('sms-work-calendar-updated', refresh); window.removeEventListener('sms-monthly-targets-updated', refresh); };
   }, []);
   useEffect(() => { setDashboardRevision(value => value + 1); }, [page]);
-
-  useEffect(() => {
-    const tick = () => {
-      const current = new Date();
-      const dateKey = current.toLocaleDateString('en-CA');
-      setNow(current);
-      if (document.visibilityState === 'visible') {
-        const next = readUsage(dateKey) + 1;
-        try {
-          const saved = JSON.parse(localStorage.getItem('sms-active-usage') || '{}');
-          saved[dateKey] = next;
-          localStorage.setItem('sms-active-usage', JSON.stringify(saved));
-        } catch { /* storage may be unavailable */ }
-        setUsage(next);
-      } else {
-        setUsage(readUsage(dateKey));
-      }
-    };
-    const timer = window.setInterval(tick, 1000);
-    const onVisibility = () => { setUsage(readUsage(new Date().toLocaleDateString('en-CA'))); };
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', onVisibility);
-    };
-  }, []);
 
   useEffect(() => {
     localStorage.setItem('sms-font-size', String(fontSize));
