@@ -7,6 +7,7 @@ import android.content.SharedPreferences;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
+import android.net.Uri;
 import android.os.BatteryManager;
 import android.os.Build;
 import android.os.PowerManager;
@@ -178,6 +179,37 @@ public class ImsNativeBridge {
             }
         }
         return "{\"permission\":\"allowed\"}";
+    }
+
+    @JavascriptInterface
+    public String openNotificationSettings() {
+        try {
+            Intent intent;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+                intent.putExtra(Settings.EXTRA_APP_PACKAGE, context.getPackageName());
+            } else {
+                intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                intent.setData(Uri.parse("package:" + context.getPackageName()));
+            }
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(intent);
+            return "{\"opened\":true}";
+        } catch (Exception e) {
+            return "{\"opened\":false,\"error\":\"notification_settings_unavailable\"}";
+        }
+    }
+
+    @JavascriptInterface
+    public String openBatteryOptimizationSettings() {
+        try {
+            Intent intent = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(intent);
+            return "{\"opened\":true}";
+        } catch (Exception e) {
+            return "{\"opened\":false,\"error\":\"battery_settings_unavailable\"}";
+        }
     }
 
     @JavascriptInterface
