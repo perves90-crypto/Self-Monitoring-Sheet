@@ -59,7 +59,7 @@ public class ImsAlertReceiver extends BroadcastReceiver {
         if (!prefs.getBoolean("poll_enabled", false)) return;
         PowerManager power = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
         PowerManager.WakeLock wakeLock = power == null ? null : power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SelfMonitoring:IMSAlert");
-        if (wakeLock != null) wakeLock.acquire(60_000L);
+        if (wakeLock != null) wakeLock.acquire(150_000L);
         PendingResult pending = goAsync();
         Context app = context.getApplicationContext();
         EXECUTOR.execute(() -> {
@@ -169,7 +169,7 @@ public class ImsAlertReceiver extends BroadcastReceiver {
                 completed.countDown();
             }
         }
-        completed.await(50, java.util.concurrent.TimeUnit.SECONDS);
+        completed.await(120, java.util.concurrent.TimeUnit.SECONDS);
         for (JSONObject job : validJobs) {
             String jobId = job.optString("id", "");
             String outcome = outcomes.getOrDefault(jobId, "failed");
