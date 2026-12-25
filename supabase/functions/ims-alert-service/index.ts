@@ -5,7 +5,7 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-ims-device-credential",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
-type Device = { id:string; owner_user_id:string; org_unit_id:string|null; role_snapshot:string; status:string; health_state:string };
+type Device = { id:string; owner_user_id:string; org_unit_id:string|null; role_snapshot:string; installation_type:string; status:string; health_state:string };
 type Unit = { id:string; parent_id:string|null; unit_type:string; code:string; name:string; is_active:boolean };
 type Job = { id:string; alert_type:string; scheduled_for:string; payload:Record<string,unknown> };
 const textValue=(value:unknown,max=180)=>typeof value==="string"?value.trim().slice(0,max):"";
@@ -22,7 +22,7 @@ async function sha256(value:string){
   return Array.from(new Uint8Array(digest)).map(byte=>byte.toString(16).padStart(2,"0")).join("");
 }
 async function loadDevice(admin:SupabaseClient,deviceId:string){
-  const {data,error}=await admin.from("ims_device_registry").select("id,owner_user_id,org_unit_id,role_snapshot,status,health_state").eq("id",deviceId).maybeSingle();
+  const {data,error}=await admin.from("ims_device_registry").select("id,owner_user_id,org_unit_id,role_snapshot,installation_type,status,health_state").eq("id",deviceId).maybeSingle();
   if(error)throw error;return data as Device|null;
 }
 async function loadUnits(admin:SupabaseClient){
@@ -173,7 +173,7 @@ Deno.serve(async(req)=>{
     if(!credentialRow)return response({error:"Device credential is invalid or revoked."},401);
     if(credentialRow.expires_at&&new Date(credentialRow.expires_at).getTime()<=Date.now())return response({error:"Device credential has expired. Sign in to renew it."},401);
     const device=await loadDevice(admin,credentialRow.device_id);
-    if(!device||device.status!=="approved_active")return response({error:"This device is not approved and active."},403);
+    if(!device||device.status!=="approved_active"||device.installation_type!=="native_android")return response({error:"This device is not an approved active native Android installation."},403);
     const {data:ownerProfile,error:ownerProfileError}=await admin.from("user_profiles").select("is_active").eq("user_id",device.owner_user_id).maybeSingle();
     if(ownerProfileError)throw ownerProfileError;
     if(!ownerProfile?.is_active)return response({error:"The employee profile is inactive; alerts are disabled."},403);
