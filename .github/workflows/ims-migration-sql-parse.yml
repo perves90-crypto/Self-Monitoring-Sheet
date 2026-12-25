@@ -15,6 +15,7 @@ on:
       - ".github/workflows/ims-migration-sql-parse.yml"
   workflow_dispatch:
 
+# This workflow validates migration execution and role-scoped row visibility without touching production.
 permissions:
   contents: read
 
