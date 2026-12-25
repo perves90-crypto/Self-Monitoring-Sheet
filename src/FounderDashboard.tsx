@@ -84,23 +84,23 @@ export default function FounderDashboard() {
           <span className="founder-preview-chip">PHASE 3 UI PREVIEW</span>
         </div>
         <div className="founder-hero-bottom">
-          <div><strong>All business roots</strong><span>WEST · EAST · HEAD OFFICE</span></div>
-          <div className="founder-hero-note">Detailed view · Widget layout is editable in this preview</div>
+          <strong className="founder-roots-label">All business roots</strong>
+          <div className="founder-toolbar-actions founder-roots-actions">
+            <div className="founder-add-wrap">
+              <button type="button" className="founder-action primary" onClick={() => setShowAdd(value => !value)}><Plus size={14}/> Add Widget</button>
+              {showAdd && <div className="founder-add-menu">
+                {availableWidgets.length ? availableWidgets.map(widget => <button key={widget.id} type="button" onClick={() => { setWidgets(current => [...current, widget]); setHiddenIds(current => current.filter(id => id !== widget.id)); setShowAdd(false); }}>{widget.title}</button>) : <span>All available widgets are already added.</span>}
+              </div>}
+            </div>
+            <button type="button" className="founder-action" onClick={restoreDefaults}><RotateCcw size={13}/> Reset</button>
+            <button type="button" className="founder-action" disabled title="Cloud layout saving will be connected in Phase 4">Save Layout</button>
+          </div>
         </div>
       </section>
 
       <section className="founder-toolbar" aria-label="Dashboard customization">
         <div className="founder-toolbar-copy"><strong>My Dashboard Layout</strong><span>Arrange widgets to match your priorities</span></div>
-        <div className="founder-toolbar-actions">
-          <div className="founder-add-wrap">
-            <button type="button" className="founder-action primary" onClick={() => setShowAdd(value => !value)}><Plus size={14}/> Add Widget</button>
-            {showAdd && <div className="founder-add-menu">
-              {availableWidgets.length ? availableWidgets.map(widget => <button key={widget.id} type="button" onClick={() => { setWidgets(current => [...current, widget]); setHiddenIds(current => current.filter(id => id !== widget.id)); setShowAdd(false); }}>{widget.title}</button>) : <span>All available widgets are already added.</span>}
-            </div>}
-          </div>
-          <button type="button" className="founder-action" onClick={restoreDefaults}><RotateCcw size={13}/> Reset</button>
-          <button type="button" className="founder-action" disabled title="Cloud layout saving will be connected in Phase 4">Save Layout</button>
-        </div>
+
       </section>
 
       <div className="founder-filter-row">
