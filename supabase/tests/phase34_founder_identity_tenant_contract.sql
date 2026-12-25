@@ -3,13 +3,13 @@
 -- The helper predicates below mirror the intended authorization contract in the Founder migrations.
 \set ON_ERROR_STOP on
 
-DO $
+DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'authenticated') THEN
     CREATE ROLE authenticated NOLOGIN;
   END IF;
 END
-$;
+$$;
 CREATE SCHEMA auth;
 CREATE FUNCTION auth.uid() RETURNS uuid
 LANGUAGE sql STABLE
