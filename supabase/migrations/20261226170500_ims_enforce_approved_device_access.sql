@@ -300,3 +300,56 @@ using (
       )
   )
 );
+
+-- Head of Sales is explicitly read-only and can inspect SO device records only.
+create or replace function private.ims_can_read_device(
+  p_owner_user_id uuid,
+  p_org_unit_id uuid,
+  p_role_snapshot text
+) returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $ims$
+  select (select auth.uid()) is not null and (
+    p_owner_user_id = auth.uid()
+    or exists (
+      select 1 from public.user_scope_assignments a
+      where a.user_id=auth.uid() and a.is_active
+        and a.role in ('admin','system_admin','national_admin','mis','it')
+    )
+    or exists (
+      select 1 from public.user_scope_assignments a
+      where a.user_id=auth.uid() and a.is_active
+        and a.role='head_of_sales' and p_role_snapshot='so'
+    )
+    or exists (
+      select 1 from public.ims_device_role_permissions rp
+      where rp.user_id=auth.uid() and rp.capability_key='ims_device_read_all_so'
+        and p_role_snapshot='so'
+        and (rp.scope_unit_id is null or public.org_unit_is_descendant(p_org_unit_id,rp.scope_unit_id))
+    )
+    or exists (
+      select 1 from public.user_scope_assignments a
+      where a.user_id=auth.uid() and a.is_active and a.role='asm'
+        and p_role_snapshot='so'
+        and public.org_unit_is_descendant(p_org_unit_id,a.org_unit_id)
+    )
+    or exists (
+      select 1 from public.user_scope_assignments a
+      where a.user_id=auth.uid() and a.is_active and a.role in ('rsm','region_manager')
+        and p_role_snapshot in ('so','asm')
+        and public.org_unit_is_descendant(p_org_unit_id,a.org_unit_id)
+    )
+    or exists (
+      select 1 from public.user_scope_assignments a
+      where a.user_id=auth.uid() and a.is_active and a.role='division_manager'
+        and p_role_snapshot='rsm'
+        and public.org_unit_is_descendant(p_org_unit_id,a.org_unit_id)
+    )
+  );
+$ims$;
+revoke all on function private.ims_can_read_device(uuid,uuid,text) from public, anon;
+grant usage on schema private to authenticated;
+grant execute on function private.ims_can_read_device(uuid,uuid,text) to authenticated;
