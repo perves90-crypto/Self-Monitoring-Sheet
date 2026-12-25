@@ -85,4 +85,78 @@ BEGIN
   END IF;
 END $$;
 
-SELECT 'IMS device RLS tests passed' AS result;
+
+-- Atomic lifecycle RPC tests run only as service_role; browser-authenticated roles cannot call them.
+DO $
+BEGIN
+  IF has_function_privilege('authenticated','public.ims_apply_device_decision(uuid,uuid,text,text,text,text,text,text)','EXECUTE') THEN
+    RAISE EXCEPTION 'Authenticated role must not execute privileged device decision RPC';
+  END IF;
+  IF NOT has_function_privilege('service_role','public.ims_apply_device_decision(uuid,uuid,text,text,text,text,text,text)','EXECUTE') THEN
+    RAISE EXCEPTION 'service_role must execute privileged device decision RPC';
+  END IF;
+END $;
+
+INSERT INTO public.ims_device_registry(
+  owner_user_id,installation_id,org_unit_id,role_snapshot,employee_code_snapshot,employee_name_snapshot,status
+) VALUES (
+  '00000000-0000-0000-0000-000000000001',
+  'a0000000-0000-0000-0000-000000000011',
+  '50000000-0000-0000-0000-000000000001',
+  'so','SO1','SO One','pending_asm_review'
+);
+
+SET ROLE service_role;
+SELECT * FROM public.ims_apply_device_decision(
+  (SELECT id FROM public.ims_device_registry WHERE installation_id='a0000000-0000-0000-0000-000000000011'),
+  '00000000-0000-0000-0000-000000000002','asm',
+  'asm_recommendation','recommended_reject',
+  'ASM recommends rejection; RSM must still make the final decision.',
+  'pending_asm_review','pending_rsm_decision'
+);
+RESET ROLE;
+
+DO $
+DECLARE v_status text; v_events integer; v_forwarded integer; v_audit integer; v_device uuid;
+BEGIN
+  SELECT id,status INTO v_device,v_status FROM public.ims_device_registry
+    WHERE installation_id='a0000000-0000-0000-0000-000000000011';
+  IF v_status <> 'pending_rsm_decision' THEN RAISE EXCEPTION 'ASM rejection recommendation must forward to RSM'; END IF;
+  SELECT count(*) INTO v_events FROM public.ims_device_approval_events WHERE device_id=v_device;
+  SELECT count(*) INTO v_forwarded FROM public.ims_device_approval_events WHERE device_id=v_device AND action='forwarded';
+  SELECT count(*) INTO v_audit FROM public.ims_device_audit_events WHERE device_id=v_device AND action='asm_recommendation';
+  IF v_events <> 2 OR v_forwarded <> 1 OR v_audit <> 1 THEN
+    RAISE EXCEPTION 'ASM recommendation + forwarding + audit were not written atomically';
+  END IF;
+END $;
+
+SET ROLE service_role;
+SELECT * FROM public.ims_apply_device_decision(
+  (SELECT id FROM public.ims_device_registry WHERE installation_id='a0000000-0000-0000-0000-000000000011'),
+  '00000000-0000-0000-0000-000000000003','rsm',
+  'rsm_decision','approved','RSM final approval.',
+  'pending_rsm_decision','approved_active'
+);
+INSERT INTO public.ims_device_alert_credentials(device_id,token_hash)
+SELECT id,'ims-test-token-hash-001' FROM public.ims_device_registry
+WHERE installation_id='a0000000-0000-0000-0000-000000000011';
+SELECT * FROM public.ims_revoke_device(
+  (SELECT id FROM public.ims_device_registry WHERE installation_id='a0000000-0000-0000-0000-000000000011'),
+  '00000000-0000-0000-0000-000000000001','so','Test lost-device revocation.','approved_active'
+);
+RESET ROLE;
+
+DO $
+DECLARE v_status text; v_revoked timestamptz;
+BEGIN
+  SELECT status INTO v_status FROM public.ims_device_registry
+    WHERE installation_id='a0000000-0000-0000-0000-000000000011';
+  SELECT revoked_at INTO v_revoked FROM public.ims_device_alert_credentials
+    WHERE token_hash='ims-test-token-hash-001';
+  IF v_status <> 'revoked' OR v_revoked IS NULL THEN
+    RAISE EXCEPTION 'Device revocation and alert credential revocation must be atomic';
+  END IF;
+END $;
+
+SELECT 'IMS device RLS and atomic lifecycle tests passed' AS result;
+
