@@ -48,7 +48,7 @@ SET request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
 SET request.headers = '{}';
 DO $test$
 BEGIN
-  IF private.ims_current_device_is_authorized() THEN RAISE EXCEPTION 'SO without installation header must be blocked'; END IF;
+  IF private.ims_current_device_is_authorized() OR public.ims_current_device_access_status() THEN RAISE EXCEPTION 'SO without signed installation proof must be blocked'; END IF;
   IF public.can_access_org_unit('50000000-0000-0000-0000-000000000001') THEN RAISE EXCEPTION 'SO without device must not access org-scoped operational data'; END IF;
   IF public.sales_entry_can_act_for_so('50000000-0000-0000-0000-000000000001') THEN RAISE EXCEPTION 'SO without device must not act on sales entries'; END IF;
   IF public.has_role_panel_access('Daily Sales Report') THEN RAISE EXCEPTION 'SO without device must not open operational panels'; END IF;
@@ -71,7 +71,7 @@ DECLARE ts bigint := floor(extract(epoch from statement_timestamp())*1000)::bigi
 BEGIN
   sig:=encode(extensions.hmac(convert_to('a0000000-0000-0000-0000-000000000001:'||ts::text,'UTF8'),decode(repeat('a',64),'hex'),'sha256'),'hex');
   PERFORM set_config('request.headers',jsonb_build_object('x-ims-installation-id','a0000000-0000-0000-0000-000000000001','x-ims-device-timestamp',ts::text,'x-ims-device-signature',sig)::text,false);
-  IF NOT private.ims_current_device_is_authorized() THEN RAISE EXCEPTION 'Approved native SO installation should be authorized'; END IF;
+  IF NOT private.ims_current_device_is_authorized() OR NOT public.ims_current_device_access_status() THEN RAISE EXCEPTION 'Approved native SO installation should be authorized'; END IF;
   IF NOT public.can_access_org_unit('50000000-0000-0000-0000-000000000001') THEN RAISE EXCEPTION 'Approved SO cannot access own operational scope'; END IF;
   IF NOT public.sales_entry_can_act_for_so('50000000-0000-0000-0000-000000000001') THEN RAISE EXCEPTION 'Approved SO cannot act on own sales entry'; END IF;
   IF NOT public.has_role_panel_access('Daily Sales Report') OR NOT public.has_role_permission('Daily Sales Report','create') THEN RAISE EXCEPTION 'Approved SO operational access should be restored'; END IF;
