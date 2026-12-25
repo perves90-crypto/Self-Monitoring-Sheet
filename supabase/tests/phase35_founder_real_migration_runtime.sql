@@ -44,6 +44,27 @@ CREATE TABLE public.user_scope_assignments(
  is_primary boolean not null default true
 );
 
+-- Phase 31B's demand-read helper is a prerequisite for Phase 31D's private proof policy.
+-- Keep this fixture helper tenant-bound and fail-closed: only the assigned reviewer with
+-- active Company/Concern membership can read a linked demand proof in this minimal harness.
+CREATE FUNCTION public.supply_chain_can_view_demand(p_demand_id uuid)
+RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path=pg_catalog,public
+AS $
+ SELECT auth.uid() IS NOT NULL AND EXISTS (
+   SELECT 1
+   FROM public.supply_chain_demands d
+   WHERE d.id=p_demand_id
+     AND d.assigned_user_id=auth.uid()
+     AND public.supply_chain_has_active_concern_membership(
+       auth.uid(),d.company_id,d.concern_id
+     )
+ )
+$;
+REVOKE ALL ON FUNCTION public.supply_chain_can_view_demand(uuid) FROM public,anon;
+GRANT EXECUTE ON FUNCTION public.supply_chain_can_view_demand(uuid) TO authenticated,service_role;
+
 -- Apply exact Phase 31D frontend support migration against Phase 31C RPCs/tables.
 \ir ../migrations/20261224235900_phase31d_supply_chain_frontend_support.sql
 
