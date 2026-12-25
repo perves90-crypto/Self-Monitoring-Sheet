@@ -26,9 +26,6 @@ VALUES
 
 INSERT INTO public.ims_reminder_policies(region_unit_id,reminder_interval_minutes,is_enabled) VALUES ('20000000-0000-0000-0000-000000000001',10,true);
 
-INSERT INTO public.ims_device_role_permissions(user_id,capability_key,scope_unit_id,granted_by)
-VALUES ('00000000-0000-0000-0000-000000000005','ims_device_read_all_so',NULL,'00000000-0000-0000-0000-000000000003');
-
 SET ROLE service_role;
 SELECT public.ims_store_device_secret((select id from public.ims_device_registry where installation_id='a0000000-0000-0000-0000-000000000001'),'00000000-0000-0000-0000-000000000001',repeat('a',64));
 SELECT public.ims_store_device_secret((select id from public.ims_device_registry where installation_id='a0000000-0000-0000-0000-000000000002'),'00000000-0000-0000-0000-000000000004',repeat('d',64));
@@ -213,14 +210,14 @@ BEGIN
 END $$;
 RESET ROLE;
 
--- Explicit Head of Sales capability sees SO devices only.
+-- Head of Sales role sees SO devices only and has no management capability.
 SET ROLE authenticated;
 SET request.jwt.claim.sub = '00000000-0000-0000-0000-000000000005';
 DO $$
 DECLARE n integer;
 BEGIN
   SELECT count(*) INTO n FROM public.ims_device_registry;
-  IF n <> 2 THEN RAISE EXCEPTION 'Head of Sales capability expected 2 SO devices, got %', n; END IF;
+  IF n <> 2 THEN RAISE EXCEPTION 'Head of Sales role expected 2 SO devices, got %', n; END IF;
 END $$;
 RESET ROLE;
 
