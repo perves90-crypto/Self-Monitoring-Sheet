@@ -88,3 +88,66 @@
 .founder-profile-copy{text-align:left}
 .founder-profile-portrait{flex:none}
 @media(max-width:520px){.founder-hero-top{min-height:104px;padding:8px 2px}.founder-identity{gap:10px}.founder-profile-copy h2{font-size:15px}}
+
+
+/* Founder hero: animated Bangladesh flag fabric, centered portrait and identity. */
+.founder-hero{
+  isolation:isolate;
+  position:relative;
+  overflow:hidden;
+  min-height:250px;
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  padding:24px 22px 15px;
+  background:#006a4e;
+  border:1px solid #0b805f;
+}
+.founder-hero:before{
+  content:"";
+  position:absolute;
+  z-index:-2;
+  inset:-8% -4%;
+  border-radius:inherit;
+  background:
+    radial-gradient(circle at 50% 43%, #f42a3b 0 17%, transparent 17.5%),
+    linear-gradient(180deg,#087b5b 0%,#006a4e 46%,#00543f 100%);
+  transform-origin:left center;
+  animation:founder-flag-wave 5.5s ease-in-out infinite;
+}
+.founder-hero:after{
+  content:"";
+  position:absolute;
+  z-index:-1;
+  inset:0;
+  pointer-events:none;
+  background:
+    repeating-linear-gradient(102deg,transparent 0 16px,#ffffff0c 22px,transparent 31px),
+    linear-gradient(90deg,#002e241c,transparent 20%,#ffffff12 49%,#002e2424 100%);
+  mix-blend-mode:soft-light;
+  animation:founder-flag-shimmer 3.8s ease-in-out infinite alternate;
+}
+@keyframes founder-flag-wave{
+  0%,100%{transform:perspective(700px) rotateY(-2deg) skewY(-.5deg) scale(1.02);background-position:50% 50%}
+  50%{transform:perspective(700px) rotateY(3deg) skewY(.8deg) scale(1.05);background-position:53% 48%}
+}
+@keyframes founder-flag-shimmer{
+  from{transform:translateX(-2%) skewY(-.5deg);opacity:.55}
+  to{transform:translateX(2%) skewY(.6deg);opacity:1}
+}
+.founder-hero-top{min-height:174px;flex:1;justify-content:center}
+.founder-identity{justify-content:center;align-items:center}
+.founder-profile-copy{text-shadow:0 1px 5px #003b2c88}
+.founder-profile-portrait{box-shadow:0 0 0 4px #ffffff45,0 8px 24px #002c2077}
+.founder-hero-bottom{border-top-color:#ffffff55}
+.founder-roots-label{color:#fff;text-shadow:0 1px 3px #003b2c}
+.founder-hero-bottom .founder-action:not(.primary){background:#ffffff20;border-color:#ffffff80;color:#fff}
+.founder-hero-bottom .founder-action.primary{background:#f3d36f;border-color:#ffe59a;color:#173d30}
+@media(max-width:520px){
+ .founder-hero{min-height:225px;padding:18px 12px 12px}
+ .founder-hero-top{min-height:154px}
+ .founder-identity{gap:12px}
+}
+@media(prefers-reduced-motion:reduce){
+ .founder-hero:before,.founder-hero:after{animation:none}
+}
