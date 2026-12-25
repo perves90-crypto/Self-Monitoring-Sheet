@@ -1,0 +1,191 @@
+package com.tkfood.selfmonitoring;
+
+import android.app.AlarmManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.os.BatteryManager;
+import android.os.Build;
+import android.os.PowerManager;
+import android.provider.Settings;
+import android.webkit.JavascriptInterface;
+
+import org.json.JSONObject;
+
+import java.security.KeyStore;
+import java.util.UUID;
+
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import android.util.Base64;
+
+public class ImsNativeBridge {
+    private static final String PREFS = "ims_native_secure";
+    private static final String INSTALL_ID = "installation_id";
+    private static final String CREDENTIAL = "alert_credential";
+    private static final String CREDENTIAL_IV = "alert_credential_iv";
+    private static final String SUPABASE_URL = "supabase_url";
+    private static final String ANON_KEY = "supabase_anon_key";
+    private static final String KEY_ALIAS = "ims_alert_credential_key";
+    private final Context context;
+
+    public ImsNativeBridge(Context context) { this.context = context.getApplicationContext(); }
+
+    private SharedPreferences prefs() { return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
+
+    private String getInstallationIdValue() {
+        String id = prefs().getString(INSTALL_ID, null);
+        if (id == null || id.isEmpty()) {
+            id = UUID.randomUUID().toString();
+            prefs().edit().putString(INSTALL_ID, id).apply();
+        }
+        return id;
+    }
+
+    @JavascriptInterface
+    public String getInstallationId() {
+        try { return new JSONObject().put("installationId", getInstallationIdValue()).toString(); }
+        catch (Exception e) { return "{\"error\":\"installation_id_unavailable\"}"; }
+    }
+
+    private SecretKey getOrCreateKey() throws Exception {
+        KeyStore keyStore = KeyStore.getInstance("AndroidKeyStore");
+        keyStore.load(null);
+        if (keyStore.containsAlias(KEY_ALIAS)) return ((KeyStore.SecretKeyEntry) keyStore.getEntry(KEY_ALIAS, null)).getSecretKey();
+        KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+        generator.init(new KeyGenParameterSpec.Builder(KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true)
+            .build());
+        return generator.generateKey();
+    }
+
+    @JavascriptInterface
+    public String storeAlertCredential(String json) {
+        try {
+            JSONObject input = new JSONObject(json);
+            String credential = input.getString("credential");
+            String url = input.getString("supabaseUrl");
+            String anonKey = input.getString("anonKey");
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey());
+            byte[] encrypted = cipher.doFinal(credential.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            prefs().edit()
+                .putString(CREDENTIAL, Base64.encodeToString(encrypted, Base64.NO_WRAP))
+                .putString(CREDENTIAL_IV, Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP))
+                .putString(SUPABASE_URL, url)
+                .putString(ANON_KEY, anonKey)
+                .apply();
+            return "{\"stored\":true}";
+        } catch (Exception e) { return "{\"stored\":false,\"error\":\"secure_storage_failed\"}"; }
+    }
+
+    static String readCredential(Context context) {
+        try {
+            SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            String encrypted = prefs.getString(CREDENTIAL, null);
+            String iv = prefs.getString(CREDENTIAL_IV, null);
+            if (encrypted == null || iv == null) return null;
+            KeyStore keyStore = KeyStore.getInstance("AndroidKeyStore");
+            keyStore.load(null);
+            SecretKey key = ((KeyStore.SecretKeyEntry) keyStore.getEntry(KEY_ALIAS, null)).getSecretKey();
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)));
+            return new String(cipher.doFinal(Base64.decode(encrypted, Base64.NO_WRAP)), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (Exception e) { return null; }
+    }
+
+    @JavascriptInterface
+    public String schedulePoll(String json) {
+        try {
+            JSONObject input = new JSONObject(json);
+            int minutes = Math.max(1, Math.min(1440, input.optInt("intervalMinutes", 10)));
+            prefs().edit().putInt("poll_interval_minutes", minutes).putBoolean("poll_enabled", true).apply();
+            ImsAlertReceiver.schedule(context, minutes);
+            return "{\"scheduled\":true,\"intervalMinutes\":" + minutes + "}";
+        } catch (Exception e) { return "{\"scheduled\":false,\"error\":\"schedule_failed\"}"; }
+    }
+
+    @JavascriptInterface
+    public String cancelPoll() {
+        prefs().edit().putBoolean("poll_enabled", false).apply();
+        ImsAlertReceiver.cancel(context);
+        return "{\"cancelled\":true}";
+    }
+
+    @JavascriptInterface
+    public String requestExactAlarmPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            AlarmManager alarm = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+            if (alarm != null && !alarm.canScheduleExactAlarms()) {
+                Intent intent = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                context.startActivity(intent);
+                return "{\"permission\":\"requested\"}";
+            }
+        }
+        return "{\"permission\":\"allowed\"}";
+    }
+
+    @JavascriptInterface
+    public String getDeviceInfo() {
+        try {
+            JSONObject result = new JSONObject();
+            result.put("installationId", getInstallationIdValue());
+            result.put("manufacturer", Build.MANUFACTURER == null ? "" : Build.MANUFACTURER);
+            result.put("deviceModel", Build.MODEL == null ? "" : Build.MODEL);
+            result.put("osVersion", Build.VERSION.RELEASE == null ? "" : Build.VERSION.RELEASE);
+            result.put("appVersion", context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName);
+            BatteryManager battery = (BatteryManager) context.getSystemService(Context.BATTERY_SERVICE);
+            result.put("batteryPercent", battery == null ? JSONObject.NULL : battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY));
+            result.put("isCharging", isCharging());
+            result.put("networkType", networkType());
+            result.put("networkConnected", isNetworkConnected());
+            result.put("internetReachable", isInternetReachable());
+            result.put("notificationPermission", Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED);
+            AlarmManager alarm = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+            result.put("exactAlarmAllowed", Build.VERSION.SDK_INT < Build.VERSION_CODES.S || (alarm != null && alarm.canScheduleExactAlarms()));
+            PowerManager power = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+            result.put("backgroundRestricted", power != null && !power.isIgnoringBatteryOptimizations(context.getPackageName()));
+            result.put("ttsAvailable", true);
+            return result.toString();
+        } catch (Exception e) { return "{\"error\":\"device_info_unavailable\"}"; }
+    }
+
+    private boolean isCharging() {
+        android.content.Intent battery = context.registerReceiver(null, new android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        if (battery == null) return false;
+        int status = battery.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
+        return status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL;
+    }
+    private boolean isNetworkConnected() {
+        ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
+        Network network = cm == null ? null : cm.getActiveNetwork();
+        NetworkCapabilities caps = network == null ? null : cm.getNetworkCapabilities(network);
+        return caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+    }
+    private boolean isInternetReachable() {
+        ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
+        Network network = cm == null ? null : cm.getActiveNetwork();
+        NetworkCapabilities caps = network == null ? null : cm.getNetworkCapabilities(network);
+        return caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+    }
+    private String networkType() {
+        ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
+        Network network = cm == null ? null : cm.getActiveNetwork();
+        NetworkCapabilities caps = network == null ? null : cm.getNetworkCapabilities(network);
+        if (caps == null) return "offline";
+        if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return "wifi";
+        if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) return "cellular";
+        if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) return "ethernet";
+        return "other";
+    }
+}
