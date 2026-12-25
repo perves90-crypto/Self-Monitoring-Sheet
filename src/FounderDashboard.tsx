@@ -34,7 +34,16 @@ const DEFAULT_WIDGETS: Widget[] = [
 
 const GROUPS = ['Executive Overview', 'Company Overview', 'Business Analytics', 'Department Performance', 'People & Organization', 'AI Business Intelligence', 'Founder Control Tower'];
 
-export default function FounderDashboard() {
+const WIDGET_DESTINATIONS: Record<string, string> = {
+  'primary-sales': 'Daily Sales Report', 'secondary-sales': 'Reports',
+  'target-achievement': 'Target & Achievement', 'sales-growth': 'Reports',
+  'active-employees': 'Team Management', 'active-db-points': 'SKU & Stock',
+  'pending-approvals': 'Daily Sales Report', 'critical-alerts': 'Notification Center',
+  'company-overview': 'Team Management', 'business-analytics': 'Reports',
+  'department-performance': 'Reports', 'people-organization': 'Team Management',
+  'ai-business-intelligence': 'AI Business Intelligence', 'founder-control-tower': 'Settings',
+};
+export default function FounderDashboard({ onNavigate }: { onNavigate?: (page: string) => void }) {
   const [widgets, setWidgets] = useState<Widget[]>(DEFAULT_WIDGETS);
   const [hiddenIds, setHiddenIds] = useState<string[]>([]);
   const [showAdd, setShowAdd] = useState(false);
@@ -127,12 +136,15 @@ export default function FounderDashboard() {
             onDragOver={event => event.preventDefault()}
             onDrop={() => moveWidget(widget.id)}
             onDragEnd={() => setDraggingId(null)}
+            onClick={() => onNavigate?.(WIDGET_DESTINATIONS[widget.id] || 'Reports')}
+            role="link" tabIndex={0}
+            onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onNavigate?.(WIDGET_DESTINATIONS[widget.id] || 'Reports'); } }}
           >
             <header className="founder-widget-heading">
               <div className="founder-widget-title"><span className="founder-widget-icon"><Icon size={15}/></span><div><h3>{widget.title}</h3><small>{widget.group}</small></div></div>
               <div className="founder-widget-controls">
-                <button type="button" title="Resize widget" aria-label={`Resize ${widget.title}`} onClick={() => toggleSize(widget.id)}>{widget.size === 'wide' ? <Minimize2 size={13}/> : <Maximize2 size={13}/>}</button>
-                <button type="button" title="Hide widget" aria-label={`Hide ${widget.title}`} onClick={() => setHiddenIds(current => [...current, widget.id])}><X size={14}/></button>
+                <button type="button" title="Resize widget" aria-label={`Resize ${widget.title}`} onClick={event => { event.stopPropagation(); toggleSize(widget.id); }}>{widget.size === 'wide' ? <Minimize2 size={13}/> : <Maximize2 size={13}/>}</button>
+                <button type="button" title="Hide widget" aria-label={`Hide ${widget.title}`} onClick={event => { event.stopPropagation(); setHiddenIds(current => [...current, widget.id]); }}><X size={14}/></button>
               </div>
             </header>
             {isKpi ? <div className="founder-kpi-content"><strong>—</strong><span>Awaiting verified data integration</span></div> : <div className="founder-widget-placeholder">
