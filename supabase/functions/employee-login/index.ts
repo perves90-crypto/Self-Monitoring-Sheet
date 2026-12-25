@@ -44,21 +44,24 @@ Deno.serve(async (req) => {
     if (profileError || !profile?.user_id || !profile.is_active) {
       return Response.json({ error: "Invalid Employee ID/Mobile Number or Password." }, { status: 401, headers: corsHeaders });
     }
+    let authorizedAccessRole: string | null = null;
     if (loginMode === "concern_admin") {
       const { data: membership, error: membershipCheckError } = await admin.from("user_concern_memberships")
-        .select("id").eq("user_id", profile.user_id).eq("role_key", "concern_admin").eq("is_active", true).limit(1).maybeSingle();
+        .select("id,role_key").eq("user_id", profile.user_id).eq("role_key", "concern_admin").eq("is_active", true).limit(1).maybeSingle();
       if (membershipCheckError) throw membershipCheckError;
       if (!membership) {
         return Response.json({ error: "This account does not have active Concern Admin access." }, { status: 403, headers: corsHeaders });
       }
+      authorizedAccessRole = membership.role_key;
     }
     if (loginMode === "super_admin") {
       const { data: globalAssignment, error: globalCheckError } = await admin.from("user_scope_assignments")
-        .select("id").eq("user_id", profile.user_id).in("role", ["system_admin", "national_admin"]).eq("is_active", true).limit(1).maybeSingle();
+        .select("id,role").eq("user_id", profile.user_id).in("role", ["system_admin", "national_admin"]).eq("is_active", true).limit(1).maybeSingle();
       if (globalCheckError) throw globalCheckError;
       if (!globalAssignment) {
         return Response.json({ error: "This account is not authorized as a Platform Super Admin." }, { status: 403, headers: corsHeaders });
       }
+      authorizedAccessRole = globalAssignment.role;
     }
 
     const { data: authUser, error: authUserError } = await admin.auth.admin.getUserById(profile.user_id);
@@ -105,7 +108,7 @@ Deno.serve(async (req) => {
     if (signedIn.error || !signedIn.data.session) {
       return Response.json({ error: "Invalid Employee ID/Mobile Number or Password." }, { status: 401, headers: corsHeaders });
     }
-    return Response.json({ session: signedIn.data.session, mode: loginMode }, { headers: corsHeaders });
+    return Response.json({ session: signedIn.data.session, mode: loginMode, accessRole: authorizedAccessRole }, { headers: corsHeaders });
   } catch {
     return Response.json({ error: "Unable to complete login. Please try again." }, { status: 400, headers: corsHeaders });
   }
