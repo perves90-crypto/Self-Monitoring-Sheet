@@ -138,28 +138,28 @@ Deno.serve(async (req) => {
         }
       }
       if (globalRole) status = "pending_admin_exception";
-      const { data: existing, error: existingError } = await admin.from("ims_device_registry")
-        .select("id,status").eq("owner_user_id", actorId).eq("installation_id", installationId).maybeSingle();
-      if (existingError) throw existingError;
-      if (existing) return response({ deviceId: existing.id, status: existing.status, alreadyRegistered: true });
-      const insert = {
-        owner_user_id: actorId, installation_id: installationId, org_unit_id: ownAssignment.org_unit_id,
-        role_snapshot: role, employee_code_snapshot: profile.employee_code || "",
-        employee_name_snapshot: profile.display_name || "", manufacturer: textValue(body.manufacturer),
-        device_model: textValue(body.deviceModel), os_version: textValue(body.osVersion),
-        app_version: textValue(body.appVersion), device_designation: body.designation === "primary" ? "primary" : "secondary",
-        status,
-      };
-      const { data: created, error: insertError } = await admin.from("ims_device_registry").insert(insert).select("id,status").single();
-      if (insertError) throw insertError;
-      await admin.from("ims_device_approval_events").insert({
-        device_id: created.id, stage: approvalStage, action: status === "pending_admin_exception" ? "exception_queued" : "forwarded",
-        actor_user_id: actorId, actor_role: role, reason: assignedApprover ? "Registration request submitted for assigned approver." : "No unique active approver was found; routed to Admin exception queue.",
-        to_status: status,
+      const { data: createdRows, error: createError } = await admin.rpc("ims_create_device_registration", {
+        p_owner_user_id: actorId,
+        p_actor_user_id: actorId,
+        p_installation_id: installationId,
+        p_org_unit_id: ownAssignment.org_unit_id,
+        p_role_snapshot: role,
+        p_employee_code_snapshot: profile.employee_code || "",
+        p_employee_name_snapshot: profile.display_name || "",
+        p_manufacturer: textValue(body.manufacturer),
+        p_device_model: textValue(body.deviceModel),
+        p_os_version: textValue(body.osVersion),
+        p_app_version: textValue(body.appVersion),
+        p_device_designation: body.designation === "primary" ? "primary" : "secondary",
+        p_status: status,
+        p_approval_stage: approvalStage,
+        p_actor_role: role,
+        p_reason: assignedApprover ? "Registration request submitted for assigned approver." : "No unique active approver was found; routed to Admin exception queue.",
       });
-      const device = { id: created.id } as Device;
-      await writeAudit(admin, device, actorId, role, "registration_requested", "New installation registration submitted.", null, { status, installationId });
-      return response({ deviceId: created.id, status, assignedApprover: Boolean(assignedApprover) });
+      if (createError) throw createError;
+      const created = Array.isArray(createdRows) ? createdRows[0] : createdRows;
+      if (!created?.device_id) throw new Error("Device registration did not return a device ID.");
+      return response({ deviceId: created.device_id, status: created.status, assignedApprover: Boolean(assignedApprover), alreadyRegistered: Boolean(created.already_registered) });
     }
 
     if (operation === "asm_recommend" || operation === "rsm_decide" || operation === "division_manager_decide" || operation === "admin_exception_decide") {
