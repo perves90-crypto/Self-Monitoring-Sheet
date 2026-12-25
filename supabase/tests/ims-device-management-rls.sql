@@ -21,7 +21,7 @@ INSERT INTO public.user_scope_assignments(user_id,role,org_unit_id) VALUES
 ('00000000-0000-0000-0000-000000000002','asm','30000000-0000-0000-0000-000000000001'),
 ('00000000-0000-0000-0000-000000000003','rsm','20000000-0000-0000-0000-000000000001'),
 ('00000000-0000-0000-0000-000000000004','so','50000000-0000-0000-0000-000000000002'),
-('00000000-0000-0000-0000-000000000005','mis',NULL);
+('00000000-0000-0000-0000-000000000005','head_of_sales',NULL);
 
 INSERT INTO public.ims_device_registry(owner_user_id,installation_id,org_unit_id,role_snapshot,employee_code_snapshot,employee_name_snapshot,status)
 VALUES
