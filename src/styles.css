@@ -2621,3 +2621,28 @@ html, body, #root, .app-shell, .app-shell *, .secondary-page, .secondary-page * 
 .dashboard-header .main-dropdown {
   z-index: 10002;
 }
+
+
+/* Stable viewport width: prevent the content area shifting when the
+   document's vertical scrollbar appears or disappears. */
+html {
+  scrollbar-gutter: stable;
+}
+
+/* Keep the menu anchored to its trigger and above the header's display-unit
+   control. The header remains the containing stacking context. */
+.dashboard-header .menu-anchor {
+  position: relative !important;
+  z-index: 10003 !important;
+  isolation: isolate;
+}
+.dashboard-header .header-unit-center {
+  position: relative;
+  z-index: 0 !important;
+}
+.dashboard-header .menu-anchor .main-dropdown {
+  z-index: 10005 !important;
+}
+.dashboard-header .menu-anchor .menu-dismiss {
+  z-index: 10004 !important;
+}
