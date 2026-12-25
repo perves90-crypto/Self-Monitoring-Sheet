@@ -70,7 +70,7 @@ DO $test$
 DECLARE ts bigint := floor(extract(epoch from statement_timestamp())*1000)::bigint; sig text;
 BEGIN
   sig:=encode(extensions.hmac(convert_to('a0000000-0000-0000-0000-000000000001:'||ts::text,'UTF8'),decode(repeat('a',64),'hex'),'sha256'),'hex');
-  PERFORM set_config('request.headers',jsonb_build_object('x-ims-installation-id','a0000000-0000-0000-0000-000000000001','x-ims-device-timestamp',ts::text,'x-ims-device-signature',sig)::text,false);
+  PERFORM set_config('request.headers',jsonb_build_object('x-client-info','test; ims-device-proof=a0000000-0000-0000-0000-000000000001.'||ts::text||'.'||sig)::text,false);
   IF NOT private.ims_current_device_is_authorized() OR NOT public.ims_current_device_access_status() THEN RAISE EXCEPTION 'Approved native SO installation should be authorized'; END IF;
   IF NOT public.can_access_org_unit('50000000-0000-0000-0000-000000000001') THEN RAISE EXCEPTION 'Approved SO cannot access own operational scope'; END IF;
   IF NOT public.sales_entry_can_act_for_so('50000000-0000-0000-0000-000000000001') THEN RAISE EXCEPTION 'Approved SO cannot act on own sales entry'; END IF;
@@ -100,7 +100,7 @@ DO $test$
 DECLARE ts bigint := floor(extract(epoch from statement_timestamp())*1000)::bigint; sig text;
 BEGIN
   sig:=encode(extensions.hmac(convert_to('a0000000-0000-0000-0000-000000000003:'||ts::text,'UTF8'),decode(repeat('b',64),'hex'),'sha256'),'hex');
-  PERFORM set_config('request.headers',jsonb_build_object('x-ims-installation-id','a0000000-0000-0000-0000-000000000003','x-ims-device-timestamp',ts::text,'x-ims-device-signature',sig)::text,false);
+  PERFORM set_config('request.headers',jsonb_build_object('x-client-info','test; ims-device-proof=a0000000-0000-0000-0000-000000000003.'||ts::text||'.'||sig)::text,false);
   IF NOT private.ims_current_device_is_authorized() OR NOT public.can_access_org_unit('50000000-0000-0000-0000-000000000001') THEN
     RAISE EXCEPTION 'Approved ASM should access SO records in assigned Area';
   END IF;
@@ -117,7 +117,7 @@ DO $test$
 DECLARE ts bigint := floor(extract(epoch from statement_timestamp())*1000)::bigint; sig text;
 BEGIN
   sig:=encode(extensions.hmac(convert_to('a0000000-0000-0000-0000-000000000004:'||ts::text,'UTF8'),decode(repeat('c',64),'hex'),'sha256'),'hex');
-  PERFORM set_config('request.headers',jsonb_build_object('x-ims-installation-id','a0000000-0000-0000-0000-000000000004','x-ims-device-timestamp',ts::text,'x-ims-device-signature',sig)::text,false);
+  PERFORM set_config('request.headers',jsonb_build_object('x-client-info','test; ims-device-proof=a0000000-0000-0000-0000-000000000004.'||ts::text||'.'||sig)::text,false);
   IF NOT private.ims_current_device_is_authorized() OR NOT public.can_access_org_unit('50000000-0000-0000-0000-000000000002') THEN
     RAISE EXCEPTION 'Approved RSM should access records in assigned Region';
   END IF;
@@ -143,7 +143,7 @@ DO $test$
 DECLARE n integer; ts bigint := floor(extract(epoch from statement_timestamp())*1000)::bigint; sig text;
 BEGIN
   sig:=encode(extensions.hmac(convert_to('a0000000-0000-0000-0000-000000000004:'||ts::text,'UTF8'),decode(repeat('c',64),'hex'),'sha256'),'hex');
-  PERFORM set_config('request.headers',jsonb_build_object('x-ims-installation-id','a0000000-0000-0000-0000-000000000004','x-ims-device-timestamp',ts::text,'x-ims-device-signature',sig)::text,false);
+  PERFORM set_config('request.headers',jsonb_build_object('x-client-info','test; ims-device-proof=a0000000-0000-0000-0000-000000000004.'||ts::text||'.'||sig)::text,false);
   IF NOT private.ims_current_device_is_authorized() THEN RAISE EXCEPTION 'RSM proof failed inside reminder-policy test'; END IF;
   IF NOT EXISTS(SELECT 1 FROM public.user_scope_assignments WHERE user_id=auth.uid() AND role='rsm' AND org_unit_id='20000000-0000-0000-0000-000000000001' AND is_active) THEN RAISE EXCEPTION 'RSM region assignment fixture missing'; END IF;
   SELECT count(*) INTO n FROM public.ims_reminder_policies;
