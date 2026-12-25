@@ -328,32 +328,6 @@ function readPermissionMatrix():PermissionMatrix {
 
 function DashboardClock({ visible }: { visible: boolean }) {
 
-  useEffect(() => {
-    const tick = () => {
-      const current = new Date();
-      const dateKey = current.toLocaleDateString('en-CA');
-      setNow(current);
-      if (document.visibilityState === 'visible') {
-        const next = readUsage(dateKey) + 1;
-        try {
-          const saved = JSON.parse(localStorage.getItem('sms-active-usage') || '{}');
-          saved[dateKey] = next;
-          localStorage.setItem('sms-active-usage', JSON.stringify(saved));
-        } catch { /* storage may be unavailable */ }
-        setUsage(next);
-      } else {
-        setUsage(readUsage(dateKey));
-      }
-    };
-    const timer = window.setInterval(tick, 1000);
-    const onVisibility = () => { setUsage(readUsage(new Date().toLocaleDateString('en-CA'))); };
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', onVisibility);
-    };
-  }, []);
-
   if (!visible) return null;
   return (
     <div className="time-block desktop-dashboard-clock" aria-label="Bangladesh digital clock">
@@ -710,8 +684,6 @@ export default function App() {
   const [theme, setTheme] = useState(() => localStorage.getItem('sms-theme') || 'ocean');
   const [customColor, setCustomColor] = useState(() => localStorage.getItem('sms-custom-color') || '#1769aa');
   const [displayUnit, setDisplayUnit] = useDisplayUnit();
-  const [now, setNow] = useState(() => new Date());
-  const [usage, setUsage] = useState(() => readUsage(new Date().toLocaleDateString('en-CA')));
   const [period, setPeriod] = useState(() => new Date().toLocaleDateString('en-US', { month: 'short', year: 'numeric' }));
   const [dashboardRevision, setDashboardRevision] = useState(0);
   const [selectedSkuStatus, setSelectedSkuStatus] = useState<'ACHIEVEMENT_RED' | 'ACHIEVEMENT_GREEN' | 'RED' | 'ORANGE' | 'GREEN' | null>(null);
