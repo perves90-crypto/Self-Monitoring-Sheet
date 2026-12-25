@@ -51,7 +51,7 @@ CREATE FUNCTION public.supply_chain_can_view_demand(p_demand_id uuid)
 RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path=pg_catalog,public
-AS $
+AS $$
  SELECT auth.uid() IS NOT NULL AND EXISTS (
    SELECT 1
    FROM public.supply_chain_demands d
@@ -61,7 +61,7 @@ AS $
        auth.uid(),d.company_id,d.concern_id
      )
  )
-$;
+$$;
 REVOKE ALL ON FUNCTION public.supply_chain_can_view_demand(uuid) FROM public,anon;
 GRANT EXECUTE ON FUNCTION public.supply_chain_can_view_demand(uuid) TO authenticated,service_role;
 
