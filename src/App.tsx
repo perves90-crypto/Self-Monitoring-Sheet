@@ -374,7 +374,7 @@ export default function App() {
     const authenticatedUser = data.user;
     if (!authenticatedUser) throw new Error('Invalid Employee ID/Mobile Number or Password.');
     const [{ data: profile, error: profileError }, { data: assignment, error: assignmentError }] = await Promise.all([
-      supabase.from('user_profiles').select('display_name,is_active,employee_code').eq('user_id', authenticatedUser.id).maybeSingle(),
+      supabase.from('user_profiles').select('display_name,is_active,employee_code,phone').eq('user_id', authenticatedUser.id).maybeSingle(),
       supabase.from('user_scope_assignments').select('role').eq('user_id', authenticatedUser.id).eq('is_active', true).eq('is_primary', true).maybeSingle()
     ]);
     if (profileError || !profile || !profile.is_active || (loginMode === 'employee' && assignmentError)) {
@@ -388,7 +388,7 @@ export default function App() {
       }
       setPendingAssignment(false);
       setAccountName(profile.display_name);
-      setIsFounder(profile.employee_code === '3308329' && authenticatedUser.id === '97dce10f-3eea-4300-8d13-e849a5d9e3e0');
+      setIsFounder(profile.phone === '01720333978' && authenticatedUser.id === '97dce10f-3eea-4300-8d13-e849a5d9e3e0');
       setAccountRole(verifiedAccessRole);
       window.sessionStorage.setItem('sms-active-login-mode', loginMode);
       setAuthenticated(true);
@@ -408,7 +408,7 @@ export default function App() {
     }
     setPendingAssignment(false);
     window.sessionStorage.removeItem('sms-active-login-mode');
-    setAccountName(profile.display_name); setIsFounder(profile.employee_code === '3308329' && authenticatedUser.id === '97dce10f-3eea-4300-8d13-e849a5d9e3e0'); setAccountRole(assignment.role); setAuthenticated(true);
+    setAccountName(profile.display_name); setIsFounder(profile.phone === '01720333978' && authenticatedUser.id === '97dce10f-3eea-4300-8d13-e849a5d9e3e0'); setAccountRole(assignment.role); setAuthenticated(true);
   };
   useEffect(() => {
     const client = supabase;
@@ -419,22 +419,22 @@ export default function App() {
       const user = data.session?.user;
       if (user) {
         const [{ data: profile }, { data: assignment }] = await Promise.all([
-          client.from('user_profiles').select('display_name,is_active,employee_code').eq('user_id', user.id).maybeSingle(),
+          client.from('user_profiles').select('display_name,is_active,employee_code,phone').eq('user_id', user.id).maybeSingle(),
           client.from('user_scope_assignments').select('role').eq('user_id', user.id).eq('is_active', true).eq('is_primary', true).maybeSingle()
         ]);
         const activeLoginMode = window.sessionStorage.getItem('sms-active-login-mode');
         if (profile?.is_active && activeLoginMode === 'concern_admin') {
           const { data: membership, error: membershipError } = await client.from('user_concern_memberships').select('role_key').eq('user_id', user.id).eq('role_key', 'concern_admin').eq('is_active', true).limit(1).maybeSingle();
           if (membershipError || !membership) await client.auth.signOut();
-          else { setPendingAssignment(false); setAccountName(profile.display_name); setIsFounder(profile.employee_code === '3308329' && user.id === '97dce10f-3eea-4300-8d13-e849a5d9e3e0'); setAccountRole('concern_admin'); setAuthenticated(true); }
+          else { setPendingAssignment(false); setAccountName(profile.display_name); setIsFounder(profile.phone === '01720333978' && user.id === '97dce10f-3eea-4300-8d13-e849a5d9e3e0'); setAccountRole('concern_admin'); setAuthenticated(true); }
         } else if (profile?.is_active && activeLoginMode === 'super_admin') {
           const { data: globalRole, error: globalRoleError } = await client.from('user_scope_assignments').select('role').eq('user_id', user.id).in('role', ['system_admin','national_admin']).eq('is_active', true).limit(1).maybeSingle();
           if (globalRoleError || !globalRole) await client.auth.signOut();
-          else { setPendingAssignment(false); setAccountName(profile.display_name); setIsFounder(profile.employee_code === '3308329' && user.id === '97dce10f-3eea-4300-8d13-e849a5d9e3e0'); setAccountRole(globalRole.role); setAuthenticated(true); }
+          else { setPendingAssignment(false); setAccountName(profile.display_name); setIsFounder(profile.phone === '01720333978' && user.id === '97dce10f-3eea-4300-8d13-e849a5d9e3e0'); setAccountRole(globalRole.role); setAuthenticated(true); }
         } else if (profile?.is_active && assignment) {
           window.sessionStorage.removeItem('sms-active-login-mode');
           setPendingAssignment(false);
-          setAccountName(profile.display_name); setIsFounder(profile.employee_code === '3308329' && user.id === '97dce10f-3eea-4300-8d13-e849a5d9e3e0'); setAccountRole(assignment.role); setAuthenticated(true);
+          setAccountName(profile.display_name); setIsFounder(profile.phone === '01720333978' && user.id === '97dce10f-3eea-4300-8d13-e849a5d9e3e0'); setAccountRole(assignment.role); setAuthenticated(true);
         } else if (profile?.is_active && !assignment) {
           const { data: canWait, error: pendingError } = await client.rpc('is_my_pending_db_point_assignment');
           if (pendingError || canWait !== true) await client.auth.signOut();
