@@ -1104,7 +1104,7 @@ export default function App() {
               const technicalLock=selectedPermissionRole==='system_admin';
               return <tr key={panel}>
                 <td><strong>{panel}</strong></td>
-                <td><input type="checkbox" aria-label={selectedPermissionRole+' '+panel+' view'} disabled={technicalLock} checked={(selectedPermissionRole==='system_admin' || (panelAccess[selectedPermissionRole]||[]).includes(panel)) && !technicalLock} onChange={e=>savePanelAccess(selectedPermissionRole,panel,e.target.checked)}/></td>
+                <td><input type="checkbox" aria-label={selectedPermissionRole+' '+panel+' view'} disabled={technicalLock} checked={selectedPermissionRole==='system_admin' || (panelAccess[selectedPermissionRole]||[]).includes(panel)} onChange={e=>savePanelAccess(selectedPermissionRole,panel,e.target.checked)}/></td>
                 {permissionActions.map(action=><td key={action}><input type="checkbox" aria-label={selectedPermissionRole+' '+panel+' '+action} disabled={technicalLock} checked={Boolean(permissionMatrix[selectedPermissionRole]?.[panel]?.[action])} onChange={e=>saveActionPermission(selectedPermissionRole,panel,action,e.target.checked)}/></td>)}
                 <td><span className="permission-scope-chip">{roleScopes[selectedPermissionRole]}</span></td>
               </tr>;
