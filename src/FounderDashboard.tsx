@@ -50,6 +50,7 @@ export default function FounderDashboard({ onNavigate }: { onNavigate?: (page: s
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [notice, setNotice] = useState('Your company-wide business command center');
   const [selectedGroup, setSelectedGroup] = useState('All sections');
+  const [businessRootsExpanded, setBusinessRootsExpanded] = useState(true);
 
   const visibleWidgets = useMemo(
     () => widgets.filter(widget => !hiddenIds.includes(widget.id) && (selectedGroup === 'All sections' || widget.group === selectedGroup)),
@@ -93,8 +94,17 @@ export default function FounderDashboard({ onNavigate }: { onNavigate?: (page: s
 
         </div>
         <div className="founder-hero-bottom">
-          <strong className="founder-roots-label">All business roots</strong>
-          <div className="founder-toolbar-actions founder-roots-actions">
+          <button
+            type="button"
+            className="founder-roots-toggle"
+            aria-expanded={businessRootsExpanded}
+            aria-controls="founder-business-root-actions"
+            onClick={() => setBusinessRootsExpanded(value => !value)}
+          >
+            <strong className="founder-roots-label">All business roots</strong>
+            <ChevronDown size={15} className={businessRootsExpanded ? 'is-expanded' : ''} />
+          </button>
+          {businessRootsExpanded && <div id="founder-business-root-actions" className="founder-toolbar-actions founder-roots-actions">
             <div className="founder-add-wrap">
               <button type="button" className="founder-action primary" onClick={() => setShowAdd(value => !value)}><Plus size={14}/> Add Widget</button>
               {showAdd && <div className="founder-add-menu">
@@ -103,7 +113,7 @@ export default function FounderDashboard({ onNavigate }: { onNavigate?: (page: s
             </div>
             <button type="button" className="founder-action" onClick={restoreDefaults}><RotateCcw size={13}/> Reset</button>
             <button type="button" className="founder-action" disabled title="Cloud layout saving will be connected in Phase 4">Save Layout</button>
-          </div>
+          </div>}
         </div>
       </section>
 
