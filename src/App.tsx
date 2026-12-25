@@ -253,17 +253,18 @@ function LoginScreen({ onLogin, recoveryMode, onPasswordUpdate }: { onLogin: (id
 
 type PermissionAction = 'create'|'edit'|'delete'|'approve'|'return'|'export'|'download';
 type PermissionMatrix = Record<string,Record<string,Record<PermissionAction,boolean>>>;
-const permissionActions:PermissionAction[]=['view','create','edit','delete','approve','return','export','download'];
+const permissionActions:PermissionAction[]=['create','edit','delete','approve','return','export','download'];
 const roleScopes:Record<string,string>={
   sales_officer:'Own Records Only',
   asm:'Assigned Area + Subordinate SOs',
   rsm:'Assigned Region + Areas + SOs',
   zone_manager:'Assigned Zone + Regions + Areas + SOs',
   national_admin:'All Bangladesh Business Data',
-  system_admin:'Full System Owner — All Modules & Controls',
+  system_admin:'Founder / System Owner — Unrestricted All-System Access',
+  primary:'Primary Sales / Supply Chain Scope', distributor:'Assigned Distributor Only', admin_department:'Admin Department — Assigned Concern', order_management:'Order Management — Assigned Concern', finance:'Finance — Assigned Concern', distribution_manager:'Distribution Management — Assigned Concern', depot:'Assigned Depot Only', factory:'Assigned Factory Only', human_resource:'Human Resources — Assigned Organization', production:'Production — Assigned Factory', audit:'Audit — Authorized Organization Scope',
 };
 function defaultPermissionMatrix():PermissionMatrix {
-  const roles=['sales_officer','asm','rsm','zone_manager','division_manager','national_admin','system_admin','mis'];
+  const roles=['sales_officer','primary','distributor','asm','rsm','zone_manager','division_manager','national_admin','admin_department','order_management','finance','distribution_manager','depot','factory','human_resource','production','audit','system_admin','mis'];
   const modules=[...new Set([...menuSections.flatMap(section=>[section.label,...section.children.map(child=>child.label)]),'Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','AI Business Intelligence','Notification Center','SKU & Stock','Lifting Entry','Team Management','Reports','Audit Trail','Settings','Supply Chain Management','Distribution Setup','Human Resource Department','Factory','Production'])];
   const matrix:PermissionMatrix={};
   for(const role of roles){
@@ -485,7 +486,7 @@ export default function App() {
     setExitNotice(true);
     try { window.close(); } catch { /* browser may block closing tabs not opened by script */ }
   };
-  const panelRoles = ['sales_officer','asm','rsm','zone_manager','division_manager','national_admin','mis','system_admin'];
+  const panelRoles = ['sales_officer','primary','distributor','asm','rsm','zone_manager','division_manager','national_admin','admin_department','order_management','finance','distribution_manager','depot','factory','human_resource','production','audit','mis','system_admin'];
   const panelNames: PageName[] = ['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','AI Business Intelligence','SKU & Stock','Lifting Entry','Team Management','Reports','Audit Trail','Settings'];
   const accessCatalog = [...new Set([...menuSections.flatMap(section=>[section.label,...section.children.map(child=>child.label)]),...panelNames,'Supply Chain Management','Distribution Setup','Human Resource Department','Factory','Production'])];
   const [panelAccess,setPanelAccess] = useState<Record<string,string[]>>(() => { const defaults={sales_officer:['Dashboard','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry'],asm:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],rsm:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],zone_manager:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],division_manager:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Reports'],national_admin:['Dashboard','Reports','Self Monitoring Analysis','AI Business Intelligence'],mis:['Dashboard','Reports','Self Monitoring Analysis','AI Business Intelligence'],system_admin:accessCatalog}; if(supabase) return defaults; try { return JSON.parse(localStorage.getItem('sms-panel-access-v1') || 'null') || defaults; } catch { return defaults; } });
@@ -1103,7 +1104,7 @@ export default function App() {
               const technicalLock=selectedPermissionRole==='system_admin';
               return <tr key={panel}>
                 <td><strong>{panel}</strong></td>
-                <td><input type="checkbox" aria-label={selectedPermissionRole+' '+panel+' view'} disabled={technicalLock} checked={(panelAccess[selectedPermissionRole]||[]).includes(panel) && !technicalLock} onChange={e=>savePanelAccess(selectedPermissionRole,panel,e.target.checked)}/></td>
+                <td><input type="checkbox" aria-label={selectedPermissionRole+' '+panel+' view'} disabled={technicalLock} checked={(selectedPermissionRole==='system_admin' || (panelAccess[selectedPermissionRole]||[]).includes(panel)) && !technicalLock} onChange={e=>savePanelAccess(selectedPermissionRole,panel,e.target.checked)}/></td>
                 {permissionActions.map(action=><td key={action}><input type="checkbox" aria-label={selectedPermissionRole+' '+panel+' '+action} disabled={technicalLock} checked={Boolean(permissionMatrix[selectedPermissionRole]?.[panel]?.[action])} onChange={e=>saveActionPermission(selectedPermissionRole,panel,action,e.target.checked)}/></td>)}
                 <td><span className="permission-scope-chip">{roleScopes[selectedPermissionRole]}</span></td>
               </tr>;
