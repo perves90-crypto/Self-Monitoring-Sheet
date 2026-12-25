@@ -19,9 +19,9 @@ INSERT INTO public.user_scope_assignments(user_id,role,org_unit_id) VALUES
 
 INSERT INTO public.ims_device_registry(owner_user_id,installation_id,org_unit_id,role_snapshot,employee_code_snapshot,employee_name_snapshot,device_designation,status)
 VALUES
-('00000000-0000-0000-0000-000000000001','a0000000-0000-0000-0000-000000000001','50000000-0000-0000-0000-000000000001','so','SO1','SO One','primary','approved_active'),
-('00000000-0000-0000-0000-000000000004','a0000000-0000-0000-0000-000000000002','50000000-0000-0000-0000-000000000002','so','SO2','SO Two','primary','approved_active'),
-('00000000-0000-0000-0000-000000000002','a0000000-0000-0000-0000-000000000003','30000000-0000-0000-0000-000000000001','asm','ASM1','ASM One','secondary','approved_active'),
+('00000000-0000-0000-0000-000000000001','a0000000-0000-0000-0000-000000000001','50000000-0000-0000-0000-000000000001','so','SO1','SO One','primary','pending_asm_review'),
+('00000000-0000-0000-0000-000000000004','a0000000-0000-0000-0000-000000000002','50000000-0000-0000-0000-000000000002','so','SO2','SO Two','primary','pending_asm_review'),
+('00000000-0000-0000-0000-000000000002','a0000000-0000-0000-0000-000000000003','30000000-0000-0000-0000-000000000001','asm','ASM1','ASM One','secondary','pending_asm_review'),
 ('00000000-0000-0000-0000-000000000003','a0000000-0000-0000-0000-000000000004','20000000-0000-0000-0000-000000000001','rsm','RSM1','RSM One','secondary','pending_asm_review');
 
 INSERT INTO public.ims_reminder_policies(region_unit_id,reminder_interval_minutes,is_enabled) VALUES ('20000000-0000-0000-0000-000000000001',10,true);
