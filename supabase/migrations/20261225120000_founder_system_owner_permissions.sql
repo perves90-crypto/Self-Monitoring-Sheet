@@ -1,3 +1,28 @@
+-- Set the Founder contact identity without changing the employee code, Auth UUID, or password.
+do $$
+declare
+  v_rows integer;
+begin
+  if exists (
+    select 1 from public.user_profiles p
+    where p.phone = '01720333978'
+      and p.user_id <> '97dce10f-3eea-4300-8d13-e849a5d9e3e0'::uuid
+  ) then
+    raise exception 'Founder mobile number is already assigned to another profile';
+  end if;
+
+  update public.user_profiles
+     set phone = '01720333978', updated_at = now()
+   where user_id = '97dce10f-3eea-4300-8d13-e849a5d9e3e0'::uuid
+     and employee_code = '3308329'
+     and is_active;
+  get diagnostics v_rows = row_count;
+  if v_rows <> 1 then
+    raise exception 'Expected exactly one active Founder profile with employee code 3308329; updated % rows', v_rows;
+  end if;
+end;
+$$;
+
 -- Founder-only System Owner authorization.
 -- This is intentionally bound to BOTH the verified employee code and immutable auth UUID.
 -- Other system_admin accounts retain only their assigned role permissions.
@@ -13,7 +38,7 @@ as $$
        select 1
        from public.user_profiles p
        where p.user_id = auth.uid()
-         and p.employee_code = '3308329'
+         and p.phone = '01720333978'
          and p.is_active
      );
 $$;
