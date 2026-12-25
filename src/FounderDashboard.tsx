@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import './founder-dashboard.css';
 import {
   Activity, AlertTriangle, ArrowDownRight, ArrowUpRight, Building2, BarChart3,
-  GripVertical, LayoutDashboard, Maximize2, Minimize2, Plus, RotateCcw, ShieldCheck,
+  GripVertical, Maximize2, Minimize2, Plus, RotateCcw, ShieldCheck,
   ShoppingCart, Target, Users, X
 } from 'lucide-react';
 
