@@ -1,7 +1,20 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from './lib/supabase';
 import './ims-management.css';
 
+declare global {
+  interface Window {
+    ImsNative?: {
+      getDeviceInfo: () => string;
+    };
+  }
+}
+type NativeInfo = {
+  installationId:string; manufacturer?:string; deviceModel?:string; osVersion?:string; appVersion?:string;
+  batteryPercent?:number|null; isCharging?:boolean; networkType?:string; networkConnected?:boolean;
+  internetReachable?:boolean; notificationPermission?:boolean; exactAlarmAllowed?:boolean;
+  backgroundRestricted?:boolean; ttsAvailable?:boolean;
+};
 type OwnDevice = {
   id: string;
   installation_id: string;
@@ -42,6 +55,8 @@ const dateTime = (value?: string | null) => value ? new Date(value).toLocaleStri
 
 export default function IMSDeviceRegistration() {
   const [installation, setInstallation] = useState('');
+  const [nativeInfo,setNativeInfo] = useState<NativeInfo|null>(null);
+  const telemetrySent=useRef('');
   const [devices, setDevices] = useState<OwnDevice[]>([]);
   const [designation,setDesignation] = useState<'primary'|'secondary'>('secondary');
   const [loading, setLoading] = useState(true);
@@ -63,9 +78,31 @@ export default function IMSDeviceRegistration() {
   }, []);
 
   useEffect(() => {
-    setInstallation(installationId());
+    let info:NativeInfo|null=null;
+    try {
+      const raw=window.ImsNative?.getDeviceInfo();
+      if(raw){const parsed=JSON.parse(raw) as NativeInfo;if(parsed.installationId)info=parsed;}
+    } catch { info=null; }
+    setNativeInfo(info);
+    setInstallation(info?.installationId||installationId());
     void load();
   }, [load]);
+
+  useEffect(()=>{
+    if(!supabase||!nativeInfo)return;
+    const device=devices.find(item=>item.installation_id===nativeInfo.installationId&&item.status==='approved_active');
+    if(!device||telemetrySent.current===device.id)return;
+    telemetrySent.current=device.id;
+    void supabase.functions.invoke('ims-device-management',{body:{
+      operation:'submit_telemetry',deviceId:device.id,
+      batteryPercent:typeof nativeInfo.batteryPercent==='number'?nativeInfo.batteryPercent:undefined,
+      isCharging:nativeInfo.isCharging,networkType:nativeInfo.networkType,
+      networkConnected:nativeInfo.networkConnected,internetReachable:nativeInfo.internetReachable,
+      notificationPermission:nativeInfo.notificationPermission,exactAlarmAllowed:nativeInfo.exactAlarmAllowed,
+      backgroundRestricted:nativeInfo.backgroundRestricted,ttsAvailable:nativeInfo.ttsAvailable,
+      osVersion:nativeInfo.osVersion,appVersion:nativeInfo.appVersion
+    }});
+  },[devices,nativeInfo]);
 
   const register = async () => {
     if (!supabase || !installation) return;
@@ -75,10 +112,10 @@ export default function IMSDeviceRegistration() {
         body: {
           operation: 'request_registration',
           installationId: installation,
-          manufacturer: 'Browser',
-          deviceModel: 'Web App Installation',
-          osVersion: navigator.userAgent.slice(0, 120),
-          appVersion: 'Web',
+          manufacturer: nativeInfo?.manufacturer || 'Browser',
+          deviceModel: nativeInfo?.deviceModel || 'Web App Installation',
+          osVersion: nativeInfo?.osVersion || navigator.userAgent.slice(0, 120),
+          appVersion: nativeInfo?.appVersion || 'Web',
           designation
         }
       });
@@ -97,11 +134,11 @@ export default function IMSDeviceRegistration() {
     </header>
     <section className="ims-detail-card">
       <h3>Register This Installation</h3>
-      <p className="ims-observation">This web build uses a random browser installation ID. The native Android build will provide a Keystore-backed installation identity and device metadata.</p>
+      <p className="ims-observation">{nativeInfo?'Native Android installation detected. A random installation ID and available device diagnostics are collected.':'This web build uses a random browser installation ID with limited metadata. Install the Android app for background voice alerts and native diagnostics.'}</p>
       <dl>
         <div><dt>Installation ID</dt><dd>{installation || 'Preparing…'}</dd></div>
-        <div><dt>Registration Method</dt><dd>Web installation (native Android registration pending)</dd></div>
-        <div><dt>Device Metadata</dt><dd>Limited browser metadata only</dd></div>
+        <div><dt>Registration Method</dt><dd>{nativeInfo?'Native Android installation':'Web browser installation'}</dd></div>
+        <div><dt>Device Metadata</dt><dd>{nativeInfo?'Manufacturer, model, OS, battery, network and alert permissions where available':'Limited browser metadata only'}</dd></div>
       </dl>
       <div className="ims-policy-controls ims-no-print"><label>Device Designation<select value={designation} onChange={event=>setDesignation(event.target.value as 'primary'|'secondary')}><option value="primary">Primary Device</option><option value="secondary">Secondary Device</option></select></label></div>
       <div className="ims-toolbar ims-no-print" style={{marginTop:10}}>
