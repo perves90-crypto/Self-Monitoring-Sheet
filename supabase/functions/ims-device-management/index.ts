@@ -205,10 +205,11 @@ Deno.serve(async (req) => {
         nextStatus = decision === "approve" ? "approved_active" : "rejected";
       }
       if (!permitted) return response({ error: "You are not the assigned approver for this device and approval stage." }, 403);
+      const decisionActorRole = stage === "asm_recommendation" ? "asm" : stage === "rsm_decision" ? "rsm" : stage === "division_manager_decision" ? "division_manager" : actorRole;
       const { data: appliedRows, error: applyError } = await admin.rpc("ims_apply_device_decision", {
         p_device_id: device.id,
         p_actor_user_id: actorId,
-        p_actor_role: actorRole,
+        p_actor_role: decisionActorRole,
         p_stage: stage,
         p_action: action,
         p_reason: reason,
