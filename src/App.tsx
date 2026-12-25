@@ -35,11 +35,11 @@ import {
   Target, UserRound, Users, Trophy, Bell, Mail, MailOpen, Inbox
 } from 'lucide-react';
 type PageName =
-  | 'My Profile' | 'Dashboard' | 'Daily Sales Report' | 'Work Calendar' | 'Supply Chain Management' | 'Distribution Setup'
+  | 'My Profile' | 'Dashboard' | 'Founder Dashboard' | 'Daily Sales Report' | 'Work Calendar' | 'Supply Chain Management' | 'Distribution Setup'
   | 'Target & Achievement' | 'Self Monitoring Analysis' | 'AI Business Intelligence' | 'Notification Center' | 'SKU & Stock' | 'Lifting Entry' | 'Team Management' | 'Reports' | 'Audit Trail' | 'Panel Access' | 'Settings';
 
 
-const routablePages: PageName[] = ['My Profile','Dashboard','Daily Sales Report','Work Calendar','Supply Chain Management','Distribution Setup','Target & Achievement','Self Monitoring Analysis','AI Business Intelligence','Notification Center','SKU & Stock','Lifting Entry','Team Management','Reports','Audit Trail','Panel Access','Settings'];
+const routablePages: PageName[] = ['My Profile','Dashboard','Founder Dashboard','Daily Sales Report','Work Calendar','Supply Chain Management','Distribution Setup','Target & Achievement','Self Monitoring Analysis','AI Business Intelligence','Notification Center','SKU & Stock','Lifting Entry','Team Management','Reports','Audit Trail','Panel Access','Settings'];
 function readPageFromHash(): PageName {
   if (typeof window === 'undefined') return 'Dashboard';
   const slug = decodeURIComponent(window.location.hash.replace(/^#/, '')).toLowerCase();
@@ -49,7 +49,7 @@ function readPageFromHash(): PageName {
 type MenuChild = { label: string; page: PageName; color: string; roles?: string[] };
 type MenuSection = { label: string; icon: typeof Home; color: string; children: MenuChild[] };
 const menuSections: MenuSection[] = [
-  {label:"Dashboard",icon:Home,color:"#0878F9",children:[{label:"Main Dashboard",page:"Dashboard",color:"#770909"},{label:"Sales Overview",page:"Dashboard",color:"#0C7E2D"},{label:"Target vs Achievement",page:"Dashboard",color:"#540F85"},{label:"Area Performance",page:"Dashboard",color:"#93820B"},{label:"Team Performance",page:"Dashboard",color:"#0B6375"}]},
+  {label:"Dashboard",icon:Home,color:"#0878F9",children:[{label:"Founder Dashboard",page:"Founder Dashboard",color:"#D4A84B"},{label:"Main Dashboard",page:"Dashboard",color:"#770909"},{label:"Sales Overview",page:"Dashboard",color:"#0C7E2D"},{label:"Target vs Achievement",page:"Dashboard",color:"#540F85"},{label:"Area Performance",page:"Dashboard",color:"#93820B"},{label:"Team Performance",page:"Dashboard",color:"#0B6375"}]},
   {label:"Work Calendar",icon:CalendarDays,color:"#0D9488",children:[{label:"System Work Calendar",page:"Work Calendar",color:"#0B6E8E"}]},
   {label:"Daily Sales Management",icon:ClipboardList,color:"#E04B35",children:[{label:"Daily Sales Entry",page:"Daily Sales Report",color:"#7C0E49"},{label:"Order Entry",page:"Daily Sales Report",color:"#2A8A0A"},{label:"IMS Entry",page:"Daily Sales Report",color:"#130D91"},{label:"Sales History",page:"Daily Sales Report",color:"#732F0D"},{label:"Pending Sales Entries",page:"Daily Sales Report",color:"#0A8054"}]},
   {label:"Self Monitoring Analysis",icon:BarChart3,color:"#059669",children:[{label:"SKU Status Overview",page:"Self Monitoring Analysis",color:"#7D0D87"},{label:"Red SKU Analysis",page:"Self Monitoring Analysis",color:"#748E10"},{label:"Orange SKU Analysis",page:"Self Monitoring Analysis",color:"#094077"},{label:"Green SKU Analysis",page:"Self Monitoring Analysis",color:"#7E0C23"},{label:"Category Analysis",page:"Self Monitoring Analysis",color:"#0F8519"},{label:"Sub Category Analysis",page:"Self Monitoring Analysis",color:"#3E0B93"}]},
@@ -981,9 +981,9 @@ export default function App() {
           <div className="brand-symbol"><svg className="sms-brand-art" viewBox="0 0 64 64" role="img" aria-label="Self Monitoring System logo"><circle cx="32" cy="32" r="25" fill="#ed1c24"/><path d="M8 34a25 25 0 0 1 44-16M5 39a29 29 0 0 0 52 7" fill="none" stroke="#159447" strokeWidth="7" strokeLinecap="round"/><path d="M14 43l13-12 9 6 16-20" fill="none" stroke="#fff" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round"/><path d="M41 17h11v11" fill="none" stroke="#fff" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round"/></svg></div>
           <div className="brand-copy"><h1>{page}</h1><span>{accountName} · {isFounder ? 'Founder / Super Admin' : accountRole.replace(/_/g, " ")}{!supabase ? ' · LOCAL PREVIEW ONLY' : ''}</span></div>
         </div>
-        <label className="global-unit-control header-unit-center">DISPLAY UNIT <select aria-label="Global display unit" value={displayUnit} onChange={e => setDisplayUnit(e.target.value as 'Carton' | 'Piece' | 'Value')}><option value="Carton">Carton</option><option value="Piece">Piece</option><option value="Value">Value</option></select></label>
+        {page !== 'Founder Dashboard' && <label className="global-unit-control header-unit-center">DISPLAY UNIT <select aria-label="Global display unit" value={displayUnit} onChange={e => setDisplayUnit(e.target.value as 'Carton' | 'Piece' | 'Value')}><option value="Carton">Carton</option><option value="Piece">Piece</option><option value="Value">Value</option></select></label>}
         <div className="header-right">
-          {isDashboard && <div className="time-block" aria-label="Daily timer">
+          {(isDashboard || page === 'Founder Dashboard') && <div className="time-block" aria-label="Daily timer">
             <span className="time-label">TODAY TIME</span>
             <strong>{formatTime(now)}</strong>
             <span className="usage-label">TODAY USAGE <b>{formatDuration(usage)}</b></span>
@@ -1060,7 +1060,7 @@ export default function App() {
                   const SectionIcon = section.icon;
                   const isDirectPage = section.label === 'AI Business Intelligence';
                   if (isDirectPage && !allowedPanels.includes('AI Business Intelligence') && !isAdminRole) return null;
-                  const visibleChildren = isDirectPage ? [] : section.children.filter(child => isFounder ? true : child.page === 'Distribution Setup' ? canManageDistributionSetup : section.label === 'Supply Chain Management' ? (child.label === 'Master Data Import' ? ['admin_department','distribution_manager'].includes(supplyChainRole || '') : Boolean(supplyChainRole && child.roles?.includes(supplyChainRole))) : child.page === 'Panel Access' ? canManagePermissions : child.page === 'Audit Trail' ? isAdminRole && allowedPanels.includes('Audit Trail') : (panelAccess[roleKey]?.includes('__granular__') ? panelAccess[roleKey]?.includes(child.label) : allowedPanels.includes(child.page)));
+                  const visibleChildren = isDirectPage ? [] : section.children.filter(child => isFounder ? true : child.page === 'Founder Dashboard' ? isFounder : child.page === 'Distribution Setup' ? canManageDistributionSetup : section.label === 'Supply Chain Management' ? (child.label === 'Master Data Import' ? ['admin_department','distribution_manager'].includes(supplyChainRole || '') : Boolean(supplyChainRole && child.roles?.includes(supplyChainRole))) : child.page === 'Panel Access' ? canManagePermissions : child.page === 'Audit Trail' ? isAdminRole && allowedPanels.includes('Audit Trail') : (panelAccess[roleKey]?.includes('__granular__') ? panelAccess[roleKey]?.includes(child.label) : allowedPanels.includes(child.page)));
                   if (!isDirectPage && !visibleChildren.length) return null;
                   const expanded = expandedMenu === section.label;
                   return <section className={'menu-section' + (expanded ? ' expanded' : '')} key={section.label} style={{'--menu-color':section.color} as React.CSSProperties}>
@@ -1118,7 +1118,7 @@ export default function App() {
           <li>ASM may create or edit SO directory records only when those actions are enabled, and only inside the assigned Area. They cannot change role assignments, expand their scope or grant permissions to others.</li>
         </ul></section>
         <p className="permission-security-note">Permission settings are centrally stored. Action-level enforcement across every module and server-side data operation is a separate security phase; this screen alone is not a security boundary.</p>
-      </main> : page === 'Audit Trail' ? (isAdminRole ? <AuditTrail /> : <main className="dashboard-content"><section className="empty-state">Administrator access is required to view Audit Trail.</section></main>) : isDashboard ? (isFounder ? <FounderDashboard /> : <main className="dashboard-content">
+      </main> : page === 'Founder Dashboard' ? (isFounder ? <FounderDashboard founderName={accountName} /> : <main className="dashboard-content"><section className="empty-state">Founder access is required.</section></main>) : page === 'Audit Trail' ? (isAdminRole ? <AuditTrail /> : <main className="dashboard-content"><section className="empty-state">Administrator access is required to view Audit Trail.</section></main>) : isDashboard ? (isFounder ? <FounderDashboard /> : <main className="dashboard-content">
         <ExportScopeFilters rows={dashboardScopedRows} optionRows={dashboardDirectory} value={dashboardScope} onChange={setDashboardScope} onShow={() => { setAppliedDashboardScope(dashboardScope); setAppliedDashboardFromDate(dashboardFromDate); setAppliedDashboardToDate(dashboardToDate); }} summaryText={dashboardFromDate + " to " + dashboardToDate} defaultCollapsed><div className="dashboard-report-date-filters"><label>From Date<input type="date" value={dashboardFromDate} onChange={e=>setDashboardFromDate(e.target.value)} /></label><label>To Date<input type="date" value={dashboardToDate} min={dashboardFromDate} onChange={e=>setDashboardToDate(e.target.value)} /></label></div></ExportScopeFilters>
         <section className="overview-section">
           <div className="section-heading">
