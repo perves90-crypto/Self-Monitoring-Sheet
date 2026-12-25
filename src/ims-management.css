@@ -16,7 +16,7 @@
 .ims-list-heading h3{margin:0;color:#1b4569;font-size:calc(max(11px,8px)*var(--font-scale,1))}
 .ims-list-heading span{display:block;margin-top:3px;color:#7b8b9c;font-size:calc(max(7px,8px)*var(--font-scale,1))}
 .ims-filters{display:grid;grid-template-columns:minmax(180px,2fr) repeat(3,minmax(125px,1fr));gap:6px;margin-bottom:9px}
-.ims-filters input,.ims-filters select{height:30px;min-width:0;width:100%;border:1px solid #cbd7e2;border-radius:5px;background:#fff;color:#314b64;padding:0 8px;font-size:calc(max(8px,8px)*var(--font-scale,1))}
+.ims-date-filter{display:grid;gap:3px;min-width:0;color:#647a90;font-size:calc(max(7px,8px)*var(--font-scale,1));font-weight:700}.ims-filters input,.ims-filters select{height:30px;min-width:0;width:100%;border:1px solid #cbd7e2;border-radius:5px;background:#fff;color:#314b64;padding:0 8px;font-size:calc(max(8px,8px)*var(--font-scale,1))}
 .ims-table-scroll{width:100%;overflow:auto}
 .ims-table{width:100%;min-width:1040px;border-collapse:collapse;text-align:left;font-size:calc(max(7px,8px)*var(--font-scale,1))}
 .ims-table th{position:sticky;top:0;background:#edf3f8;color:#405c76;font-size:calc(max(7px,8px)*var(--font-scale,1));font-weight:800;white-space:nowrap;padding:8px 7px;border-bottom:1px solid #dbe5ee}
