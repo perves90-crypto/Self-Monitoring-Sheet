@@ -20,6 +20,8 @@ export default function IMSDeviceManagement({ view = 'management' }: { view?: 'm
   const [rows,setRows] = useState<DeviceRow[]>([]);
   const [actorId,setActorId] = useState('');
   const [actorRole,setActorRole] = useState('');
+  const [canManageGlobal,setCanManageGlobal] = useState(false);
+  const [canOverrideGlobal,setCanOverrideGlobal] = useState(false);
   const [loading,setLoading] = useState(true);
   const [busyId,setBusyId] = useState('');
   const [error,setError] = useState('');
@@ -36,6 +38,10 @@ export default function IMSDeviceManagement({ view = 'management' }: { view?: 'm
     const active = (assignments || []) as {role:string;is_primary:boolean}[];
     const primary = active.filter(item => item.is_primary);
     setActorRole(primary.length === 1 ? primary[0].role : active.length === 1 ? active[0].role : '');
+    const { data: capabilityData } = await supabase.functions.invoke('ims-device-management',{body:{operation:'list_capabilities'}});
+    const grants = Array.isArray(capabilityData?.capabilities) ? capabilityData.capabilities as {capability_key:string;scope_unit_id:string|null}[] : [];
+    setCanManageGlobal(grants.some(grant=>grant.capability_key==='ims_device_manage_all' && grant.scope_unit_id===null));
+    setCanOverrideGlobal(grants.some(grant=>grant.capability_key==='ims_device_admin_override' && grant.scope_unit_id===null));
     const { data, error: listError } = await supabase.from('ims_device_registry')
       .select('id,owner_user_id,installation_id,role_snapshot,employee_code_snapshot,employee_name_snapshot,device_model,manufacturer,status,device_designation,health_state,registration_requested_at,last_seen_at')
       .order('registration_requested_at',{ascending:false});
@@ -45,7 +51,7 @@ export default function IMSDeviceManagement({ view = 'management' }: { view?: 'm
   },[]);
 
   useEffect(()=>{void load();},[load]);
-  const isAdmin = ['admin','system_admin','national_admin'].includes(actorRole);
+
   const list = view === 'approvals' ? rows.filter(row => pendingStatuses.includes(row.status)) : rows;
 
   const perform = async (row: DeviceRow, operation: string, decision?: string, designation?: string) => {
@@ -85,11 +91,11 @@ export default function IMSDeviceManagement({ view = 'management' }: { view?: 'm
       actions.push({label:'Approve RSM Device',operation:'division_manager_decide',decision:'approve'});
       actions.push({label:'Reject RSM Device',operation:'division_manager_decide',decision:'reject',kind:'danger'});
     }
-    if (row.status === 'pending_admin_exception' && isAdmin) {
+    if (row.status === 'pending_admin_exception' && canOverrideGlobal) {
       actions.push({label:'Admin Override Approve',operation:'admin_exception_decide',decision:'approve'});
       actions.push({label:'Admin Override Reject',operation:'admin_exception_decide',decision:'reject',kind:'danger'});
     }
-    if (row.owner_user_id === actorId || isAdmin) {
+    if (row.owner_user_id === actorId || canManageGlobal) {
       if (row.status !== 'revoked') actions.push({label:'Revoke',operation:'revoke_device',kind:'danger'});
       if (row.status === 'approved_active') actions.push({label:row.device_designation === 'primary' ? 'Mark Secondary' : 'Mark Primary',operation:'set_designation',designation:row.device_designation === 'primary' ? 'secondary' : 'primary'});
     }
