@@ -10,6 +10,7 @@ on:
       - "supabase/migrations/20261226170300_ims_reminder_policy_atomic.sql"
       - "supabase/migrations/20261226170400_ims_alert_delivery_atomic.sql"
       - "supabase/migrations/20261226170500_ims_enforce_approved_device_access.sql"
+      - "supabase/migrations/20261226170600_ims_android_device_proof.sql"
       - "supabase/tests/ims-device-management-*.sql"
       - ".github/workflows/ims-migration-sql-parse.yml"
   pull_request:
@@ -21,6 +22,7 @@ on:
       - "supabase/migrations/20261226170300_ims_reminder_policy_atomic.sql"
       - "supabase/migrations/20261226170400_ims_alert_delivery_atomic.sql"
       - "supabase/migrations/20261226170500_ims_enforce_approved_device_access.sql"
+      - "supabase/migrations/20261226170600_ims_android_device_proof.sql"
       - "supabase/tests/ims-device-management-*.sql"
       - ".github/workflows/ims-migration-sql-parse.yml"
   workflow_dispatch:
@@ -80,6 +82,10 @@ jobs:
         env:
           PGPASSWORD: ims_test_password
         run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226170500_ims_enforce_approved_device_access.sql
+      - name: Apply Android Keystore device proof functions
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226170600_ims_android_device_proof.sql
       - name: Run device scope and direct-write RLS tests
         env:
           PGPASSWORD: ims_test_password
