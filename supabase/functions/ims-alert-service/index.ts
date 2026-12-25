@@ -9,6 +9,11 @@ type Device = { id:string; owner_user_id:string; org_unit_id:string|null; role_s
 type Unit = { id:string; parent_id:string|null; unit_type:string; code:string; name:string; is_active:boolean };
 type Job = { id:string; alert_type:string; scheduled_for:string; payload:Record<string,unknown> };
 const textValue=(value:unknown,max=180)=>typeof value==="string"?value.trim().slice(0,max):"";
+function deviceProofFromRequest(req:Request) {
+  const clientInfo=req.headers.get("x-client-info")||"";
+  const proof=/ims-device-proof=([0-9a-f-]{36})\.([0-9]{13})\.([0-9a-f]{64})/i.exec(clientInfo);
+  return {installationId:proof?.[1]||"",timestamp:proof?.[2]||"",signature:proof?.[3]||""};
+}
 function response(body:Record<string,unknown>,status=200){return Response.json(body,{status,headers:corsHeaders});}
 function dateShift(date:string,days:number){const d=new Date(date+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10);}
 function minutesUntil(parts:{hour:number;minute:number},targetHour:number,targetMinute=0){let current=parts.hour*60+parts.minute;let target=targetHour*60+targetMinute;if(target<=current)target+=1440;return Math.max(1,target-current);}
@@ -174,9 +179,10 @@ Deno.serve(async(req)=>{
     if(credentialRow.expires_at&&new Date(credentialRow.expires_at).getTime()<=Date.now())return response({error:"Device credential has expired. Sign in to renew it."},401);
     const device=await loadDevice(admin,credentialRow.device_id);
     if(!device||device.status!=="approved_active"||device.installation_type!=="native_android")return response({error:"This device is not an approved active native Android installation."},403);
-    const proofInstallationId=textValue(req.headers.get("x-ims-installation-id"),64);
-    const proofTimestamp=textValue(req.headers.get("x-ims-device-timestamp"),20);
-    const proofSignature=textValue(req.headers.get("x-ims-device-signature"),64);
+    const deviceProof=deviceProofFromRequest(req);
+    const proofInstallationId=deviceProof.installationId;
+    const proofTimestamp=deviceProof.timestamp;
+    const proofSignature=deviceProof.signature;
     if(proofInstallationId!==device.installation_id||!/^\d{13}$/.test(proofTimestamp)||!/^([0-9a-f]{64})$/i.test(proofSignature))
       return response({error:"Native device proof is missing or invalid."},403);
     const {data:proofValid,error:proofError}=await admin.rpc("ims_verify_device_proof",{
