@@ -296,7 +296,7 @@ function defaultPermissionMatrix():PermissionMatrix {
   grant('national_admin','Self Monitoring Analysis',['export','download']);
   grant('mis','Reports',['export','download']);
   grant('mis','Self Monitoring Analysis',['export','download']);
-  for(const module of modules) grant('system_admin',module,permissionActions);
+  
   return matrix;
 }
 function readPermissionMatrix():PermissionMatrix {
@@ -324,6 +324,7 @@ export default function App() {
   const [passwordRecovery, setPasswordRecovery] = useState(false);
   const [pendingAssignment, setPendingAssignment] = useState(false);
   const [accountName, setAccountName] = useState(supabase ? '' : 'Development Preview');
+  const [isFounder, setIsFounder] = useState(!supabase);
   const [accountRole, setAccountRole] = useState(supabase ? '' : 'development_admin_preview');
   const [supplyChainRole, setSupplyChainRole] = useState<string | null>(supabase ? null : 'admin_department');
   const [supplyChainCompanyId, setSupplyChainCompanyId] = useState<string | null>(null);
@@ -373,7 +374,7 @@ export default function App() {
     const authenticatedUser = data.user;
     if (!authenticatedUser) throw new Error('Invalid Employee ID/Mobile Number or Password.');
     const [{ data: profile, error: profileError }, { data: assignment, error: assignmentError }] = await Promise.all([
-      supabase.from('user_profiles').select('display_name,is_active').eq('user_id', authenticatedUser.id).maybeSingle(),
+      supabase.from('user_profiles').select('display_name,is_active,employee_code').eq('user_id', authenticatedUser.id).maybeSingle(),
       supabase.from('user_scope_assignments').select('role').eq('user_id', authenticatedUser.id).eq('is_active', true).eq('is_primary', true).maybeSingle()
     ]);
     if (profileError || !profile || !profile.is_active || (loginMode === 'employee' && assignmentError)) {
@@ -387,6 +388,7 @@ export default function App() {
       }
       setPendingAssignment(false);
       setAccountName(profile.display_name);
+      setIsFounder(profile.employee_code === '3308329' && authenticatedUser.id === '97dce10f-3eea-4300-8d13-e849a5d9e3e0');
       setAccountRole(verifiedAccessRole);
       window.sessionStorage.setItem('sms-active-login-mode', loginMode);
       setAuthenticated(true);
@@ -406,7 +408,7 @@ export default function App() {
     }
     setPendingAssignment(false);
     window.sessionStorage.removeItem('sms-active-login-mode');
-    setAccountName(profile.display_name); setAccountRole(assignment.role); setAuthenticated(true);
+    setAccountName(profile.display_name); setIsFounder(profile.employee_code === '3308329' && authenticatedUser.id === '97dce10f-3eea-4300-8d13-e849a5d9e3e0'); setAccountRole(assignment.role); setAuthenticated(true);
   };
   useEffect(() => {
     const client = supabase;
@@ -417,22 +419,22 @@ export default function App() {
       const user = data.session?.user;
       if (user) {
         const [{ data: profile }, { data: assignment }] = await Promise.all([
-          client.from('user_profiles').select('display_name,is_active').eq('user_id', user.id).maybeSingle(),
+          client.from('user_profiles').select('display_name,is_active,employee_code').eq('user_id', user.id).maybeSingle(),
           client.from('user_scope_assignments').select('role').eq('user_id', user.id).eq('is_active', true).eq('is_primary', true).maybeSingle()
         ]);
         const activeLoginMode = window.sessionStorage.getItem('sms-active-login-mode');
         if (profile?.is_active && activeLoginMode === 'concern_admin') {
           const { data: membership, error: membershipError } = await client.from('user_concern_memberships').select('role_key').eq('user_id', user.id).eq('role_key', 'concern_admin').eq('is_active', true).limit(1).maybeSingle();
           if (membershipError || !membership) await client.auth.signOut();
-          else { setPendingAssignment(false); setAccountName(profile.display_name); setAccountRole('concern_admin'); setAuthenticated(true); }
+          else { setPendingAssignment(false); setAccountName(profile.display_name); setIsFounder(profile.employee_code === '3308329' && user.id === '97dce10f-3eea-4300-8d13-e849a5d9e3e0'); setAccountRole('concern_admin'); setAuthenticated(true); }
         } else if (profile?.is_active && activeLoginMode === 'super_admin') {
           const { data: globalRole, error: globalRoleError } = await client.from('user_scope_assignments').select('role').eq('user_id', user.id).in('role', ['system_admin','national_admin']).eq('is_active', true).limit(1).maybeSingle();
           if (globalRoleError || !globalRole) await client.auth.signOut();
-          else { setPendingAssignment(false); setAccountName(profile.display_name); setAccountRole(globalRole.role); setAuthenticated(true); }
+          else { setPendingAssignment(false); setAccountName(profile.display_name); setIsFounder(profile.employee_code === '3308329' && user.id === '97dce10f-3eea-4300-8d13-e849a5d9e3e0'); setAccountRole(globalRole.role); setAuthenticated(true); }
         } else if (profile?.is_active && assignment) {
           window.sessionStorage.removeItem('sms-active-login-mode');
           setPendingAssignment(false);
-          setAccountName(profile.display_name); setAccountRole(assignment.role); setAuthenticated(true);
+          setAccountName(profile.display_name); setIsFounder(profile.employee_code === '3308329' && user.id === '97dce10f-3eea-4300-8d13-e849a5d9e3e0'); setAccountRole(assignment.role); setAuthenticated(true);
         } else if (profile?.is_active && !assignment) {
           const { data: canWait, error: pendingError } = await client.rpc('is_my_pending_db_point_assignment');
           if (pendingError || canWait !== true) await client.auth.signOut();
@@ -447,7 +449,7 @@ export default function App() {
     });
     const { data: listener } = client.auth.onAuthStateChange((event, session) => {
       if (event === 'PASSWORD_RECOVERY') { setPasswordRecovery(true); setAuthenticated(false); return; }
-      if (!session) { window.sessionStorage.removeItem('sms-active-login-mode'); setAuthenticated(false); setPendingAssignment(false); setAccountName(''); setAccountRole(''); }
+      if (!session) { window.sessionStorage.removeItem('sms-active-login-mode'); setAuthenticated(false); setPendingAssignment(false); setAccountName(''); setIsFounder(false); setAccountRole(''); }
     });
     return () => { alive = false; listener.subscription.unsubscribe(); };
   }, []);
@@ -489,27 +491,25 @@ export default function App() {
   const panelRoles = ['sales_officer','primary','distributor','asm','rsm','zone_manager','division_manager','national_admin','admin_department','order_management','finance','distribution_manager','depot','factory','human_resource','production','audit','mis','system_admin'];
   const panelNames: PageName[] = ['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','AI Business Intelligence','SKU & Stock','Lifting Entry','Team Management','Reports','Audit Trail','Settings'];
   const accessCatalog = [...new Set([...menuSections.flatMap(section=>[section.label,...section.children.map(child=>child.label)]),...panelNames,'Supply Chain Management','Distribution Setup','Human Resource Department','Factory','Production'])];
-  const [panelAccess,setPanelAccess] = useState<Record<string,string[]>>(() => { const defaults={sales_officer:['Dashboard','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry'],asm:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],rsm:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],zone_manager:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],division_manager:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Reports'],national_admin:['Dashboard','Reports','Self Monitoring Analysis','AI Business Intelligence'],mis:['Dashboard','Reports','Self Monitoring Analysis','AI Business Intelligence'],system_admin:accessCatalog}; if(supabase) return defaults; try { return JSON.parse(localStorage.getItem('sms-panel-access-v1') || 'null') || defaults; } catch { return defaults; } });
+  const [panelAccess,setPanelAccess] = useState<Record<string,string[]>>(() => { const defaults={sales_officer:['Dashboard','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry'],asm:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],rsm:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],zone_manager:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],division_manager:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Reports'],national_admin:['Dashboard','Reports','Self Monitoring Analysis','AI Business Intelligence'],mis:['Dashboard','Reports','Self Monitoring Analysis','AI Business Intelligence'],system_admin:['Dashboard','Reports']}; if(supabase) return defaults; try { return JSON.parse(localStorage.getItem('sms-panel-access-v1') || 'null') || defaults; } catch { return defaults; } });
   const [permissionMatrix,setPermissionMatrix] = useState<PermissionMatrix>(readPermissionMatrix);
   const [selectedPermissionRole,setSelectedPermissionRole] = useState('asm');
   const rawRoleKey = accountRole.toLowerCase().replace(/ /g,'_');
   const roleKey = rawRoleKey === 'so' ? 'sales_officer' : rawRoleKey;
-  const isAdminRole = roleKey === 'admin' || roleKey === 'system_admin' || roleKey === 'development_admin_preview';
-  const canManagePermissions = roleKey === 'admin' || roleKey === 'system_admin' || roleKey === 'development_admin_preview';
-  const allowedPanels = roleKey === 'admin' || roleKey === 'development_admin_preview'
+  const isAdminRole = isFounder || roleKey === 'admin' || roleKey === 'development_admin_preview';
+  const canManagePermissions = isFounder || roleKey === 'admin' || roleKey === 'development_admin_preview';
+  const allowedPanels = isFounder || roleKey === 'admin' || roleKey === 'development_admin_preview'
     ? panelNames
     : roleKey === 'concern_admin'
       ? ['Settings']
-      : roleKey === 'system_admin'
-      ? panelNames
       : roleKey === 'national_admin'
         ? [...new Set([...(panelAccess.national_admin || ['Dashboard','Reports','Self Monitoring Analysis']), ...((panelAccess.national_admin || ['Dashboard','Reports','Self Monitoring Analysis']).includes('Self Monitoring Analysis') ? ['AI Business Intelligence'] : [])])]
         : roleKey === 'sales_officer'
         ? [...new Set([...(panelAccess.sales_officer || ['Dashboard','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry']), 'Daily Sales Report', ...((panelAccess.sales_officer || ['Dashboard','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry']).includes('Self Monitoring Analysis') ? ['AI Business Intelligence'] : [])])]
         : [...new Set([...(panelAccess[roleKey] || ['Dashboard']), ...((panelAccess[roleKey] || []).includes('Self Monitoring Analysis') ? ['AI Business Intelligence'] : [])])];
-  const canManageTeam = roleKey === 'admin' || roleKey === 'system_admin' || roleKey === 'development_admin_preview';
-  const canManageDistributionSetup = ['system_admin','admin_department','admin','development_admin_preview'].includes(roleKey);
-  const canManageCalendar = roleKey === 'admin' || roleKey === 'system_admin' || roleKey === 'development_admin_preview' || Boolean(permissionMatrix[roleKey]?.['Work Calendar']?.edit);
+  const canManageTeam = isFounder || roleKey === 'admin' || roleKey === 'development_admin_preview';
+  const canManageDistributionSetup = isFounder || ['admin_department','admin','development_admin_preview'].includes(roleKey);
+  const canManageCalendar = isFounder || roleKey === 'admin' || roleKey === 'development_admin_preview' || Boolean(permissionMatrix[roleKey]?.['Work Calendar']?.edit);
   const persistRolePermission = async (role:string, panels:string[], actions:PermissionMatrix) => {
     if (!supabase) {
       localStorage.setItem('sms-panel-access-v1',JSON.stringify({...panelAccess,[role]:panels}));
@@ -1046,7 +1046,7 @@ export default function App() {
                   <Filter size={14}/><span>FILTER</span><strong>{selectedMenuCategory}</strong><ChevronDown size={14} className={categoryFilterOpen ? 'filter-chevron open' : 'filter-chevron'}/>
                 </button>
                 {categoryFilterOpen && <div className="menu-category-options" role="group" aria-label="Filter main menu by category">
-                  {menuCategories.filter(category => roleKey === 'system_admin' || category !== 'Supply Chain' || Boolean(supplyChainRole || canManageTeam)).map(category => <button type="button" key={category} className={'menu-category-option' + (selectedMenuCategory === category ? ' active' : '')} aria-pressed={selectedMenuCategory === category} onClick={() => {
+                  {menuCategories.filter(category => isFounder || category !== 'Supply Chain' || Boolean(supplyChainRole || canManageTeam)).map(category => <button type="button" key={category} className={'menu-category-option' + (selectedMenuCategory === category ? ' active' : '')} aria-pressed={selectedMenuCategory === category} onClick={() => {
                     setSelectedMenuCategory(category);
                     try { window.localStorage.setItem('sms-main-menu-category', category); } catch {}
                     setExpandedMenu(null);
@@ -1059,7 +1059,7 @@ export default function App() {
                   const SectionIcon = section.icon;
                   const isDirectPage = section.label === 'AI Business Intelligence';
                   if (isDirectPage && !allowedPanels.includes('AI Business Intelligence') && !isAdminRole) return null;
-                  const visibleChildren = isDirectPage ? [] : section.children.filter(child => roleKey === 'system_admin' ? true : child.page === 'Distribution Setup' ? canManageDistributionSetup : section.label === 'Supply Chain Management' ? (child.label === 'Master Data Import' ? ['admin_department','distribution_manager'].includes(supplyChainRole || '') : Boolean(supplyChainRole && child.roles?.includes(supplyChainRole))) : child.page === 'Panel Access' ? canManagePermissions : child.page === 'Audit Trail' ? isAdminRole && allowedPanels.includes('Audit Trail') : (panelAccess[roleKey]?.includes('__granular__') ? panelAccess[roleKey]?.includes(child.label) : allowedPanels.includes(child.page)));
+                  const visibleChildren = isDirectPage ? [] : section.children.filter(child => isFounder ? true : child.page === 'Distribution Setup' ? canManageDistributionSetup : section.label === 'Supply Chain Management' ? (child.label === 'Master Data Import' ? ['admin_department','distribution_manager'].includes(supplyChainRole || '') : Boolean(supplyChainRole && child.roles?.includes(supplyChainRole))) : child.page === 'Panel Access' ? canManagePermissions : child.page === 'Audit Trail' ? isAdminRole && allowedPanels.includes('Audit Trail') : (panelAccess[roleKey]?.includes('__granular__') ? panelAccess[roleKey]?.includes(child.label) : allowedPanels.includes(child.page)));
                   if (!isDirectPage && !visibleChildren.length) return null;
                   const expanded = expandedMenu === section.label;
                   return <section className={'menu-section' + (expanded ? ' expanded' : '')} key={section.label} style={{'--menu-color':section.color} as React.CSSProperties}>
@@ -1240,7 +1240,7 @@ export default function App() {
         <footer className="dashboard-footer"><span>Self Monitoring System</span><span>© 2026 Self Monitoring System. All rights reserved.</span></footer>
         <p className="demo-note">{dashboardDataLoading ? 'Loading approved Order and IMS records from Central Supabase…' : dashboardDataError ? 'Dashboard data could not be refreshed: ' + dashboardDataError : 'Central Supabase · Approved records only. Pending drafts and unapproved submissions are excluded.'} Quantity cards and trends follow the selected global display unit; target input remains carton-based. ADT, ADS and RDT use the selected reporting calendar. {dashboardTargetPerformance.byTarget.length===0?'No monthly SO + SKU targets have been entered for this month yet.':''} {dashboardTargetError ? 'Central monthly targets could not be loaded: ' + dashboardTargetError : ''} {dashboardSnapshot.recordCount === 0 && !dashboardDataLoading && !dashboardDataError ? 'No approved entries are available for this month yet.' : ''}</p>
       </main> : <main className={page === 'AI Business Intelligence' ? 'secondary-page ai-bi-full-page' : 'secondary-page'}>
-        {page === 'Distribution Setup' ? (canManageDistributionSetup ? <DistributionSetup /> : <section className="coming-panel"><h2>Access Restricted</h2><p>Only System Admin and Admin Department can access Distribution Setup.</p></section>) : page === 'Supply Chain Management' ? <SupplyChainManagement role={supplyChainRole} companyId={supplyChainCompanyId} concernId={supplyChainConcernId} canManageMasterData={canManageTeam} isSystemOwner={roleKey==='system_admin'} /> : page === 'Daily Sales Report' ? <CentralDailySalesReport permissions={roleKey === 'admin' || roleKey === 'development_admin_preview' ? { create: true, edit: true, delete: true, approve: true, return: true, export: true, download: true } : (permissionMatrix[roleKey]?.['Daily Sales Report'] || {})} /> : page === 'Lifting Entry' ? <TradePromotion role={accountRole} accountName={accountName} designation={accountRole} /> : page === 'SKU & Stock' ? <><CentralSkuSync /><SKUStock /></> : page === 'Work Calendar' ? <WorkCalendar canManage={canManageCalendar} /> : page === 'Target & Achievement' ? <TargetAchievement canView={allowedPanels.includes('Target & Achievement')} permissions={roleKey === 'admin' ? {create:true,edit:true,delete:true,export:true,download:true} : (permissionMatrix[roleKey]?.['Target & Achievement'] || {})} /> : page === 'Self Monitoring Analysis' ? <SelfMonitoringAnalysis /> : page === 'AI Business Intelligence' ? <AIBusinessIntelligence entries={dashboardEntries} targets={centralDashboardTargets} skus={dashboardSkus} directory={dashboardDirectory} role={accountRole} accountName={accountName} /> : page === 'Notification Center' ? <NotificationCenter /> : page === 'Team Management' ? <TeamManagement canManage={canManageTeam} /> : page === 'Reports' ? <Reports /> : (page === 'Settings' || page === 'My Profile') ? <SettingsPage fontSize={fontSize} onFontSizeChange={setFontSize} theme={theme} onThemeChange={setTheme} customColor={customColor} onCustomColorChange={setCustomColor} canManageTeam={canManageTeam} isConcernAdmin={roleKey === 'concern_admin'} activeSection={page === 'My Profile' ? 'My Profile' : settingsSection} onSectionChange={setSettingsSection} onNavigateTeam={() => setPage('Team Management')} /> : <section className="coming-panel"><h2>{page}</h2><p>This section will be implemented in its development step.</p><button onClick={() => setPage('Dashboard')}>Back to Dashboard</button></section>}
+        {page === 'Distribution Setup' ? (canManageDistributionSetup ? <DistributionSetup /> : <section className="coming-panel"><h2>Access Restricted</h2><p>Only System Admin and Admin Department can access Distribution Setup.</p></section>) : page === 'Supply Chain Management' ? <SupplyChainManagement role={supplyChainRole} companyId={supplyChainCompanyId} concernId={supplyChainConcernId} canManageMasterData={canManageTeam} isSystemOwner={isFounder} /> : page === 'Daily Sales Report' ? <CentralDailySalesReport permissions={roleKey === 'admin' || roleKey === 'development_admin_preview' ? { create: true, edit: true, delete: true, approve: true, return: true, export: true, download: true } : (permissionMatrix[roleKey]?.['Daily Sales Report'] || {})} /> : page === 'Lifting Entry' ? <TradePromotion role={accountRole} accountName={accountName} designation={accountRole} /> : page === 'SKU & Stock' ? <><CentralSkuSync /><SKUStock /></> : page === 'Work Calendar' ? <WorkCalendar canManage={canManageCalendar} /> : page === 'Target & Achievement' ? <TargetAchievement canView={allowedPanels.includes('Target & Achievement')} permissions={roleKey === 'admin' ? {create:true,edit:true,delete:true,export:true,download:true} : (permissionMatrix[roleKey]?.['Target & Achievement'] || {})} /> : page === 'Self Monitoring Analysis' ? <SelfMonitoringAnalysis /> : page === 'AI Business Intelligence' ? <AIBusinessIntelligence entries={dashboardEntries} targets={centralDashboardTargets} skus={dashboardSkus} directory={dashboardDirectory} role={accountRole} accountName={accountName} /> : page === 'Notification Center' ? <NotificationCenter /> : page === 'Team Management' ? <TeamManagement canManage={canManageTeam} /> : page === 'Reports' ? <Reports /> : (page === 'Settings' || page === 'My Profile') ? <SettingsPage fontSize={fontSize} onFontSizeChange={setFontSize} theme={theme} onThemeChange={setTheme} customColor={customColor} onCustomColorChange={setCustomColor} canManageTeam={canManageTeam} isConcernAdmin={roleKey === 'concern_admin'} activeSection={page === 'My Profile' ? 'My Profile' : settingsSection} onSectionChange={setSettingsSection} onNavigateTeam={() => setPage('Team Management')} /> : <section className="coming-panel"><h2>{page}</h2><p>This section will be implemented in its development step.</p><button onClick={() => setPage('Dashboard')}>Back to Dashboard</button></section>}
       </main>}
       {showExitConfirm && <div className="sms-exit-overlay" role="dialog" aria-modal="true" aria-labelledby="sms-exit-title"><section className="sms-exit-dialog"><h2 id="sms-exit-title">Exit Self Monitoring System?</h2><p>Do you want to leave the app now?</p><div><button type="button" onClick={() => setShowExitConfirm(false)}>Cancel</button><button type="button" className="confirm-exit" onClick={confirmExit}>Exit App</button></div></section></div>}
       {exitNotice && <div className="sms-exit-notice" role="status">The browser may block automatic closing. You can now close this app tab/window.</div>}
