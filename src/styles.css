@@ -2646,3 +2646,14 @@ html {
 .dashboard-header .menu-anchor .menu-dismiss {
   z-index: 10004 !important;
 }
+
+/* Remove the animated Bangladesh-flag overlay; retain the original blue header. */
+.dashboard-header {
+  background: linear-gradient(112deg, #123d6c, #155c99) !important;
+}
+.dashboard-header::before,
+.dashboard-header::after {
+  content: none !important;
+  display: none !important;
+  animation: none !important;
+}
