@@ -158,5 +158,36 @@ BEGIN
   END IF;
 END $;
 
-SELECT 'IMS device RLS and atomic lifecycle tests passed' AS result;
+
+-- Telemetry and health transition audit are persisted atomically for the device owner.
+DO $
+BEGIN
+  IF has_function_privilege('authenticated','public.ims_submit_device_telemetry(uuid,uuid,smallint,boolean,text,boolean,boolean,boolean,boolean,boolean,boolean,text,text,text,boolean)','EXECUTE') THEN
+    RAISE EXCEPTION 'Authenticated role must not execute privileged telemetry RPC';
+  END IF;
+END $;
+SET ROLE service_role;
+SELECT * FROM public.ims_submit_device_telemetry(
+  (SELECT id FROM public.ims_device_registry WHERE installation_id='a0000000-0000-0000-0000-000000000001'),
+  '00000000-0000-0000-0000-000000000001',
+  18,false,'wifi',true,true,true,true,true,false,'Android 15','1.0.0','warning',true
+);
+RESET ROLE;
+DO $
+DECLARE v_health text; v_sync timestamptz; v_telemetry integer; v_audit integer;
+BEGIN
+  SELECT health_state,last_sync_at INTO v_health,v_sync FROM public.ims_device_registry
+    WHERE installation_id='a0000000-0000-0000-0000-000000000001';
+  SELECT count(*) INTO v_telemetry FROM public.ims_device_telemetry t
+    JOIN public.ims_device_registry d ON d.id=t.device_id
+    WHERE d.installation_id='a0000000-0000-0000-0000-000000000001' AND t.health_state='warning';
+  SELECT count(*) INTO v_audit FROM public.ims_device_audit_events a
+    JOIN public.ims_device_registry d ON d.id=a.device_id
+    WHERE d.installation_id='a0000000-0000-0000-0000-000000000001' AND a.action='device_health_state_changed';
+  IF v_health <> 'warning' OR v_sync IS NULL OR v_telemetry <> 1 OR v_audit <> 1 THEN
+    RAISE EXCEPTION 'Telemetry, last-sync update and health audit were not persisted atomically';
+  END IF;
+END $;
+
+SELECT 'IMS device RLS, approval, revocation and telemetry tests passed' AS result;
 
