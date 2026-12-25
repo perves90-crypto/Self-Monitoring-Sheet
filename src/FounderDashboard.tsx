@@ -79,9 +79,9 @@ export default function FounderDashboard() {
         <div className="founder-hero-top">
           <div className="founder-identity">
             <img className="founder-profile-portrait" src={`${import.meta.env.BASE_URL}founder-perves-profile.svg`} alt="Md Perves Hossain, CEO and Founder" />
-            <div className="founder-profile-copy"><p>FOUNDER &amp; OWNER</p><h2>Md Perves Hossain</h2><strong>CEO &amp; FOUNDER</strong><span>PARVEZ IT FIRM</span><small>Company-wide view · Active Company + Concern</small></div>
+            <div className="founder-profile-copy"><h2>Md Perves Hossain</h2><strong>CEO &amp; FOUNDER</strong><span>PERVES IT FARM</span><small>Company-wide view · Active Company + Concern</small></div>
           </div>
-          <span className="founder-preview-chip">FOUNDER</span>
+
         </div>
         <div className="founder-hero-bottom">
           <strong className="founder-roots-label">All business roots</strong>
