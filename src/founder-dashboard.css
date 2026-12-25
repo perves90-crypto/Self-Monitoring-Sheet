@@ -59,3 +59,21 @@
  .founder-roots-actions{gap:5px}
  .founder-hero-bottom .founder-action{padding:0 8px}
 }
+
+/* Founder portrait identity block: use the supplied image as-is, with a premium gold frame. */
+.founder-hero-top{justify-content:center;text-align:center}
+.founder-identity{width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;text-align:center}
+.founder-profile-portrait{display:block;width:132px;height:132px;object-fit:contain;border-radius:50%;background:#fff;border:3px solid #e7bd62;box-shadow:0 0 0 4px #ffffff20,0 8px 24px #020b1870}
+.founder-profile-copy{display:flex;flex-direction:column;align-items:center;gap:3px}
+.founder-profile-copy p{font-size:8px;letter-spacing:2.2px;color:#f0d38c;margin:2px 0 0}
+.founder-profile-copy h2{font-size:23px;line-height:1.2;color:#fff;letter-spacing:.2px;margin:2px 0}
+.founder-profile-copy strong{font-size:10px;letter-spacing:1.7px;color:#ffe4a2}
+.founder-profile-copy span{font-size:9px;letter-spacing:2px;color:#fff;font-weight:700}
+.founder-profile-copy small{font-size:9px;color:#d7e9f6;margin-top:5px}
+.founder-preview-chip{position:absolute;right:18px;top:16px}
+@media(max-width:520px){
+ .founder-profile-portrait{width:112px;height:112px}
+ .founder-profile-copy h2{font-size:20px}
+ .founder-preview-chip{right:10px;top:10px}
+ .founder-hero-top{padding-top:16px}
+}
