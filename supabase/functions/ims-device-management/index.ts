@@ -2,7 +2,7 @@ import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supa
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-ims-installation-id",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-ims-installation-id, x-ims-device-timestamp, x-ims-device-signature",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 type Assignment = { role: string; org_unit_id: string | null; is_primary: boolean; is_active: boolean };
