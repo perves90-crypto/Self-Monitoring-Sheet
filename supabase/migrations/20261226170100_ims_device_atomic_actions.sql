@@ -5,6 +5,7 @@ create or replace function public.ims_create_device_registration(
   p_owner_user_id uuid,
   p_actor_user_id uuid,
   p_installation_id uuid,
+  p_installation_type text,
   p_org_unit_id uuid,
   p_role_snapshot text,
   p_employee_code_snapshot text,
@@ -30,6 +31,12 @@ begin
   if p_owner_user_id is null or p_actor_user_id is null or p_owner_user_id <> p_actor_user_id then
     raise exception 'Registration owner must match authenticated actor.';
   end if;
+  if p_installation_type not in ('native_android','web_browser') then
+    raise exception 'Unsupported installation type.';
+  end if;
+  if p_role_snapshot in ('so','asm','rsm') and p_installation_type <> 'native_android' then
+    raise exception 'SO, ASM and RSM accounts must register from the native Android app.';
+  end if;
   if p_role_snapshot not in ('so','asm','rsm','admin','system_admin','national_admin','mis','it','division_manager','zone_manager') then
     raise exception 'Unsupported registration role.';
   end if;
@@ -49,11 +56,11 @@ begin
   end if;
 
   insert into public.ims_device_registry(
-    owner_user_id, installation_id, org_unit_id, role_snapshot,
+    owner_user_id, installation_id, installation_type, org_unit_id, role_snapshot,
     employee_code_snapshot, employee_name_snapshot, manufacturer,
     device_model, os_version, app_version, device_designation, status
   ) values (
-    p_owner_user_id, p_installation_id, p_org_unit_id, p_role_snapshot,
+    p_owner_user_id, p_installation_id, p_installation_type, p_org_unit_id, p_role_snapshot,
     coalesce(p_employee_code_snapshot,''), coalesce(p_employee_name_snapshot,''),
     coalesce(p_manufacturer,''), coalesce(p_device_model,''), coalesce(p_os_version,''),
     coalesce(p_app_version,''), p_device_designation, p_status
@@ -264,7 +271,7 @@ begin
 end;
 $ims$;
 
-revoke all on function public.ims_create_device_registration(uuid,uuid,uuid,uuid,text,text,text,text,text,text,text,text,text,text,text,text) from public, anon, authenticated;
+revoke all on function public.ims_create_device_registration(uuid,uuid,uuid,text,uuid,text,text,text,text,text,text,text,text,text,text,text,text) from public, anon, authenticated;
 revoke all on function public.ims_apply_device_decision(uuid,uuid,text,text,text,text,text,text) from public, anon, authenticated;
 revoke all on function public.ims_revoke_device(uuid,uuid,text,text,text) from public, anon, authenticated;
 revoke all on function public.ims_set_device_designation(uuid,uuid,text,text,text) from public, anon, authenticated;
