@@ -33,7 +33,7 @@ const BUCKET = 'supply-chain-deposit-proofs';
 const roleLabels: Record<string, string> = {
   primary: 'Primary', distributor: 'Distributor', asm: 'ASM', rsm: 'RSM',
   admin_department: 'Admin Department', order_management: 'Order Management',
-  finance: 'Finance', distribution_manager: 'Distribution Manager', depot: 'Depot'
+  finance: 'Finance', distribution_manager: 'Distribution Manager', depot: 'Depot', system_owner: 'Founder / System Owner'
 };
 const statusLabels: Record<string, string> = {
   pending_asm: 'Pending ASM', pending_rsm: 'Pending RSM', pending_admin: 'Pending Admin Department',
@@ -46,13 +46,14 @@ const bangladeshToday = () => new Date(Date.now() + 6 * 60 * 60 * 1000).toISOStr
 const newIdempotencyKey = () => globalThis.crypto.randomUUID();
 
 export default function SupplyChainDemandWorkflow({
-  mode, role, companyId, concernId, section, onChanged
+  mode, role, companyId, concernId, section, isSystemOwner = false, onChanged
 }: {
   mode: 'entry' | 'review';
   role: string | null;
   section: string;
   companyId: string | null;
   concernId: string | null;
+  isSystemOwner?: boolean;
   onChanged?: () => void;
 }) {
   const [loading, setLoading] = useState(true);
@@ -487,7 +488,7 @@ export default function SupplyChainDemandWorkflow({
         <div className="sc-proof-view"><button type="button" onClick={() => void openProof()} disabled={!selected.deposit_proof_path || busy}><FileText size={14}/> View private deposit proof</button>{proofUrl && <a href={proofUrl} target="_blank" rel="noreferrer">Open proof document</a>}</div>
         {error && <div className="sc-message error"><AlertCircle size={14}/>{error}</div>}
         {actionMode==='view' && <footer className="sc-action-buttons">
-          {selected.assigned_user_id===userId && selected.assigned_role===role && !['delivery_pending','cancelled'].includes(selected.workflow_status) && <>
+          {(isSystemOwner || (selected.assigned_user_id===userId && selected.assigned_role===role)) && !['delivery_pending','cancelled'].includes(selected.workflow_status) && <>
             <button type="button" onClick={() => {setActionMode('edit');setReason('');}}>Edit Demand</button>
             <button type="button" onClick={() => void loadActionRecipients('forward')} disabled={busy}>Forward</button>
             {selected.current_stage_rank>1 && <button type="button" className="danger" onClick={() => void loadActionRecipients('rollback')} disabled={busy}>Rollback</button>}
