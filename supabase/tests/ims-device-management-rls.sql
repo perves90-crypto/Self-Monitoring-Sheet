@@ -272,5 +272,35 @@ BEGIN
 END $test$;
 RESET ROLE;
 
-SELECT 'IMS device, telemetry, reminder policy and scoped audit tests passed' AS result;
+
+DO $test$
+BEGIN
+  IF has_function_privilege('authenticated','public.ims_record_alert_delivery(uuid,uuid,uuid,text,text,text)','EXECUTE') THEN
+    RAISE EXCEPTION 'Authenticated role must not execute alert delivery RPC';
+  END IF;
+END $test$;
+INSERT INTO public.ims_reminder_jobs(device_id,owner_user_id,reporting_date,alert_type,scheduled_for,idempotency_key,payload)
+SELECT id,owner_user_id,current_date,'so_ims_reminder',now(),'ims-test-alert-delivery-001','{"message":"Test alert"}'::jsonb
+FROM public.ims_device_registry WHERE installation_id='a0000000-0000-0000-0000-000000000001';
+SET ROLE service_role;
+SELECT * FROM public.ims_record_alert_delivery(
+  (SELECT id FROM public.ims_reminder_jobs WHERE idempotency_key='ims-test-alert-delivery-001'),
+  (SELECT id FROM public.ims_device_registry WHERE installation_id='a0000000-0000-0000-0000-000000000001'),
+  '00000000-0000-0000-0000-000000000001'::uuid,
+  'local_tts'::text,'delivered'::text,'Spoken by local TTS.'::text
+);
+RESET ROLE;
+DO $test$
+DECLARE v_status text; v_events integer;
+BEGIN
+  SELECT status INTO v_status FROM public.ims_reminder_jobs WHERE idempotency_key='ims-test-alert-delivery-001';
+  SELECT count(*) INTO v_events FROM public.ims_alert_delivery_events
+    WHERE job_id=(SELECT id FROM public.ims_reminder_jobs WHERE idempotency_key='ims-test-alert-delivery-001')
+      AND result='delivered';
+  IF v_status <> 'delivered' OR v_events <> 1 THEN
+    RAISE EXCEPTION 'Alert delivery receipt and job status were not committed atomically';
+  END IF;
+END $test$;
+
+SELECT 'IMS device, telemetry, reminder policy, alert delivery and scoped audit tests passed' AS result;
 
