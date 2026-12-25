@@ -1,0 +1,2 @@
+[functions.ims-alert-service]
+verify_jwt = false
