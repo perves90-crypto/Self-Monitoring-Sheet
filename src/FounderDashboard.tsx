@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import './founder-dashboard.css';
 import {
   Activity, AlertTriangle, ArrowDownRight, ArrowUpRight, Building2, BarChart3,
-  GripVertical, LayoutDashboard, Maximize2, Minimize2, Plus, RotateCcw, ShieldCheck,
+  GripVertical, Maximize2, Minimize2, Plus, RotateCcw, ShieldCheck,
   ShoppingCart, Target, Users, X
 } from 'lucide-react';
 
@@ -39,7 +39,7 @@ export default function FounderDashboard() {
   const [hiddenIds, setHiddenIds] = useState<string[]>([]);
   const [showAdd, setShowAdd] = useState(false);
   const [draggingId, setDraggingId] = useState<string | null>(null);
-  const [notice, setNotice] = useState('UI preview · Live data integration is the next phase');
+  const [notice, setNotice] = useState('Your company-wide business command center');
   const [selectedGroup, setSelectedGroup] = useState('All sections');
 
   const visibleWidgets = useMemo(
@@ -78,29 +78,29 @@ export default function FounderDashboard() {
       <section className="founder-hero">
         <div className="founder-hero-top">
           <div className="founder-identity">
-            <span className="founder-identity-icon"><LayoutDashboard size={19} /></span>
-            <div><p>EXECUTIVE COMMAND CENTER</p><h2>Founder Dashboard</h2><span>Company-wide view · Active Company + Concern</span></div>
+            <img className="founder-profile-portrait" src={`${import.meta.env.BASE_URL}founder-perves-profile.svg`} alt="Md Perves Hossain, CEO and Founder" />
+            <div className="founder-profile-copy"><p>FOUNDER &amp; OWNER</p><h2>Md Perves Hossain</h2><strong>CEO &amp; FOUNDER</strong><span>PARVEZ IT FIRM</span><small>Company-wide view · Active Company + Concern</small></div>
           </div>
-          <span className="founder-preview-chip">PHASE 3 UI PREVIEW</span>
+          <span className="founder-preview-chip">FOUNDER</span>
         </div>
         <div className="founder-hero-bottom">
-          <div><strong>All business roots</strong><span>WEST · EAST · HEAD OFFICE</span></div>
-          <div className="founder-hero-note">Detailed view · Widget layout is editable in this preview</div>
+          <strong className="founder-roots-label">All business roots</strong>
+          <div className="founder-toolbar-actions founder-roots-actions">
+            <div className="founder-add-wrap">
+              <button type="button" className="founder-action primary" onClick={() => setShowAdd(value => !value)}><Plus size={14}/> Add Widget</button>
+              {showAdd && <div className="founder-add-menu">
+                {availableWidgets.length ? availableWidgets.map(widget => <button key={widget.id} type="button" onClick={() => { setWidgets(current => [...current, widget]); setHiddenIds(current => current.filter(id => id !== widget.id)); setShowAdd(false); }}>{widget.title}</button>) : <span>All available widgets are already added.</span>}
+              </div>}
+            </div>
+            <button type="button" className="founder-action" onClick={restoreDefaults}><RotateCcw size={13}/> Reset</button>
+            <button type="button" className="founder-action" disabled title="Cloud layout saving will be connected in Phase 4">Save Layout</button>
+          </div>
         </div>
       </section>
 
       <section className="founder-toolbar" aria-label="Dashboard customization">
         <div className="founder-toolbar-copy"><strong>My Dashboard Layout</strong><span>Arrange widgets to match your priorities</span></div>
-        <div className="founder-toolbar-actions">
-          <div className="founder-add-wrap">
-            <button type="button" className="founder-action primary" onClick={() => setShowAdd(value => !value)}><Plus size={14}/> Add Widget</button>
-            {showAdd && <div className="founder-add-menu">
-              {availableWidgets.length ? availableWidgets.map(widget => <button key={widget.id} type="button" onClick={() => { setWidgets(current => [...current, widget]); setHiddenIds(current => current.filter(id => id !== widget.id)); setShowAdd(false); }}>{widget.title}</button>) : <span>All available widgets are already added.</span>}
-            </div>}
-          </div>
-          <button type="button" className="founder-action" onClick={restoreDefaults}><RotateCcw size={13}/> Reset</button>
-          <button type="button" className="founder-action" disabled title="Cloud layout saving will be connected in Phase 4">Save Layout</button>
-        </div>
+
       </section>
 
       <div className="founder-filter-row">
@@ -138,7 +138,7 @@ export default function FounderDashboard() {
             {isKpi ? <div className="founder-kpi-content"><strong>—</strong><span>Awaiting verified data integration</span></div> : <div className="founder-widget-placeholder">
               <div className="founder-placeholder-mark"><Icon size={23}/></div>
               <strong>{widget.description}</strong>
-              <span>Live data source and secure aggregation will be connected in Phase 4.</span>
+              <span>Live business insights will appear here when secure data integration is enabled.</span>
             </div>}
           </article>;
         })}
