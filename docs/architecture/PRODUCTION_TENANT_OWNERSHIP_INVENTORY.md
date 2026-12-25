@@ -276,3 +276,13 @@ Prepare a minimal migration that only revokes `EXECUTE` on `public.is_founder_sy
 4. Assert `is_team_admin()`, Founder Supply Chain helpers, and existing authenticated application calls still work.
 5. Run the security advisor and read back ACLs.
 No Production ACL or function definition was changed in this audit.
+
+
+### Disposable ACL contract test added (not Production)
+
+Added a standalone PostgreSQL 17 test at `tests/security/founder-predicate-anon-acl.sql` and a focused GitHub Actions workflow at `.github/workflows/founder-predicate-anon-acl.yml`.
+
+- The test creates a disposable function stub, reproduces the currently observed ACL shape (PUBLIC revoked; anon/authenticated/service_role explicitly granted), applies only `REVOKE EXECUTE ... FROM anon`, then asserts anon is denied while authenticated, service_role and owner retain EXECUTE.
+- This isolates the ACL contract; it does not copy or execute the real Founder predicate body, test Founder identity claims, or exercise application helper chains. Those require the broader Phase36 disposable harness and production-shaped auth fixtures.
+- Workflow run was not yet visible in GitHub Actions when checked. Treat the test as committed but NOT CI-passed until a run result is observed.
+- No Production grants were changed and no migration file was generated. Supabase CLI is not available in this execution environment, so a formal migration file must wait for the approved migration-authoring environment/CLI workflow.
