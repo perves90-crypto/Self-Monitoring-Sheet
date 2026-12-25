@@ -2657,3 +2657,51 @@ html {
   display: none !important;
   animation: none !important;
 }
+
+
+/* Stable application and page headers: prevent layout-affecting motion. */
+.dashboard-header {
+  box-sizing: border-box !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  height: 62px !important;
+  min-height: 62px !important;
+  flex: 0 0 62px !important;
+  padding-top: 5px;
+  padding-bottom: 5px;
+  background: linear-gradient(112deg, #123d6c, #155c99) !important;
+  transition: none !important;
+  animation: none !important;
+}
+.dashboard-header::before,
+.dashboard-header::after {
+  content: none !important;
+  display: none !important;
+  animation: none !important;
+  transition: none !important;
+  transform: none !important;
+}
+.target-toolbar,
+.reports-titlebar,
+.oe-titlebar,
+.mt-toolbar,
+.sma-toolbar,
+.calendar-toolbar,
+.permission-head {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  flex-shrink: 0;
+  transition: none !important;
+  animation: none !important;
+  transform: none !important;
+}
+.target-toolbar > *,
+.reports-titlebar > *,
+.oe-titlebar > *,
+.mt-toolbar > *,
+.sma-toolbar > *,
+.calendar-toolbar > *,
+.permission-head > * {
+  min-width: 0;
+}
