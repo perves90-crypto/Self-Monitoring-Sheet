@@ -286,3 +286,36 @@ Added a standalone PostgreSQL 17 test at `tests/security/founder-predicate-anon-
 - This isolates the ACL contract; it does not copy or execute the real Founder predicate body, test Founder identity claims, or exercise application helper chains. Those require the broader Phase36 disposable harness and production-shaped auth fixtures.
 - Workflow run was not yet visible in GitHub Actions when checked. Treat the test as committed but NOT CI-passed until a run result is observed.
 - No Production grants were changed and no migration file was generated. Supabase CLI is not available in this execution environment, so a formal migration file must wait for the approved migration-authoring environment/CLI workflow.
+
+
+## Expanded manual source review — authenticated routines and tenant helpers
+
+Additional direct source review covered the remaining authenticated-callable groups: team-directory upsert/read, role/panel permission helpers, notification recipient/read/comment/follow-up actions, Sales Entry submit/edit/approve/delete/admin calendar actions, SKU Stock save/transfer, Supply Chain demand workflow and recipient lookup, master import, and Target & Achievement options/save/report/delete.
+
+### Confirmed controls
+
+- Team directory upsert calls `is_team_admin()` before writing and stamps `created_by/updated_by` with `auth.uid()`. Read helper `can_read_team_directory_row` checks primary active assignment and compares employee/zone/division/region/area against the assigned hierarchy; global admin/team admin is a deliberate broad-read branch in the current one-Company model.
+- `can_access_org_unit`, `is_global_admin`, `is_my_pending_db_point_assignment`, `has_role_panel_access` and `has_role_permission` resolve the current caller through `auth.uid()` or authenticated helper chains. Permission helpers deny when `auth.uid()` is null.
+- Notification mark-read and comment routines lock the caller's own recipient row and verify active Company/Concern membership before changing it. Contact lookup verifies the caller owns the source recipient, then restricts returned subordinate contacts to the same active Company/Concern and manager's org-unit scope.
+- Notification follow-up checks authentication, source recipient ownership, active Company/Concern membership, manager role/scope, subordinate role rank and descendant relationship before changing recipients and writing event rows.
+- Sales Entry submit/edit/approve/delete functions enforce authentication (directly or through role/scope helpers), pending-state validation, SO-to-manager scope checks, reporting-date rules, and audit events. Admin rollback requires team-admin permission, reason, row locks and writes both workflow and audit records. Calendar/date-unlock writes require Work Calendar edit permission and a reason for unlock changes.
+- SKU Stock save/transfer routines require authenticated actor, SKU & Stock edit permission, DB Point scope for each DB code, validate payload shape/duplicates/numeric quantities, and preserve negative stock values for reconciliation. Transfer commit writes both DB stock documents and transfer-history documents in one transaction.
+- Supply Chain demand workflow routines use explicit Company/Concern IDs, active membership, same-tenant locations and role assignments, assigned-user/stage validation, distributor hierarchy checks, idempotency locks and event history. Recipient lookup filters to the demand's Company/Concern and validates workflow stage/role.
+- Target & Achievement routines require authentication, panel/action permission and org scope. Save/delete operations audit changes and validate SKU/quantity. Report output is filtered by the user's org scope.
+
+### New findings from deeper source review
+
+| Priority | Finding | Assessment | Safe next action |
+|---|---|---|---|
+| P1 | `supply_chain_actor_role()` is tenantless | It selects the caller's latest active primary Supply Chain role across all Companies/Concerns. The scoped overload `supply_chain_actor_role(company_id, concern_id)` correctly checks active membership and filters assignments. No other database routine calls the tenantless overload in the current source scan; client usage still needs confirmation. | Migrate all client callers to the scoped overload and consider removing authenticated EXECUTE on the tenantless overload after confirming no client dependency. |
+| P1 | Supply Chain master preflight resolves some `org_units` globally | Company/Concern membership and Supply Chain location checks are explicit, but distributor DB Point Area and assignment org-unit codes resolve against the global `org_units` table without Company/Concern identity. | Add explicit tenant-to-org mapping before second Company; test duplicate org codes across tenants. |
+| P1 | Legacy Sales/SKU/Target/Org helpers share global org/SKU/cycle masters | The source checks org scope, but the helper model has no Company/Concern binding. This is a tenant-lineage gap, not proof of current single-Company cross-user access. | Define Company/Concern ownership for org roots, SKU master and reporting cycles, then add composite references and caller predicates. |
+| P2 | `org_unit_is_descendant(uuid,uuid)` is directly executable by authenticated | It is a pure recursive hierarchy predicate with no caller identity/scope check. Its current database callers are SECURITY DEFINER routines (scope checks happen in the outer function), so direct client EXECUTE is not required by those internal call chains. | Check frontend/RPC usage; if none, remove authenticated EXECUTE in a separately tested ACL change. |
+| P2 | `target_achievement_report(date,date)` performs an INSERT into `reporting_cycles` | A report/read RPC creates a missing global reporting-cycle row. This is an unintended write side effect and cycle identity is not tenant-scoped. | Separate cycle creation from report retrieval or document/authorize the side effect; test concurrent report requests. |
+| P2 | SKU Stock transfer-save endpoint is a separate write path | `sku_stock_save_transfer` validates actor, edit permission and both DB scopes, then upserts transfer-history documents; verify the UI uses the atomic commit path for actual stock movement and not this history-only helper. | Trace frontend call sites and ensure only `sku_stock_commit_transfer` is used for stock + history movement. |
+
+### Source review limits
+
+- The expanded source review materially increases coverage of the 52 authenticated-callable functions, but this remains a manual review of principal user-facing paths and helper dependencies, not an exhaustive formal proof of every branch in all 93 definitions.
+- The tenantless `supply_chain_actor_role()` may still be called by the frontend directly; the database routine scan found no internal routine caller. This must be verified against the current deployed frontend bundle/source before any ACL change.
+- No forged-ID RPC probes were sent to Production. No database or Edge Function code was changed.
