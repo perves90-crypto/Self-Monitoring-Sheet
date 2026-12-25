@@ -14,13 +14,27 @@ begin
   v_definition := pg_get_functiondef(
     'public.supply_chain_demand_submit(uuid,uuid,uuid,text,text,date,numeric,text,text,text,jsonb,text,uuid,uuid)'::regprocedure
   );
-  v_old := $old$if not found then raise exception 'Supply Chain role assignment is required in this Concern'; end if;
-  v_actor_role:=v_actor_assignment.role_key;
-  if v_actor_role not in ('primary','distributor') then raise exception 'Only Primary or Distributor can submit a demand'; end if;$old$;
-  v_new := $new$if not found and not public.is_founder_system_owner() then raise exception 'Supply Chain role assignment is required in this Concern'; end if;
-  v_actor_role:=case when public.is_founder_system_owner() then 'system_owner' else v_actor_assignment.role_key end;
-  if not public.is_founder_system_owner() and v_actor_role not in ('primary','distributor') then raise exception 'Only Primary or Distributor can submit a demand'; end if;$new$;
+  v_old := $old$if not found then raise exception 'Supply Chain role assignment is required in this Concern'; end if;$old$;
+  v_new := $new$if not found and not public.is_founder_system_owner() then raise exception 'Supply Chain role assignment is required in this Concern'; end if;$new$;
   if position(v_old in v_definition)=0 then
+    raise exception 'Founder patch could not locate tenant-bound Demand Submit assignment guard';
+  end if;
+  v_definition := replace(v_definition,v_old,v_new);
+
+  v_old := $old$v_actor_role:=v_actor_assignment.role_key;$old$;
+  v_new := $new$v_actor_role:=case when public.is_founder_system_owner() then 'system_owner' else v_actor_assignment.role_key end;$new$;
+  if position(v_old in v_definition)=0 then
+    raise exception 'Founder patch could not locate tenant-bound Demand Submit actor role';
+  end if;
+  v_definition := replace(v_definition,v_old,v_new);
+
+  v_old := $old$if v_actor_role not in ('primary','distributor') then$old$;
+  v_new := $new$if not public.is_founder_system_owner() and v_actor_role not in ('primary','distributor') then$new$;
+  if position(v_old in v_definition)=0 then
+    raise exception 'Founder patch could not locate tenant-bound Demand Submit role allow-list';
+  end if;
+  execute replace(v_definition,v_old,v_new);
+
     raise exception 'Founder patch could not locate tenant-bound Demand Submit role guard';
   end if;
   execute replace(v_definition,v_old,v_new);
@@ -99,7 +113,7 @@ begin
   end if;
   v_definition := replace(v_definition,v_old,v_new);
   v_old := $old$case when v_actor_role='finance' then 'finance_verified' else 'forwarded' end$old$;
-  v_new := $new$case when v_actor_role='finance' or (v_actor_role='system_owner' and v_d.current_stage_rank=4) then 'finance_verified' else 'forwarded' end$q$;
+  v_new := $new$case when v_actor_role='finance' or (v_actor_role='system_owner' and v_d.current_stage_rank=4) then 'finance_verified' else 'forwarded' end$new$;
   if position(v_old in v_definition)=0 then
     raise exception 'Founder patch could not locate Finance verification audit event';
   end if;
