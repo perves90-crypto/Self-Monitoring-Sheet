@@ -1,0 +1,121 @@
+import { useCallback, useEffect, useState } from 'react';
+import { supabase } from './lib/supabase';
+import './ims-management.css';
+
+type OwnDevice = {
+  id: string;
+  installation_id: string;
+  manufacturer: string;
+  device_model: string;
+  os_version: string;
+  app_version: string;
+  status: string;
+  device_designation: string;
+  registration_requested_at: string;
+  reviewed_at: string | null;
+  activated_at: string | null;
+  revoked_at: string | null;
+};
+const statusLabel: Record<string,string> = {
+  pending_asm_review:'Pending ASM Review',
+  pending_rsm_decision:'Pending RSM Decision',
+  pending_division_manager:'Pending Division Manager',
+  pending_admin_exception:'Admin Exception Queue',
+  approved_active:'Approved & Active',
+  rejected:'Rejected',
+  revoked:'Revoked',
+  inactive:'Inactive'
+};
+function installationId() {
+  const key = 'sms-ims-installation-id-v1';
+  try {
+    const saved = window.localStorage.getItem(key);
+    if (saved && /^[0-9a-f-]{36}$/i.test(saved)) return saved;
+    const generated = crypto.randomUUID();
+    window.localStorage.setItem(key, generated);
+    return generated;
+  } catch {
+    return crypto.randomUUID();
+  }
+}
+const dateTime = (value?: string | null) => value ? new Date(value).toLocaleString('en-GB',{timeZone:'Asia/Dhaka'}) : '—';
+
+export default function IMSDeviceRegistration() {
+  const [installation, setInstallation] = useState('');
+  const [devices, setDevices] = useState<OwnDevice[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+
+  const load = useCallback(async () => {
+    if (!supabase) { setError('Secure database connection is not configured.'); setLoading(false); return; }
+    setLoading(true);
+    const { data: userData, error: userError } = await supabase.auth.getUser();
+    if (userError || !userData.user) { setError('Please sign in to register this device.'); setLoading(false); return; }
+    const { data, error: listError } = await supabase.from('ims_device_registry')
+      .select('id,installation_id,manufacturer,device_model,os_version,app_version,status,device_designation,registration_requested_at,reviewed_at,activated_at,revoked_at')
+      .eq('owner_user_id', userData.user.id).order('registration_requested_at',{ascending:false});
+    if (listError) setError(listError.message);
+    else { setDevices((data || []) as OwnDevice[]); setError(''); }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    setInstallation(installationId());
+    void load();
+  }, [load]);
+
+  const register = async () => {
+    if (!supabase || !installation) return;
+    setSubmitting(true); setError(''); setMessage('');
+    try {
+      const { data, error: invokeError } = await supabase.functions.invoke('ims-device-management', {
+        body: {
+          operation: 'request_registration',
+          installationId: installation,
+          manufacturer: 'Browser',
+          deviceModel: 'Web App Installation',
+          osVersion: navigator.userAgent.slice(0, 120),
+          appVersion: 'Web',
+          designation: 'primary'
+        }
+      });
+      if (invokeError) throw invokeError;
+      if (data?.error) throw new Error(data.error);
+      setMessage(data?.alreadyRegistered ? 'This installation already has a registration record.' : 'Device registration request submitted successfully.');
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Device registration could not be submitted.');
+    } finally { setSubmitting(false); }
+  };
+
+  return <section className="ims-management-page">
+    <header className="ims-page-heading"><div><span className="ims-eyebrow">IMS UNIFIED INTELLIGENT MANAGEMENT SYSTEM</span><h2>Device Registration</h2><p>Register each app installation separately and track its approval status.</p></div>
+      <div className="ims-toolbar ims-no-print"><button type="button" onClick={() => void load()} disabled={loading}>↻ Refresh</button></div>
+    </header>
+    <section className="ims-detail-card">
+      <h3>Register This Installation</h3>
+      <p className="ims-observation">This web build uses a random browser installation ID. The native Android build will provide a Keystore-backed installation identity and device metadata.</p>
+      <dl>
+        <div><dt>Installation ID</dt><dd>{installation || 'Preparing…'}</dd></div>
+        <div><dt>Registration Method</dt><dd>Web installation (native Android registration pending)</dd></div>
+        <div><dt>Device Metadata</dt><dd>Limited browser metadata only</dd></div>
+      </dl>
+      <div className="ims-toolbar ims-no-print" style={{marginTop:10}}>
+        <button type="button" onClick={() => void register()} disabled={submitting || !installation}>{submitting ? 'Submitting…' : 'Register This Device'}</button>
+      </div>
+      {message && <p className="ims-success" role="status">{message}</p>}
+      {error && <p className="ims-inline-warning" role="alert">{error}</p>}
+    </section>
+    <section className="ims-list-panel">
+      <div className="ims-list-heading"><div><h3>My Registered Devices</h3><span>Only device records belonging to the signed-in user are displayed.</span></div></div>
+      {loading ? <div className="ims-empty">Loading your device registrations…</div> : <div className="ims-table-scroll">
+        <table className="ims-table"><thead><tr><th>Device</th><th>Installation ID</th><th>Designation</th><th>Status</th><th>Requested</th><th>Reviewed</th><th>Activated</th></tr></thead>
+          <tbody>{devices.map(device => <tr key={device.id}><td>{[device.manufacturer,device.device_model].filter(Boolean).join(' ') || 'Unknown'}</td><td>{device.installation_id}</td><td>{device.device_designation}</td><td><span className={'ims-state ims-state-'+device.status}>{statusLabel[device.status] || device.status}</span></td><td>{dateTime(device.registration_requested_at)}</td><td>{dateTime(device.reviewed_at)}</td><td>{dateTime(device.activated_at)}</td></tr>)}</tbody>
+        </table>
+        {!devices.length && <div className="ims-empty">No device registration records found for this account.</div>}
+      </div>}
+    </section>
+  </section>;
+}
