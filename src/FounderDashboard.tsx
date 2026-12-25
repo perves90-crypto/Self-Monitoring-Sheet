@@ -34,12 +34,12 @@ const DEFAULT_WIDGETS: Widget[] = [
 
 const GROUPS = ['Executive Overview', 'Company Overview', 'Business Analytics', 'Department Performance', 'People & Organization', 'AI Business Intelligence', 'Founder Control Tower'];
 
-export default function FounderDashboard() {
+export default function FounderDashboard({ founderName = 'Founder' }: { founderName?: string }) {
   const [widgets, setWidgets] = useState<Widget[]>(DEFAULT_WIDGETS);
   const [hiddenIds, setHiddenIds] = useState<string[]>([]);
   const [showAdd, setShowAdd] = useState(false);
   const [draggingId, setDraggingId] = useState<string | null>(null);
-  const [notice, setNotice] = useState('UI preview · Live data integration is the next phase');
+  const [notice, setNotice] = useState('Your company-wide business command center');
   const [selectedGroup, setSelectedGroup] = useState('All sections');
 
   const visibleWidgets = useMemo(
@@ -79,9 +79,9 @@ export default function FounderDashboard() {
         <div className="founder-hero-top">
           <div className="founder-identity">
             <span className="founder-identity-icon"><LayoutDashboard size={19} /></span>
-            <div><p>EXECUTIVE COMMAND CENTER</p><h2>Founder Dashboard</h2><span>Company-wide view · Active Company + Concern</span></div>
+            <div><p>SELF MONITORING SYSTEM</p><h2>{founderName}</h2><span>Founder · Company-wide view · Active Company + Concern</span></div>
           </div>
-          <span className="founder-preview-chip">PHASE 3 UI PREVIEW</span>
+          <span className="founder-preview-chip">FOUNDER</span>
         </div>
         <div className="founder-hero-bottom">
           <strong className="founder-roots-label">All business roots</strong>
@@ -138,7 +138,7 @@ export default function FounderDashboard() {
             {isKpi ? <div className="founder-kpi-content"><strong>—</strong><span>Awaiting verified data integration</span></div> : <div className="founder-widget-placeholder">
               <div className="founder-placeholder-mark"><Icon size={23}/></div>
               <strong>{widget.description}</strong>
-              <span>Live data source and secure aggregation will be connected in Phase 4.</span>
+              <span>Live business insights will appear here when secure data integration is enabled.</span>
             </div>}
           </article>;
         })}
