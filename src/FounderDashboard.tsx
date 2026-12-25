@@ -34,7 +34,7 @@ const DEFAULT_WIDGETS: Widget[] = [
 
 const GROUPS = ['Executive Overview', 'Company Overview', 'Business Analytics', 'Department Performance', 'People & Organization', 'AI Business Intelligence', 'Founder Control Tower'];
 
-export default function FounderDashboard({ founderName = 'Founder' }: { founderName?: string }) {
+export default function FounderDashboard() {
   const [widgets, setWidgets] = useState<Widget[]>(DEFAULT_WIDGETS);
   const [hiddenIds, setHiddenIds] = useState<string[]>([]);
   const [showAdd, setShowAdd] = useState(false);
