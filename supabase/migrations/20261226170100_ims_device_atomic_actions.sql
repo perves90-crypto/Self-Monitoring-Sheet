@@ -275,7 +275,7 @@ revoke all on function public.ims_create_device_registration(uuid,uuid,uuid,text
 revoke all on function public.ims_apply_device_decision(uuid,uuid,text,text,text,text,text,text) from public, anon, authenticated;
 revoke all on function public.ims_revoke_device(uuid,uuid,text,text,text) from public, anon, authenticated;
 revoke all on function public.ims_set_device_designation(uuid,uuid,text,text,text) from public, anon, authenticated;
-grant execute on function public.ims_create_device_registration(uuid,uuid,uuid,uuid,text,text,text,text,text,text,text,text,text,text,text,text) to service_role;
+grant execute on function public.ims_create_device_registration(uuid,uuid,uuid,text,uuid,text,text,text,text,text,text,text,text,text,text,text,text) to service_role;
 grant execute on function public.ims_apply_device_decision(uuid,uuid,text,text,text,text,text,text) to service_role;
 grant execute on function public.ims_revoke_device(uuid,uuid,text,text,text) to service_role;
 grant execute on function public.ims_set_device_designation(uuid,uuid,text,text,text) to service_role;
