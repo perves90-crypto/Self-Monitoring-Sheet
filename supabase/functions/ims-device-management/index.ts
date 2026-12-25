@@ -144,7 +144,11 @@ Deno.serve(async (req) => {
       if (!ownAssignment || !allowedDeviceRoles.has(ownAssignment.role)) return response({ error: "A single active primary organization assignment is required before device registration." }, 403);
       const installationId = textValue(body.installationId, 64);
       if (!uuidPattern.test(installationId)) return response({ error: "A valid random installation ID is required." }, 400);
+      const installationType = body.installationType === "native_android" ? "native_android" : "web_browser";
       const role = ownAssignment.role;
+      if (["so","asm","rsm"].includes(role) && installationType !== "native_android") {
+        return response({ error: "SO, ASM and RSM accounts must register their phone from the Self Monitoring System Android app. A browser session is not an approved phone device." }, 403);
+      }
       const globalRole = ["admin", "system_admin", "national_admin", "mis", "it"].includes(role);
       if (!globalRole && !ownAssignment.org_unit_id) return response({ error: "An active organization scope is required." }, 403);
       const ancestors = await getAncestors(admin, ownAssignment.org_unit_id);
@@ -173,6 +177,7 @@ Deno.serve(async (req) => {
         p_owner_user_id: actorId,
         p_actor_user_id: actorId,
         p_installation_id: installationId,
+        p_installation_type: installationType,
         p_org_unit_id: ownAssignment.org_unit_id,
         p_role_snapshot: role,
         p_employee_code_snapshot: profile.employee_code || "",
