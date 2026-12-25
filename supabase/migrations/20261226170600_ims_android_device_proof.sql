@@ -70,7 +70,30 @@ declare
   v_status text;
   v_revoked_at timestamptz;
 begin
-  if p_secret_hex is null or p_secret_hex !~* '^[0-9a-f]{64}
+  if p_secret_hex is null or length(p_secret_hex) <> 64 or p_secret_hex !~* '^[0-9a-f]+$' then
+    raise exception 'Device proof secret must be 32 bytes encoded as hexadecimal.';
+  end if;
+  select d.status into v_status
+  from public.ims_device_registry d
+  where d.id=p_device_id and d.owner_user_id=p_owner_user_id
+    and d.installation_type='native_android';
+  if not found then raise exception 'Native device registration was not found for this owner.'; end if;
+  v_secret := decode(p_secret_hex,'hex');
+  select s.secret,s.revoked_at into v_existing,v_revoked_at
+  from private.ims_device_secrets s where s.device_id=p_device_id;
+  if found and v_revoked_at is null then
+    if v_existing=v_secret then return true; end if;
+    raise exception 'An existing device proof key cannot be replaced from another installation.';
+  end if;
+  if v_status not in ('pending_asm_review','pending_rsm_decision','pending_division_manager','pending_admin_exception') then
+    raise exception 'A new proof key can only be enrolled while device registration is pending.';
+  end if;
+  insert into private.ims_device_secrets(device_id,owner_user_id,secret,created_at,revoked_at)
+  values(p_device_id,p_owner_user_id,v_secret,now(),null)
+  on conflict(device_id) do update
+    set owner_user_id=excluded.owner_user_id,secret=excluded.secret,created_at=now(),revoked_at=null;
+  return true;
+end;
 $ims$;
 revoke all on function public.ims_store_device_secret(uuid,uuid,text) from public, anon, authenticated;
 grant execute on function public.ims_store_device_secret(uuid,uuid,text) to service_role;
