@@ -189,5 +189,34 @@ BEGIN
   END IF;
 END $test$;
 
-SELECT 'IMS device RLS, approval, revocation and telemetry tests passed' AS result;
+
+-- Regional reminder policy is updated only through the service-role RPC and audited.
+DO $test$
+BEGIN
+  IF has_function_privilege('authenticated','public.ims_upsert_reminder_policy(uuid,uuid,text,smallint,boolean)','EXECUTE') THEN
+    RAISE EXCEPTION 'Authenticated role must not execute reminder policy RPC';
+  END IF;
+END $test$;
+SET ROLE service_role;
+SELECT * FROM public.ims_upsert_reminder_policy(
+  '20000000-0000-0000-0000-000000000001',
+  '00000000-0000-0000-0000-000000000003',
+  'rsm',15,true
+);
+RESET ROLE;
+DO $test$
+DECLARE v_interval smallint; v_enabled boolean; v_audit integer;
+BEGIN
+  SELECT reminder_interval_minutes,is_enabled INTO v_interval,v_enabled
+    FROM public.ims_reminder_policies
+    WHERE region_unit_id='20000000-0000-0000-0000-000000000001';
+  SELECT count(*) INTO v_audit FROM public.ims_device_audit_events
+    WHERE action='reminder_policy_updated'
+      AND after_data->>'region_unit_id'='20000000-0000-0000-0000-000000000001';
+  IF v_interval <> 15 OR v_enabled IS NOT TRUE OR v_audit <> 1 THEN
+    RAISE EXCEPTION 'Regional reminder policy and audit record were not saved correctly';
+  END IF;
+END $test$;
+
+SELECT 'IMS device, telemetry and reminder policy tests passed' AS result;
 
