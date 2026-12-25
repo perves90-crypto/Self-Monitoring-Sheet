@@ -8,7 +8,7 @@ const corsHeaders = {
 type Assignment = { role: string; org_unit_id: string | null; is_primary: boolean; is_active: boolean };
 type OrgUnit = { id: string; parent_id: string | null; unit_type: string; code: string; name: string };
 type Device = {
-  id: string; owner_user_id: string; org_unit_id: string | null; role_snapshot: string;
+  id: string; owner_user_id: string; org_unit_id: string | null; role_snapshot: string; installation_type: string;
   status: string; installation_id: string; employee_code_snapshot: string; employee_name_snapshot: string;
 };
 const allowedDeviceRoles = new Set(["so", "asm", "rsm", "admin", "system_admin", "national_admin", "mis", "it", "division_manager", "zone_manager"]);
@@ -67,7 +67,7 @@ async function findApprover(admin: SupabaseClient, role: string, scopeId: string
 }
 async function getDevice(admin: SupabaseClient, deviceId: string) {
   const { data, error } = await admin.from("ims_device_registry")
-    .select("id,owner_user_id,org_unit_id,role_snapshot,status,installation_id,employee_code_snapshot,employee_name_snapshot")
+    .select("id,owner_user_id,org_unit_id,role_snapshot,installation_type,status,installation_id,employee_code_snapshot,employee_name_snapshot")
     .eq("id", deviceId).maybeSingle();
   if (error) throw error;
   return data as Device | null;
@@ -292,7 +292,7 @@ Deno.serve(async (req) => {
       const deviceId = textValue(body.deviceId, 64);
       if (!uuidPattern.test(deviceId)) return response({ error: "Valid device ID is required." }, 400);
       const device = await getDevice(admin, deviceId);
-      if (!device || device.owner_user_id !== actorId || device.status !== "approved_active") {
+      if (!device || device.owner_user_id !== actorId || device.status !== "approved_active" || device.installation_type !== "native_android") {
         return response({ error: "Only the owner of an approved active device can issue an alert credential." }, 403);
       }
       const random = new Uint8Array(32);
