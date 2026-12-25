@@ -2,7 +2,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
 export default defineConfig({
-  base: '/Self-Monitoring-Sheet/',
+  base: process.env.ANDROID_BUILD === 'true' ? './' : '/Self-Monitoring-Sheet/',
   plugins: [react()],
   server: { host: '0.0.0.0' },
   build: {
