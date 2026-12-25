@@ -227,18 +227,23 @@ Deno.serve(async (req) => {
       const reason = textValue(body.reason, 1000);
       if (operation === "revoke_device") {
         if (!reason || device.status === "revoked") return response({ error: "A reason is required and the device must not already be revoked." }, 400);
-        const { error: revokeError } = await admin.from("ims_device_registry").update({ status: "revoked", revoked_at: new Date().toISOString(), revocation_reason: reason }).eq("id", device.id).eq("status", device.status);
+        const { data: revokedRows, error: revokeError } = await admin.rpc("ims_revoke_device", {
+          p_device_id: device.id, p_actor_user_id: actorId, p_actor_role: actorRole,
+          p_reason: reason, p_expected_status: device.status,
+        });
         if (revokeError) throw revokeError;
-        await admin.from("ims_device_alert_credentials").update({ revoked_at: new Date().toISOString() }).eq("device_id", device.id).is("revoked_at", null);
-        await writeAudit(admin, device, actorId, actorRole, "device_revoked", reason, { status: device.status }, { status: "revoked" });
-        return response({ deviceId: device.id, status: "revoked" });
+        const revoked = Array.isArray(revokedRows) ? revokedRows[0] : revokedRows;
+        return response({ deviceId: device.id, status: revoked?.status || "revoked" });
       }
       const designation = textValue(body.designation, 16);
       if (!["primary", "secondary"].includes(designation)) return response({ error: "Designation must be Primary or Secondary." }, 400);
-      const { error: designationError } = await admin.from("ims_device_registry").update({ device_designation: designation }).eq("id", device.id);
+      const { data: designationRows, error: designationError } = await admin.rpc("ims_set_device_designation", {
+        p_device_id: device.id, p_actor_user_id: actorId, p_actor_role: actorRole,
+        p_designation: designation, p_reason: reason || "Device designation updated.",
+      });
       if (designationError) throw designationError;
-      await writeAudit(admin, device, actorId, actorRole, "device_designation_changed", reason || "Device designation updated.", { designation: "unchanged" }, { designation });
-      return response({ deviceId: device.id, designation });
+      const updatedDesignation = Array.isArray(designationRows) ? designationRows[0] : designationRows;
+      return response({ deviceId: device.id, designation: updatedDesignation?.designation || designation });
     }
 
     if (operation === "submit_telemetry") {
