@@ -24,7 +24,10 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return Response.json({ error: "Method not allowed" }, { status: 405, headers: corsHeaders });
   try {
-    const { employeeId, password } = await req.json();
+    const { employeeId, password, loginMode = "employee" } = await req.json();
+    if (!["employee", "concern_admin", "super_admin"].includes(loginMode)) {
+      return Response.json({ error: "Invalid login mode." }, { status: 400, headers: corsHeaders });
+    }
     const code = String(employeeId ?? "").trim();
     if (!/^[A-Za-z0-9_-]{3,32}$/.test(code) || typeof password !== "string" || password.length < 1 || password.length > 256) {
       return Response.json({ error: "Invalid Employee ID/Mobile Number or Password." }, { status: 400, headers: corsHeaders });
@@ -41,6 +44,23 @@ Deno.serve(async (req) => {
     if (profileError || !profile?.user_id || !profile.is_active) {
       return Response.json({ error: "Invalid Employee ID/Mobile Number or Password." }, { status: 401, headers: corsHeaders });
     }
+    if (loginMode === "concern_admin") {
+      const { data: membership, error: membershipCheckError } = await admin.from("user_concern_memberships")
+        .select("id").eq("user_id", profile.user_id).eq("role_key", "concern_admin").eq("is_active", true).limit(1).maybeSingle();
+      if (membershipCheckError) throw membershipCheckError;
+      if (!membership) {
+        return Response.json({ error: "This account does not have active Concern Admin access." }, { status: 403, headers: corsHeaders });
+      }
+    }
+    if (loginMode === "super_admin") {
+      const { data: globalAssignment, error: globalCheckError } = await admin.from("user_scope_assignments")
+        .select("id").eq("user_id", profile.user_id).in("role", ["system_admin", "national_admin"]).eq("is_active", true).limit(1).maybeSingle();
+      if (globalCheckError) throw globalCheckError;
+      if (!globalAssignment) {
+        return Response.json({ error: "This account is not authorized as a Platform Super Admin." }, { status: 403, headers: corsHeaders });
+      }
+    }
+
     const { data: authUser, error: authUserError } = await admin.auth.admin.getUserById(profile.user_id);
     const email = authUser.user?.email;
     if (authUserError || !email) {
@@ -85,7 +105,7 @@ Deno.serve(async (req) => {
     if (signedIn.error || !signedIn.data.session) {
       return Response.json({ error: "Invalid Employee ID/Mobile Number or Password." }, { status: 401, headers: corsHeaders });
     }
-    return Response.json({ session: signedIn.data.session }, { headers: corsHeaders });
+    return Response.json({ session: signedIn.data.session, mode: loginMode }, { headers: corsHeaders });
   } catch {
     return Response.json({ error: "Unable to complete login. Please try again." }, { status: 400, headers: corsHeaders });
   }
