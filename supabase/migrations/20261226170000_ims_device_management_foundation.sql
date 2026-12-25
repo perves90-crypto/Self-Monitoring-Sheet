@@ -88,6 +88,7 @@ create table if not exists public.ims_device_role_permissions (
   unique(user_id, capability_key, scope_unit_id)
 );
 create index if not exists ims_device_role_permissions_user_idx on public.ims_device_role_permissions(user_id, capability_key);
+create unique index if not exists ims_device_role_permissions_global_unique on public.ims_device_role_permissions(user_id, capability_key) where scope_unit_id is null;
 
 create table if not exists public.ims_reminder_policies (
   id uuid primary key default gen_random_uuid(),
