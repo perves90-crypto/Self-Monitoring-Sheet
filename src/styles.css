@@ -2433,3 +2433,75 @@ html, body, #root, .app-shell, .app-shell *, .secondary-page, .secondary-page * 
 @media (prefers-reduced-motion: reduce) {
   .dashboard-header::before, .dashboard-header::after { animation: none; }
 }
+
+
+/* Founder header refinement: preserve the existing bar dimensions exactly. */
+.dashboard-header .header-brand { flex: 0 0 auto; gap: 6px; }
+.dashboard-header .founder-header-brand-copy { display: flex; align-items: center; min-width: 0; }
+.dashboard-header .founder-header-brand-copy h1 { margin: 0; font-size: 10px; line-height: 1; letter-spacing: .25px; white-space: nowrap; }
+.dashboard-header .founder-header-identity { flex: 1 1 0; justify-content: center; gap: 6px; }
+.dashboard-header .founder-header-identity img { width: 47px; height: 47px; }
+.dashboard-header .founder-header-identity strong { font-size: 10px; }
+.dashboard-header .header-right { flex: 0 0 auto; }
+.dashboard-header::before {
+  background:
+    radial-gradient(circle 29px at 50% 50%, #f32635 0 99%, transparent 100%),
+    linear-gradient(180deg, #078744 0%, #006b38 48%, #078744 100%);
+  background-size: 100% 100%;
+  animation: sms-flag-wave 3.8s ease-in-out infinite;
+}
+.dashboard-header::after {
+  opacity: .32;
+  background:
+    linear-gradient(104deg, transparent 0 12%, #d8ffe51c 19%, transparent 27% 43%, #003d241f 51%, transparent 61% 76%, #eafff01c 85%, transparent 94%),
+    repeating-linear-gradient(100deg, transparent 0 13px, #003d2418 18px, transparent 25px 39px);
+  background-size: 190% 100%, 160% 100%;
+  animation: sms-flag-shimmer 4.2s linear infinite;
+}
+@keyframes sms-flag-wave {
+  0%, 100% { transform: perspective(380px) rotateY(-3.5deg) skewY(-.55deg) scaleX(1.015); background-position: 48% 50%; }
+  50% { transform: perspective(380px) rotateY(3.5deg) skewY(.55deg) scaleX(1.015); background-position: 54% 48%; }
+}
+
+/* Main menu is a left-side slide-in panel, never a dropdown below the header. */
+.menu-anchor { position: static; }
+.main-dropdown {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: min(340px, calc(100vw - 48px));
+  height: 100dvh;
+  max-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 0 14px 14px 0;
+  padding: 9px 8px max(9px, env(safe-area-inset-bottom));
+  transform: translateX(-102%);
+  animation: sms-menu-slide-in .24s cubic-bezier(.2,.75,.25,1) forwards;
+  z-index: 1002;
+}
+@keyframes sms-menu-slide-in {
+  from { transform: translateX(-102%); }
+  to { transform: translateX(0); }
+}
+.menu-dismiss { z-index: 1001; background: #071a2b55; }
+.main-dropdown .menu-sections-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.main-dropdown .dropdown-heading { flex: 0 0 auto; }
+.main-dropdown .menu-utility-actions,
+.main-dropdown .menu-resize-handle { flex: 0 0 auto; }
+@media (max-width: 600px) {
+  .dashboard-header .header-brand { gap: 4px; }
+  .dashboard-header .brand-symbol { width: 25px; height: 25px; }
+  .dashboard-header .founder-header-brand-copy h1 { font-size: 8px; }
+  .dashboard-header .founder-header-identity { gap: 4px; }
+  .dashboard-header .founder-header-identity img { width: 43px; height: 43px; }
+  .dashboard-header .founder-header-identity strong { font-size: 9px; }
+}
+@media (max-width: 380px) {
+  .dashboard-header .founder-header-identity img { width: 41px; height: 41px; }
+}
