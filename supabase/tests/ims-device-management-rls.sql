@@ -29,6 +29,19 @@ INSERT INTO public.ims_reminder_policies(region_unit_id,reminder_interval_minute
 INSERT INTO public.ims_device_role_permissions(user_id,capability_key,scope_unit_id,granted_by)
 VALUES ('00000000-0000-0000-0000-000000000005','ims_device_read_all_so',NULL,'00000000-0000-0000-0000-000000000003');
 
+SET ROLE service_role;
+SELECT public.ims_store_device_secret('a0000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000001',repeat('a',64));
+SELECT public.ims_store_device_secret('a0000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000004',repeat('d',64));
+SELECT public.ims_store_device_secret('a0000000-0000-0000-0000-000000000003','00000000-0000-0000-0000-000000000002',repeat('b',64));
+SELECT public.ims_store_device_secret('a0000000-0000-0000-0000-000000000004','00000000-0000-0000-0000-000000000003',repeat('c',64));
+RESET ROLE;
+DO $test$
+BEGIN
+  IF has_table_privilege('authenticated','private.ims_device_secrets','SELECT') THEN
+    RAISE EXCEPTION 'Authenticated users must not read Android device proof secrets';
+  END IF;
+END $test$;
+
 -- Operational data access requires the exact approved native installation for SO/ASM/RSM.
 SET ROLE authenticated;
 SET request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
@@ -52,9 +65,12 @@ RESET ROLE;
 
 SET ROLE authenticated;
 SET request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
-SET request.headers = '{"x-ims-installation-id":"a0000000-0000-0000-0000-000000000001"}';
+SET request.headers = '{}';
 DO $test$
+DECLARE ts bigint := floor(extract(epoch from statement_timestamp())*1000)::bigint; sig text;
 BEGIN
+  sig:=encode(extensions.hmac(convert_to('a0000000-0000-0000-0000-000000000001:'||ts::text,'UTF8'),decode(repeat('a',64),'hex'),'sha256'),'hex');
+  PERFORM set_config('request.headers',jsonb_build_object('x-ims-installation-id','a0000000-0000-0000-0000-000000000001','x-ims-device-timestamp',ts::text,'x-ims-device-signature',sig)::text,false);
   IF NOT private.ims_current_device_is_authorized() THEN RAISE EXCEPTION 'Approved native SO installation should be authorized'; END IF;
   IF NOT public.can_access_org_unit('50000000-0000-0000-0000-000000000001') THEN RAISE EXCEPTION 'Approved SO cannot access own operational scope'; END IF;
   IF NOT public.sales_entry_can_act_for_so('50000000-0000-0000-0000-000000000001') THEN RAISE EXCEPTION 'Approved SO cannot act on own sales entry'; END IF;
@@ -79,9 +95,12 @@ RESET ROLE;
 -- ASM and RSM must also use their own approved installation and remain scope-limited.
 SET ROLE authenticated;
 SET request.jwt.claim.sub = '00000000-0000-0000-0000-000000000002';
-SET request.headers = '{"x-ims-installation-id":"a0000000-0000-0000-0000-000000000003"}';
+SET request.headers = '{}';
 DO $test$
+DECLARE ts bigint := floor(extract(epoch from statement_timestamp())*1000)::bigint; sig text;
 BEGIN
+  sig:=encode(extensions.hmac(convert_to('a0000000-0000-0000-0000-000000000003:'||ts::text,'UTF8'),decode(repeat('b',64),'hex'),'sha256'),'hex');
+  PERFORM set_config('request.headers',jsonb_build_object('x-ims-installation-id','a0000000-0000-0000-0000-000000000003','x-ims-device-timestamp',ts::text,'x-ims-device-signature',sig)::text,false);
   IF NOT private.ims_current_device_is_authorized() OR NOT public.can_access_org_unit('50000000-0000-0000-0000-000000000001') THEN
     RAISE EXCEPTION 'Approved ASM should access SO records in assigned Area';
   END IF;
@@ -93,9 +112,12 @@ RESET ROLE;
 
 SET ROLE authenticated;
 SET request.jwt.claim.sub = '00000000-0000-0000-0000-000000000003';
-SET request.headers = '{"x-ims-installation-id":"a0000000-0000-0000-0000-000000000004"}';
+SET request.headers = '{}';
 DO $test$
+DECLARE ts bigint := floor(extract(epoch from statement_timestamp())*1000)::bigint; sig text;
 BEGIN
+  sig:=encode(extensions.hmac(convert_to('a0000000-0000-0000-0000-000000000004:'||ts::text,'UTF8'),decode(repeat('c',64),'hex'),'sha256'),'hex');
+  PERFORM set_config('request.headers',jsonb_build_object('x-ims-installation-id','a0000000-0000-0000-0000-000000000004','x-ims-device-timestamp',ts::text,'x-ims-device-signature',sig)::text,false);
   IF NOT private.ims_current_device_is_authorized() OR NOT public.can_access_org_unit('50000000-0000-0000-0000-000000000002') THEN
     RAISE EXCEPTION 'Approved RSM should access records in assigned Region';
   END IF;
@@ -116,10 +138,12 @@ RESET ROLE;
 
 SET ROLE authenticated;
 SET request.jwt.claim.sub = '00000000-0000-0000-0000-000000000003';
-SET request.headers = '{"x-ims-installation-id":"a0000000-0000-0000-0000-000000000004"}';
+SET request.headers = '{}';
 DO $test$
-DECLARE n integer;
+DECLARE n integer; ts bigint := floor(extract(epoch from statement_timestamp())*1000)::bigint; sig text;
 BEGIN
+  sig:=encode(extensions.hmac(convert_to('a0000000-0000-0000-0000-000000000004:'||ts::text,'UTF8'),decode(repeat('c',64),'hex'),'sha256'),'hex');
+  PERFORM set_config('request.headers',jsonb_build_object('x-ims-installation-id','a0000000-0000-0000-0000-000000000004','x-ims-device-timestamp',ts::text,'x-ims-device-signature',sig)::text,false);
   SELECT count(*) INTO n FROM public.ims_reminder_policies;
   IF n <> 1 THEN RAISE EXCEPTION 'Approved RSM should read only the assigned Region reminder policy'; END IF;
 END $test$;
