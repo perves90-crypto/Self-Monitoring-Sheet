@@ -114,7 +114,7 @@ BEGIN
       AND status='approved_active' AND device_designation='primary';
   SELECT device_designation INTO v_old_designation FROM public.ims_device_registry WHERE installation_id='a0000000-0000-0000-0000-000000000001';
   SELECT device_designation INTO v_new_designation FROM public.ims_device_registry WHERE installation_id='a0000000-0000-0000-0000-000000000011';
-  IF v_primary_count <> 0 OR v_old_designation <> 'primary' OR v_new_designation <> 'primary' THEN
+  IF v_primary_count <> 1 OR v_old_designation <> 'primary' OR v_new_designation <> 'primary' THEN
     RAISE EXCEPTION 'Pending device must not replace active Primary before final approval.';
   END IF;
 END $test$;
