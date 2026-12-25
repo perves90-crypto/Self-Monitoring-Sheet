@@ -620,7 +620,7 @@ export default function App() {
   const roleKey = rawRoleKey === 'so' ? 'sales_officer' : rawRoleKey;
   const isAdminRole = isFounder || roleKey === 'admin' || roleKey === 'development_admin_preview';
   const canManagePermissions = isFounder || roleKey === 'admin' || roleKey === 'development_admin_preview';
-  const allowedPanels = isFounder || roleKey === 'admin' || roleKey === 'development_admin_preview'
+  const roleAllowedPanels = isFounder || roleKey === 'admin' || roleKey === 'development_admin_preview'
     ? panelNames
     : roleKey === 'concern_admin'
       ? ['Settings']
@@ -629,6 +629,7 @@ export default function App() {
         : roleKey === 'sales_officer'
         ? [...new Set([...(panelAccess.sales_officer || ['Dashboard','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry']), 'Daily Sales Report', ...((panelAccess.sales_officer || ['Dashboard','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry']).includes('Self Monitoring Analysis') ? ['AI Business Intelligence'] : [])])]
         : [...new Set([...(panelAccess[roleKey] || ['Dashboard']), ...((panelAccess[roleKey] || []).includes('Self Monitoring Analysis') ? ['AI Business Intelligence'] : [])])];
+  const allowedPanels = requiresPhoneDevice && !deviceAuthorized ? ['IMS Device Registration','IMS Approval Monitor'] : roleAllowedPanels;
   const canManageTeam = isFounder || roleKey === 'admin' || roleKey === 'development_admin_preview';
   const canManageDistributionSetup = isFounder || ['admin_department','admin','development_admin_preview'].includes(roleKey);
   const canManageCalendar = isFounder || roleKey === 'admin' || roleKey === 'development_admin_preview' || Boolean(permissionMatrix[roleKey]?.['Work Calendar']?.edit);
