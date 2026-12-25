@@ -24,6 +24,8 @@ VALUES
 ('00000000-0000-0000-0000-000000000002','a0000000-0000-0000-0000-000000000003','30000000-0000-0000-0000-000000000001','asm','ASM1','ASM One','secondary','approved_active'),
 ('00000000-0000-0000-0000-000000000003','a0000000-0000-0000-0000-000000000004','20000000-0000-0000-0000-000000000001','rsm','RSM1','RSM One','secondary','approved_active');
 
+INSERT INTO public.ims_reminder_policies(region_unit_id,reminder_interval_minutes,is_enabled) VALUES ('20000000-0000-0000-0000-000000000001',10,true);
+
 INSERT INTO public.ims_device_role_permissions(user_id,capability_key,scope_unit_id,granted_by)
 VALUES ('00000000-0000-0000-0000-000000000005','ims_device_read_all_so',NULL,'00000000-0000-0000-0000-000000000003');
 
@@ -97,6 +99,29 @@ BEGIN
   IF NOT private.ims_current_device_is_authorized() OR NOT public.can_access_org_unit('50000000-0000-0000-0000-000000000002') THEN
     RAISE EXCEPTION 'Approved RSM should access records in assigned Region';
   END IF;
+END $test$;
+RESET ROLE;
+
+-- RSM reminder-policy reads also require the current approved native phone.
+SET ROLE authenticated;
+SET request.jwt.claim.sub = '00000000-0000-0000-0000-000000000003';
+SET request.headers = '{}';
+DO $test$
+DECLARE n integer;
+BEGIN
+  SELECT count(*) INTO n FROM public.ims_reminder_policies;
+  IF n <> 0 THEN RAISE EXCEPTION 'RSM without approved phone must not read reminder policy'; END IF;
+END $test$;
+RESET ROLE;
+
+SET ROLE authenticated;
+SET request.jwt.claim.sub = '00000000-0000-0000-0000-000000000003';
+SET request.headers = '{"x-ims-installation-id":"a0000000-0000-0000-0000-000000000004"}';
+DO $test$
+DECLARE n integer;
+BEGIN
+  SELECT count(*) INTO n FROM public.ims_reminder_policies;
+  IF n <> 1 THEN RAISE EXCEPTION 'Approved RSM should read only the assigned Region reminder policy'; END IF;
 END $test$;
 RESET ROLE;
 
