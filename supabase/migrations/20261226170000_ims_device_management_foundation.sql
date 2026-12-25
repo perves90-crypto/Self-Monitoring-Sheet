@@ -160,7 +160,7 @@ language sql
 stable
 security definer
 set search_path = ''
-as $
+as $ims$
   select (select auth.uid()) is not null and (
     p_owner_user_id = auth.uid()
     or exists (
@@ -194,7 +194,7 @@ as $
         and public.org_unit_is_descendant(p_org_unit_id, a.org_unit_id)
     )
   );
-$$;
+$ims$;
 
 revoke all on function private.ims_can_read_device(uuid,uuid,text) from public, anon;
 grant usage on schema private to authenticated;
