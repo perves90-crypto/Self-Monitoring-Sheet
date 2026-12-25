@@ -31,7 +31,7 @@ const themes = [
   { id: 'rainbow', name: 'Rainbow Seven', color: 'rainbow', description: 'Seven-color spectrum theme' },
 ];
 
-export default function Settings({ fontSize, onFontSizeChange, theme, onThemeChange, isConcernAdmin = false, activeSection = 'My Profile', onSectionChange, onNavigateTeam }: SettingsProps) {
+export default function Settings({ fontSize, onFontSizeChange, theme, onThemeChange, customColor, onCustomColorChange, isConcernAdmin = false, activeSection = 'My Profile', onSectionChange, onNavigateTeam }: SettingsProps) {
   const visibleSections = isConcernAdmin ? ['My Profile','Account Security','Display Settings','Theme Settings','Manual Color'] : ['My Profile','Account Security','Team','Company & Concern Setup','Common Password Set','Display Settings','Theme Settings','Manual Color'];
   const safeActiveSection = visibleSections.includes(activeSection) ? activeSection : 'My Profile';
   const [profileStoragePrefix, setProfileStoragePrefix] = useState('');
