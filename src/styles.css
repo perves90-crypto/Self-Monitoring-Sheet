@@ -2505,3 +2505,45 @@ html, body, #root, .app-shell, .app-shell *, .secondary-page, .secondary-page * 
 @media (max-width: 380px) {
   .dashboard-header .founder-header-identity img { width: 41px; height: 41px; }
 }
+
+
+/* Founder mobile-only header spacing: desktop layout remains untouched. */
+@media (max-width: 600px) {
+  .dashboard-header:has(.founder-header-identity) {
+    position: relative;
+  }
+  .dashboard-header:has(.founder-header-identity) .founder-header-identity {
+    justify-content: flex-start;
+    transform: translateX(-18px);
+    min-width: 0;
+  }
+  .dashboard-header:has(.founder-header-identity) .founder-header-identity > div {
+    min-width: 0;
+  }
+  .dashboard-header:has(.founder-header-identity) .founder-header-identity strong,
+  .dashboard-header:has(.founder-header-identity) .founder-header-identity span,
+  .dashboard-header:has(.founder-header-identity) .founder-header-identity small {
+    text-overflow: clip;
+    overflow: visible;
+  }
+  .dashboard-header:has(.founder-header-identity) .header-right {
+    position: static;
+  }
+  .dashboard-header:has(.founder-header-identity) .time-block {
+    display: grid !important;
+    position: absolute;
+    right: 52px;
+    bottom: 7px;
+    z-index: 2;
+    text-align: right;
+    padding: 0;
+  }
+}
+@media (max-width: 380px) {
+  .dashboard-header:has(.founder-header-identity) .founder-header-identity {
+    transform: translateX(-14px);
+  }
+  .dashboard-header:has(.founder-header-identity) .time-block {
+    right: 46px;
+  }
+}
