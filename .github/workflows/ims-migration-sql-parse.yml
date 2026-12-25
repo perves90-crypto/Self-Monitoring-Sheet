@@ -1,0 +1,42 @@
+name: IMS Migration SQL Parse Check
+
+on:
+  push:
+    branches: [feature/ims-reminder-voice-alert]
+    paths:
+      - "supabase/migrations/20261226170000_ims_device_management_foundation.sql"
+      - ".github/workflows/ims-migration-sql-parse.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/migrations/20261226170000_ims_device_management_foundation.sql"
+      - ".github/workflows/ims-migration-sql-parse.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  parse-sql:
+    name: Parse IMS migration SQL (static only)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PostgreSQL SQL parser
+        run: python -m pip install --disable-pip-version-check pglast==7.25
+      - name: Parse IMS migration
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from pglast import parse_sql
+
+          path = Path("supabase/migrations/20261226170000_ims_device_management_foundation.sql")
+          if not path.is_file():
+              raise SystemExit(f"Missing migration file: {path}")
+          statements = parse_sql(path.read_text(encoding="utf-8"))
+          print(f"PASS: {path} ({len(statements)} top-level SQL statements parsed)")
+          print("NOTE: Static parsing does not execute the migration or validate schema dependencies, RLS behavior, or runtime authorization.")
+          PY
