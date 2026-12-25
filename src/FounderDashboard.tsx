@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import './founder-dashboard.css';
 import {
-  Activity, AlertTriangle, ArrowDownRight, ArrowUpRight, Building2, ChartNoAxesCombined,
+  Activity, AlertTriangle, ArrowDownRight, ArrowUpRight, Building2, BarChart3,
   GripVertical, LayoutDashboard, Maximize2, Minimize2, Plus, RotateCcw, ShieldCheck,
   ShoppingCart, Target, Users, X
 } from 'lucide-react';
@@ -19,16 +19,16 @@ const DEFAULT_WIDGETS: Widget[] = [
   { id: 'primary-sales', title: 'Primary Sales', description: 'Company-wide approved primary sales', icon: ShoppingCart, size: 'quarter', group: 'Executive Overview' },
   { id: 'secondary-sales', title: 'Secondary Sales', description: 'Company-wide approved secondary sales', icon: Activity, size: 'quarter', group: 'Executive Overview' },
   { id: 'target-achievement', title: 'Target Achievement', description: 'Target compared with approved achievement', icon: Target, size: 'quarter', group: 'Executive Overview' },
-  { id: 'sales-growth', title: 'Sales Growth', description: 'Daily, weekly and monthly growth trend', icon: ChartNoAxesCombined, size: 'quarter', group: 'Executive Overview' },
+  { id: 'sales-growth', title: 'Sales Growth', description: 'Daily, weekly and monthly growth trend', icon: BarChart3, size: 'quarter', group: 'Executive Overview' },
   { id: 'active-employees', title: 'Active Employees', description: 'Active employee directory summary', icon: Users, size: 'quarter', group: 'Executive Overview' },
   { id: 'active-db-points', title: 'Active DB Points', description: 'Active distributor point summary', icon: Building2, size: 'quarter', group: 'Executive Overview' },
   { id: 'pending-approvals', title: 'Pending Approvals', description: 'Items waiting in authorized workflows', icon: ShieldCheck, size: 'quarter', group: 'Executive Overview' },
   { id: 'critical-alerts', title: 'Critical Alerts', description: 'Unresolved critical notifications', icon: AlertTriangle, size: 'quarter', group: 'Executive Overview' },
   { id: 'company-overview', title: 'Company & Concern Overview', description: 'WEST, EAST and HEAD OFFICE under the active Company + Concern', icon: Building2, size: 'wide', group: 'Company Overview' },
-  { id: 'business-analytics', title: 'Business Performance Analytics', description: 'Primary vs Secondary, target trends, region and SKU analysis', icon: ChartNoAxesCombined, size: 'wide', group: 'Business Analytics' },
+  { id: 'business-analytics', title: 'Business Performance Analytics', description: 'Primary vs Secondary, target trends, region and SKU analysis', icon: BarChart3, size: 'wide', group: 'Business Analytics' },
   { id: 'department-performance', title: 'Department Performance', description: 'Only departments with verified operational data will appear', icon: Activity, size: 'half', group: 'Department Performance' },
   { id: 'people-organization', title: 'People & Organization', description: 'Members, account readiness and organization hierarchy', icon: Users, size: 'half', group: 'People & Organization' },
-  { id: 'ai-business-intelligence', title: 'AI Business Intelligence', description: 'Evidence-based risks, forecasts and recommendations', icon: ChartNoAxesCombined, size: 'half', group: 'AI Business Intelligence' },
+  { id: 'ai-business-intelligence', title: 'AI Business Intelligence', description: 'Evidence-based risks, forecasts and recommendations', icon: BarChart3, size: 'half', group: 'AI Business Intelligence' },
   { id: 'founder-control-tower', title: 'Founder Control Tower', description: 'System health, access, workflow and operational status', icon: ShieldCheck, size: 'half', group: 'Founder Control Tower' },
 ];
 
