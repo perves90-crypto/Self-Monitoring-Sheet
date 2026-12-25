@@ -170,7 +170,7 @@ Important: CORS currently allows origin `*` on these functions. CORS is not auth
 
 ### Storage proof bucket
 
-- `supply-chain-deposit-proofs` is private.
+- `supply-chain-deposit-proofs` is private, has a 10 MiB file-size limit, and permits only PDF, JPEG and PNG MIME types.
 - Three authenticated policies exist on `storage.objects`: INSERT, SELECT and DELETE; there is no UPDATE policy.
 - Upload path requires four UUID folder segments (Company, Concern, Demand, uploader user) and a UUID filename with PDF/PNG/JPG extension, then calls `supply_chain_can_upload_demand_proof(company, concern, demand, auth.uid())`.
 - Read policy requires the object path to match a demand's stored `deposit_proof_path` and `supply_chain_can_view_demand(demand.id)`.
@@ -179,9 +179,9 @@ Important: CORS currently allows origin `*` on these functions. CORS is not auth
 
 ### Views and scheduled jobs
 
-- `public.sales_entry_approved_report` is a view, not a base table. Its definition joins `sales_entry_reports` and `sales_entry_lines` and filters approved reports. It has no direct `pg_policies` row because it is a view; inspect its relation options, grants and caller context separately. On PostgreSQL, views may execute with owner privileges unless configured as security_invoker, so this is a required check before relying on underlying RLS.
-- One active pg_cron job exists: job 1 runs `select public.ai_notification_run_scheduled();` every 15 minutes. Audit its function owner, SECURITY DEFINER status, ACL and tenant filtering.
-- The catalog shows 36 enabled non-internal triggers across public/storage in this snapshot. Important application triggers include org parent validation, sales hierarchy snapshots, assignment validation, team-directory auditing, sales-entry action permission, target ownership, notification audit/dispatch, SKU stock ledger capture, Supply Chain role-location validation, demand proof-path validation and immutable depot-ledger enforcement. Trigger functions need classification alongside RPCs; triggers are not independently callable APIs.
+- `public.sales_entry_approved_report` is a view, not a base table. Its definition joins `sales_entry_reports` and `sales_entry_lines` and filters approved reports. Catalog confirms `security_invoker=true`, so underlying RLS is honored for callers; the view is owned by postgres and grants SELECT to anon/authenticated/service_role, but the security-invoker option prevents owner-context RLS bypass.
+- One active pg_cron job exists: job 1 runs `select public.ai_notification_run_scheduled();` every 15 minutes. The routine is postgres-owned SECURITY DEFINER, executable only by postgres/service_role, with fixed `search_path=public, pg_temp`. It enumerates active Company/Concern memberships for source-readiness upserts; then scans recent approved reports and calls a service-only processor that derives tenant rows from active SO assignments/memberships. This is not a direct user RPC, but remains a privileged scheduled path requiring cross-tenant duplicate-assignment tests.
+- The catalog shows 39 enabled non-internal triggers across public/storage in this snapshot. Important application triggers include org parent validation, sales hierarchy snapshots, assignment validation, team-directory auditing, sales-entry action permission, target ownership, notification audit/dispatch, SKU stock ledger capture, Supply Chain role-location validation, demand proof-path validation and immutable depot-ledger enforcement. Trigger functions need classification alongside RPCs; triggers are not independently callable APIs.
 
 ### Foreign-key correction and tenant-lineage implications
 
@@ -199,10 +199,10 @@ Important: CORS currently allows origin `*` on these functions. CORS is not auth
 | P1 | employee-login is pre-auth and service-role backed | Expected for login, but exposed to credential-stuffing/abuse if throttling and lockout are absent | Inspect full handler and platform rate-limit controls; test generic responses and account lockout without changing Production |
 | P1 | team provisioning uses service role across central employee/org tables | Correctly gates caller with Admin and Concern Admin checks, but tenant filters and transactionality need explicit verification | Add tenant-scoped provisioning design and failure-atomicity tests before second Company |
 | P1 | legacy Sales/SKU tables lack explicit Company/Concern composite lineage | Existing FKs do not provide tenant identity | Map org roots and DB points to the one existing Company + Concern, then design composite tenant references |
-| P2 | approved-report view has no policy row | It is a view; owner/security_invoker and grants determine whether base RLS is honored | Inspect pg_class.reloptions, owner, grants and all consumers |
+| P2 | approved-report view has no policy row | It is a view with `security_invoker=true`; base-table RLS is honored | Verify all consumers still use the intended caller grants and RLS |
 | P2 | Storage bucket permits authenticated proof uploads | Policies are tightly scoped to tenant/demand/uploader; still validate upload limits/content | Inspect helper routines and client upload code; preserve private bucket |
 | P2 | CORS wildcard on Edge Functions | CORS is not auth, but broad origin allowance increases browser-origin surface | Consider explicit production origin allowlist after confirming all app origins |
-| P2 | scheduled notification job | One active 15-minute job; tenant isolation depends on scheduled routine | Inspect function body, owner and tenant filtering |
+| P2 | scheduled notification job | One postgres-owned SECURITY DEFINER 15-minute job; source readiness is tenant-enumerated, report processor derives tenant through active SO membership | Test duplicate/multi-tenant SO assignments and tenant-specific reporting-cycle selection in disposable PostgreSQL |
 
 ### Confirmed non-actions in this follow-up
 
