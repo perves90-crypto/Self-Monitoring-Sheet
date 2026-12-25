@@ -5,7 +5,7 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-ims-device-credential",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
-type Device = { id:string; owner_user_id:string; org_unit_id:string|null; role_snapshot:string; installation_type:string; status:string; health_state:string };
+type Device = { id:string; owner_user_id:string; org_unit_id:string|null; role_snapshot:string; installation_type:string; installation_id:string; status:string; health_state:string };
 type Unit = { id:string; parent_id:string|null; unit_type:string; code:string; name:string; is_active:boolean };
 type Job = { id:string; alert_type:string; scheduled_for:string; payload:Record<string,unknown> };
 const textValue=(value:unknown,max=180)=>typeof value==="string"?value.trim().slice(0,max):"";
@@ -22,7 +22,7 @@ async function sha256(value:string){
   return Array.from(new Uint8Array(digest)).map(byte=>byte.toString(16).padStart(2,"0")).join("");
 }
 async function loadDevice(admin:SupabaseClient,deviceId:string){
-  const {data,error}=await admin.from("ims_device_registry").select("id,owner_user_id,org_unit_id,role_snapshot,installation_type,status,health_state").eq("id",deviceId).maybeSingle();
+  const {data,error}=await admin.from("ims_device_registry").select("id,owner_user_id,org_unit_id,role_snapshot,installation_type,installation_id,status,health_state").eq("id",deviceId).maybeSingle();
   if(error)throw error;return data as Device|null;
 }
 async function loadUnits(admin:SupabaseClient){
