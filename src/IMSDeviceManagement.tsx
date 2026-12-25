@@ -47,7 +47,7 @@ export default function IMSDeviceManagement({ view = 'management' }: { view?: 'm
       .select('role,is_primary').eq('user_id',auth.user.id).eq('is_active',true);
     const active = (assignments || []) as {role:string;is_primary:boolean}[];
     const primary = active.filter(item => item.is_primary);
-    setActorRole(primary.length === 1 ? primary[0].role : active.length === 1 ? active[0].role : '');
+    setActorRole(primary.length === 1 ? (primary[0].role==='region_manager'?'rsm':primary[0].role==='sales_officer'?'so':primary[0].role) : active.length === 1 ? (active[0].role==='region_manager'?'rsm':active[0].role==='sales_officer'?'so':active[0].role) : '');
     const { data: capabilityData } = await supabase.functions.invoke('ims-device-management',{body:{operation:'list_capabilities'}});
     const grants = Array.isArray(capabilityData?.capabilities) ? capabilityData.capabilities as {capability_key:string;scope_unit_id:string|null}[] : [];
     setCanManageGlobal(grants.some(grant=>grant.capability_key==='ims_device_manage_all' && grant.scope_unit_id===null));
