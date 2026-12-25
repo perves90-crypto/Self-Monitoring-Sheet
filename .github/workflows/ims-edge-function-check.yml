@@ -1,0 +1,29 @@
+name: IMS Edge Function Type Check
+
+on:
+  push:
+    branches: [feature/ims-reminder-voice-alert]
+    paths:
+      - "supabase/functions/ims-device-management/**"
+      - ".github/workflows/ims-edge-function-check.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/functions/ims-device-management/**"
+      - ".github/workflows/ims-edge-function-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deno-check:
+    name: Type-check IMS device Edge Function
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check
+        run: deno check supabase/functions/ims-device-management/index.ts
