@@ -182,9 +182,10 @@ function formatTime(date: Date) {
 }
 
 
-function LoginScreen({ onLogin, recoveryMode, onPasswordUpdate }: { onLogin: (identifier: string, password: string) => Promise<void>; recoveryMode: boolean; onPasswordUpdate: (password: string) => Promise<void> }) {
+function LoginScreen({ onLogin, recoveryMode, onPasswordUpdate }: { onLogin: (identifier: string, password: string, mode: 'employee' | 'concern_admin' | 'super_admin') => Promise<void>; recoveryMode: boolean; onPasswordUpdate: (password: string) => Promise<void> }) {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
+  const [loginMode, setLoginMode] = useState<'employee' | 'concern_admin' | 'super_admin'>('employee');
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -207,7 +208,7 @@ function LoginScreen({ onLogin, recoveryMode, onPasswordUpdate }: { onLogin: (id
   const submit = async (event: FormEvent) => {
     event.preventDefault(); setError(''); setLoginTakingLong(false); setBusy(true); setLoginOverlay(true);
     const overlayWatchdog = window.setTimeout(() => { setLoginOverlay(false); setLoginTakingLong(true); }, 10000);
-    try { await onLogin(identifier, password); }
+    try { await onLogin(identifier, password, loginMode); }
     catch (err) { setError(err instanceof Error ? err.message : 'Login failed. Check your credentials.'); }
     finally { window.clearTimeout(overlayWatchdog); setLoginOverlay(false); setBusy(false); }
   };
@@ -230,15 +231,20 @@ function LoginScreen({ onLogin, recoveryMode, onPasswordUpdate }: { onLogin: (id
   return <main className="login-screen"><form className="login-card" onSubmit={submit}>
     <div className="login-mark"><svg className="sms-brand-art" viewBox="0 0 64 64" role="img" aria-label="Self Monitoring System logo"><circle cx="32" cy="32" r="25" fill="#ed1c24"/><path d="M8 34a25 25 0 0 1 44-16M5 39a29 29 0 0 0 52 7" fill="none" stroke="#159447" strokeWidth="7" strokeLinecap="round"/><path d="M14 43l13-12 9 6 16-20" fill="none" stroke="#fff" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round"/><path d="M41 17h11v11" fill="none" stroke="#fff" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round"/></svg></div>
     <h1>Self Monitoring System</h1><p>Secure Account Login</p>
-    <label htmlFor="login-identifier">Employee ID / Mobile Number</label>
-    <input id="login-identifier" autoComplete="username" value={identifier} onChange={e => setIdentifier(e.target.value)} placeholder="Enter Employee ID or Mobile Number" required />
+    <div className="login-mode-options" role="group" aria-label="Choose login mode">
+      <button type="button" className={loginMode === 'super_admin' ? 'login-mode-choice active' : 'login-mode-choice'} aria-pressed={loginMode === 'super_admin'} onClick={() => { setLoginMode('super_admin'); setError(''); }}>Super Admin</button>
+      <button type="button" className={loginMode === 'concern_admin' ? 'login-mode-choice active' : 'login-mode-choice'} aria-pressed={loginMode === 'concern_admin'} onClick={() => { setLoginMode('concern_admin'); setError(''); }}>Concern Admin</button>
+      <button type="button" className={loginMode === 'employee' ? 'login-mode-choice active' : 'login-mode-choice'} aria-pressed={loginMode === 'employee'} onClick={() => { setLoginMode('employee'); setError(''); }}>Employee Login</button>
+    </div>
+    <label htmlFor="login-identifier">{loginMode === 'employee' ? 'Employee ID / Mobile Number' : 'Employee ID'}</label>
+    <input id="login-identifier" autoComplete="username" value={identifier} onChange={e => setIdentifier(e.target.value)} placeholder={loginMode === 'employee' ? "Enter Employee ID or Mobile Number" : "Enter Employee ID"} required />
     <label htmlFor="login-password">Password</label>
     <input id="login-password" autoComplete="current-password" type={showPassword ? 'text' : 'password'} value={password} onChange={e => setPassword(e.target.value)} placeholder="Enter Password" required />
     <label className="show-password"><input type="checkbox" checked={showPassword} onChange={e => setShowPassword(e.target.checked)}/> Show password</label>
     {error && <div className="login-error" role="alert">{error}</div>}
     {loginTakingLong && busy && <div className="login-error" role="status">Login is taking longer than expected. The welcome animation has closed while authentication continues.</div>}
     {!supabase && <div className="login-error" role="status">Authentication is not configured. Add the Supabase project URL and anonymous key.</div>}
-    <button className="login-submit" type="submit" disabled={busy || !supabase}>{busy ? 'Signing in…' : 'Login'}</button>
+    <button className="login-submit" type="submit" disabled={busy || !supabase}>{busy ? 'Signing in…' : loginMode === 'super_admin' ? 'Super Admin Login' : loginMode === 'concern_admin' ? 'Concern Admin Login' : 'Employee Login'}</button>
     <button type="button" className="login-recovery-link" onClick={()=>{setShowRecovery(true);setError('');}}>Forgot Password?</button>
     <small>Use your registered Employee ID or Mobile Number.</small>
     {loginOverlay && <div className="sms-login-flower-overlay" role="status" aria-live="polite"><div className="sms-login-flower-bouquet"><DailyFlowerBouquet /></div><strong>Welcome</strong><span>Signing in securely…</span></div>}
@@ -323,11 +329,12 @@ export default function App() {
   const [supplyChainRole, setSupplyChainRole] = useState<string | null>(supabase ? null : 'admin_department');
   const [supplyChainCompanyId, setSupplyChainCompanyId] = useState<string | null>(null);
   const [supplyChainConcernId, setSupplyChainConcernId] = useState<string | null>(null);
-  const login = async (identifier: string, password: string) => {
+  const login = async (identifier: string, password: string, loginMode: 'employee' | 'concern_admin' | 'super_admin' = 'employee') => {
     if (!supabase) throw new Error('Authentication is not configured.');
     const value = identifier.trim();
     let data: { user: { id: string } | null };
     if (isPhoneIdentifier(value)) {
+      if (loginMode !== 'employee') throw new Error('Use your Employee ID for Admin login modes.');
       const { data: signInData, error } = await supabase.auth.signInWithPassword({
         phone: normalizeBangladeshPhone(value), password
       });
@@ -335,7 +342,7 @@ export default function App() {
       data = { user: signInData.user };
     } else {
       const { data: loginData, error } = await supabase.functions.invoke('employee-login', {
-        body: { employeeId: value, password }
+        body: { employeeId: value, password, loginMode }
       });
       if (error) {
         let serverMessage = '';
@@ -348,6 +355,12 @@ export default function App() {
           } catch { /* The response may not contain JSON. */ }
         }
         throw new Error(serverMessage || `Employee login request failed: ${error.message || 'Unknown server error'}`);
+      }
+      if (loginMode !== 'employee' && loginData?.mode !== loginMode) {
+        throw new Error(loginData?.error || 'This account is not authorized for the selected login mode.');
+      }
+      if (loginMode === 'employee' && loginData?.mode && loginData.mode !== 'employee') {
+        throw new Error('The login service returned an unexpected access mode.');
       }
       if (!loginData?.session) {
         throw new Error(loginData?.error || 'The login service responded but did not return a session. Please check the employee-login function deployment and logs.');
@@ -362,9 +375,16 @@ export default function App() {
       supabase.from('user_profiles').select('display_name,is_active').eq('user_id', authenticatedUser.id).maybeSingle(),
       supabase.from('user_scope_assignments').select('role').eq('user_id', authenticatedUser.id).eq('is_active', true).eq('is_primary', true).maybeSingle()
     ]);
-    if (profileError || assignmentError || !profile || !profile.is_active) {
+    if (profileError || !profile || !profile.is_active || (loginMode === 'employee' && assignmentError)) {
       await supabase.auth.signOut();
       throw new Error('Account inactive or primary role missing. Contact the administrator.');
+    }
+    if (loginMode === 'concern_admin' || loginMode === 'super_admin') {
+      setPendingAssignment(false);
+      setAccountName(profile.display_name);
+      setAccountRole(loginMode === 'concern_admin' ? 'concern_admin' : 'system_admin');
+      setAuthenticated(true);
+      return;
     }
     if (!assignment) {
       const { data: canWait, error: pendingError } = await supabase.rpc('is_my_pending_db_point_assignment');
