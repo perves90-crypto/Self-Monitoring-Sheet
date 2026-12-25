@@ -114,32 +114,55 @@ public class ImsAlertReceiver extends BroadcastReceiver {
         return new JSONObject(text.toString());
     }
 
-    private void speakAlerts(Context context, String url, String anonKey, String credential, JSONArray alerts) {
-        TextToSpeech tts = new TextToSpeech(context, status -> {
-            if (status != TextToSpeech.SUCCESS) {
-                recordAll(context, url, anonKey, credential, alerts, "failed", "Android Text-to-Speech engine is unavailable.");
-                return;
+    private void speakAlerts(Context context, String url, String anonKey, String credential, JSONArray alerts) throws Exception {
+        java.util.ArrayList<JSONObject> validJobs = new java.util.ArrayList<>();
+        for (int i = 0; i < alerts.length(); i++) {
+            JSONObject job = alerts.optJSONObject(i);
+            JSONObject payload = job == null ? null : job.optJSONObject("payload");
+            if (job != null && payload != null && !payload.optString("message", "").isEmpty()) validJobs.add(job);
+        }
+        if (validJobs.isEmpty()) return;
+
+        java.util.concurrent.CountDownLatch initialized = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch completed = new java.util.concurrent.CountDownLatch(validJobs.size());
+        final TextToSpeech[] holder = new TextToSpeech[1];
+        android.os.Handler main = new android.os.Handler(context.getMainLooper());
+        main.post(() -> holder[0] = new TextToSpeech(context, status -> initialized.countDown(), "com.google.android.tts"));
+        if (!initialized.await(12, java.util.concurrent.TimeUnit.SECONDS) || holder[0] == null
+                || holder[0].getLanguage() == null) {
+            recordAll(context, url, anonKey, credential, alerts, "failed", "Android Text-to-Speech engine could not initialize.");
+            if (holder[0] != null) main.post(holder[0]::shutdown);
+            return;
+        }
+
+        TextToSpeech engine = holder[0];
+        ttsLanguage(engine);
+        engine.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+            @Override public void onStart(String id) { }
+            @Override public void onDone(String id) {
+                EXECUTOR.execute(() -> record(url, anonKey, credential, id, "delivered", "Local TTS completed."));
+                completed.countDown();
             }
-            ttsLanguage(tts);
-            for (int i = 0; i < alerts.length(); i++) {
-                JSONObject job = alerts.optJSONObject(i);
-                if (job == null) continue;
-                String jobId = job.optString("id", "");
-                JSONObject payload = job.optJSONObject("payload");
-                String message = payload == null ? "" : payload.optString("message", "");
-                if (message.isEmpty()) continue;
-                String utteranceId = jobId;
-                tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-                    @Override public void onStart(String id) { }
-                    @Override public void onDone(String id) { record(url, anonKey, credential, jobId, "delivered", "Local TTS completed."); }
-                    @Override public void onError(String id) { record(url, anonKey, credential, jobId, "failed", "Local TTS playback failed."); }
-                });
-                if (Build.VERSION.SDK_INT >= 21) tts.speak(message, TextToSpeech.QUEUE_ADD, null, utteranceId);
-                else tts.speak(message, TextToSpeech.QUEUE_ADD, null);
+            @Override public void onError(String id) {
+                EXECUTOR.execute(() -> record(url, anonKey, credential, id, "failed", "Local TTS playback failed."));
+                completed.countDown();
             }
-            // The engine is released after the queued utterances complete.
-            new android.os.Handler(context.getMainLooper()).postDelayed(tts::shutdown, 60_000L);
-        }, "com.google.android.tts");
+        });
+
+        for (JSONObject job : validJobs) {
+            String jobId = job.optString("id", "");
+            JSONObject payload = job.optJSONObject("payload");
+            String message = payload == null ? "" : payload.optString("message", "");
+            int result;
+            if (Build.VERSION.SDK_INT >= 21) result = engine.speak(message, TextToSpeech.QUEUE_ADD, null, jobId);
+            else result = engine.speak(message, TextToSpeech.QUEUE_ADD, null);
+            if (result == TextToSpeech.ERROR) {
+                EXECUTOR.execute(() -> record(url, anonKey, credential, jobId, "failed", "Android rejected the TTS request."));
+                completed.countDown();
+            }
+        }
+        completed.await(50, java.util.concurrent.TimeUnit.SECONDS);
+        main.post(engine::shutdown);
     }
     private void ttsLanguage(TextToSpeech tts) {
         int result = tts.setLanguage(new Locale("en", "BD"));
