@@ -20,3 +20,16 @@
   .founder-widget-title h3{font-size:7px}
   .founder-widget-controls button{width:19px;height:19px}
 }
+
+/* Keep business-root label and dashboard widget actions on one horizontal row. */
+.founder-hero-bottom{justify-content:space-between;align-items:center;gap:12px;flex-wrap:nowrap}
+.founder-roots-label{font-size:9px;color:#fff;white-space:nowrap}
+.founder-roots-actions{justify-content:flex-end;flex-wrap:nowrap;gap:6px}
+.founder-hero-bottom .founder-action{height:28px;padding:0 10px;border-color:#ffffff70;background:#ffffff12;color:#fff;white-space:nowrap}
+.founder-hero-bottom .founder-action.primary{background:#fff;border-color:#fff;color:#17527e}
+.founder-hero-bottom .founder-action:disabled{opacity:.65}
+.founder-hero-bottom .founder-add-menu{top:33px}
+@media(max-width:520px){
+  .founder-hero-bottom{flex-wrap:wrap;align-items:center}
+  .founder-roots-actions{width:100%;justify-content:flex-start}
+}
