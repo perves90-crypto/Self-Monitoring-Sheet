@@ -219,6 +219,10 @@ as $function$
             and upper(btrim(coalesce(p_region,'')))=upper(btrim(assigned.name))
             and upper(btrim(coalesce(p_division,'')))=upper(btrim(coalesce(parent1.name,'')))
             and upper(btrim(coalesce(p_zone,'')))=upper(btrim(coalesce(parent2.name,'')))
+          when 'region_manager' then assigned.unit_type='region'
+            and upper(btrim(coalesce(p_region,'')))=upper(btrim(assigned.name))
+            and upper(btrim(coalesce(p_division,'')))=upper(btrim(coalesce(parent1.name,'')))
+            and upper(btrim(coalesce(p_zone,'')))=upper(btrim(coalesce(parent2.name,'')))
           when 'division_manager' then assigned.unit_type='division'
             and upper(btrim(coalesce(p_division,'')))=upper(btrim(assigned.name))
             and upper(btrim(coalesce(p_zone,'')))=upper(btrim(coalesce(parent1.name,'')))
