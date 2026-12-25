@@ -5,7 +5,7 @@ create table if not exists public.ims_device_registry (
   id uuid primary key default gen_random_uuid(),
   owner_user_id uuid not null references auth.users(id) on delete restrict,
   installation_id uuid not null,
-  org_unit_id uuid not null references public.org_units(id) on delete restrict,
+  org_unit_id uuid references public.org_units(id) on delete restrict,
   role_snapshot text not null check (role_snapshot in ('so','asm','rsm','admin','system_admin','national_admin','mis','it','division_manager','zone_manager')),
   employee_code_snapshot text not null default '',
   employee_name_snapshot text not null default '',
@@ -30,6 +30,8 @@ create table if not exists public.ims_device_registry (
     check (health_state in ('healthy','warning','offline','stale','permission_blocked','unknown')),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
+  check ((role_snapshot in ('so','asm','rsm','division_manager','zone_manager') and org_unit_id is not null)
+      or (role_snapshot in ('admin','system_admin','national_admin','mis','it') and org_unit_id is null)),
   unique (owner_user_id, installation_id)
 );
 
