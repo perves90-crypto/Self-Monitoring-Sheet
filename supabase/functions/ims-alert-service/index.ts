@@ -182,17 +182,16 @@ Deno.serve(async(req)=>{
       if(!/^[0-9a-f-]{36}$/i.test(jobId)||!["local_notification","local_tts"].includes(channel)||!["attempted","delivered","failed","permission_blocked","device_offline","unknown"].includes(result)){
         return response({error:"Invalid delivery event."},400);
       }
-      const {data:job,error:jobError}=await admin.from("ims_reminder_jobs").select("id,device_id,owner_user_id").eq("id",jobId).eq("device_id",device.id).eq("owner_user_id",device.owner_user_id).maybeSingle();
-      if(jobError)throw jobError;
-      if(!job)return response({error:"Alert job not found for this device."},404);
-      const {error:insertError}=await admin.from("ims_alert_delivery_events").insert({
-        job_id:job.id,device_id:device.id,owner_user_id:device.owner_user_id,
-        delivery_channel:channel,result,reason:textValue(body.reason,500),
+      const {data:deliveryRows,error:deliveryError}=await admin.rpc("ims_record_alert_delivery",{
+        p_job_id:jobId,p_device_id:device.id,p_owner_user_id:device.owner_user_id,
+        p_delivery_channel:channel,p_result:result,p_reason:textValue(body.reason,500),
       });
-      if(insertError)throw insertError;
-      const jobStatus=result==="delivered"?"delivered":result==="attempted"?"scheduled":result==="permission_blocked"||result==="device_offline"?"skipped":"failed";
-      await admin.from("ims_reminder_jobs").update({status:jobStatus,updated_at:now.toISOString()}).eq("id",job.id);
-      return response({recorded:true,jobId:job.id,status:jobStatus});
+      if(deliveryError){
+        if(/does not belong|does not exist/i.test(deliveryError.message))return response({error:"Alert job not found for this device."},404);
+        throw deliveryError;
+      }
+      const delivery=Array.isArray(deliveryRows)?deliveryRows[0]:deliveryRows;
+      return response({recorded:true,jobId,status:delivery?.status||"unknown"});
     }
 
     if(operation!=="poll")return response({error:"Unsupported IMS alert operation."},400);
