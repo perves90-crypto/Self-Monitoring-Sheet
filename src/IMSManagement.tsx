@@ -72,7 +72,7 @@ function downloadExcel(rows: Record<string, unknown>[], filename: string, sheetN
   XLSX.writeFile(workbook, filename + '.xlsx');
 }
 
-export default function IMSManagement() {
+export default function IMSManagement({ view = 'dashboard' }: { view?: 'dashboard' | 'monitor' }) {
   const [devices, setDevices] = useState<Device[]>([]);
   const [telemetry, setTelemetry] = useState<Telemetry[]>([]);
   const [units, setUnits] = useState<OrgUnit[]>([]);
@@ -294,7 +294,7 @@ export default function IMSManagement() {
   return <section className="ims-management-page">
     {!selectedId ? <>
       <header className="ims-page-heading">
-        <div><span className="ims-eyebrow">IMS UNIFIED INTELLIGENT MANAGEMENT SYSTEM</span><h2>Device Database Dashboard</h2><p>Authorized device records and latest available health observations.</p></div>
+        <div><span className="ims-eyebrow">IMS UNIFIED INTELLIGENT MANAGEMENT SYSTEM</span><h2>{view === 'monitor' ? 'Device Health Monitor' : 'Device Database Dashboard'}</h2><p>Authorized device records and latest available health observations.</p></div>
         <div className="ims-toolbar ims-no-print">
           <button type="button" onClick={() => void loadDashboard()} disabled={loading}>↻ Refresh</button>
           <button type="button" onClick={exportList} disabled={!visibleDevices.length}>Excel Download</button>
@@ -318,7 +318,7 @@ export default function IMSManagement() {
         }}><span>{label}</span><strong>{Number(value).toLocaleString('en-US')}</strong></button>)}
       </div>
       <section className="ims-list-panel">
-        <div className="ims-list-heading"><div><h3>Registered Device List</h3><span>{visibleDevices.length} matching device(s) · RLS-authorized records only</span></div></div>
+        <div className="ims-list-heading"><div><h3>{view === 'monitor' ? 'Device Health & Connectivity' : 'Registered Device List'}</h3><span>{visibleDevices.length} matching device(s) · RLS-authorized records only</span></div></div>
         <div className="ims-filters ims-no-print">
           <input aria-label="Search devices" placeholder="Search employee, code, device or ID" value={search} onChange={event => setSearch(event.target.value)} />
           <select aria-label="Filter by zone" value={zoneFilter} onChange={event => setZoneFilter(event.target.value)}><option value="all">All Zones</option>{units.filter(unit => unit.unit_type === 'zone').map(unit => <option key={unit.id} value={unit.id}>{unit.name} · {unit.code}</option>)}</select>
@@ -334,7 +334,7 @@ export default function IMSManagement() {
         </div>
         {loading ? <div className="ims-empty">Loading authorized device records…</div> : error && !devices.length ? <div className="ims-error" role="alert">{error}</div> : <div className="ims-table-scroll ims-print-area">
           <div className="ims-print-title"><strong>IMS Unified Intelligent Management System</strong><span>Device Database · Generated {dateTime(new Date().toISOString())}</span></div>
-          <table className="ims-table"><thead><tr><th>Employee Code</th><th>Employee Name</th><th>Role</th><th>Region</th><th>Area</th><th>DB Point</th><th>Device / Model</th><th>Battery</th><th>Network</th><th>Status</th><th>Last Sync</th><th>Type</th></tr></thead>
+          <table className="ims-table"><thead><tr><th>Employee Code</th><th>Employee Name</th><th>Role</th><th>Region</th><th>Area</th><th>DB Point</th><th>Device / Model</th><th>Battery</th><th>Network</th><th>Health</th><th>Status</th><th>Last Sync</th><th>Type</th></tr></thead>
             <tbody>{visibleDevices.map(device => {
               const path = unitPath(device);
               const latest = latestTelemetry.get(device.id);
@@ -344,7 +344,7 @@ export default function IMSManagement() {
                 <td>{device.role_snapshot.toUpperCase()}</td><td>{path.region}</td><td>{path.area}</td><td>{path.dbPoint}</td>
                 <td>{[device.manufacturer, device.device_model].filter(Boolean).join(' ') || '—'}</td>
                 <td>{latest?.battery_percent == null ? '—' : latest.battery_percent + '%'}</td>
-                <td>{networkLabel(latest)}</td>
+                <td>{networkLabel(latest)}</td><td>{HEALTH_LABEL[latest?.health_state || device.health_state] || 'Unknown'}</td>
                 <td><span className={'ims-state ims-state-' + device.status}>{STATUS_LABEL[device.status] || device.status}</span></td>
                 <td>{dateTime(device.last_sync_at)}</td><td>{device.device_designation}</td>
               </tr>;
