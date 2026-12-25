@@ -2,7 +2,7 @@ import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supa
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-ims-installation-id",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 type Assignment = { role: string; org_unit_id: string | null; is_primary: boolean; is_active: boolean };
@@ -72,6 +72,15 @@ async function getDevice(admin: SupabaseClient, deviceId: string) {
   if (error) throw error;
   return data as Device | null;
 }
+async function getCurrentApprovedDevice(admin:SupabaseClient,actorId:string,req:Request) {
+  const installationId=textValue(req.headers.get("x-ims-installation-id"),64);
+  if(!uuidPattern.test(installationId))return null;
+  const {data,error}=await admin.from("ims_device_registry").select("id,owner_user_id,org_unit_id,role_snapshot,installation_type,status,installation_id")
+    .eq("owner_user_id",actorId).eq("installation_id",installationId)
+    .eq("installation_type","native_android").eq("status","approved_active").maybeSingle();
+  if(error)throw error;
+  return data||null;
+}
 async function actorRoleForScope(admin: SupabaseClient, actorId: string, role: string, scopeId: string) {
   const { data, error } = await admin.from("user_scope_assignments").select("role")
     .eq("user_id", actorId).eq("role", role).eq("org_unit_id", scopeId).eq("is_active", true).limit(2);
@@ -125,9 +134,13 @@ Deno.serve(async (req) => {
       }
       const region = await getUnit(admin, regionUnitId);
       if (!region || region.unit_type !== "region" || !region.parent_id) return response({ error: "An active Region organizational unit is required." }, 400);
-      const isAssignedRsm = ownAssignment?.role === "rsm" && ownAssignment.org_unit_id === regionUnitId;
+      const isAssignedRsm = ["rsm","region_manager"].includes(ownAssignment?.role||"") && ownAssignment?.org_unit_id === regionUnitId;
       const hasPolicyCapability = await actorHasCapability(admin, actorId, "ims_device_policy_manage", regionUnitId);
       if (!isAssignedRsm && !hasPolicyCapability) return response({ error: "Only the assigned RSM or a user with the scoped policy-management capability can change this Region's reminder policy." }, 403);
+      if(["so","asm","rsm"].includes(actorRole)){
+        const currentDevice=await getCurrentApprovedDevice(admin,actorId,req);
+        if(!currentDevice)return response({error:"An approved active native phone is required to change operational IMS reminder settings."},403);
+      }
       const { data: policyRows, error: policyError } = await admin.rpc("ims_upsert_reminder_policy", {
         p_region_unit_id: regionUnitId,
         p_actor_user_id: actorId,
@@ -144,6 +157,8 @@ Deno.serve(async (req) => {
       if (!ownAssignment || !allowedDeviceRoles.has(ownAssignment.role)) return response({ error: "A single active primary organization assignment is required before device registration." }, 403);
       const installationId = textValue(body.installationId, 64);
       if (!uuidPattern.test(installationId)) return response({ error: "A valid random installation ID is required." }, 400);
+      const requestInstallationId=textValue(req.headers.get("x-ims-installation-id"),64);
+      if(!uuidPattern.test(requestInstallationId)||requestInstallationId!==installationId)return response({error:"The installation identity header does not match this registration request."},403);
       const installationType = body.installationType === "native_android" ? "native_android" : "web_browser";
       const role = ownAssignment.role === "region_manager" ? "rsm" : ownAssignment.role === "sales_officer" ? "so" : ownAssignment.role;
       if (["so","asm","rsm"].includes(role) && installationType !== "native_android") {
@@ -292,7 +307,8 @@ Deno.serve(async (req) => {
       const deviceId = textValue(body.deviceId, 64);
       if (!uuidPattern.test(deviceId)) return response({ error: "Valid device ID is required." }, 400);
       const device = await getDevice(admin, deviceId);
-      if (!device || device.owner_user_id !== actorId || device.status !== "approved_active" || device.installation_type !== "native_android") {
+      const requestInstallationId=textValue(req.headers.get("x-ims-installation-id"),64);
+      if (!device || device.owner_user_id !== actorId || device.status !== "approved_active" || device.installation_type !== "native_android" || device.installation_id !== requestInstallationId) {
         return response({ error: "Only the owner of an approved active device can issue an alert credential." }, 403);
       }
       const random = new Uint8Array(32);
@@ -317,7 +333,8 @@ Deno.serve(async (req) => {
       const deviceId = textValue(body.deviceId, 64);
       if (!uuidPattern.test(deviceId)) return response({ error: "Valid device ID is required." }, 400);
       const device = await getDevice(admin, deviceId);
-      if (!device || device.owner_user_id !== actorId || device.status !== "approved_active") return response({ error: "Only the owner of an approved active device can submit telemetry." }, 403);
+      const requestInstallationId=textValue(req.headers.get("x-ims-installation-id"),64);
+      if (!device || device.owner_user_id !== actorId || device.status !== "approved_active" || device.installation_type !== "native_android" || device.installation_id !== requestInstallationId) return response({ error: "Only the current approved active native phone can submit its own telemetry." }, 403);
       const battery = Number.isInteger(body.batteryPercent) ? body.batteryPercent : null;
       if (battery !== null && (battery < 0 || battery > 100)) return response({ error: "Battery percentage must be between 0 and 100." }, 400);
       const notification = typeof body.notificationPermission === "boolean" ? body.notificationPermission : null;
