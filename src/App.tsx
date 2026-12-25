@@ -448,7 +448,7 @@ export default function App() {
     });
     const { data: listener } = client.auth.onAuthStateChange((event, session) => {
       if (event === 'PASSWORD_RECOVERY') { setPasswordRecovery(true); setAuthenticated(false); return; }
-      if (!session) { setAuthenticated(false); setPendingAssignment(false); setAccountName(''); setAccountRole(''); }
+      if (!session) { window.sessionStorage.removeItem('sms-active-login-mode'); setAuthenticated(false); setPendingAssignment(false); setAccountName(''); setAccountRole(''); }
     });
     return () => { alive = false; listener.subscription.unsubscribe(); };
   }, []);
