@@ -10,10 +10,6 @@ alter table private.ims_device_secrets enable row level security;
 revoke all on private.ims_device_secrets from public, anon, authenticated;
 grant all on private.ims_device_secrets to service_role;
 
--- One active Primary installation per employee; additional approved phones remain Secondary.
-create unique index if not exists ims_device_one_active_primary_per_user_idx
-on public.ims_device_registry(owner_user_id)
-where status='approved_active' and device_designation='primary';
 
 create or replace function private.ims_device_proof_valid(
   p_owner_user_id uuid,
