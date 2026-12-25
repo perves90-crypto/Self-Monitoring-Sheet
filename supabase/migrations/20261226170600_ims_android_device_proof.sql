@@ -185,3 +185,15 @@ $ims$;
 revoke all on function private.ims_current_device_is_authorized() from public, anon;
 grant usage on schema private to authenticated;
 grant execute on function private.ims_current_device_is_authorized() to authenticated;
+
+create or replace function public.ims_current_device_access_status()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $ims$
+  select private.ims_current_device_is_authorized();
+$ims$;
+revoke all on function public.ims_current_device_access_status() from public, anon;
+grant execute on function public.ims_current_device_access_status() to authenticated;
