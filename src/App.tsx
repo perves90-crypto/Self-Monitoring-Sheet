@@ -981,6 +981,10 @@ export default function App() {
           <div className="brand-symbol"><svg className="sms-brand-art" viewBox="0 0 64 64" role="img" aria-label="Self Monitoring System logo"><circle cx="32" cy="32" r="25" fill="#ed1c24"/><path d="M8 34a25 25 0 0 1 44-16M5 39a29 29 0 0 0 52 7" fill="none" stroke="#159447" strokeWidth="7" strokeLinecap="round"/><path d="M14 43l13-12 9 6 16-20" fill="none" stroke="#fff" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round"/><path d="M41 17h11v11" fill="none" stroke="#fff" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round"/></svg></div>
           <div className={isFounder ? "brand-copy founder-header-copy-hidden" : "brand-copy"}><h1>{page}</h1><span>{accountName} · {isFounder ? 'Founder / Super Admin' : accountRole.replace(/_/g, " ")}{!supabase ? ' · LOCAL PREVIEW ONLY' : ''}</span></div>
         </div>
+        {isFounder && <div className="founder-header-identity" aria-label="Founder identity">
+          <img src={`${import.meta.env.BASE_URL}founder-perves-profile.svg`} alt="Md Perves Hossain" />
+          <div><strong>Md Perves Hossain</strong><span>CEO &amp; FOUNDER</span><small>PERVES IT FARM</small></div>
+        </div>}
         {!isFounder && <label className="global-unit-control header-unit-center">DISPLAY UNIT <select aria-label="Global display unit" value={displayUnit} onChange={e => setDisplayUnit(e.target.value as 'Carton' | 'Piece' | 'Value')}><option value="Carton">Carton</option><option value="Piece">Piece</option><option value="Value">Value</option></select></label>}
         <div className="header-right">
           {(isDashboard || page === 'Founder Dashboard') && <div className="time-block" aria-label="Daily timer">
