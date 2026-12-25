@@ -2,16 +2,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from './lib/supabase';
 import './ims-management.css';
 
-declare global {
-  interface Window {
-    ImsNative?: {
-      getDeviceInfo: () => string;
-      storeAlertCredential: (json:string) => string;
-      schedulePoll: (json:string) => string;
-      requestExactAlarmPermission: () => string;
-    };
-  }
-}
 type DeviceRow = {
   id: string; owner_user_id: string; installation_id: string; installation_type:string; role_snapshot: string;
   employee_code_snapshot: string; employee_name_snapshot: string; device_model: string;
