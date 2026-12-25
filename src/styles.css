@@ -2602,3 +2602,22 @@ html, body, #root, .app-shell, .app-shell *, .secondary-page, .secondary-page * 
 @media (max-width: 600px) {
   .dashboard-header .desktop-dashboard-clock { display: none !important; }
 }
+
+
+/* Keep the global navigation above every dashboard layer while it is open.
+   The header is the menu's stacking context; the page content must remain below it. */
+.dashboard-header {
+  position: relative;
+  z-index: 10000;
+  overflow: visible;
+}
+.dashboard-header .menu-anchor {
+  position: static;
+  z-index: 10001;
+}
+.dashboard-header .menu-dismiss {
+  z-index: 10000;
+}
+.dashboard-header .main-dropdown {
+  z-index: 10002;
+}
