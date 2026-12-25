@@ -85,15 +85,8 @@ export default function FounderDashboard({ onNavigate }: { onNavigate?: (page: s
 
   return (
     <main className="founder-dashboard">
-      <section className="founder-hero">
-        <div className="founder-hero-top">
-          <div className="founder-identity">
-            <img className="founder-profile-portrait" src={`${import.meta.env.BASE_URL}founder-perves-profile.svg`} alt="Md Perves Hossain, CEO and Founder" />
-            <div className="founder-profile-copy"><h2>Md Perves Hossain</h2><strong>CEO &amp; FOUNDER</strong><span>PERVES IT FARM</span><small>Company-wide view · Active Company + Concern</small></div>
-          </div>
-
-        </div>
-        <div className="founder-hero-bottom">
+      <section className="founder-roots-section">
+        <div className="founder-roots-bar">
           <button
             type="button"
             className="founder-roots-toggle"
