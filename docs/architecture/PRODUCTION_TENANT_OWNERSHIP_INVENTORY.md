@@ -209,3 +209,31 @@ Important: CORS currently allows origin `*` on these functions. CORS is not auth
 - Edge Function sources were read only; no function was deployed or modified.
 - No Storage object, bucket, policy, trigger, view, cron job, grant or database record was changed.
 - No Production DDL/DML, migration, merge or deployment was performed.
+
+
+## SECURITY DEFINER routine review — high-impact write paths (selected batch)
+
+A source-level batch reviewed 18 high-impact functions covering Sales Entry correction/admin actions, SKU Stock writes, Target & Achievement writes, Supply Chain workflow/master imports and employee-directory import. This is not yet a complete review of all 93 routines.
+
+### Confirmed positive controls in inspected paths
+
+- `sales_entry_edit` requires a non-null authenticated user, locks the report row, restricts edits to pending/correction states, checks actor role plus `sales_entry_can_act_for_so`, validates active SKUs and records a reasoned audit snapshot.
+- `sales_entry_delete` locks the report, permits only pending states, and checks assigned ASM/RSM scope before soft deletion and audit.
+- `sales_entry_admin_rollback` locks report and date-unlock rows, requires admin permission and a reason, moves approved reports to pending correction, preserves the independent new-entry unlock flag and writes both workflow and audit history.
+- `target_achievement_save` and `target_achievement_delete` require authentication, panel/operation permissions, and org-scope checks; updates/deletes are audited.
+- `sku_stock_commit_transfer` requires authentication, SKU & Stock edit permission and access to both source and destination DB Points; it validates transfer IDs and JSON snapshots before the atomic transaction writes.
+- Supply Chain master-import preflight and commit bind operations to explicit Company/Concern membership, check the assigned Admin Department / Distribution Manager role or Founder, validate employee membership in the selected Concern, and use tenant-scoped location lookups.
+- The selected Supply Chain workflow routines use explicit Company/Concern IDs and active membership/role assignment helpers; continue reviewing each transition's from/to assignee and location constraints.
+
+### Tenant-lineage gaps requiring resolution before a second Company
+
+- `admin_import_team_directory_v5` and `admin_upsert_team_directory` are authenticated-callable SECURITY DEFINER functions and authorize via `is_team_admin()`, but their data writes target the central `team_directory` / `org_units` model without Company/Concern parameters. The V5 import resolves Area names globally and provisions DB Points globally. This may be consistent with today's single-Company model, but is not sufficient for multi-Company isolation.
+- `target_achievement_save` / `target_achievement_delete` use `is_team_admin()` or `can_access_org_unit()` and write globally keyed reporting cycles/targets; no explicit Company/Concern input or tenant FK exists. Tenant identity must be resolved from the org hierarchy and enforced consistently for both admin and scoped users.
+- `sales_entry_admin_rollback`, `sales_entry_admin_set_calendar_day` and `sales_entry_admin_set_date_unlock` operate on globally keyed report dates/calendar records. Confirm that the business rule is intentionally Company-wide for all future tenants, or redesign with tenant/calendar identity before multi-Company onboarding.
+- `sku_stock_commit_transfer` checks DB Point access but receives DB codes/snapshots rather than Company/Concern IDs. Its access helper must resolve each DB Point to the caller's active Company + Concern, not just a matching code/name, before the SaaS tenant boundary is expanded.
+- Some helper routines are called from functions and triggers with service/owner context; source-level tests must prove tenant predicates are not bypassed through admin or trigger paths.
+
+### Remaining uncertainty
+
+- The batch source review is selective. It does not yet establish complete safety of all function overloads, all 93 SECURITY DEFINER bodies, all caller grants, or all Edge Function call chains.
+- No Production RPC was invoked with forged identifiers or cross-tenant payloads. All adversarial validation belongs in disposable PostgreSQL with a production-shaped second-Company fixture.
