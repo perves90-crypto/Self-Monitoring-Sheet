@@ -115,7 +115,7 @@ export default function SupplyChainManagement({ role, companyId, concernId, canM
   }), [rows, locationById, status, query]);
 
   const isEntry = section === 'Demand Entry' || section === 'Bank Deposit Details';
-  const isDepotInventory = section === 'Batch-wise Stock' || section === 'Depot Inventory';
+  const isDepotInventory = ['Depot Inventory Overview', 'Batch-wise Stock', 'Depot Inventory'].includes(section);
   const isMasterImport = section === 'Master Data Import';
   const isHistory = section === 'Approval History' || section === 'Finance History' || section === 'Depot Challan History' || section === 'Admin Audit History';
   const demandById = useMemo(() => new Map(rows.map(row => [row.id, row])), [rows]);
