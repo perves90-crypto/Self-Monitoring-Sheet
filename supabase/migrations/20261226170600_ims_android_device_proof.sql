@@ -30,7 +30,7 @@ begin
      or p_signature is null or p_signature !~* '^[0-9a-f]{64}$' then
     return false;
   end if;
-  v_now_ms := floor(extract(epoch from clock_timestamp()) * 1000)::bigint;
+  v_now_ms := floor(extract(epoch from statement_timestamp()) * 1000)::bigint;
   if abs(v_now_ms - p_timestamp_ms) > 120000 then return false; end if;
   select s.secret into v_secret
   from private.ims_device_secrets s
