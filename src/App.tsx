@@ -327,6 +327,27 @@ function readPermissionMatrix():PermissionMatrix {
 }
 
 function DashboardClock({ visible }: { visible: boolean }) {
+  useEffect(() => {
+    const key = 'sms-speaking-clock';
+    let lastMinute = -1;
+    const announce = () => {
+      if (document.visibilityState !== 'visible' || !document.hasFocus()) return;
+      let prefs: any = {}; try { prefs = JSON.parse(localStorage.getItem(key) || '{}'); } catch { return; }
+      if (!prefs.enabled || !('speechSynthesis' in window)) return;
+      const now = new Date(); const minute = now.getMinutes();
+      const interval = Math.max(1, Number(prefs.interval) || 15);
+      if (minute % interval !== 0 || minute === lastMinute) return;
+      lastMinute = minute;
+      const langs = prefs.language === 'both' ? ['bn','en'] : [prefs.language || 'bn'];
+      const time = now.toLocaleTimeString(langs[0] === 'en' ? 'en-US' : 'bn-BD', {timeZone:'Asia/Dhaka',hour:'numeric',minute:'2-digit',hour12:true});
+      const date = now.toLocaleDateString(langs[0] === 'en' ? 'en-US' : 'bn-BD', {timeZone:'Asia/Dhaka',weekday:'long',day:'numeric',month:'long',year:'numeric'});
+      const synth = window.speechSynthesis; synth.cancel();
+      langs.forEach((lang: string) => { const u = new SpeechSynthesisUtterance(lang === 'en' ? `The time is ${time}.${prefs.includeDate ? ` Today is ${date}.` : ''}` : `এখন সময় ${time}.${prefs.includeDate ? ` আজ ${date}।` : ''}`); u.lang = lang === 'en' ? 'en-US' : 'bn-BD'; const v = synth.getVoices().find(x => x.voiceURI === prefs.voiceURI && x.lang.toLowerCase().startsWith(lang)); if (v) u.voice = v; u.rate = .96; synth.speak(u); });
+    };
+    const timer = window.setInterval(announce, 5000);
+    document.addEventListener('visibilitychange', announce); window.addEventListener('focus', announce);
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', announce); window.removeEventListener('focus', announce); };
+  }, []);
   const [now, setNow] = useState(() => new Date());
   const [usage, setUsage] = useState(() => readUsage(new Date().toLocaleDateString('en-CA')));
 

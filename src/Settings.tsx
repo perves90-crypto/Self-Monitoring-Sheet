@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from './lib/supabase';
 import ConcernPasswordSettings from './ConcernPasswordSettings';
+import SpeakingClockSettings from './SpeakingClockSettings';
 import CompanyConcernSetup from './CompanyConcernSetup';
 import { RotateCcw, Type, Palette, Sun, Moon, Monitor, Check, Pipette, Sparkles, UserRound, Camera, ShieldCheck, LockKeyhole, Eye, EyeOff, Save, Trash2 } from 'lucide-react';
 
@@ -32,7 +33,7 @@ const themes = [
 ];
 
 export default function Settings({ fontSize, onFontSizeChange, theme, onThemeChange, customColor, onCustomColorChange, isConcernAdmin = false, activeSection = 'My Profile', onSectionChange, onNavigateTeam }: SettingsProps) {
-  const visibleSections = isConcernAdmin ? ['My Profile','Account Security','Display Settings','Theme Settings','Manual Color'] : ['My Profile','Account Security','Team','Company & Concern Setup','Common Password Set','Display Settings','Theme Settings','Manual Color'];
+  const visibleSections = isConcernAdmin ? ['My Profile','Account Security','Speaking Clock','Display Settings','Theme Settings','Manual Color'] : ['My Profile','Account Security','Team','Company & Concern Setup','Common Password Set','Speaking Clock','Display Settings','Theme Settings','Manual Color'];
   const safeActiveSection = visibleSections.includes(activeSection) ? activeSection : 'My Profile';
   const [profileStoragePrefix, setProfileStoragePrefix] = useState('');
   const [photo, setPhoto] = useState<string>('');
@@ -131,6 +132,7 @@ export default function Settings({ fontSize, onFontSizeChange, theme, onThemeCha
       <nav className="settings-subnav" aria-label="Settings sections">
         {visibleSections.map(item => <button type="button" key={item} className={safeActiveSection === item ? 'active' : ''} aria-current={safeActiveSection === item ? 'page' : undefined} onClick={() => onSectionChange?.(item)}>{item}</button>)}
       </nav>
+      {safeActiveSection === 'Speaking Clock' && <SpeakingClockSettings />}
       {safeActiveSection === 'Company & Concern Setup' && <CompanyConcernSetup />}
       {safeActiveSection === 'Team' && <article className="settings-card"><div className="settings-card-title"><UserRound size={15}/><h3>Team</h3></div><p className="settings-help">Manage team members, roles, area assignments and team access from Team Management.</p><button type="button" className="apply-custom-theme" onClick={onNavigateTeam}>Open Team Management</button></article>}
       <article className="settings-card profile-settings-card" style={{display: safeActiveSection === 'My Profile' ? undefined : 'none'}}>
