@@ -11,6 +11,7 @@ type Job = { id:string; alert_type:string; scheduled_for:string; payload:Record<
 const textValue=(value:unknown,max=180)=>typeof value==="string"?value.trim().slice(0,max):"";
 function response(body:Record<string,unknown>,status=200){return Response.json(body,{status,headers:corsHeaders});}
 function dateShift(date:string,days:number){const d=new Date(date+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10);}
+function minutesUntil(parts:{hour:number;minute:number},targetHour:number,targetMinute=0){let current=parts.hour*60+parts.minute;let target=targetHour*60+targetMinute;if(target<=current)target+=1440;return Math.max(1,target-current);}
 function dhakaParts(date:Date){
   const parts=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Dhaka",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(date);
   const get=(type:string)=>parts.find(part=>part.type===type)?.value||"00";
@@ -212,27 +213,27 @@ Deno.serve(async(req)=>{
     const {data:calendar,error:calendarError}=await admin.from("sales_work_calendar").select("day_status").eq("work_date",reportingDate).maybeSingle();
     if(calendarError||!calendar){
       await recordCalendarException(admin,device,reportingDate,type,"Work Calendar status is missing or unreadable; alerts were safely skipped.");
-      return response({alerts:[],reportingDate,skipReason:"Work Calendar status is unknown; no alert was scheduled."});
+      return response({alerts:[],reportingDate,nextPollMinutes:device.role_snapshot==="so"?minutesUntil(parts,20):device.role_snapshot==="asm"?minutesUntil(parts,7):minutesUntil(parts,8),skipReason:"Work Calendar status is unknown; no alert was scheduled."});
     }
     if(!["working_day","holiday","weekly_off"].includes(calendar.day_status)){
       await recordCalendarException(admin,device,reportingDate,type,"Work Calendar contains an unknown day status; alerts were safely skipped.");
       return response({alerts:[],reportingDate,skipReason:"Work Calendar status is unknown; no alert was scheduled."});
     }
-    if(calendar.day_status!=="working_day")return response({alerts:[],reportingDate,skipReason:"The reporting date is not a working day."});
+    if(calendar.day_status!=="working_day")return response({alerts:[],reportingDate,nextPollMinutes:device.role_snapshot==="so"?minutesUntil(parts,20):device.role_snapshot==="asm"?minutesUntil(parts,7):minutesUntil(parts,8),skipReason:"The reporting date is not a working day."});
 
     let alerts:Job[]=[];
     if(device.role_snapshot==="so"){
-      if(!(parts.hour>=20||parts.hour<8))return response({alerts:[],reportingDate,skipReason:"Outside the SO reminder window."});
+      if(!(parts.hour>=20||parts.hour<8))return response({alerts:[],reportingDate,nextPollMinutes:minutesUntil(parts,20),skipReason:"Outside the SO reminder window."});
       const scope=ancestors(device.org_unit_id,units);
-      if(!scope.region)return response({alerts:[],reportingDate,skipReason:"SO Region mapping is missing."});
+      if(!scope.region)return response({alerts:[],reportingDate,nextPollMinutes:minutesUntil(parts,20),skipReason:"SO Region mapping is missing."});
       const {data:policy,error:policyError}=await admin.from("ims_reminder_policies").select("reminder_interval_minutes,is_enabled").eq("region_unit_id",scope.region.id).maybeSingle();
       if(policyError)throw policyError;
       const interval=policy?.reminder_interval_minutes||10;
-      if(policy?.is_enabled===false)return response({alerts:[],reportingDate,skipReason:"SO reminders are disabled for this Region."});
+      if(policy?.is_enabled===false)return response({alerts:[],reportingDate,nextPollMinutes:minutesUntil(parts,20),skipReason:"SO reminders are disabled for this Region."});
       const {data:submitted,error:reportError}=await admin.from("sales_entry_reports").select("id")
         .eq("so_unit_id",device.org_unit_id).eq("report_date",reportingDate).in("status",["pending_approval","approved"]).limit(1);
       if(reportError)throw reportError;
-      if(submitted?.length)return response({alerts:[],reportingDate,skipReason:"IMS submission is already recorded."});
+      if(submitted?.length)return response({alerts:[],reportingDate,nextPollMinutes:minutesUntil(parts,20),skipReason:"IMS submission is already recorded."});
       const elapsed=parts.hour>=20?parts.hour*60+parts.minute-1200:240+parts.hour*60+parts.minute;
       const slot=Math.floor(elapsed/interval);
       const {data:profile}=await admin.from("user_profiles").select("display_name,employee_code").eq("user_id",device.owner_user_id).maybeSingle();
@@ -240,12 +241,15 @@ Deno.serve(async(req)=>{
       const message="Reminder. "+name+", your IMS entry for "+reportingDate+" has not been submitted. Please complete your IMS entry now.";
       const job=await createJob(admin,device,reportingDate,"so_ims_reminder",String(slot),message,{employeeName:name,reportDate:reportingDate,intervalMinutes:interval,slot});
       if(job)alerts=[job];
+      return response({alerts,reportingDate,timezone:"Asia/Dhaka",observedAt:now.toISOString(),nextPollMinutes:interval,skipReason:alerts.length?undefined:"This reminder slot was already processed."});
     }else if(device.role_snapshot==="asm"){
-      if(parts.hour<7||parts.hour>=8)return response({alerts:[],reportingDate,skipReason:"ASM pending-SO voice alerts run from 7:00 AM to 8:00 AM."});
+      if(parts.hour<7||parts.hour>=8)return response({alerts:[],reportingDate,nextPollMinutes:minutesUntil(parts,7),skipReason:"ASM pending-SO voice alerts run from 7:00 AM to 8:00 AM."});
       alerts=await buildAsmAlerts(admin,device,reportingDate,units);
+      return response({alerts,reportingDate,timezone:"Asia/Dhaka",observedAt:now.toISOString(),nextPollMinutes:minutesUntil(parts,7),skipReason:alerts.length?undefined:"No pending SO IMS records were found or today's alerts were already processed."});
     }else if(device.role_snapshot==="rsm"){
-      if(parts.hour!==8)return response({alerts:[],reportingDate,skipReason:"RSM pending-approval voice alert runs at 8:00 AM."});
+      if(parts.hour!==8)return response({alerts:[],reportingDate,nextPollMinutes:minutesUntil(parts,8),skipReason:"RSM pending-approval voice alert runs at 8:00 AM."});
       alerts=await buildRsmAlerts(admin,device,reportingDate);
+      return response({alerts,reportingDate,timezone:"Asia/Dhaka",observedAt:now.toISOString(),nextPollMinutes:minutesUntil(parts,8),skipReason:alerts.length?undefined:"No pending ASM approval records were found or today's alert was already processed."});
     }
     return response({alerts,reportingDate,timezone:"Asia/Dhaka",observedAt:now.toISOString()});
   }catch(error){
