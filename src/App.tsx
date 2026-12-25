@@ -389,6 +389,7 @@ export default function App() {
       setPendingAssignment(false);
       setAccountName(profile.display_name);
       setAccountRole(verifiedAccessRole);
+      window.sessionStorage.setItem('sms-active-login-mode', loginMode);
       setAuthenticated(true);
       return;
     }
@@ -405,6 +406,7 @@ export default function App() {
       return;
     }
     setPendingAssignment(false);
+    window.sessionStorage.removeItem('sms-active-login-mode');
     setAccountName(profile.display_name); setAccountRole(assignment.role); setAuthenticated(true);
   };
   useEffect(() => {
@@ -419,7 +421,17 @@ export default function App() {
           client.from('user_profiles').select('display_name,is_active').eq('user_id', user.id).maybeSingle(),
           client.from('user_scope_assignments').select('role').eq('user_id', user.id).eq('is_active', true).eq('is_primary', true).maybeSingle()
         ]);
-        if (profile?.is_active && assignment) {
+        const activeLoginMode = window.sessionStorage.getItem('sms-active-login-mode');
+        if (profile?.is_active && activeLoginMode === 'concern_admin') {
+          const { data: membership, error: membershipError } = await client.from('user_concern_memberships').select('role_key').eq('user_id', user.id).eq('role_key', 'concern_admin').eq('is_active', true).limit(1).maybeSingle();
+          if (membershipError || !membership) await client.auth.signOut();
+          else { setPendingAssignment(false); setAccountName(profile.display_name); setAccountRole('concern_admin'); setAuthenticated(true); }
+        } else if (profile?.is_active && activeLoginMode === 'super_admin') {
+          const { data: globalRole, error: globalRoleError } = await client.from('user_scope_assignments').select('role').eq('user_id', user.id).in('role', ['system_admin','national_admin']).eq('is_active', true).limit(1).maybeSingle();
+          if (globalRoleError || !globalRole) await client.auth.signOut();
+          else { setPendingAssignment(false); setAccountName(profile.display_name); setAccountRole(globalRole.role); setAuthenticated(true); }
+        } else if (profile?.is_active && assignment) {
+          window.sessionStorage.removeItem('sms-active-login-mode');
           setPendingAssignment(false);
           setAccountName(profile.display_name); setAccountRole(assignment.role); setAuthenticated(true);
         } else if (profile?.is_active && !assignment) {
@@ -440,7 +452,7 @@ export default function App() {
     });
     return () => { alive = false; listener.subscription.unsubscribe(); };
   }, []);
-  const logout = async () => { if (!supabase) { setAuthenticated(true); return; } await supabase.auth.signOut(); setAuthenticated(false); };
+  const logout = async () => { window.sessionStorage.removeItem('sms-active-login-mode'); if (!supabase) { setAuthenticated(true); return; } await supabase.auth.signOut(); setAuthenticated(false); };
   const [page, setPageState] = useState<PageName>(() => readPageFromHash());
   const [pageStack, setPageStack] = useState<PageName[]>(() => [readPageFromHash()]);
   const [settingsSection, setSettingsSection] = useState('My Profile');
