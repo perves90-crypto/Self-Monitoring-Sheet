@@ -357,9 +357,13 @@ Deno.serve(async (req) => {
       const exactAlarm = typeof body.exactAlarmAllowed === "boolean" ? body.exactAlarmAllowed : null;
       const backgroundRestricted = typeof body.backgroundRestricted === "boolean" ? body.backgroundRestricted : null;
       const networkConnected = typeof body.networkConnected === "boolean" ? body.networkConnected : null;
-      const healthState = notification === false || exactAlarm === false ? "permission_blocked"
-        : networkConnected === false ? "offline"
-        : backgroundRestricted === true || (battery !== null && battery < 20) ? "warning" : "healthy";
+      const internetReachable = typeof body.internetReachable === "boolean" ? body.internetReachable : null;
+      const ttsAvailable = typeof body.ttsAvailable === "boolean" ? body.ttsAvailable : null;
+      const healthState = notification === false || exactAlarm === false || ttsAvailable === false ? "permission_blocked"
+        : networkConnected === false || internetReachable === false ? "offline"
+        : backgroundRestricted === true || (battery !== null && battery < 15) ? "warning"
+        : notification === null || exactAlarm === null || networkConnected === null || internetReachable === null || ttsAvailable === null ? "unknown"
+        : "healthy";
       const { data: telemetryRows, error: telemetryError } = await admin.rpc("ims_submit_device_telemetry", {
         p_device_id: device.id,
         p_owner_user_id: actorId,
