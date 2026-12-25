@@ -186,9 +186,32 @@ Deno.serve(async(req)=>{
     const body=await req.json();
     const operation=textValue(body?.operation,32);
     const now=new Date();
+    let telemetryWarning="";
     if(operation==="poll"){
       if(credentialRow.last_used_at&&Date.now()-new Date(credentialRow.last_used_at).getTime()<30000)return response({error:"Device polling rate limit exceeded."},429);
       await admin.from("ims_device_alert_credentials").update({last_used_at:now.toISOString()}).eq("id",credentialRow.id);
+      const battery=Number.isInteger(body?.batteryPercent)&&body.batteryPercent>=0&&body.batteryPercent<=100?body.batteryPercent:null;
+      const networkConnected=typeof body?.networkConnected==="boolean"?body.networkConnected:null;
+      const internetReachable=typeof body?.internetReachable==="boolean"?body.internetReachable:null;
+      const notificationPermission=typeof body?.notificationPermission==="boolean"?body.notificationPermission:null;
+      const exactAlarmAllowed=typeof body?.exactAlarmAllowed==="boolean"?body.exactAlarmAllowed:null;
+      const backgroundRestricted=typeof body?.backgroundRestricted==="boolean"?body.backgroundRestricted:null;
+      const ttsAvailable=typeof body?.ttsAvailable==="boolean"?body.ttsAvailable:null;
+      const healthState=networkConnected===false||internetReachable===false?"offline"
+        :notificationPermission===false||exactAlarmAllowed===false||ttsAvailable===false?"permission_blocked"
+        :battery!==null&&battery<15||backgroundRestricted===true?"warning"
+        :battery===null||networkConnected===null||internetReachable===null||notificationPermission===null||exactAlarmAllowed===null||ttsAvailable===null?"unknown":"healthy";
+      const {error:telemetryError}=await admin.rpc("ims_submit_device_telemetry",{
+        p_device_id:device.id,p_owner_user_id:device.owner_user_id,p_battery_percent:battery,
+        p_is_charging:typeof body?.isCharging==="boolean"?body.isCharging:null,
+        p_network_type:textValue(body?.networkType,24)||"unknown",
+        p_network_connected:networkConnected,p_internet_reachable:internetReachable,
+        p_notification_permission:notificationPermission,p_exact_alarm_allowed:exactAlarmAllowed,
+        p_background_restricted:backgroundRestricted,p_tts_available:ttsAvailable,
+        p_os_version:textValue(body?.osVersion,80),p_app_version:textValue(body?.appVersion,40),
+        p_health_state:healthState,p_sync_successful:false
+      });
+      if(telemetryError){telemetryWarning="Device telemetry could not be stored.";console.error("IMS telemetry write failed",telemetryError.message);}
     }
 
     if(operation==="record_delivery"){
@@ -247,16 +270,16 @@ Deno.serve(async(req)=>{
       const message="Reminder. "+name+", your IMS entry for "+reportingDate+" has not been submitted. Please complete your IMS entry now.";
       const job=await createJob(admin,device,reportingDate,"so_ims_reminder",String(slot),message,{employeeName:name,reportDate:reportingDate,intervalMinutes:interval,slot});
       if(job)alerts=[job];
-      return response({alerts,reportingDate,timezone:"Asia/Dhaka",observedAt:now.toISOString(),nextPollMinutes:interval,skipReason:alerts.length?undefined:"This reminder slot was already processed."});
+      return response({alerts,reportingDate,timezone:"Asia/Dhaka",observedAt:now.toISOString(),nextPollMinutes:interval,telemetryWarning:telemetryWarning||undefined,skipReason:alerts.length?undefined:"This reminder slot was already processed."});
     }else if(device.role_snapshot==="asm"){
       if(parts.hour<7||parts.hour>=8)return response({alerts:[],reportingDate,nextPollMinutes:minutesUntil(parts,7),skipReason:"ASM pending-SO voice alerts run from 7:00 AM to 8:00 AM."});
       const asmBatch=await buildAsmAlerts(admin,device,reportingDate,units);
       alerts=asmBatch.alerts;
-      return response({alerts,reportingDate,timezone:"Asia/Dhaka",observedAt:now.toISOString(),nextPollMinutes:asmBatch.hasMore?1:minutesUntil(parts,7),skipReason:alerts.length?undefined:"No pending SO IMS records were found or today's alerts were already processed."});
+      return response({alerts,reportingDate,timezone:"Asia/Dhaka",observedAt:now.toISOString(),nextPollMinutes:asmBatch.hasMore?1:minutesUntil(parts,7),telemetryWarning:telemetryWarning||undefined,skipReason:alerts.length?undefined:"No pending SO IMS records were found or today's alerts were already processed."});
     }else if(device.role_snapshot==="rsm"){
       if(parts.hour!==8)return response({alerts:[],reportingDate,nextPollMinutes:minutesUntil(parts,8),skipReason:"RSM pending-approval voice alert runs at 8:00 AM."});
       alerts=await buildRsmAlerts(admin,device,reportingDate);
-      return response({alerts,reportingDate,timezone:"Asia/Dhaka",observedAt:now.toISOString(),nextPollMinutes:minutesUntil(parts,8),skipReason:alerts.length?undefined:"No pending ASM approval records were found or today's alert was already processed."});
+      return response({alerts,reportingDate,timezone:"Asia/Dhaka",observedAt:now.toISOString(),nextPollMinutes:minutesUntil(parts,8),telemetryWarning:telemetryWarning||undefined,skipReason:alerts.length?undefined:"No pending ASM approval records were found or today's alert was already processed."});
     }
     return response({alerts,reportingDate,timezone:"Asia/Dhaka",observedAt:now.toISOString()});
   }catch(error){
