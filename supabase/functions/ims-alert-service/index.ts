@@ -11,7 +11,7 @@ type Job = { id:string; alert_type:string; scheduled_for:string; payload:Record<
 const textValue=(value:unknown,max=180)=>typeof value==="string"?value.trim().slice(0,max):"";
 function deviceProofFromRequest(req:Request) {
   const clientInfo=req.headers.get("x-client-info")||"";
-  const proof=/ims-device-proof=([0-9a-f-]{36})\.([0-9]{13})\.([0-9a-f]{64})/i.exec(clientInfo);
+  const proof=/ims-device-proof=([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\.([0-9]{13})\.([0-9a-f]{64})/i.exec(clientInfo);
   return {installationId:proof?.[1]||"",timestamp:proof?.[2]||"",signature:proof?.[3]||""};
 }
 function response(body:Record<string,unknown>,status=200){return Response.json(body,{status,headers:corsHeaders});}
