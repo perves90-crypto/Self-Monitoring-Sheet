@@ -2,6 +2,15 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from './lib/supabase';
 import './ims-management.css';
 
+declare global {
+  interface Window {
+    ImsNative?: {
+      storeAlertCredential: (json:string) => string;
+      schedulePoll: (json:string) => string;
+      requestExactAlarmPermission: () => string;
+    };
+  }
+}
 type DeviceRow = {
   id: string; owner_user_id: string; installation_id: string; role_snapshot: string;
   employee_code_snapshot: string; employee_name_snapshot: string; device_model: string;
@@ -57,7 +66,8 @@ export default function IMSDeviceManagement({ view = 'management' }: { view?: 'm
   const perform = async (row: DeviceRow, operation: string, decision?: string, designation?: string) => {
     if (!supabase) return;
     let reason = '';
-    if (operation !== 'set_designation' || !designation) {
+    if (operation === 'enable_background') { reason = ''; }
+    else if (operation !== 'set_designation' || !designation) {
       const entered = window.prompt('Enter the reason for this action (required):');
       if (entered === null) return;
       reason = entered.trim();
@@ -65,6 +75,28 @@ export default function IMSDeviceManagement({ view = 'management' }: { view?: 'm
     } else reason = 'Device designation updated by owner or authorized manager.';
     setBusyId(row.id); setError(''); setMessage('');
     try {
+      if(operation==='enable_background'){
+        if(!window.ImsNative)throw new Error('Install the native Android app to enable background voice alerts.');
+        const {data:credentialData,error:credentialError}=await supabase.functions.invoke('ims-device-management',{
+          body:{operation:'issue_alert_credential',deviceId:row.id}
+        });
+        if(credentialError)throw credentialError;
+        if(credentialData?.error)throw new Error(credentialData.error);
+        if(!credentialData?.credential)throw new Error('The secure device credential was not returned.');
+        const stored=JSON.parse(window.ImsNative.storeAlertCredential(JSON.stringify({
+          credential:credentialData.credential,
+          supabaseUrl:import.meta.env.VITE_SUPABASE_URL,
+          anonKey:import.meta.env.VITE_SUPABASE_ANON_KEY
+        })));
+        if(!stored?.stored)throw new Error('Android Keystore could not store the alert credential.');
+        const permission=JSON.parse(window.ImsNative.requestExactAlarmPermission());
+        const scheduled=JSON.parse(window.ImsNative.schedulePoll(JSON.stringify({intervalMinutes:1})));
+        if(!scheduled?.scheduled)throw new Error('Android could not schedule background polling.');
+        setMessage(permission?.permission==='requested'
+          ? 'Credential stored securely. Enable exact alarms in Android Settings, return to the app, then tap Enable Background Voice Alerts again.'
+          : 'Background voice alerts enabled. The device will now follow the server-defined IMS reminder schedule.');
+        return;
+      }
       const { data, error: invokeError } = await supabase.functions.invoke('ims-device-management',{
         body:{operation,deviceId:row.id,decision,designation,reason}
       });
@@ -95,6 +127,7 @@ export default function IMSDeviceManagement({ view = 'management' }: { view?: 'm
       actions.push({label:'Admin Override Approve',operation:'admin_exception_decide',decision:'approve'});
       actions.push({label:'Admin Override Reject',operation:'admin_exception_decide',decision:'reject',kind:'danger'});
     }
+    if (row.owner_user_id === actorId && row.status === 'approved_active' && window.ImsNative) actions.push({label:'Enable Background Voice Alerts',operation:'enable_background'});
     if (row.owner_user_id === actorId || canManageGlobal) {
       if (row.status !== 'revoked') actions.push({label:'Revoke',operation:'revoke_device',kind:'danger'});
       if (row.status === 'approved_active') actions.push({label:row.device_designation === 'primary' ? 'Mark Secondary' : 'Mark Primary',operation:'set_designation',designation:row.device_designation === 'primary' ? 'secondary' : 'primary'});
