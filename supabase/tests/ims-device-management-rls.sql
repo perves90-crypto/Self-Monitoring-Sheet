@@ -87,7 +87,7 @@ END $$;
 
 
 -- Atomic lifecycle RPC tests run only as service_role; browser-authenticated roles cannot call them.
-DO $
+DO $test$
 BEGIN
   IF has_function_privilege('authenticated','public.ims_apply_device_decision(uuid,uuid,text,text,text,text,text,text)','EXECUTE') THEN
     RAISE EXCEPTION 'Authenticated role must not execute privileged device decision RPC';
@@ -95,7 +95,7 @@ BEGIN
   IF NOT has_function_privilege('service_role','public.ims_apply_device_decision(uuid,uuid,text,text,text,text,text,text)','EXECUTE') THEN
     RAISE EXCEPTION 'service_role must execute privileged device decision RPC';
   END IF;
-END $;
+END $test$;
 
 INSERT INTO public.ims_device_registry(
   owner_user_id,installation_id,org_unit_id,role_snapshot,employee_code_snapshot,employee_name_snapshot,status
@@ -116,7 +116,7 @@ SELECT * FROM public.ims_apply_device_decision(
 );
 RESET ROLE;
 
-DO $
+DO $test$
 DECLARE v_status text; v_events integer; v_forwarded integer; v_audit integer; v_device uuid;
 BEGIN
   SELECT id,status INTO v_device,v_status FROM public.ims_device_registry
@@ -128,7 +128,7 @@ BEGIN
   IF v_events <> 2 OR v_forwarded <> 1 OR v_audit <> 1 THEN
     RAISE EXCEPTION 'ASM recommendation + forwarding + audit were not written atomically';
   END IF;
-END $;
+END $test$;
 
 SET ROLE service_role;
 SELECT * FROM public.ims_apply_device_decision(
@@ -146,7 +146,7 @@ SELECT * FROM public.ims_revoke_device(
 );
 RESET ROLE;
 
-DO $
+DO $test$
 DECLARE v_status text; v_revoked timestamptz;
 BEGIN
   SELECT status INTO v_status FROM public.ims_device_registry
@@ -156,16 +156,16 @@ BEGIN
   IF v_status <> 'revoked' OR v_revoked IS NULL THEN
     RAISE EXCEPTION 'Device revocation and alert credential revocation must be atomic';
   END IF;
-END $;
+END $test$;
 
 
 -- Telemetry and health transition audit are persisted atomically for the device owner.
-DO $
+DO $test$
 BEGIN
   IF has_function_privilege('authenticated','public.ims_submit_device_telemetry(uuid,uuid,smallint,boolean,text,boolean,boolean,boolean,boolean,boolean,boolean,text,text,text,boolean)','EXECUTE') THEN
     RAISE EXCEPTION 'Authenticated role must not execute privileged telemetry RPC';
   END IF;
-END $;
+END $test$;
 SET ROLE service_role;
 SELECT * FROM public.ims_submit_device_telemetry(
   (SELECT id FROM public.ims_device_registry WHERE installation_id='a0000000-0000-0000-0000-000000000001'),
@@ -173,7 +173,7 @@ SELECT * FROM public.ims_submit_device_telemetry(
   18,false,'wifi',true,true,true,true,true,false,'Android 15','1.0.0','warning',true
 );
 RESET ROLE;
-DO $
+DO $test$
 DECLARE v_health text; v_sync timestamptz; v_telemetry integer; v_audit integer;
 BEGIN
   SELECT health_state,last_sync_at INTO v_health,v_sync FROM public.ims_device_registry
@@ -187,7 +187,7 @@ BEGIN
   IF v_health <> 'warning' OR v_sync IS NULL OR v_telemetry <> 1 OR v_audit <> 1 THEN
     RAISE EXCEPTION 'Telemetry, last-sync update and health audit were not persisted atomically';
   END IF;
-END $;
+END $test$;
 
 SELECT 'IMS device RLS, approval, revocation and telemetry tests passed' AS result;
 
