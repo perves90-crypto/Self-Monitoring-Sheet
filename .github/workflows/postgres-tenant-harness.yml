@@ -171,3 +171,14 @@ jobs:
         run: |
           createdb phase34_founder_identity_harness
           PGDATABASE=phase34_founder_identity_harness psql --set ON_ERROR_STOP=1 --file supabase/tests/phase34_founder_identity_tenant_contract.sql
+
+      - name: Run Phase 35 exact Founder migrations on real Supply Chain prerequisites (isolated database)
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: harness-only-password
+          PGDATABASE: tenant_harness
+        run: |
+          createdb phase35_founder_runtime_harness
+          PGDATABASE=phase35_founder_runtime_harness psql --set ON_ERROR_STOP=1 --file supabase/tests/phase35_founder_real_migration_runtime.sql
