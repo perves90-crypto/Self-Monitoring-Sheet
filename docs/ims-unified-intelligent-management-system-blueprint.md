@@ -101,5 +101,15 @@ Store a secure central record per app installation, linked to the authenticated 
 - `sales_work_calendar` currently exposes `work_date`, `day_status`, `note`, `updated_by`, and `updated_at`; `sales_entry_reports` exposes SO, report date, status, submitter, approver, and organizational scope columns needed for later read-only integration.
 - Active Edge Functions currently include employee-login and team/account administration functions, but no IMS device registry, device health, or IMS reminder functions.
 - The existing React navigation is centralized in `src/App.tsx` via `PageName`, `routablePages`, and `menuSections`. The module should be integrated there after its route and role gates are designed; Settings is not the intended location.
-- The role-to-unit mapping is consistent with the expected base hierarchy for SO/ASM/RSM, but exact SO-to-ASM and ASM-to-RSM parent-chain traversal and device approver resolution still require a targeted hierarchy/RLS audit before database implementation.
+- A read-only live hierarchy/approver audit has now been completed. The exact parent chain is SO → DB Point → ASM Area → Region → Division → Zone; ASM Area → Region → Division → Zone; Region → Division → Zone. Current approver gaps are documented in the Master Implementation Spec and route to the Admin Exception queue rather than selecting unrelated approvers.
 - No database schema, production data, Edge Function, or production app was modified during this audit.
+
+## Latest live audit update (2026-12-26)
+
+- Active primary assignments: 418 SO, 59 ASM, 15 RSM.
+- Unique approver coverage: 329/418 SO have one active ASM; 50/59 ASM have one active RSM; 0/15 RSM have an active Division Manager in their parent Division.
+- Missing approver cases: 89 SO, 9 ASM, and all 15 RSM. No multiple-approver ambiguity was found.
+- No active primary `head_of_sales` assignment was found. The role is supported as read-only for the IMS Dashboard only, but must be assigned by an Admin to the correct person.
+- Native device proof now uses a per-installation HMAC secret encrypted by Android Keystore, stored only in a private backend table, and verified by RLS and trusted Edge Functions. Background alert polls require the same proof.
+- Dashboard Device Details is a separate full-page view with PDF/Print and Excel export; the device list has its own Excel download and PDF/Print output.
+- These are isolated feature-branch changes only. No production migration, deployment, or organizational data change has been made.
