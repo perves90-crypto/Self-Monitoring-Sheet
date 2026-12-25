@@ -14,6 +14,12 @@
 .login-mark{width:58px;height:58px;border-radius:15px;background:#eaf2fa;color:#1c639e;display:grid;place-items:center;margin:0 auto 2px;overflow:hidden;animation:sms-logo-bounce 2s ease-in-out 1}.login-mark .sms-brand-art{width:100%;height:100%;filter:drop-shadow(0 2px 2px #173b6040)}@keyframes sms-logo-bounce{0%,100%{transform:translateY(0)}16.66%{transform:translateY(-5px)}33.33%{transform:translateY(0)}50%{transform:translateY(-5px)}66.66%{transform:translateY(0)}83.33%{transform:translateY(-5px)}}
 .login-card h1{font-size:calc(max(18px, 8px) * var(--font-scale, 1));text-align:center;margin:0;color:#183b5e}
 .login-card>p{font-size:calc(max(9px, 8px) * var(--font-scale, 1));text-align:center;color:#75869a;margin:0 0 10px}
+.login-mode-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;width:100%;margin:0 0 5px}
+.login-mode-choice{min-width:0;min-height:31px;padding:4px 3px;border:1px solid #cbd8e5;border-radius:6px;background:#f7f9fc;color:#38516b;font-size:9px;font-weight:700;line-height:1.15;text-align:center;white-space:normal;cursor:pointer}
+.login-mode-choice.active{border-color:#1b659f;background:#eaf3fb;color:#145487;box-shadow:inset 0 0 0 1px #1b659f}
+.login-mode-choice:focus-visible{outline:2px solid #1b659f;outline-offset:2px}
+@media(max-width:360px){.login-mode-options{gap:4px}.login-mode-choice{min-height:29px;padding:3px 2px;font-size:8px}}
+
 .login-card>label:not(.show-password){font-size:calc(max(9px, 8px) * var(--font-scale, 1));font-weight:700;color:#344b63;margin-top:4px}
 .login-card>input{width:100%;height:40px;border:1px solid #d8e2ed;border-radius:7px;padding:0 10px;font-size:calc(max(10px, 8px) * var(--font-scale, 1));outline:none;background:#fbfcfe;color:#1d344d}
 .login-card>input:focus{border-color:#347db5;box-shadow:0 0 0 2px #347db51c}
