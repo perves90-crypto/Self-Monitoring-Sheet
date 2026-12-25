@@ -76,7 +76,7 @@ async function getCurrentApprovedDevice(admin:SupabaseClient,actorId:string,req:
   const installationId=textValue(req.headers.get("x-ims-installation-id"),64);
   const timestampText=textValue(req.headers.get("x-ims-device-timestamp"),20);
   const signature=textValue(req.headers.get("x-ims-device-signature"),64);
-  if(!uuidPattern.test(installationId)||!/^\\d{13}$/.test(timestampText)||!/^([0-9a-f]{64})$/i.test(signature))return null;
+  if(!uuidPattern.test(installationId)||!/^\d{13}$/.test(timestampText)||!/^([0-9a-f]{64})$/i.test(signature))return null;
   const {data,error}=await admin.from("ims_device_registry").select("id,owner_user_id,org_unit_id,role_snapshot,installation_type,status,installation_id")
     .eq("owner_user_id",actorId).eq("installation_id",installationId)
     .eq("installation_type","native_android").eq("status","approved_active").maybeSingle();
