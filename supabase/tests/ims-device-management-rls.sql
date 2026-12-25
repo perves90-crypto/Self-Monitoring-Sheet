@@ -199,9 +199,9 @@ BEGIN
 END $test$;
 SET ROLE service_role;
 SELECT * FROM public.ims_upsert_reminder_policy(
-  '20000000-0000-0000-0000-000000000001',
-  '00000000-0000-0000-0000-000000000003',
-  'rsm',15,true
+  '20000000-0000-0000-0000-000000000001'::uuid,
+  '00000000-0000-0000-0000-000000000003'::uuid,
+  'rsm'::text,15::smallint,true
 );
 RESET ROLE;
 DO $test$
