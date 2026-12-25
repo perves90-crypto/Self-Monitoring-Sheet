@@ -149,8 +149,9 @@ create table if not exists public.ims_device_alert_credentials (
   last_used_at timestamptz
 );
 
--- Scope-aware read helper. All writes remain restricted to trusted backend functions.
-create or replace function public.ims_can_read_device(
+-- Scope-aware helper lives outside the exposed Data API schema. All writes remain restricted to trusted backend functions.
+create schema if not exists private;
+create or replace function private.ims_can_read_device(
   p_owner_user_id uuid,
   p_org_unit_id uuid,
   p_role_snapshot text
@@ -158,9 +159,9 @@ create or replace function public.ims_can_read_device(
 language sql
 stable
 security definer
-set search_path = public
-as $$
-  select auth.uid() is not null and (
+set search_path = ''
+as $
+  select (select auth.uid()) is not null and (
     p_owner_user_id = auth.uid()
     or exists (
       select 1 from public.user_scope_assignments a
@@ -195,8 +196,9 @@ as $$
   );
 $$;
 
-revoke all on function public.ims_can_read_device(uuid,uuid,text) from public;
-grant execute on function public.ims_can_read_device(uuid,uuid,text) to authenticated;
+revoke all on function private.ims_can_read_device(uuid,uuid,text) from public, anon;
+grant usage on schema private to authenticated;
+grant execute on function private.ims_can_read_device(uuid,uuid,text) to authenticated;
 
 alter table public.ims_device_registry enable row level security;
 alter table public.ims_device_approval_events enable row level security;
@@ -211,7 +213,7 @@ alter table public.ims_device_alert_credentials enable row level security;
 drop policy if exists ims_device_registry_scoped_read on public.ims_device_registry;
 create policy ims_device_registry_scoped_read on public.ims_device_registry
 for select to authenticated
-using (public.ims_can_read_device(owner_user_id, org_unit_id, role_snapshot));
+using (private.ims_can_read_device(owner_user_id, org_unit_id, role_snapshot));
 
 drop policy if exists ims_device_approval_events_scoped_read on public.ims_device_approval_events;
 create policy ims_device_approval_events_scoped_read on public.ims_device_approval_events
@@ -219,7 +221,7 @@ for select to authenticated
 using (exists (
   select 1 from public.ims_device_registry d
   where d.id = device_id
-    and public.ims_can_read_device(d.owner_user_id, d.org_unit_id, d.role_snapshot)
+    and private.ims_can_read_device(d.owner_user_id, d.org_unit_id, d.role_snapshot)
 ));
 
 drop policy if exists ims_device_telemetry_scoped_read on public.ims_device_telemetry;
@@ -228,13 +230,13 @@ for select to authenticated
 using (exists (
   select 1 from public.ims_device_registry d
   where d.id = device_id
-    and public.ims_can_read_device(d.owner_user_id, d.org_unit_id, d.role_snapshot)
+    and private.ims_can_read_device(d.owner_user_id, d.org_unit_id, d.role_snapshot)
 ));
 
 drop policy if exists ims_alert_delivery_events_scoped_read on public.ims_alert_delivery_events;
 create policy ims_alert_delivery_events_scoped_read on public.ims_alert_delivery_events
 for select to authenticated
-using (public.ims_can_read_device(owner_user_id, (select org_unit_id from public.ims_device_registry d where d.id=device_id), (select role_snapshot from public.ims_device_registry d where d.id=device_id)));
+using (private.ims_can_read_device(owner_user_id, (select org_unit_id from public.ims_device_registry d where d.id=device_id), (select role_snapshot from public.ims_device_registry d where d.id=device_id)));
 
 drop policy if exists ims_device_audit_events_scoped_read on public.ims_device_audit_events;
 create policy ims_device_audit_events_scoped_read on public.ims_device_audit_events
@@ -243,7 +245,7 @@ using (
   device_id is not null and exists (
     select 1 from public.ims_device_registry d
     where d.id = device_id
-      and public.ims_can_read_device(d.owner_user_id, d.org_unit_id, d.role_snapshot)
+      and private.ims_can_read_device(d.owner_user_id, d.org_unit_id, d.role_snapshot)
   )
   or exists (
     select 1 from public.user_scope_assignments a
@@ -266,10 +268,21 @@ using (
   )
 );
 
+revoke all on public.ims_device_registry, public.ims_device_approval_events,
+  public.ims_device_telemetry, public.ims_device_role_permissions,
+  public.ims_reminder_policies, public.ims_reminder_jobs,
+  public.ims_alert_delivery_events, public.ims_device_audit_events,
+  public.ims_device_alert_credentials from anon, authenticated;
+
 grant select on public.ims_device_registry, public.ims_device_approval_events,
   public.ims_device_telemetry, public.ims_alert_delivery_events,
   public.ims_device_audit_events, public.ims_reminder_policies
 to authenticated;
+grant all on public.ims_device_registry, public.ims_device_approval_events,
+  public.ims_device_telemetry, public.ims_device_role_permissions,
+  public.ims_reminder_policies, public.ims_reminder_jobs,
+  public.ims_alert_delivery_events, public.ims_device_audit_events,
+  public.ims_device_alert_credentials to service_role;
 
 -- No direct authenticated INSERT/UPDATE/DELETE policies are created.
 -- Registry changes, approvals, credentials, reminder jobs, and audit writes must use
