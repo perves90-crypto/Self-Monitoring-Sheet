@@ -1,0 +1,122 @@
+import { useCallback, useEffect, useState } from 'react';
+import { supabase } from './lib/supabase';
+import './ims-management.css';
+
+type DeviceRow = {
+  id: string; owner_user_id: string; installation_id: string; role_snapshot: string;
+  employee_code_snapshot: string; employee_name_snapshot: string; device_model: string;
+  manufacturer: string; status: string; device_designation: string; health_state: string;
+  registration_requested_at: string; last_seen_at: string | null;
+};
+const pendingStatuses = ['pending_asm_review','pending_rsm_decision','pending_division_manager','pending_admin_exception'];
+const labels: Record<string,string> = {
+  pending_asm_review:'Pending ASM Review',pending_rsm_decision:'Pending RSM Decision',
+  pending_division_manager:'Pending Division Manager',pending_admin_exception:'Admin Exception',
+  approved_active:'Approved & Active',rejected:'Rejected',revoked:'Revoked',inactive:'Inactive'
+};
+const dateTime = (value?: string | null) => value ? new Date(value).toLocaleString('en-GB',{timeZone:'Asia/Dhaka'}) : '—';
+
+export default function IMSDeviceManagement({ view = 'management' }: { view?: 'management' | 'approvals' }) {
+  const [rows,setRows] = useState<DeviceRow[]>([]);
+  const [actorId,setActorId] = useState('');
+  const [actorRole,setActorRole] = useState('');
+  const [loading,setLoading] = useState(true);
+  const [busyId,setBusyId] = useState('');
+  const [error,setError] = useState('');
+  const [message,setMessage] = useState('');
+
+  const load = useCallback(async () => {
+    if (!supabase) { setError('Secure database connection is not configured.'); setLoading(false); return; }
+    setLoading(true); setError('');
+    const { data: auth } = await supabase.auth.getUser();
+    if (!auth.user) { setError('Please sign in.'); setLoading(false); return; }
+    setActorId(auth.user.id);
+    const { data: assignments } = await supabase.from('user_scope_assignments')
+      .select('role,is_primary').eq('user_id',auth.user.id).eq('is_active',true);
+    const active = (assignments || []) as {role:string;is_primary:boolean}[];
+    const primary = active.filter(item => item.is_primary);
+    setActorRole(primary.length === 1 ? primary[0].role : active.length === 1 ? active[0].role : '');
+    const { data, error: listError } = await supabase.from('ims_device_registry')
+      .select('id,owner_user_id,installation_id,role_snapshot,employee_code_snapshot,employee_name_snapshot,device_model,manufacturer,status,device_designation,health_state,registration_requested_at,last_seen_at')
+      .order('registration_requested_at',{ascending:false});
+    if (listError) setError(listError.message);
+    else setRows((data || []) as DeviceRow[]);
+    setLoading(false);
+  },[]);
+
+  useEffect(()=>{void load();},[load]);
+  const isAdmin = ['admin','system_admin','national_admin'].includes(actorRole);
+  const list = view === 'approvals' ? rows.filter(row => pendingStatuses.includes(row.status)) : rows;
+
+  const perform = async (row: DeviceRow, operation: string, decision?: string, designation?: string) => {
+    if (!supabase) return;
+    let reason = '';
+    if (operation !== 'set_designation' || !designation) {
+      const entered = window.prompt('Enter the reason for this action (required):');
+      if (entered === null) return;
+      reason = entered.trim();
+      if (reason.length < 3) { window.alert('Please enter a reason of at least 3 characters.'); return; }
+    } else reason = 'Device designation updated by owner or authorized manager.';
+    setBusyId(row.id); setError(''); setMessage('');
+    try {
+      const { data, error: invokeError } = await supabase.functions.invoke('ims-device-management',{
+        body:{operation,deviceId:row.id,decision,designation,reason}
+      });
+      if (invokeError) throw invokeError;
+      if (data?.error) throw new Error(data.error);
+      setMessage('Action completed. Current status: ' + (labels[data?.status] || data?.status || data?.designation || 'Updated'));
+      await load();
+    } catch(err) {
+      setError(err instanceof Error ? err.message : 'Device action failed.');
+    } finally { setBusyId(''); }
+  };
+
+  const actionsFor = (row: DeviceRow) => {
+    const actions: {label:string;operation:string;decision?:string;kind?:string}[] = [];
+    if (row.status === 'pending_asm_review' && actorRole === 'asm' && row.role_snapshot === 'so') {
+      actions.push({label:'Recommend Approve',operation:'asm_recommend',decision:'approve'});
+      actions.push({label:'Recommend Reject',operation:'asm_recommend',decision:'reject',kind:'danger'});
+    }
+    if (row.status === 'pending_rsm_decision' && actorRole === 'rsm' && ['so','asm'].includes(row.role_snapshot)) {
+      actions.push({label:'Final Approve',operation:'rsm_decide',decision:'approve'});
+      actions.push({label:'Final Reject',operation:'rsm_decide',decision:'reject',kind:'danger'});
+    }
+    if (row.status === 'pending_division_manager' && actorRole === 'division_manager' && row.role_snapshot === 'rsm') {
+      actions.push({label:'Approve RSM Device',operation:'division_manager_decide',decision:'approve'});
+      actions.push({label:'Reject RSM Device',operation:'division_manager_decide',decision:'reject',kind:'danger'});
+    }
+    if (row.status === 'pending_admin_exception' && isAdmin) {
+      actions.push({label:'Admin Override Approve',operation:'admin_exception_decide',decision:'approve'});
+      actions.push({label:'Admin Override Reject',operation:'admin_exception_decide',decision:'reject',kind:'danger'});
+    }
+    if (row.owner_user_id === actorId || isAdmin) {
+      if (row.status !== 'revoked') actions.push({label:'Revoke',operation:'revoke_device',kind:'danger'});
+      if (row.status === 'approved_active') actions.push({label:row.device_designation === 'primary' ? 'Mark Secondary' : 'Mark Primary',operation:'set_designation',designation:row.device_designation === 'primary' ? 'secondary' : 'primary'});
+    }
+    return actions;
+  };
+
+  return <section className="ims-management-page">
+    <header className="ims-page-heading"><div><span className="ims-eyebrow">IMS UNIFIED INTELLIGENT MANAGEMENT SYSTEM</span><h2>{view === 'approvals' ? 'Approval Monitor' : 'Device Management'}</h2><p>{view === 'approvals' ? 'Registration requests waiting for the assigned reviewer or final approver.' : 'Manage devices within your authorized organizational scope.'}</p></div>
+      <div className="ims-toolbar ims-no-print"><button type="button" onClick={()=>void load()} disabled={loading}>↻ Refresh</button></div>
+    </header>
+    {message && <p className="ims-success" role="status">{message}</p>}
+    {error && <p className="ims-inline-warning" role="alert">{error}</p>}
+    <section className="ims-list-panel">
+      <div className="ims-list-heading"><div><h3>{view === 'approvals' ? 'Pending Registration Queue' : 'Device Records'}</h3><span>{list.length} record(s) visible under your current access scope.</span></div></div>
+      {loading ? <div className="ims-empty">Loading device records…</div> : <div className="ims-table-scroll">
+        <table className="ims-table"><thead><tr><th>Employee</th><th>Role</th><th>Device</th><th>Status</th><th>Designation</th><th>Requested</th><th>Last Seen</th><th className="ims-no-print">Authorized Actions</th></tr></thead>
+          <tbody>{list.map(row => <tr key={row.id}>
+            <td><b>{row.employee_name_snapshot || '—'}</b><small>{row.employee_code_snapshot || '—'}</small></td>
+            <td>{row.role_snapshot.toUpperCase()}</td><td>{[row.manufacturer,row.device_model].filter(Boolean).join(' ') || '—'}</td>
+            <td><span className={'ims-state ims-state-'+row.status}>{labels[row.status] || row.status}</span></td>
+            <td>{row.device_designation}</td><td>{dateTime(row.registration_requested_at)}</td><td>{dateTime(row.last_seen_at)}</td>
+            <td className="ims-no-print"><div className="ims-row-actions">{actionsFor(row).map(action=><button key={action.label} type="button" className={action.kind==='danger'?'ims-danger-action':''} disabled={busyId===row.id} onClick={()=>void perform(row,action.operation,action.decision,action.designation)}>{busyId===row.id?'Working…':action.label}</button>)}{!actionsFor(row).length&&<span>—</span>}</div></td>
+          </tr>)}</tbody>
+        </table>
+        {!list.length && <div className="ims-empty">{view === 'approvals' ? 'No pending device approvals are currently visible.' : 'No device records are available in this scope.'}</div>}
+      </div>}
+    </section>
+    <p className="ims-observation">Every decision is validated by the secure backend. A button being visible does not grant permission; unauthorized actions are rejected server-side.</p>
+  </section>;
+}
