@@ -22,7 +22,7 @@ export default function IMSReminderPolicy() {
       .select('role,org_unit_id,is_primary').eq('user_id',auth.user.id).eq('is_active',true);
     if(assignmentError){setError(assignmentError.message);setLoading(false);return;}
     const list=(assignments||[]) as {role:string;org_unit_id:string|null;is_primary:boolean}[];
-    const rsm=list.filter(item=>item.role==='rsm'&&item.org_unit_id);
+    const rsm=list.filter(item=>['rsm','region_manager'].includes(item.role)&&item.org_unit_id);
     const primary=rsm.filter(item=>item.is_primary);
     const assignment=primary.length===1?primary[0]:rsm.length===1?rsm[0]:null;
     if(!assignment?.org_unit_id){setError('A single active RSM Region assignment is required to manage reminder intervals.');setLoading(false);return;}
