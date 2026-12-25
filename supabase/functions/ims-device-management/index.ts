@@ -74,12 +74,20 @@ async function getDevice(admin: SupabaseClient, deviceId: string) {
 }
 async function getCurrentApprovedDevice(admin:SupabaseClient,actorId:string,req:Request) {
   const installationId=textValue(req.headers.get("x-ims-installation-id"),64);
-  if(!uuidPattern.test(installationId))return null;
+  const timestampText=textValue(req.headers.get("x-ims-device-timestamp"),20);
+  const signature=textValue(req.headers.get("x-ims-device-signature"),64);
+  if(!uuidPattern.test(installationId)||!/^\\d{13}$/.test(timestampText)||!/^([0-9a-f]{64})$/i.test(signature))return null;
   const {data,error}=await admin.from("ims_device_registry").select("id,owner_user_id,org_unit_id,role_snapshot,installation_type,status,installation_id")
     .eq("owner_user_id",actorId).eq("installation_id",installationId)
     .eq("installation_type","native_android").eq("status","approved_active").maybeSingle();
   if(error)throw error;
-  return data||null;
+  if(!data)return null;
+  const {data:verified,error:proofError}=await admin.rpc("ims_verify_device_proof",{
+    p_owner_user_id:actorId,p_installation_id:installationId,
+    p_timestamp_ms:Number(timestampText),p_signature:signature
+  });
+  if(proofError)throw proofError;
+  return verified?data:null;
 }
 async function actorRoleForScope(admin: SupabaseClient, actorId: string, role: string, scopeId: string) {
   const { data, error } = await admin.from("user_scope_assignments").select("role")
@@ -315,8 +323,8 @@ Deno.serve(async (req) => {
       const deviceId = textValue(body.deviceId, 64);
       if (!uuidPattern.test(deviceId)) return response({ error: "Valid device ID is required." }, 400);
       const device = await getDevice(admin, deviceId);
-      const requestInstallationId=textValue(req.headers.get("x-ims-installation-id"),64);
-      if (!device || device.owner_user_id !== actorId || device.status !== "approved_active" || device.installation_type !== "native_android" || device.installation_id !== requestInstallationId) {
+      const currentDevice=await getCurrentApprovedDevice(admin,actorId,req);
+      if (!device || !currentDevice || currentDevice.id!==device.id || device.owner_user_id !== actorId || device.status !== "approved_active" || device.installation_type !== "native_android") {
         return response({ error: "Only the owner of an approved active device can issue an alert credential." }, 403);
       }
       const random = new Uint8Array(32);
@@ -341,8 +349,8 @@ Deno.serve(async (req) => {
       const deviceId = textValue(body.deviceId, 64);
       if (!uuidPattern.test(deviceId)) return response({ error: "Valid device ID is required." }, 400);
       const device = await getDevice(admin, deviceId);
-      const requestInstallationId=textValue(req.headers.get("x-ims-installation-id"),64);
-      if (!device || device.owner_user_id !== actorId || device.status !== "approved_active" || device.installation_type !== "native_android" || device.installation_id !== requestInstallationId) return response({ error: "Only the current approved active native phone can submit its own telemetry." }, 403);
+      const currentDevice=await getCurrentApprovedDevice(admin,actorId,req);
+      if (!device || !currentDevice || currentDevice.id!==device.id || device.owner_user_id !== actorId || device.status !== "approved_active" || device.installation_type !== "native_android") return response({ error: "Only the current approved active native phone can submit its own telemetry." }, 403);
       const battery = Number.isInteger(body.batteryPercent) ? body.batteryPercent : null;
       if (battery !== null && (battery < 0 || battery > 100)) return response({ error: "Battery percentage must be between 0 and 100." }, 400);
       const notification = typeof body.notificationPermission === "boolean" ? body.notificationPermission : null;
