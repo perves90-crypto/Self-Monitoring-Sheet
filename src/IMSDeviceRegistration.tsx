@@ -75,7 +75,7 @@ export default function IMSDeviceRegistration() {
     const { data: userData, error: userError } = await supabase.auth.getUser();
     if (userError || !userData.user) { setError('Please sign in to register this device.'); setLoading(false); return; }
     const {data:assignments}=await supabase.from('user_scope_assignments').select('role').eq('user_id',userData.user.id).eq('is_active',true);
-    setRequiresNative((assignments||[]).some(item=>['so','asm','rsm'].includes(item.role)));
+    setRequiresNative((assignments||[]).some(item=>['so','sales_officer','asm','rsm','region_manager'].includes(item.role)));
     const { data, error: listError } = await supabase.from('ims_device_registry')
       .select('id,installation_id,installation_type,manufacturer,device_model,os_version,app_version,status,device_designation,registration_requested_at,reviewed_at,activated_at,revoked_at')
       .eq('owner_user_id', userData.user.id).order('registration_requested_at',{ascending:false});
