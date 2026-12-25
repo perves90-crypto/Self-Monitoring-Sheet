@@ -187,3 +187,21 @@ grant execute on function public.supply_chain_actor_role(uuid, uuid) to authenti
 grant execute on function public.supply_chain_has_active_primary_assignment(uuid, uuid, uuid) to authenticated;
 grant execute on function public.supply_chain_can_view_demand(uuid) to authenticated;
 grant execute on function public.supply_chain_can_view_depot_inventory(uuid) to authenticated;
+
+-- Preserve the existing workbook validation logic, but allow only the verified Founder
+-- to satisfy the Admin Department / Distribution Manager role gate.
+do $$
+declare
+  v_definition text;
+  v_old text := $q$if v_role is null or v_role not in ('admin_department','distribution_manager') then$q$;
+  v_new text := $q$if not public.is_founder_system_owner()
+     and (v_role is null or v_role not in ('admin_department','distribution_manager')) then$q$;
+begin
+  select pg_get_functiondef('public.supply_chain_master_import_preflight(uuid,uuid,jsonb)'::regprocedure)
+    into v_definition;
+  if position(v_old in v_definition) = 0 then
+    raise exception 'Founder authorization patch could not locate Supply Chain master import role guard';
+  end if;
+  execute replace(v_definition, v_old, v_new);
+end;
+$$;
