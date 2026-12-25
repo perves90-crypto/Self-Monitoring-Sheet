@@ -10,6 +10,8 @@ $roles$;
 CREATE SCHEMA auth;
 CREATE SCHEMA extensions;
 CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
+GRANT USAGE ON SCHEMA extensions TO authenticated;
+GRANT EXECUTE ON FUNCTION extensions.hmac(bytea,bytea,text) TO authenticated;
 CREATE TABLE auth.users (id uuid PRIMARY KEY);
 CREATE OR REPLACE FUNCTION auth.uid()
 RETURNS uuid LANGUAGE sql STABLE
