@@ -205,3 +205,59 @@ begin
   execute replace(v_definition, v_old, v_new);
 end;
 $$;
+
+
+-- Founder may operate any demand within the active tenant context while preserving
+-- the normal workflow status, recipient validation, reason requirement and audit event.
+do $$
+declare
+  v_signature text;
+  v_definition text;
+  v_guard text := $q$if v_d.assigned_user_id<>auth.uid() or v_d.assigned_role<>v_actor_role then$q$;
+  v_founder_guard text := $q$if not public.is_founder_system_owner()
+     and (v_d.assigned_user_id<>auth.uid() or v_d.assigned_role<>v_actor_role) then$q$;
+begin
+  foreach v_signature in array array[
+    'public.supply_chain_demand_edit(uuid,text,text,date,numeric,text,text,text,jsonb,text)',
+    'public.supply_chain_demand_forward(uuid,uuid,text)',
+    'public.supply_chain_demand_rollback(uuid,uuid,text)'
+  ] loop
+    execute format('select pg_get_functiondef(%L::regprocedure)',v_signature)
+      into v_definition;
+    if position(v_guard in v_definition)=0 then
+      raise exception 'Founder demand authorization patch could not locate assignment guard in %',v_signature;
+    end if;
+    execute replace(v_definition,v_guard,v_founder_guard);
+  end loop;
+end;
+$$;
+
+-- Proof uploads remain bound to the authenticated file owner and active tenant,
+-- and to a real active Distributor location; only the assignment requirement is bypassed.
+do $$
+declare
+  v_definition text;
+  v_old text := $q$and exists (
+      select 1
+      from public.supply_chain_role_assignments a$q$;
+  v_new text := $q$and (
+      public.is_founder_system_owner()
+      or exists (
+      select 1
+      from public.supply_chain_role_assignments a$q$;
+  v_close_old text := $q$        )
+    );$q$;
+  v_close_new text := $q$        )
+      )
+    );$q$;
+begin
+  select pg_get_functiondef('public.supply_chain_can_upload_demand_proof(uuid,uuid,uuid,uuid)'::regprocedure)
+    into v_definition;
+  if position(v_old in v_definition)=0 or position(v_close_old in v_definition)=0 then
+    raise exception 'Founder proof-upload authorization patch could not locate expected policy body';
+  end if;
+  v_definition:=replace(v_definition,v_old,v_new);
+  v_definition:=replace(v_definition,v_close_old,v_close_new);
+  execute v_definition;
+end;
+$$;
