@@ -93,6 +93,7 @@ set search_path = ''
 as $ims$
 declare
   v_device public.ims_device_registry%rowtype;
+  v_other record;
 begin
   if p_actor_user_id is null or length(trim(coalesce(p_reason,''))) < 3 then
     raise exception 'Authenticated actor and decision reason are required.';
@@ -117,6 +118,27 @@ begin
   end if;
   if p_stage = 'rsm_decision' and v_device.role_snapshot not in ('so','asm') then
     raise exception 'RSM decision is only valid for SO or ASM devices.';
+  end if;
+
+  if p_next_status = 'approved_active' and v_device.device_designation = 'primary' then
+    for v_other in
+      update public.ims_device_registry as existing
+      set device_designation = 'secondary', updated_at = now()
+      where existing.owner_user_id = v_device.owner_user_id
+        and existing.id <> p_device_id
+        and existing.status = 'approved_active'
+        and existing.device_designation = 'primary'
+      returning existing.id, existing.role_snapshot
+    loop
+      insert into public.ims_device_audit_events(
+        device_id,actor_user_id,actor_role,action,reason,before_data,after_data
+      ) values (
+        v_other.id,p_actor_user_id,p_actor_role,'primary_device_replaced',
+        'A newly approved Primary device replaced this device as the active Primary.',
+        jsonb_build_object('designation','primary'),
+        jsonb_build_object('designation','secondary')
+      );
+    end loop;
   end if;
 
   update public.ims_device_registry
@@ -201,10 +223,32 @@ set search_path = ''
 as $ims$
 declare
   v_device public.ims_device_registry%rowtype;
+  v_other record;
 begin
   if p_designation not in ('primary','secondary') then raise exception 'Invalid device designation.'; end if;
   select * into v_device from public.ims_device_registry where id = p_device_id for update;
   if not found then raise exception 'Device record not found.'; end if;
+  if v_device.status <> 'approved_active' then raise exception 'Only an approved active device can be designated Primary or Secondary.'; end if;
+  if p_designation = 'primary' then
+    for v_other in
+      update public.ims_device_registry as existing
+      set device_designation = 'secondary', updated_at = now()
+      where existing.owner_user_id = v_device.owner_user_id
+        and existing.id <> p_device_id
+        and existing.status = 'approved_active'
+        and existing.device_designation = 'primary'
+      returning existing.id
+    loop
+      insert into public.ims_device_audit_events(
+        device_id,actor_user_id,actor_role,action,reason,before_data,after_data
+      ) values (
+        v_other.id,p_actor_user_id,p_actor_role,'primary_device_replaced',
+        'Another approved active device was designated Primary.',
+        jsonb_build_object('designation','primary'),
+        jsonb_build_object('designation','secondary')
+      );
+    end loop;
+  end if;
   update public.ims_device_registry
   set device_designation = p_designation, updated_at = now()
   where id = p_device_id;
@@ -228,3 +272,5 @@ grant execute on function public.ims_create_device_registration(uuid,uuid,uuid,u
 grant execute on function public.ims_apply_device_decision(uuid,uuid,text,text,text,text,text,text) to service_role;
 grant execute on function public.ims_revoke_device(uuid,uuid,text,text,text) to service_role;
 grant execute on function public.ims_set_device_designation(uuid,uuid,text,text,text) to service_role;
+
+create unique index if not exists ims_device_one_active_primary_idx on public.ims_device_registry(owner_user_id) where status='approved_active' and device_designation='primary';
