@@ -1,15 +1,17 @@
-name: IMS Migration SQL Parse Check
+name: IMS Migration and RLS Check
 
 on:
   push:
     branches: [feature/ims-reminder-voice-alert]
     paths:
       - "supabase/migrations/20261226170000_ims_device_management_foundation.sql"
+      - "supabase/tests/ims-device-management-*.sql"
       - ".github/workflows/ims-migration-sql-parse.yml"
   pull_request:
     branches: [main]
     paths:
       - "supabase/migrations/20261226170000_ims_device_management_foundation.sql"
+      - "supabase/tests/ims-device-management-*.sql"
       - ".github/workflows/ims-migration-sql-parse.yml"
   workflow_dispatch:
 
@@ -17,26 +19,37 @@ permissions:
   contents: read
 
 jobs:
-  parse-sql:
-    name: Parse IMS migration SQL (static only)
+  postgres-validation:
+    name: Apply migration and test RLS in isolated PostgreSQL
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ims_test_password
+          POSTGRES_DB: ims_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d ims_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Install PostgreSQL SQL parser
-        run: python -m pip install --disable-pip-version-check pglast==7.25
-      - name: Parse IMS migration
+      - name: Install PostgreSQL client
         run: |
-          python - <<'PY'
-          from pathlib import Path
-          from pglast import parse_sql
-
-          path = Path("supabase/migrations/20261226170000_ims_device_management_foundation.sql")
-          if not path.is_file():
-              raise SystemExit(f"Missing migration file: {path}")
-          statements = parse_sql(path.read_text(encoding="utf-8"))
-          print(f"PASS: {path} ({len(statements)} top-level SQL statements parsed)")
-          print("NOTE: Static parsing does not execute the migration or validate schema dependencies, RLS behavior, or runtime authorization.")
-          PY
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Create minimal Supabase-compatible test schema
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/tests/ims-device-management-bootstrap.sql
+      - name: Apply IMS migration in isolated database
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226170000_ims_device_management_foundation.sql
+      - name: Run device scope and direct-write RLS tests
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/tests/ims-device-management-rls.sql
