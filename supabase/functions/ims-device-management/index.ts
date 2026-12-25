@@ -116,6 +116,30 @@ Deno.serve(async (req) => {
       return response({ capabilities: grants || [] });
     }
 
+    if (operation === "set_reminder_policy") {
+      const regionUnitId = textValue(body.regionUnitId, 64);
+      const intervalMinutes = Number(body.intervalMinutes);
+      const enabled = typeof body.isEnabled === "boolean" ? body.isEnabled : true;
+      if (!uuidPattern.test(regionUnitId) || !Number.isInteger(intervalMinutes) || intervalMinutes < 5 || intervalMinutes > 60 || intervalMinutes % 5 !== 0) {
+        return response({ error: "Select a valid Region and an interval from 5 to 60 minutes in 5-minute steps." }, 400);
+      }
+      const region = await getUnit(admin, regionUnitId);
+      if (!region || region.unit_type !== "region" || !region.parent_id) return response({ error: "An active Region organizational unit is required." }, 400);
+      const isAssignedRsm = ownAssignment?.role === "rsm" && ownAssignment.org_unit_id === regionUnitId;
+      const hasPolicyCapability = await actorHasCapability(admin, actorId, "ims_device_policy_manage", regionUnitId);
+      if (!isAssignedRsm && !hasPolicyCapability) return response({ error: "Only the assigned RSM or a user with the scoped policy-management capability can change this Region's reminder policy." }, 403);
+      const { data: policyRows, error: policyError } = await admin.rpc("ims_upsert_reminder_policy", {
+        p_region_unit_id: regionUnitId,
+        p_actor_user_id: actorId,
+        p_actor_role: isAssignedRsm ? "rsm" : actorRole,
+        p_interval_minutes: intervalMinutes,
+        p_is_enabled: enabled,
+      });
+      if (policyError) throw policyError;
+      const policy = Array.isArray(policyRows) ? policyRows[0] : policyRows;
+      return response({ regionUnitId: policy?.region_unit_id || regionUnitId, intervalMinutes: policy?.reminder_interval_minutes || intervalMinutes, isEnabled: policy?.is_enabled ?? enabled, updatedAt: policy?.updated_at || new Date().toISOString() });
+    }
+
     if (operation === "request_registration") {
       if (!ownAssignment || !allowedDeviceRoles.has(ownAssignment.role)) return response({ error: "A single active primary organization assignment is required before device registration." }, 403);
       const installationId = textValue(body.installationId, 64);
