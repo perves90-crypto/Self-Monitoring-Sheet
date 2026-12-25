@@ -210,6 +210,14 @@ Deno.serve(async (req) => {
       if (createError) throw createError;
       const created = Array.isArray(createdRows) ? createdRows[0] : createdRows;
       if (!created?.device_id) throw new Error("Device registration did not return a device ID.");
+      if(installationType==="native_android"){
+        const deviceSecretHex=textValue(body.deviceSecretHex,64);
+        if(!/^[0-9a-f]{64}$/i.test(deviceSecretHex))return response({error:"Android Keystore device proof key is missing or invalid."},400);
+        const {error:secretError}=await admin.rpc("ims_store_device_secret",{
+          p_device_id:created.device_id,p_owner_user_id:actorId,p_secret_hex:deviceSecretHex
+        });
+        if(secretError)throw secretError;
+      }
       return response({ deviceId: created.device_id, status: created.status, assignedApprover: Boolean(assignedApprover), alreadyRegistered: Boolean(created.already_registered) });
     }
 
