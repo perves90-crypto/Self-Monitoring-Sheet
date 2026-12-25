@@ -2651,3 +2651,20 @@ html, body, #root, .app-shell, .app-shell *, .secondary-page, .secondary-page * 
     right: 7px;
   }
 }
+
+
+/* Final mobile clock placement and high-visibility time digits */
+@media (max-width: 600px) {
+  .dashboard-header .desktop-dashboard-clock { display: none !important; }
+  .mobile-dashboard-clock-row { display: flex !important; position: relative; z-index: 2; }
+  .mobile-dashboard-clock-row .digital-clock-time {
+    font-size: 18px !important;
+    font-weight: 900 !important;
+    letter-spacing: 1.15px !important;
+    line-height: 1.05 !important;
+    text-shadow: 0 0 3px var(--clock-led), 0 0 9px color-mix(in srgb, var(--clock-led) 55%, transparent) !important;
+  }
+}
+@media (max-width: 380px) {
+  .mobile-dashboard-clock-row .digital-clock-time { font-size: 16px !important; }
+}
