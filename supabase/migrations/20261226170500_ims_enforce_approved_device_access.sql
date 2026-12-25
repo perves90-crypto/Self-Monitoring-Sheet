@@ -354,3 +354,31 @@ $ims$;
 revoke all on function private.ims_can_read_device(uuid,uuid,text) from public, anon;
 grant usage on schema private to authenticated;
 grant execute on function private.ims_can_read_device(uuid,uuid,text) to authenticated;
+
+drop policy if exists ims_device_audit_events_scoped_read on public.ims_device_audit_events;
+create policy ims_device_audit_events_scoped_read on public.ims_device_audit_events
+for select to authenticated
+using (
+  (
+    device_id is not null and exists (
+      select 1 from public.ims_device_registry d
+      where d.id=device_id
+        and private.ims_can_read_device(d.owner_user_id,d.org_unit_id,d.role_snapshot)
+    )
+  )
+  or exists (
+    select 1 from public.user_scope_assignments a
+    where a.user_id=auth.uid() and a.is_active
+      and a.role in ('admin','system_admin','national_admin')
+  )
+  or (
+    device_id is null and action='reminder_policy_updated'
+    and private.ims_current_device_is_authorized()
+    and exists (
+      select 1 from public.user_scope_assignments a
+      where a.user_id=auth.uid() and a.is_active
+        and a.role in ('rsm','region_manager')
+        and a.org_unit_id::text=after_data->>'region_unit_id'
+    )
+  )
+);
