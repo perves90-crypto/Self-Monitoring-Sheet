@@ -2,16 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from './lib/supabase';
 import './ims-management.css';
 
-declare global {
-  interface Window {
-    ImsNative?: {
-      getDeviceInfo: () => string;
-      storeAlertCredential: (json:string) => string;
-      schedulePoll: (json:string) => string;
-      requestExactAlarmPermission: () => string;
-    };
-  }
-}
 type NativeInfo = {
   installationId:string; manufacturer?:string; deviceModel?:string; osVersion?:string; appVersion?:string;
   batteryPercent?:number|null; isCharging?:boolean; networkType?:string; networkConnected?:boolean;
