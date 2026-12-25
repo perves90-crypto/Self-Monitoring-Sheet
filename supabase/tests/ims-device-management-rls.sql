@@ -302,5 +302,49 @@ BEGIN
   END IF;
 END $test$;
 
-SELECT 'IMS device, telemetry, reminder policy, alert delivery and scoped audit tests passed' AS result;
+
+DO $test$
+DECLARE v_message text; v_rejected boolean := false;
+BEGIN
+  BEGIN
+    PERFORM * FROM public.ims_create_device_registration(
+      '00000000-0000-0000-0000-000000000001'::uuid,
+      '00000000-0000-0000-0000-000000000001'::uuid,
+      'a0000000-0000-0000-0000-000000000021'::uuid,
+      'web_browser'::text,
+      '50000000-0000-0000-0000-000000000001'::uuid,
+      'so'::text,'SO1'::text,'SO One'::text,'Browser'::text,'Web'::text,
+      'Browser OS'::text,'Web'::text,'primary'::text,'pending_asm_review'::text,
+      'asm_recommendation'::text,'so'::text,'Test web registration rejection.'::text
+    );
+  EXCEPTION WHEN OTHERS THEN
+    GET STACKED DIAGNOSTICS v_message = MESSAGE_TEXT;
+    v_rejected := v_message LIKE 'SO, ASM and RSM accounts must register from the native Android app%';
+  END;
+  IF NOT v_rejected THEN RAISE EXCEPTION 'SO web-browser registration was not rejected by the database RPC'; END IF;
+END $test$;
+
+SET ROLE service_role;
+SELECT * FROM public.ims_create_device_registration(
+  '00000000-0000-0000-0000-000000000001'::uuid,
+  '00000000-0000-0000-0000-000000000001'::uuid,
+  'a0000000-0000-0000-0000-000000000022'::uuid,
+  'native_android'::text,
+  '50000000-0000-0000-0000-000000000001'::uuid,
+  'so'::text,'SO1'::text,'SO One'::text,'Samsung'::text,'Galaxy Test'::text,
+  'Android 15'::text,'0.1.0'::text,'secondary'::text,'pending_asm_review'::text,
+  'asm_recommendation'::text,'so'::text,'Native Android installation registration test.'::text
+);
+RESET ROLE;
+DO $test$
+DECLARE v_platform text; v_status text;
+BEGIN
+  SELECT installation_type,status INTO v_platform,v_status FROM public.ims_device_registry
+    WHERE installation_id='a0000000-0000-0000-0000-000000000022';
+  IF v_platform <> 'native_android' OR v_status <> 'pending_asm_review' THEN
+    RAISE EXCEPTION 'Native Android registration did not persist the correct platform and approval state';
+  END IF;
+END $test$;
+
+SELECT 'IMS device, native registration, telemetry, reminder policy, alert delivery and scoped audit tests passed' AS result;
 
