@@ -217,7 +217,7 @@ Deno.serve(async(req)=>{
     }
     if(!["working_day","holiday","weekly_off"].includes(calendar.day_status)){
       await recordCalendarException(admin,device,reportingDate,type,"Work Calendar contains an unknown day status; alerts were safely skipped.");
-      return response({alerts:[],reportingDate,skipReason:"Work Calendar status is unknown; no alert was scheduled."});
+      return response({alerts:[],reportingDate,nextPollMinutes:device.role_snapshot==="so"?minutesUntil(parts,20):device.role_snapshot==="asm"?minutesUntil(parts,7):minutesUntil(parts,8),skipReason:"Work Calendar status is unknown; no alert was scheduled."});
     }
     if(calendar.day_status!=="working_day")return response({alerts:[],reportingDate,nextPollMinutes:device.role_snapshot==="so"?minutesUntil(parts,20):device.role_snapshot==="asm"?minutesUntil(parts,7):minutesUntil(parts,8),skipReason:"The reporting date is not a working day."});
 
