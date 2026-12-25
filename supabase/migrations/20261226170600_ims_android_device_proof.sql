@@ -100,6 +100,7 @@ as $ims$
 begin
   if new.status in ('revoked','rejected','inactive') and old.status is distinct from new.status then
     update private.ims_device_secrets set revoked_at=coalesce(revoked_at,now()) where device_id=new.id;
+    update public.ims_device_alert_credentials set revoked_at=coalesce(revoked_at,now()) where device_id=new.id;
   end if;
   return new;
 end;
