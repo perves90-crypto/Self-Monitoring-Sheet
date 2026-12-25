@@ -1108,17 +1108,6 @@ export default function App() {
         </div>
       </header>
 
-      {(isDashboard || page === 'Founder Dashboard') && <div className="mobile-dashboard-clock-row" aria-label="Bangladesh digital clock and usage">
-        <div className="time-block mobile-dashboard-clock">
-          <div className="digital-clock" data-theme-index={getBangladeshClockTheme(now)}>
-            <span className="time-label">BANGLADESH TIME</span>
-            <strong className="digital-clock-time">{formatTime(now)}</strong>
-            <span className="digital-clock-date">{now.toLocaleDateString('bn-BD', { timeZone: 'Asia/Dhaka', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span>
-          </div>
-          <span className="usage-label">TODAY USAGE <b>{formatDuration(usage)}</b></span>
-        </div>
-      </div>}
-
       {page === 'Panel Access' && canManagePermissions ? <main className="secondary-page permission-page">
         <section className="permission-head"><div><h2>Central Access Control Panel</h2><p>Configure each job role by menu, submenu, ribbon/function and action. Founder / System Owner access is permanently unrestricted and cannot be reduced by job-role settings.</p></div><span className="permission-local-tag">{supabase ? "CENTRAL DATABASE CONFIGURATION" : "LOCAL PREVIEW CONFIGURATION"}</span></section>
         <section className="permission-role-bar">
