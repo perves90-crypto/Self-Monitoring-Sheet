@@ -74,8 +74,8 @@ begin
   v_definition := pg_get_functiondef(
     'public.supply_chain_demand_edit(uuid,text,text,date,numeric,text,text,text,jsonb,text)'::regprocedure
   );
-  v_old := $old$if v_d.assigned_user_id<>auth.uid() or v_d.assigned_role<>v_actor_role then$q$;
-  v_new := $new$if not public.is_founder_system_owner() and (v_d.assigned_user_id<>auth.uid() or v_d.assigned_role<>v_actor_role) then$q$;
+  v_old := $old$if v_d.assigned_user_id<>auth.uid() or v_d.assigned_role<>v_actor_role then$old$;
+  v_new := $new$if not public.is_founder_system_owner() and (v_d.assigned_user_id<>auth.uid() or v_d.assigned_role<>v_actor_role) then$old$;
   if position(v_old in v_definition)=0 then
     raise exception 'Founder patch could not locate Demand Edit assignment guard';
   end if;
@@ -84,16 +84,16 @@ begin
   v_definition := pg_get_functiondef(
     'public.supply_chain_demand_forward(uuid,uuid,text)'::regprocedure
   );
-  v_old := $old$if v_d.assigned_user_id<>auth.uid() or v_d.assigned_role<>v_actor_role then$q$;
-  v_new := $new$if not public.is_founder_system_owner() and (v_d.assigned_user_id<>auth.uid() or v_d.assigned_role<>v_actor_role) then$q$;
+  v_old := $old$if v_d.assigned_user_id<>auth.uid() or v_d.assigned_role<>v_actor_role then$old$;
+  v_new := $new$if not public.is_founder_system_owner() and (v_d.assigned_user_id<>auth.uid() or v_d.assigned_role<>v_actor_role) then$old$;
   if position(v_old in v_definition)=0 then
     raise exception 'Founder patch could not locate Demand Forward assignment guard';
   end if;
   v_definition := replace(v_definition,v_old,v_new);
   -- If Founder forwards a demand while it is at the Finance stage, preserve the
   -- same finance verification marker and finance_verified audit event.
-  v_old := $old$if v_actor_role='finance' then$q$;
-  v_new := $new$if v_actor_role='finance' or (v_actor_role='system_owner' and v_d.current_stage_rank=4) then$q$;
+  v_old := $old$if v_actor_role='finance' then$old$;
+  v_new := $new$if v_actor_role='finance' or (v_actor_role='system_owner' and v_d.current_stage_rank=4) then$old$;
   if position(v_old in v_definition)=0 then
     raise exception 'Founder patch could not locate Finance verification write';
   end if;
@@ -108,8 +108,8 @@ begin
   v_definition := pg_get_functiondef(
     'public.supply_chain_demand_rollback(uuid,uuid,text)'::regprocedure
   );
-  v_old := $old$if v_d.assigned_user_id<>auth.uid() or v_d.assigned_role<>v_actor_role then$q$;
-  v_new := $new$if not public.is_founder_system_owner() and (v_d.assigned_user_id<>auth.uid() or v_d.assigned_role<>v_actor_role) then$q$;
+  v_old := $old$if v_d.assigned_user_id<>auth.uid() or v_d.assigned_role<>v_actor_role then$old$;
+  v_new := $new$if not public.is_founder_system_owner() and (v_d.assigned_user_id<>auth.uid() or v_d.assigned_role<>v_actor_role) then$old$;
   if position(v_old in v_definition)=0 then
     raise exception 'Founder patch could not locate Demand Rollback assignment guard';
   end if;
