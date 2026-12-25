@@ -17,12 +17,15 @@ import android.speech.tts.TextToSpeech;
 import org.json.JSONObject;
 
 import java.security.KeyStore;
+import java.security.SecureRandom;
 import java.util.UUID;
 
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
+import javax.crypto.Mac;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
@@ -35,6 +38,8 @@ public class ImsNativeBridge {
     private static final String SUPABASE_URL = "supabase_url";
     private static final String ANON_KEY = "supabase_anon_key";
     private static final String KEY_ALIAS = "ims_alert_credential_key";
+    private static final String DEVICE_SECRET = "device_proof_secret";
+    private static final String DEVICE_SECRET_IV = "device_proof_secret_iv";
     private final Context context;
 
     public ImsNativeBridge(Context context) { this.context = context.getApplicationContext(); }
@@ -54,6 +59,45 @@ public class ImsNativeBridge {
     public String getInstallationId() {
         try { return new JSONObject().put("installationId", getInstallationIdValue()).toString(); }
         catch (Exception e) { return "{\"error\":\"installation_id_unavailable\"}"; }
+    }
+
+    private byte[] getDeviceSecretBytes() throws Exception {
+        String encrypted=prefs().getString(DEVICE_SECRET,null);
+        String iv=prefs().getString(DEVICE_SECRET_IV,null);
+        if(encrypted!=null&&iv!=null){
+            Cipher decrypt=Cipher.getInstance("AES/GCM/NoPadding");
+            decrypt.init(Cipher.DECRYPT_MODE,getOrCreateKey(),new GCMParameterSpec(128,Base64.decode(iv,Base64.NO_WRAP)));
+            return decrypt.doFinal(Base64.decode(encrypted,Base64.NO_WRAP));
+        }
+        byte[] secret=new byte[32];
+        new SecureRandom().nextBytes(secret);
+        Cipher encrypt=Cipher.getInstance("AES/GCM/NoPadding");
+        encrypt.init(Cipher.ENCRYPT_MODE,getOrCreateKey());
+        byte[] cipherText=encrypt.doFinal(secret);
+        prefs().edit().putString(DEVICE_SECRET,Base64.encodeToString(cipherText,Base64.NO_WRAP))
+            .putString(DEVICE_SECRET_IV,Base64.encodeToString(encrypt.getIV(),Base64.NO_WRAP)).apply();
+        return secret;
+    }
+    private static String hex(byte[] bytes){
+        StringBuilder out=new StringBuilder(bytes.length*2);
+        for(byte value:bytes)out.append(String.format(java.util.Locale.US,"%02x",value&0xff));
+        return out.toString();
+    }
+    @JavascriptInterface
+    public String getRegistrationSecret(){
+        try{return hex(getDeviceSecretBytes());}
+        catch(Exception e){return "";}
+    }
+    @JavascriptInterface
+    public String signDeviceRequest(){
+        try{
+            String installationId=getInstallationIdValue();
+            String timestamp=String.valueOf(System.currentTimeMillis());
+            Mac mac=Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(getDeviceSecretBytes(),"HmacSHA256"));
+            String signature=hex(mac.doFinal((installationId+":"+timestamp).getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            return new JSONObject().put("installationId",installationId).put("timestamp",timestamp).put("signature",signature).toString();
+        }catch(Exception e){return "{}";}
     }
 
     private SecretKey getOrCreateKey() throws Exception {
