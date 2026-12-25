@@ -22,6 +22,35 @@ CREATE TABLE public.org_units (
   name text NOT NULL,
   is_active boolean NOT NULL DEFAULT true
 );
+
+CREATE TABLE public.user_profiles (
+  user_id uuid PRIMARY KEY REFERENCES auth.users(id),
+  is_active boolean NOT NULL DEFAULT true,
+  display_name text NOT NULL DEFAULT '',
+  employee_code text NOT NULL DEFAULT ''
+);
+INSERT INTO public.user_profiles(user_id,is_active,display_name,employee_code)
+SELECT id,true,'Test User','TEST-'||right(id::text,4) FROM auth.users;
+
+CREATE TABLE public.role_permissions (
+  role_key text PRIMARY KEY,
+  panel_access text[],
+  action_permissions jsonb
+);
+
+CREATE TABLE public.companies(id uuid PRIMARY KEY,is_active boolean NOT NULL DEFAULT true);
+CREATE TABLE public.concerns(id uuid PRIMARY KEY,company_id uuid NOT NULL REFERENCES public.companies(id),is_active boolean NOT NULL DEFAULT true);
+CREATE TABLE public.user_concern_memberships(
+  user_id uuid NOT NULL REFERENCES auth.users(id),
+  company_id uuid NOT NULL REFERENCES public.companies(id),
+  concern_id uuid NOT NULL REFERENCES public.concerns(id),
+  is_active boolean NOT NULL DEFAULT true
+);
+INSERT INTO public.companies(id) VALUES ('60000000-0000-0000-0000-000000000001');
+INSERT INTO public.concerns(id,company_id) VALUES ('70000000-0000-0000-0000-000000000001','60000000-0000-0000-0000-000000000001');
+INSERT INTO public.user_concern_memberships(user_id,company_id,concern_id)
+VALUES ('00000000-0000-0000-0000-000000000001','60000000-0000-0000-0000-000000000001','70000000-0000-0000-0000-000000000001');
+
 CREATE TABLE public.user_scope_assignments (
   user_id uuid NOT NULL,
   role text NOT NULL,
@@ -30,7 +59,39 @@ CREATE TABLE public.user_scope_assignments (
   is_primary boolean NOT NULL DEFAULT true
 );
 
-GRANT SELECT ON public.user_scope_assignments, public.org_units TO authenticated;
+GRANT SELECT ON public.user_scope_assignments, public.org_units, public.user_profiles TO authenticated;
+
+
+CREATE OR REPLACE FUNCTION public.is_team_admin()
+RETURNS boolean LANGUAGE sql STABLE AS $
+  SELECT EXISTS (SELECT 1 FROM public.user_scope_assignments a WHERE a.user_id=auth.uid() AND a.is_active AND a.is_primary AND a.role='admin');
+$;
+CREATE OR REPLACE FUNCTION public.is_global_admin()
+RETURNS boolean LANGUAGE sql STABLE AS $
+  SELECT EXISTS (SELECT 1 FROM public.user_scope_assignments a WHERE a.user_id=auth.uid() AND a.is_active AND a.role IN ('system_admin','national_admin'));
+$;
+CREATE OR REPLACE FUNCTION public.can_access_org_unit(target_unit_id uuid)
+RETURNS boolean LANGUAGE sql STABLE AS $
+  SELECT EXISTS (SELECT 1 FROM public.user_scope_assignments a WHERE a.user_id=auth.uid() AND a.is_active AND
+    (a.role IN ('system_admin','national_admin','admin','mis','it') OR public.org_unit_is_descendant(target_unit_id,a.org_unit_id)));
+$;
+CREATE OR REPLACE FUNCTION public.sales_entry_actor_role()
+RETURNS text LANGUAGE sql STABLE AS $
+  SELECT CASE WHEN a.role='region_manager' THEN 'rsm' ELSE a.role END
+  FROM public.user_scope_assignments a WHERE a.user_id=auth.uid() AND a.is_active AND a.is_primary LIMIT 1;
+$;
+CREATE OR REPLACE FUNCTION public.sales_entry_can_act_for_so(p_so_unit_id uuid)
+RETURNS boolean LANGUAGE sql STABLE AS $ SELECT public.can_access_org_unit(p_so_unit_id); $;
+CREATE OR REPLACE FUNCTION public.has_role_panel_access(p_module text)
+RETURNS boolean LANGUAGE sql STABLE AS $ SELECT true; $;
+CREATE OR REPLACE FUNCTION public.has_role_permission(p_module text,p_action text)
+RETURNS boolean LANGUAGE sql STABLE AS $ SELECT true; $;
+CREATE OR REPLACE FUNCTION public.can_read_team_directory_row(p_employee_id text,p_zone text,p_division text,p_region text,p_area text)
+RETURNS boolean LANGUAGE sql STABLE AS $ SELECT true; $;
+CREATE OR REPLACE FUNCTION public.sku_stock_can_access_db_code(p_db_code text)
+RETURNS boolean LANGUAGE sql STABLE AS $ SELECT true; $;
+CREATE OR REPLACE FUNCTION public.supply_chain_has_active_concern_membership(p_user_id uuid,p_company_id uuid,p_concern_id uuid)
+RETURNS boolean LANGUAGE sql STABLE AS $ SELECT true; $;
 
 CREATE OR REPLACE FUNCTION public.org_unit_is_descendant(target_unit_id uuid, ancestor_unit_id uuid)
 RETURNS boolean LANGUAGE sql STABLE
