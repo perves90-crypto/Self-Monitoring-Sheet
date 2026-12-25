@@ -198,6 +198,11 @@ Deno.serve(async (req) => {
       if (!uuidPattern.test(deviceId)) return response({ error: "Valid device ID is required." }, 400);
       const device = await getDevice(admin, deviceId);
       if (!device) return response({ error: "Device record not found." }, 404);
+      if (["so","asm","rsm"].includes(device.role_snapshot)) {
+        const ownerAssignments = await activeAssignments(admin, device.owner_user_id);
+        const stillAssigned = ownerAssignments.some(item => item.role === device.role_snapshot && item.org_unit_id === device.org_unit_id);
+        if (!stillAssigned) return response({ error: "The employee's active role or scope no longer matches this registration. Route this record to Admin review." }, 409);
+      }
       const reason = textValue(body.reason, 1000);
       if (reason.length < 3) return response({ error: "A decision reason of at least 3 characters is required." }, 400);
       const decision = textValue(body.decision, 24);
