@@ -499,7 +499,7 @@ export default function App() {
   const allowedPanels = roleKey === 'admin' || roleKey === 'development_admin_preview'
     ? panelNames
     : roleKey === 'concern_admin'
-      ? ['Dashboard','Settings']
+      ? ['Settings']
       : roleKey === 'system_admin'
       ? (panelAccess.system_admin || ['Team Management','Audit Trail','Settings']).filter(panel => ['Team Management','Audit Trail','Settings'].includes(panel))
       : roleKey === 'national_admin'
