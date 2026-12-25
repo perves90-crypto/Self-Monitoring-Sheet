@@ -165,13 +165,15 @@ Deno.serve(async(req)=>{
     if(credentialError)throw credentialError;
     if(!credentialRow)return response({error:"Device credential is invalid or revoked."},401);
     if(credentialRow.expires_at&&new Date(credentialRow.expires_at).getTime()<=Date.now())return response({error:"Device credential has expired. Sign in to renew it."},401);
-    if(credentialRow.last_used_at&&Date.now()-new Date(credentialRow.last_used_at).getTime()<30000)return response({error:"Device polling rate limit exceeded."},429);
     const device=await loadDevice(admin,credentialRow.device_id);
     if(!device||device.status!=="approved_active")return response({error:"This device is not approved and active."},403);
     const body=await req.json();
     const operation=textValue(body?.operation,32);
     const now=new Date();
-    await admin.from("ims_device_alert_credentials").update({last_used_at:now.toISOString()}).eq("id",credentialRow.id);
+    if(operation==="poll"){
+      if(credentialRow.last_used_at&&Date.now()-new Date(credentialRow.last_used_at).getTime()<30000)return response({error:"Device polling rate limit exceeded."},429);
+      await admin.from("ims_device_alert_credentials").update({last_used_at:now.toISOString()}).eq("id",credentialRow.id);
+    }
 
     if(operation==="record_delivery"){
       const jobId=textValue(body.jobId,64);
@@ -202,6 +204,10 @@ Deno.serve(async(req)=>{
     const {data:calendar,error:calendarError}=await admin.from("sales_work_calendar").select("day_status").eq("work_date",reportingDate).maybeSingle();
     if(calendarError||!calendar){
       await recordCalendarException(admin,device,reportingDate,type,"Work Calendar status is missing or unreadable; alerts were safely skipped.");
+      return response({alerts:[],reportingDate,skipReason:"Work Calendar status is unknown; no alert was scheduled."});
+    }
+    if(!["working_day","holiday","weekly_off"].includes(calendar.day_status)){
+      await recordCalendarException(admin,device,reportingDate,type,"Work Calendar contains an unknown day status; alerts were safely skipped.");
       return response({alerts:[],reportingDate,skipReason:"Work Calendar status is unknown; no alert was scheduled."});
     }
     if(calendar.day_status!=="working_day")return response({alerts:[],reportingDate,skipReason:"The reporting date is not a working day."});
