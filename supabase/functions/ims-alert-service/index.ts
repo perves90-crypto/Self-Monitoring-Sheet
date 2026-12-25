@@ -103,7 +103,7 @@ async function buildAsmAlerts(admin:SupabaseClient,device:Device,reportDate:stri
   const batch=remaining.slice(0,10);
   const soIds=batch.map(unit=>unit.id);
   const {data:assignments,error:assignmentError}=await admin.from("user_scope_assignments")
-    .select("user_id,org_unit_id").eq("role","so").eq("is_active",true).in("org_unit_id",soIds);
+    .select("user_id,org_unit_id").eq("role","so").eq("is_active",true).eq("is_primary",true).in("org_unit_id",soIds);
   if(assignmentError)throw assignmentError;
   const userIds=[...new Set((assignments||[]).map((item:{user_id:string})=>item.user_id))];
   const {data:profiles,error:profileError}=userIds.length?await admin.from("user_profiles").select("user_id,display_name,employee_code").in("user_id",userIds):{data:[],error:null};
@@ -139,7 +139,7 @@ async function buildRsmAlerts(admin:SupabaseClient,device:Device,reportDate:stri
   if(!counts.size)return [];
   const areaIds=[...counts.keys()];
   const {data:assignments,error:assignmentError}=await admin.from("user_scope_assignments")
-    .select("user_id,org_unit_id").eq("role","asm").eq("is_active",true).in("org_unit_id",areaIds);
+    .select("user_id,org_unit_id").eq("role","asm").eq("is_active",true).eq("is_primary",true).in("org_unit_id",areaIds);
   if(assignmentError)throw assignmentError;
   const userIds=[...new Set((assignments||[]).map((item:{user_id:string})=>item.user_id))];
   const {data:profiles,error:profileError}=userIds.length?await admin.from("user_profiles").select("user_id,display_name,employee_code").in("user_id",userIds):{data:[],error:null};
