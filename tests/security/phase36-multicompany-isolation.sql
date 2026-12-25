@@ -87,13 +87,24 @@ AS $$ SELECT nullif(current_setting('phase36.user_id',true),'')::uuid $$;
 
 CREATE FUNCTION phase36.is_member(p_company uuid,p_concern uuid) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,phase36
-AS $$
+AS $
  SELECT EXISTS (
    SELECT 1 FROM phase36.memberships m
    WHERE m.user_id=phase36.current_user_id()
      AND m.company_id=p_company AND m.concern_id=p_concern AND m.active
  )
-$$;
+$;
+
+-- Test-only selected tenant context. In a real deployment this context MUST
+-- be derived/set by a trusted server-side transaction or verified claim;
+-- never trust a client-writable custom GUC as an authorization boundary.
+CREATE FUNCTION phase36.is_selected_member(p_company uuid,p_concern uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,phase36
+AS $
+ SELECT phase36.is_member(p_company,p_concern)
+    AND nullif(current_setting('phase36.selected_company',true),'')::uuid = p_company
+    AND nullif(current_setting('phase36.selected_concern',true),'')::uuid = p_concern
+$;
 
 -- Demonstrates the ambiguity of the legacy tenantless "latest active role" pattern.
 CREATE FUNCTION phase36.actor_role_tenantless() RETURNS text
@@ -117,15 +128,18 @@ $$;
 ALTER TABLE phase36.stock_documents ENABLE ROW LEVEL SECURITY;
 ALTER TABLE phase36.reporting_cycles ENABLE ROW LEVEL SECURITY;
 CREATE POLICY stock_company_concern_scope ON phase36.stock_documents
- FOR SELECT TO authenticated USING (phase36.is_member(company_id,concern_id));
+ FOR SELECT TO authenticated USING (phase36.is_selected_member(company_id,concern_id));
 CREATE POLICY cycle_company_concern_scope ON phase36.reporting_cycles
- FOR SELECT TO authenticated USING (phase36.is_member(company_id,concern_id));
+ FOR SELECT TO authenticated USING (phase36.is_selected_member(company_id,concern_id));
 
 GRANT SELECT ON phase36.stock_documents,phase36.reporting_cycles TO authenticated;
 GRANT EXECUTE ON FUNCTION phase36.current_user_id(),phase36.is_member(uuid,uuid),
- phase36.actor_role_tenantless(),phase36.actor_role_scoped(uuid,uuid) TO authenticated;
+ phase36.is_selected_member(uuid,uuid),phase36.actor_role_tenantless(),
+ phase36.actor_role_scoped(uuid,uuid) TO authenticated;
 
 SELECT set_config('phase36.user_id','90000000-0000-0000-0000-000000000009',false);
+SELECT set_config('phase36.selected_company','10000000-0000-0000-0000-000000000001',false);
+SELECT set_config('phase36.selected_concern','10000000-0000-0000-0000-000000000011',false);
 SET ROLE authenticated;
 
 DO $$
@@ -159,7 +173,25 @@ BEGIN
 
   SELECT count(*) INTO v_count FROM phase36.reporting_cycles;
   IF v_count <> 1 THEN RAISE EXCEPTION 'FAIL: expected exactly one visible reporting cycle, got %',v_count; END IF;
-END $$;
+
+  -- Switch the selected tenant within the same authenticated user session.
+  PERFORM set_config('phase36.selected_company','20000000-0000-0000-0000-000000000002',false);
+  PERFORM set_config('phase36.selected_concern','20000000-0000-0000-0000-000000000022',false);
+  SELECT count(*) INTO v_count FROM phase36.stock_documents;
+  IF v_count <> 1 THEN RAISE EXCEPTION 'FAIL: Company B selection should expose exactly one stock row, got %',v_count; END IF;
+  IF NOT EXISTS (SELECT 1 FROM phase36.stock_documents WHERE quantity=99) THEN
+    RAISE EXCEPTION 'FAIL: Company B selected stock row not visible';
+  END IF;
+  IF EXISTS (SELECT 1 FROM phase36.stock_documents WHERE quantity=12) THEN
+    RAISE EXCEPTION 'FAIL: Company A stock leaked into Company B session';
+  END IF;
+
+  -- A valid membership without a selected tenant must expose no tenant rows.
+  PERFORM set_config('phase36.selected_company','30000000-0000-0000-0000-000000000003',false);
+  PERFORM set_config('phase36.selected_concern','30000000-0000-0000-0000-000000000033',false);
+  SELECT count(*) INTO v_count FROM phase36.stock_documents;
+  IF v_count <> 0 THEN RAISE EXCEPTION 'FAIL: unselected/non-member tenant context exposed % rows',v_count; END IF;
+END $;
 
 RESET ROLE;
-SELECT 'PASS: scoped roles, duplicate org codes, stock RLS and reporting-cycle RLS isolate Company + Concern' AS result;
+SELECT 'PASS: scoped roles and selected-tenant RLS isolate duplicate-code Company + Concern fixtures' AS result;
