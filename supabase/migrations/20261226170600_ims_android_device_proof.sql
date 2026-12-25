@@ -1,0 +1,187 @@
+-- Bind an approved installation to an Android Keystore-held HMAC secret.
+create table if not exists private.ims_device_secrets (
+  device_id uuid primary key references public.ims_device_registry(id) on delete restrict,
+  owner_user_id uuid not null references auth.users(id) on delete restrict,
+  secret bytea not null,
+  created_at timestamptz not null default now(),
+  revoked_at timestamptz
+);
+alter table private.ims_device_secrets enable row level security;
+revoke all on private.ims_device_secrets from public, anon, authenticated;
+grant all on private.ims_device_secrets to service_role;
+
+create or replace function private.ims_device_proof_valid(
+  p_owner_user_id uuid,
+  p_installation_id uuid,
+  p_timestamp_ms bigint,
+  p_signature text
+) returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $ims$
+declare
+  v_secret bytea;
+  v_expected text;
+  v_now_ms bigint;
+begin
+  if p_owner_user_id is null or p_installation_id is null or p_timestamp_ms is null
+     or p_signature is null or p_signature !~* '^[0-9a-f]{64}$' then
+    return false;
+  end if;
+  v_now_ms := floor(extract(epoch from clock_timestamp()) * 1000)::bigint;
+  if abs(v_now_ms - p_timestamp_ms) > 120000 then return false; end if;
+  select s.secret into v_secret
+  from private.ims_device_secrets s
+  join public.ims_device_registry d on d.id=s.device_id
+  where s.owner_user_id=p_owner_user_id
+    and d.owner_user_id=p_owner_user_id
+    and d.installation_id=p_installation_id
+    and d.installation_type='native_android'
+    and d.status='approved_active'
+    and s.revoked_at is null;
+  if v_secret is null then return false; end if;
+  v_expected := encode(
+    extensions.hmac(
+      convert_to(p_installation_id::text || ':' || p_timestamp_ms::text,'UTF8'),
+      v_secret,
+      'sha256'
+    ),
+    'hex'
+  );
+  return lower(p_signature)=lower(v_expected);
+end;
+$ims$;
+revoke all on function private.ims_device_proof_valid(uuid,uuid,bigint,text) from public, anon, authenticated;
+
+create or replace function public.ims_store_device_secret(
+  p_device_id uuid,
+  p_owner_user_id uuid,
+  p_secret_hex text
+) returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $ims$
+declare
+  v_secret bytea;
+begin
+  if p_secret_hex is null or p_secret_hex !~* '^[0-9a-f]{64}$' then
+    raise exception 'Device proof secret must be 32 bytes encoded as hexadecimal.';
+  end if;
+  if not exists (
+    select 1 from public.ims_device_registry d
+    where d.id=p_device_id and d.owner_user_id=p_owner_user_id
+      and d.installation_type='native_android'
+  ) then
+    raise exception 'Native device registration was not found for this owner.';
+  end if;
+  v_secret := decode(p_secret_hex,'hex');
+  insert into private.ims_device_secrets(device_id,owner_user_id,secret,created_at,revoked_at)
+  values(p_device_id,p_owner_user_id,v_secret,now(),null)
+  on conflict(device_id) do update
+    set owner_user_id=excluded.owner_user_id,secret=excluded.secret,created_at=now(),revoked_at=null;
+  return true;
+end;
+$ims$;
+revoke all on function public.ims_store_device_secret(uuid,uuid,text) from public, anon, authenticated;
+grant execute on function public.ims_store_device_secret(uuid,uuid,text) to service_role;
+
+create or replace function public.ims_verify_device_proof(
+  p_owner_user_id uuid,
+  p_installation_id uuid,
+  p_timestamp_ms bigint,
+  p_signature text
+) returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $ims$
+  select private.ims_device_proof_valid(p_owner_user_id,p_installation_id,p_timestamp_ms,p_signature);
+$ims$;
+revoke all on function public.ims_verify_device_proof(uuid,uuid,bigint,text) from public, anon, authenticated;
+grant execute on function public.ims_verify_device_proof(uuid,uuid,bigint,text) to service_role;
+
+create or replace function private.ims_revoke_device_secret_on_status_change()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $ims$
+begin
+  if new.status in ('revoked','rejected','inactive') and old.status is distinct from new.status then
+    update private.ims_device_secrets set revoked_at=coalesce(revoked_at,now()) where device_id=new.id;
+  end if;
+  return new;
+end;
+$ims$;
+revoke all on function private.ims_revoke_device_secret_on_status_change() from public, anon, authenticated;
+drop trigger if exists ims_revoke_device_secret_after_status_change on public.ims_device_registry;
+create trigger ims_revoke_device_secret_after_status_change
+after update of status on public.ims_device_registry
+for each row execute function private.ims_revoke_device_secret_on_status_change();
+
+create or replace function private.ims_current_device_is_authorized()
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $ims$
+declare
+  v_headers text;
+  v_installation_id text;
+  v_timestamp_text text;
+  v_timestamp bigint;
+  v_signature text;
+  v_requires_device boolean;
+begin
+  if (select auth.uid()) is null then return false; end if;
+
+  select exists (
+    select 1 from public.user_scope_assignments a
+    where a.user_id=(select auth.uid()) and a.is_active and a.is_primary
+      and a.role in ('so','sales_officer','asm','rsm','region_manager')
+  ) into v_requires_device;
+  if not v_requires_device then return true; end if;
+
+  v_headers := current_setting('request.headers',true);
+  if v_headers is null or btrim(v_headers)='' then return false; end if;
+  begin
+    v_installation_id := coalesce((v_headers::jsonb)->>'x-ims-installation-id','');
+    v_timestamp_text := coalesce((v_headers::jsonb)->>'x-ims-device-timestamp','');
+    v_signature := coalesce((v_headers::jsonb)->>'x-ims-device-signature','');
+    if v_timestamp_text !~ '^[0-9]{13}$' then return false; end if;
+    v_timestamp := v_timestamp_text::bigint;
+  exception when others then
+    return false;
+  end;
+  if v_installation_id !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then return false; end if;
+
+  return exists (
+    select 1
+    from public.ims_device_registry d
+    join public.user_scope_assignments a
+      on a.user_id=d.owner_user_id
+     and a.org_unit_id=d.org_unit_id
+     and a.is_active
+     and a.is_primary
+     and (
+       (d.role_snapshot='so' and a.role in ('so','sales_officer'))
+       or (d.role_snapshot='asm' and a.role='asm')
+       or (d.role_snapshot='rsm' and a.role in ('rsm','region_manager'))
+     )
+    join public.user_profiles p on p.user_id=d.owner_user_id and p.is_active
+    where d.owner_user_id=(select auth.uid())
+      and d.installation_id=v_installation_id::uuid
+      and d.installation_type='native_android'
+      and d.status='approved_active'
+      and private.ims_device_proof_valid(d.owner_user_id,d.installation_id,v_timestamp,v_signature)
+  );
+end;
+$ims$;
+revoke all on function private.ims_current_device_is_authorized() from public, anon;
+grant usage on schema private to authenticated;
+grant execute on function private.ims_current_device_is_authorized() to authenticated;
