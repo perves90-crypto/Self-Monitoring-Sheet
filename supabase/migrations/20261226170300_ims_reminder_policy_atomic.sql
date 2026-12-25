@@ -23,7 +23,7 @@ begin
   select policy.* into v_before from public.ims_reminder_policies as policy where policy.region_unit_id=p_region_unit_id for update;
   insert into public.ims_reminder_policies(region_unit_id,reminder_interval_minutes,is_enabled,updated_by,updated_at)
   values(p_region_unit_id,p_interval_minutes,p_is_enabled,p_actor_user_id,now())
-  on conflict(region_unit_id) do update set
+  on conflict on constraint ims_reminder_policies_region_unit_id_key do update set
     reminder_interval_minutes=excluded.reminder_interval_minutes,
     is_enabled=excluded.is_enabled,
     updated_by=excluded.updated_by,
