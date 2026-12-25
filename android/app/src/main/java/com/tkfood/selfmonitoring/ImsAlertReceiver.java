@@ -110,9 +110,10 @@ public class ImsAlertReceiver extends BroadcastReceiver {
         connection.setRequestProperty("apikey", anonKey);
         connection.setRequestProperty("x-ims-device-credential", credential);
         JSONObject proof = new JSONObject(new ImsNativeBridge(context).signDeviceRequest());
-        connection.setRequestProperty("x-ims-installation-id", proof.optString("installationId", ""));
-        connection.setRequestProperty("x-ims-device-timestamp", proof.optString("timestamp", ""));
-        connection.setRequestProperty("x-ims-device-signature", proof.optString("signature", ""));
+        connection.setRequestProperty("x-client-info", "ims-device-proof="
+            + proof.optString("installationId", "") + "."
+            + proof.optString("timestamp", "") + "."
+            + proof.optString("signature", ""));
         try (OutputStream out = connection.getOutputStream()) { out.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
         int code = connection.getResponseCode();
         InputStream stream = code >= 200 && code < 300 ? connection.getInputStream() : connection.getErrorStream();
