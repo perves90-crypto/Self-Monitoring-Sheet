@@ -34,6 +34,18 @@ SELECT public.ims_store_device_secret((select id from public.ims_device_registry
 SELECT public.ims_store_device_secret((select id from public.ims_device_registry where installation_id='a0000000-0000-0000-0000-000000000002'),'00000000-0000-0000-0000-000000000004',repeat('d',64));
 SELECT public.ims_store_device_secret((select id from public.ims_device_registry where installation_id='a0000000-0000-0000-0000-000000000003'),'00000000-0000-0000-0000-000000000002',repeat('b',64));
 SELECT public.ims_store_device_secret((select id from public.ims_device_registry where installation_id='a0000000-0000-0000-0000-000000000004'),'00000000-0000-0000-0000-000000000003',repeat('c',64));
+DO $test$
+BEGIN
+  BEGIN
+    PERFORM public.ims_store_device_secret(
+      (SELECT id FROM public.ims_device_registry WHERE installation_id='a0000000-0000-0000-0000-000000000001'),
+      '00000000-0000-0000-0000-000000000001',repeat('e',64)
+    );
+    RAISE EXCEPTION 'A different installation replaced an existing device proof key.';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM NOT LIKE 'An existing device proof key cannot be replaced%' THEN RAISE; END IF;
+  END;
+END $test$;
 RESET ROLE;
 UPDATE public.ims_device_registry SET status='approved_active' WHERE installation_id IN (
   'a0000000-0000-0000-0000-000000000001','a0000000-0000-0000-0000-000000000002',
