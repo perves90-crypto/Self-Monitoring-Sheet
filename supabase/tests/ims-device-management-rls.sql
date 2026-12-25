@@ -30,10 +30,10 @@ INSERT INTO public.ims_device_role_permissions(user_id,capability_key,scope_unit
 VALUES ('00000000-0000-0000-0000-000000000005','ims_device_read_all_so',NULL,'00000000-0000-0000-0000-000000000003');
 
 SET ROLE service_role;
-SELECT public.ims_store_device_secret('a0000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000001',repeat('a',64));
-SELECT public.ims_store_device_secret('a0000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000004',repeat('d',64));
-SELECT public.ims_store_device_secret('a0000000-0000-0000-0000-000000000003','00000000-0000-0000-0000-000000000002',repeat('b',64));
-SELECT public.ims_store_device_secret('a0000000-0000-0000-0000-000000000004','00000000-0000-0000-0000-000000000003',repeat('c',64));
+SELECT public.ims_store_device_secret((select id from public.ims_device_registry where installation_id='a0000000-0000-0000-0000-000000000001'),'00000000-0000-0000-0000-000000000001',repeat('a',64));
+SELECT public.ims_store_device_secret((select id from public.ims_device_registry where installation_id='a0000000-0000-0000-0000-000000000002'),'00000000-0000-0000-0000-000000000004',repeat('d',64));
+SELECT public.ims_store_device_secret((select id from public.ims_device_registry where installation_id='a0000000-0000-0000-0000-000000000003'),'00000000-0000-0000-0000-000000000002',repeat('b',64));
+SELECT public.ims_store_device_secret((select id from public.ims_device_registry where installation_id='a0000000-0000-0000-0000-000000000004'),'00000000-0000-0000-0000-000000000003',repeat('c',64));
 RESET ROLE;
 DO $test$
 BEGIN
