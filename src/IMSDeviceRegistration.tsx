@@ -98,7 +98,7 @@ export default function IMSDeviceRegistration() {
       notificationPermission:nativeInfo.notificationPermission,exactAlarmAllowed:nativeInfo.exactAlarmAllowed,
       backgroundRestricted:nativeInfo.backgroundRestricted,ttsAvailable:nativeInfo.ttsAvailable,
       osVersion:nativeInfo.osVersion,appVersion:nativeInfo.appVersion
-    }});
+    },headers:{'x-ims-installation-id':nativeInfo.installationId}});
   },[devices,nativeInfo]);
 
   const register = async () => {
@@ -115,7 +115,8 @@ export default function IMSDeviceRegistration() {
           osVersion: nativeInfo?.osVersion || navigator.userAgent.slice(0, 120),
           appVersion: nativeInfo?.appVersion || 'Web',
           designation
-        }
+        },
+        headers: { 'x-ims-installation-id': installation }
       });
       if (invokeError) throw invokeError;
       if (data?.error) throw new Error(data.error);
