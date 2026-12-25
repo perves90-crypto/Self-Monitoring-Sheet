@@ -29,9 +29,26 @@ const installationId = currentInstallationId();
 const requestHeaders: Record<string,string> = {};
 if (installationId) requestHeaders['x-ims-installation-id'] = installationId;
 
+const nativeFetch: typeof fetch = async (input, init = {}) => {
+  const inheritedHeaders = typeof Request !== 'undefined' && input instanceof Request ? input.headers : undefined;
+  const headers = new Headers(init.headers || inheritedHeaders);
+  try {
+    const raw = typeof window !== 'undefined' ? window.ImsNative?.signDeviceRequest() : undefined;
+    if (raw) {
+      const proof = JSON.parse(raw) as {installationId?:string;timestamp?:string;signature?:string};
+      if (proof.installationId && proof.timestamp && proof.signature) {
+        headers.set('x-ims-installation-id', proof.installationId);
+        headers.set('x-ims-device-timestamp', proof.timestamp);
+        headers.set('x-ims-device-signature', proof.signature);
+      }
+    }
+  } catch { /* requests remain untrusted until a valid native proof is supplied */ }
+  return fetch(input, { ...init, headers });
+};
+
 export const supabase = url && key ? createClient(url, key, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
-  global: { headers: requestHeaders }
+  global: { headers: requestHeaders, fetch: nativeFetch }
 }) : null;
 
 export function normalizeBangladeshPhone(value: string): string {
