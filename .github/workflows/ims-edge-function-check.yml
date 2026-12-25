@@ -5,6 +5,7 @@ on:
     branches: [feature/ims-reminder-voice-alert]
     paths:
       - "supabase/functions/ims-device-management/**"
+      - "supabase/functions/ims-alert-service/**"
       - ".github/workflows/ims-edge-function-check.yml"
   pull_request:
     branches: [main]
@@ -25,5 +26,7 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - name: Type-check
+      - name: Type-check IMS device management
         run: deno check supabase/functions/ims-device-management/index.ts
+      - name: Type-check logged-out device alert service
+        run: deno check supabase/functions/ims-alert-service/index.ts
