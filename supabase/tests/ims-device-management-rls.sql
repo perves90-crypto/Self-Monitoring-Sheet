@@ -22,7 +22,7 @@ VALUES
 ('00000000-0000-0000-0000-000000000001','a0000000-0000-0000-0000-000000000001','50000000-0000-0000-0000-000000000001','so','SO1','SO One','primary','approved_active'),
 ('00000000-0000-0000-0000-000000000004','a0000000-0000-0000-0000-000000000002','50000000-0000-0000-0000-000000000002','so','SO2','SO Two','primary','approved_active'),
 ('00000000-0000-0000-0000-000000000002','a0000000-0000-0000-0000-000000000003','30000000-0000-0000-0000-000000000001','asm','ASM1','ASM One','secondary','approved_active'),
-('00000000-0000-0000-0000-000000000003','a0000000-0000-0000-0000-000000000004','20000000-0000-0000-0000-000000000001','rsm','RSM1','RSM One','secondary','approved_active');
+('00000000-0000-0000-0000-000000000003','a0000000-0000-0000-0000-000000000004','20000000-0000-0000-0000-000000000001','rsm','RSM1','RSM One','secondary','pending_asm_review');
 
 INSERT INTO public.ims_reminder_policies(region_unit_id,reminder_interval_minutes,is_enabled) VALUES ('20000000-0000-0000-0000-000000000001',10,true);
 
@@ -35,6 +35,10 @@ SELECT public.ims_store_device_secret((select id from public.ims_device_registry
 SELECT public.ims_store_device_secret((select id from public.ims_device_registry where installation_id='a0000000-0000-0000-0000-000000000003'),'00000000-0000-0000-0000-000000000002',repeat('b',64));
 SELECT public.ims_store_device_secret((select id from public.ims_device_registry where installation_id='a0000000-0000-0000-0000-000000000004'),'00000000-0000-0000-0000-000000000003',repeat('c',64));
 RESET ROLE;
+UPDATE public.ims_device_registry SET status='approved_active' WHERE installation_id IN (
+  'a0000000-0000-0000-0000-000000000001','a0000000-0000-0000-0000-000000000002',
+  'a0000000-0000-0000-0000-000000000003','a0000000-0000-0000-0000-000000000004'
+);
 DO $test$
 BEGIN
   IF has_table_privilege('authenticated','private.ims_device_secrets','SELECT') THEN
