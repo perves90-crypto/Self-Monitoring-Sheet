@@ -369,7 +369,7 @@ using (
   or exists (
     select 1 from public.user_scope_assignments a
     where a.user_id=auth.uid() and a.is_active
-      and a.role in ('admin','system_admin','national_admin')
+      and a.role in ('admin','system_admin','national_admin','mis','it')
   )
   or (
     device_id is null and action='reminder_policy_updated'
