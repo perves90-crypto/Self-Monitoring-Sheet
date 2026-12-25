@@ -66,8 +66,14 @@ public class ImsAlertReceiver extends BroadcastReceiver {
             try {
                 poll(app);
             } catch (Exception e) {
-                Log.w(TAG, "IMS alert poll failed; retrying in five minutes.", e);
-                schedule(app, 5);
+                String message = e.getMessage() == null ? "" : e.getMessage();
+                if (message.contains("ALERT_AUTH_REVOKED")) {
+                    app.getSharedPreferences("ims_native_secure", Context.MODE_PRIVATE).edit().putBoolean("poll_enabled", false).apply();
+                    Log.w(TAG, "IMS alert credential is invalid or expired; background polling stopped.", e);
+                } else {
+                    Log.w(TAG, "IMS alert poll failed; retrying in five minutes.", e);
+                    schedule(app, 5);
+                }
             } finally {
                 if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
                 pending.finish();
@@ -110,6 +116,7 @@ public class ImsAlertReceiver extends BroadcastReceiver {
             String line; while ((line = reader.readLine()) != null) text.append(line);
         }
         connection.disconnect();
+        if (code == 401 || code == 403) throw new IllegalStateException("ALERT_AUTH_REVOKED: " + code);
         if (code < 200 || code >= 300) throw new IllegalStateException("Alert API returned " + code + ": " + text);
         return new JSONObject(text.toString());
     }
