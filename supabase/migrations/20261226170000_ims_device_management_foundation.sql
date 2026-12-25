@@ -5,6 +5,7 @@ create table if not exists public.ims_device_registry (
   id uuid primary key default gen_random_uuid(),
   owner_user_id uuid not null references auth.users(id) on delete restrict,
   installation_id uuid not null,
+  installation_type text not null default 'native_android' check (installation_type in ('native_android','web_browser')),
   org_unit_id uuid references public.org_units(id) on delete restrict,
   role_snapshot text not null check (role_snapshot in ('so','asm','rsm','admin','system_admin','national_admin','mis','it','division_manager','zone_manager')),
   employee_code_snapshot text not null default '',
