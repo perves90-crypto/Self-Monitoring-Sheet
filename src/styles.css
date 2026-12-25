@@ -2668,3 +2668,13 @@ html, body, #root, .app-shell, .app-shell *, .secondary-page, .secondary-page * 
 @media (max-width: 380px) {
   .mobile-dashboard-clock-row .digital-clock-time { font-size: 16px !important; }
 }
+
+
+/* Restore the desktop header clock; the separate mobile row is phone-only. */
+@media (min-width: 601px) {
+  .dashboard-header .desktop-dashboard-clock { display: grid !important; position: static !important; }
+  .mobile-dashboard-clock-row { display: none !important; }
+}
+@media (max-width: 600px) {
+  .dashboard-header .desktop-dashboard-clock { display: none !important; }
+}
