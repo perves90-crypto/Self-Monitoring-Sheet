@@ -27,11 +27,14 @@ function currentInstallationId(): string {
 
 const installationId = currentInstallationId();
 const requestHeaders: Record<string,string> = {};
-if (installationId) requestHeaders['x-ims-installation-id'] = installationId;
 
 const nativeFetch: typeof fetch = async (input, init = {}) => {
+  const rawUrl = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+  const isProtectedRequest = rawUrl.includes('/rest/v1/') || rawUrl.includes('/functions/v1/');
+  if (!isProtectedRequest) return fetch(input, init);
   const inheritedHeaders = typeof Request !== 'undefined' && input instanceof Request ? input.headers : undefined;
   const headers = new Headers(init.headers || inheritedHeaders);
+  if (installationId) headers.set('x-ims-installation-id', installationId);
   try {
     const raw = typeof window !== 'undefined' ? window.ImsNative?.signDeviceRequest() : undefined;
     if (raw) {
@@ -42,7 +45,7 @@ const nativeFetch: typeof fetch = async (input, init = {}) => {
         headers.set('x-ims-device-signature', proof.signature);
       }
     }
-  } catch { /* requests remain untrusted until a valid native proof is supplied */ }
+  } catch { /* protected requests without proof are denied by RLS */ }
   return fetch(input, { ...init, headers });
 };
 
