@@ -151,3 +151,11 @@
 @media(prefers-reduced-motion:reduce){
  .founder-hero:before,.founder-hero:after{animation:none}
 }
+
+/* Accessible accordion control for All Business Roots */
+.founder-roots-toggle{display:inline-flex;align-items:center;justify-content:flex-start;gap:7px;min-width:0;padding:2px 0;border:0;background:transparent;color:#fff;cursor:pointer;text-align:left}
+.founder-roots-toggle:focus-visible{outline:2px solid #fff;outline-offset:4px;border-radius:4px}
+.founder-roots-toggle svg{flex:none;transition:transform .18s ease}
+.founder-roots-toggle svg.is-expanded{transform:rotate(180deg)}
+.founder-roots-toggle .founder-roots-label{font-size:9px}
+@media(prefers-reduced-motion:reduce){.founder-roots-toggle svg{transition:none}}
