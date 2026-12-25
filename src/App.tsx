@@ -326,6 +326,49 @@ function readPermissionMatrix():PermissionMatrix {
   return defaults;
 }
 
+function DashboardClock({ visible }: { visible: boolean }) {
+  const [now, setNow] = useState(() => new Date());
+  const [usage, setUsage] = useState(() => readUsage(new Date().toLocaleDateString('en-CA')));
+
+  useEffect(() => {
+    const tick = () => {
+      const current = new Date();
+      const dateKey = current.toLocaleDateString('en-CA');
+      setNow(current);
+      if (document.visibilityState === 'visible') {
+        const next = readUsage(dateKey) + 1;
+        try {
+          const saved = JSON.parse(localStorage.getItem('sms-active-usage') || '{}');
+          saved[dateKey] = next;
+          localStorage.setItem('sms-active-usage', JSON.stringify(saved));
+        } catch { /* storage may be unavailable */ }
+        setUsage(next);
+      } else {
+        setUsage(readUsage(dateKey));
+      }
+    };
+    const timer = window.setInterval(tick, 1000);
+    const onVisibility = () => { setUsage(readUsage(new Date().toLocaleDateString('en-CA'))); };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
+
+  if (!visible) return null;
+  return (
+    <div className="time-block desktop-dashboard-clock" aria-label="Bangladesh digital clock">
+      <div className="digital-clock" data-theme-index={getBangladeshClockTheme(now)}>
+        <span className="time-label">BANGLADESH TIME</span>
+        <strong className="digital-clock-time">{formatTime(now)}</strong>
+        <span className="digital-clock-date">{now.toLocaleDateString('bn-BD', { timeZone: 'Asia/Dhaka', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span>
+      </div>
+      <span className="usage-label">TODAY USAGE <b>{formatDuration(usage)}</b></span>
+    </div>
+  );
+}
+
 export default function App() {
   const [authReady, setAuthReady] = useState(!supabase);
   const [authenticated, setAuthenticated] = useState(!supabase);
@@ -669,8 +712,6 @@ export default function App() {
   const [theme, setTheme] = useState(() => localStorage.getItem('sms-theme') || 'ocean');
   const [customColor, setCustomColor] = useState(() => localStorage.getItem('sms-custom-color') || '#1769aa');
   const [displayUnit, setDisplayUnit] = useDisplayUnit();
-  const [now, setNow] = useState(() => new Date());
-  const [usage, setUsage] = useState(() => readUsage(new Date().toLocaleDateString('en-CA')));
   const [period, setPeriod] = useState(() => new Date().toLocaleDateString('en-US', { month: 'short', year: 'numeric' }));
   const [dashboardRevision, setDashboardRevision] = useState(0);
   const [selectedSkuStatus, setSelectedSkuStatus] = useState<'ACHIEVEMENT_RED' | 'ACHIEVEMENT_GREEN' | 'RED' | 'ORANGE' | 'GREEN' | null>(null);
@@ -900,32 +941,6 @@ export default function App() {
   useEffect(() => { setDashboardRevision(value => value + 1); }, [page]);
 
   useEffect(() => {
-    const tick = () => {
-      const current = new Date();
-      const dateKey = current.toLocaleDateString('en-CA');
-      setNow(current);
-      if (document.visibilityState === 'visible') {
-        const next = readUsage(dateKey) + 1;
-        try {
-          const saved = JSON.parse(localStorage.getItem('sms-active-usage') || '{}');
-          saved[dateKey] = next;
-          localStorage.setItem('sms-active-usage', JSON.stringify(saved));
-        } catch { /* storage may be unavailable */ }
-        setUsage(next);
-      } else {
-        setUsage(readUsage(dateKey));
-      }
-    };
-    const timer = window.setInterval(tick, 1000);
-    const onVisibility = () => { setUsage(readUsage(new Date().toLocaleDateString('en-CA'))); };
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', onVisibility);
-    };
-  }, []);
-
-  useEffect(() => {
     localStorage.setItem('sms-font-size', String(fontSize));
   }, [fontSize]);
 
@@ -995,14 +1010,7 @@ export default function App() {
         {!isFounder && <label className="global-unit-control header-unit-center">DISPLAY UNIT <select aria-label="Global display unit" value={displayUnit} onChange={e => setDisplayUnit(e.target.value as 'Carton' | 'Piece' | 'Value')}><option value="Carton">Carton</option><option value="Piece">Piece</option><option value="Value">Value</option></select></label>}
         <div className="header-right">
 
-          {(isDashboard || page === 'Founder Dashboard') && <div className="time-block desktop-dashboard-clock" aria-label="Bangladesh digital clock">
-            <div className="digital-clock" data-theme-index={getBangladeshClockTheme(now)}>
-              <span className="time-label">BANGLADESH TIME</span>
-              <strong className="digital-clock-time">{formatTime(now)}</strong>
-              <span className="digital-clock-date">{now.toLocaleDateString('bn-BD', { timeZone: 'Asia/Dhaka', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span>
-            </div>
-            <span className="usage-label">TODAY USAGE <b>{formatDuration(usage)}</b></span>
-          </div>}
+          <DashboardClock visible={isDashboard || page === 'Founder Dashboard'} />
           <div className="page-navigation">
             <button type="button" className="page-back-button" onClick={goBackOnePage} disabled={pageStack.length <= 1 && page === 'Dashboard'} aria-label="Back to previous page">‹ Back</button>
             <button type="button" className="page-exit-button" onClick={requestExit}>Exit</button>
