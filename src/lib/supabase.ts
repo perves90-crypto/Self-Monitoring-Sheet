@@ -1,10 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
 
-declare global {
-  interface Window {
-    ImsNative?: { getDeviceInfo: () => string };
-  }
-}
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
@@ -31,7 +26,8 @@ function currentInstallationId(): string {
 }
 
 const installationId = currentInstallationId();
-const requestHeaders = installationId ? { 'x-ims-installation-id': installationId } : {};
+const requestHeaders: Record<string,string> = {};
+if (installationId) requestHeaders['x-ims-installation-id'] = installationId;
 
 export const supabase = url && key ? createClient(url, key, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
