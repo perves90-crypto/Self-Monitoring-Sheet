@@ -326,6 +326,21 @@ function readPermissionMatrix():PermissionMatrix {
   return defaults;
 }
 
+function DashboardClock({ visible }: { visible: boolean }) {
+
+  if (!visible) return null;
+  return (
+    <div className="time-block desktop-dashboard-clock" aria-label="Bangladesh digital clock">
+      <div className="digital-clock" data-theme-index={getBangladeshClockTheme(now)}>
+        <span className="time-label">BANGLADESH TIME</span>
+        <strong className="digital-clock-time">{formatTime(now)}</strong>
+        <span className="digital-clock-date">{now.toLocaleDateString('bn-BD', { timeZone: 'Asia/Dhaka', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span>
+      </div>
+      <span className="usage-label">TODAY USAGE <b>{formatDuration(usage)}</b></span>
+    </div>
+  );
+}
+
 export default function App() {
   const [authReady, setAuthReady] = useState(!supabase);
   const [authenticated, setAuthenticated] = useState(!supabase);
@@ -995,14 +1010,7 @@ export default function App() {
         {!isFounder && <label className="global-unit-control header-unit-center">DISPLAY UNIT <select aria-label="Global display unit" value={displayUnit} onChange={e => setDisplayUnit(e.target.value as 'Carton' | 'Piece' | 'Value')}><option value="Carton">Carton</option><option value="Piece">Piece</option><option value="Value">Value</option></select></label>}
         <div className="header-right">
 
-          {(isDashboard || page === 'Founder Dashboard') && <div className="time-block desktop-dashboard-clock" aria-label="Bangladesh digital clock">
-            <div className="digital-clock" data-theme-index={getBangladeshClockTheme(now)}>
-              <span className="time-label">BANGLADESH TIME</span>
-              <strong className="digital-clock-time">{formatTime(now)}</strong>
-              <span className="digital-clock-date">{now.toLocaleDateString('bn-BD', { timeZone: 'Asia/Dhaka', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span>
-            </div>
-            <span className="usage-label">TODAY USAGE <b>{formatDuration(usage)}</b></span>
-          </div>}
+          <DashboardClock visible={isDashboard || page === 'Founder Dashboard'} />
           <div className="page-navigation">
             <button type="button" className="page-back-button" onClick={goBackOnePage} disabled={pageStack.length <= 1 && page === 'Dashboard'} aria-label="Back to previous page">‹ Back</button>
             <button type="button" className="page-exit-button" onClick={requestExit}>Exit</button>
