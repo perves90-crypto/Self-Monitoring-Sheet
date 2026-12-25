@@ -285,3 +285,18 @@ as $function$
         and m.user_id=p_user_id and m.is_active
     );
 $function$;
+
+drop policy if exists ims_reminder_policies_scoped_read on public.ims_reminder_policies;
+create policy ims_reminder_policies_scoped_read on public.ims_reminder_policies
+for select to authenticated
+using (
+  private.ims_current_device_is_authorized()
+  and exists (
+    select 1 from public.user_scope_assignments a
+    where a.user_id=auth.uid() and a.is_active
+      and (
+        (a.role in ('rsm','region_manager') and a.org_unit_id=region_unit_id)
+        or a.role in ('admin','system_admin','national_admin','mis','it')
+      )
+  )
+);
