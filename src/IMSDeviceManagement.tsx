@@ -13,7 +13,7 @@ declare global {
   }
 }
 type DeviceRow = {
-  id: string; owner_user_id: string; installation_id: string; role_snapshot: string;
+  id: string; owner_user_id: string; installation_id: string; installation_type:string; role_snapshot: string;
   employee_code_snapshot: string; employee_name_snapshot: string; device_model: string;
   manufacturer: string; status: string; device_designation: string; health_state: string;
   registration_requested_at: string; last_seen_at: string | null;
@@ -53,7 +53,7 @@ export default function IMSDeviceManagement({ view = 'management' }: { view?: 'm
     setCanManageGlobal(grants.some(grant=>grant.capability_key==='ims_device_manage_all' && grant.scope_unit_id===null));
     setCanOverrideGlobal(grants.some(grant=>grant.capability_key==='ims_device_admin_override' && grant.scope_unit_id===null));
     const { data, error: listError } = await supabase.from('ims_device_registry')
-      .select('id,owner_user_id,installation_id,role_snapshot,employee_code_snapshot,employee_name_snapshot,device_model,manufacturer,status,device_designation,health_state,registration_requested_at,last_seen_at')
+      .select('id,owner_user_id,installation_id,installation_type,role_snapshot,employee_code_snapshot,employee_name_snapshot,device_model,manufacturer,status,device_designation,health_state,registration_requested_at,last_seen_at')
       .order('registration_requested_at',{ascending:false});
     if (listError) setError(listError.message);
     else setRows((data || []) as DeviceRow[]);
@@ -145,7 +145,7 @@ export default function IMSDeviceManagement({ view = 'management' }: { view?: 'm
     <section className="ims-list-panel">
       <div className="ims-list-heading"><div><h3>{view === 'approvals' ? 'Pending Registration Queue' : 'Device Records'}</h3><span>{list.length} record(s) visible under your current access scope.</span></div></div>
       {loading ? <div className="ims-empty">Loading device records…</div> : <div className="ims-table-scroll">
-        <table className="ims-table"><thead><tr><th>Employee</th><th>Role</th><th>Device</th><th>Status</th><th>Designation</th><th>Requested</th><th>Last Seen</th><th className="ims-no-print">Authorized Actions</th></tr></thead>
+        <table className="ims-table"><thead><tr><th>Employee</th><th>Role</th><th>Device / Platform</th><th>Status</th><th>Designation</th><th>Requested</th><th>Last Seen</th><th className="ims-no-print">Authorized Actions</th></tr></thead>
           <tbody>{list.map(row => <tr key={row.id}>
             <td><b>{row.employee_name_snapshot || '—'}</b><small>{row.employee_code_snapshot || '—'}</small></td>
             <td>{row.role_snapshot.toUpperCase()}</td><td>{[row.manufacturer,row.device_model].filter(Boolean).join(' ') || '—'}</td>
