@@ -135,6 +135,7 @@ begin
   return case
     when v_role_key='sales_officer' then p_module in ('Dashboard','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry')
     when v_role_key in ('asm','rsm','zone_manager','division_manager') then p_module in ('Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports')
+    when v_role_key='head_of_sales' then p_module='IMS Dashboard'
     when v_role_key in ('national_admin','mis') then p_module in ('Dashboard','Reports','Self Monitoring Analysis')
     when v_role_key='system_admin' then p_module in ('Team Management','Audit Trail','Settings')
     else false
