@@ -2547,3 +2547,48 @@ html, body, #root, .app-shell, .app-shell *, .secondary-page, .secondary-page * 
     right: 46px;
   }
 }
+
+
+/* Shared Bangladesh digital clock — seven themes rotate by Bangladesh calendar day. */
+.digital-clock {
+  --clock-led: #ff3038;
+  --clock-accent: #18ef62;
+  display: grid;
+  justify-items: end;
+  gap: 1px;
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: #07111d;
+  border: 1px solid color-mix(in srgb, var(--clock-led) 45%, #26394a);
+  box-shadow: inset 0 0 8px #0009, 0 0 5px color-mix(in srgb, var(--clock-led) 30%, transparent);
+}
+.digital-clock[data-theme-index="0"] { --clock-led:#ff3038; --clock-accent:#18ef62; }
+.digital-clock[data-theme-index="1"] { --clock-led:#23d8ff; --clock-accent:#fff04a; }
+.digital-clock[data-theme-index="2"] { --clock-led:#ff9d24; --clock-accent:#39f0d0; }
+.digital-clock[data-theme-index="3"] { --clock-led:#e75bff; --clock-accent:#72ff48; }
+.digital-clock[data-theme-index="4"] { --clock-led:#fff04a; --clock-accent:#ff5b9d; }
+.digital-clock[data-theme-index="5"] { --clock-led:#6c9dff; --clock-accent:#ffad38; }
+.digital-clock[data-theme-index="6"] { --clock-led:#ff6b45; --clock-accent:#6affec; }
+.digital-clock .time-label { color: var(--clock-accent); font-size: 6px; letter-spacing: .55px; }
+.digital-clock-time {
+  color: var(--clock-led);
+  font-family: "Courier New", monospace;
+  font-size: 17px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: 1px;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 3px var(--clock-led), 0 0 8px color-mix(in srgb, var(--clock-led) 45%, transparent);
+}
+.digital-clock-date { color: var(--clock-accent); font-size: 7px; font-weight: 800; line-height: 1.2; white-space: nowrap; text-shadow: 0 0 4px color-mix(in srgb, var(--clock-accent) 40%, transparent); }
+@media (max-width: 600px) {
+  .digital-clock { padding: 2px 4px; }
+  .digital-clock-time { font-size: 15px; letter-spacing: .7px; }
+  .digital-clock-date { font-size: 6px; }
+  .digital-clock .time-label { font-size: 5px; }
+  .dashboard-header:has(.founder-header-identity) .founder-header-identity { transform: translateX(3px); }
+}
+@media (max-width: 380px) {
+  .digital-clock-time { font-size: 13px; }
+  .dashboard-header:has(.founder-header-identity) .founder-header-identity { transform: translateX(5px); }
+}
