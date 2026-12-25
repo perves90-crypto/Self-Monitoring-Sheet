@@ -1188,7 +1188,7 @@ export default function App() {
         </div>
       </header>
 
-      {page === 'Panel Access' && canManagePermissions ? <main className="secondary-page permission-page">
+      {requiresPhoneDevice && deviceGateLoading && !['IMS Device Registration','IMS Approval Monitor'].includes(page) ? <main className="dashboard-content"><section className="empty-state">Checking approved phone registration…</section></main> : requiresPhoneDevice && !deviceAuthorized && !['IMS Device Registration','IMS Approval Monitor'].includes(page) ? <IMSDeviceRegistration /> : page === 'Panel Access' && canManagePermissions ? <main className="secondary-page permission-page">
         <section className="permission-head"><div><h2>Central Access Control Panel</h2><p>Configure each job role by menu, submenu, ribbon/function and action. Founder / System Owner access is permanently unrestricted and cannot be reduced by job-role settings.</p></div><span className="permission-local-tag">{supabase ? "CENTRAL DATABASE CONFIGURATION" : "LOCAL PREVIEW CONFIGURATION"}</span></section>
         <section className="permission-role-bar">
           <label>SELECT ROLE<select value={selectedPermissionRole} onChange={e=>setSelectedPermissionRole(e.target.value)}>{panelRoles.map(role=><option key={role} value={role}>{role==='sales_officer'?'SO':role.replace(/_/g,' ').toUpperCase()}</option>)}</select></label>
