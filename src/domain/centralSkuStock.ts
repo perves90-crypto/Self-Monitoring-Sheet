@@ -124,7 +124,7 @@ async function persistSkuStockStorageValueNow(storageKey: string, serializedValu
   }
 }
 
-const storageWriteQueues = new Map<string, Promise<void>>();
+import { enqueueStorageWrite } from './storageWriteQueue';
 
 // Keep writes for each storage document in invocation order. Rapid imports,
 // lifting and edits must not let an older request finish after a newer snapshot.
@@ -151,18 +151,6 @@ function savePendingSync(pending: PendingSync) {
 // Retry durable local outbox entries in order. A failed item stays queued for
 // the next app start or browser-online event; successful items are removed only
 // if no newer value replaced them while the request was in flight.
-function enqueueStorageWrite(storageKey: string, operation: () => Promise<void>): Promise<void> {
-  const previous = storageWriteQueues.get(storageKey) || Promise.resolve();
-  const current = previous.catch(() => undefined).then(operation);
-  storageWriteQueues.set(storageKey, current);
-  void current.finally(() => {
-    if (storageWriteQueues.get(storageKey) === current) {
-      storageWriteQueues.delete(storageKey);
-    }
-  }).catch(() => undefined);
-  return current;
-}
-
 export async function retryPendingSkuStockSync(): Promise<string[]> {
   const storageKeys = Object.keys(readPendingSync());
   const failures: string[] = [];
