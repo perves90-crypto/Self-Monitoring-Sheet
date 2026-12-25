@@ -411,7 +411,7 @@ export default function App() {
   const [isFounder, setIsFounder] = useState(!supabase);
   const [accountRole, setAccountRole] = useState(supabase ? '' : 'development_admin_preview');
   const [deviceAuthorized,setDeviceAuthorized] = useState(!supabase);
-  const [deviceGateLoading,setDeviceGateLoading] = useState(false);
+  const [deviceGateLoading,setDeviceGateLoading] = useState(Boolean(supabase));
   const [supplyChainRole, setSupplyChainRole] = useState<string | null>(supabase ? null : 'admin_department');
   const [supplyChainCompanyId, setSupplyChainCompanyId] = useState<string | null>(null);
   const [supplyChainConcernId, setSupplyChainConcernId] = useState<string | null>(null);
