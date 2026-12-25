@@ -6,6 +6,9 @@ declare global {
   interface Window {
     ImsNative?: {
       getDeviceInfo: () => string;
+      storeAlertCredential: (json:string) => string;
+      schedulePoll: (json:string) => string;
+      requestExactAlarmPermission: () => string;
     };
   }
 }
