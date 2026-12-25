@@ -177,7 +177,7 @@ Deno.serve(async(req)=>{
     const proofInstallationId=textValue(req.headers.get("x-ims-installation-id"),64);
     const proofTimestamp=textValue(req.headers.get("x-ims-device-timestamp"),20);
     const proofSignature=textValue(req.headers.get("x-ims-device-signature"),64);
-    if(proofInstallationId!==device.installation_id||!/^\\d{13}$/.test(proofTimestamp)||!/^([0-9a-f]{64})$/i.test(proofSignature))
+    if(proofInstallationId!==device.installation_id||!/^\d{13}$/.test(proofTimestamp)||!/^([0-9a-f]{64})$/i.test(proofSignature))
       return response({error:"Native device proof is missing or invalid."},403);
     const {data:proofValid,error:proofError}=await admin.rpc("ims_verify_device_proof",{
       p_owner_user_id:device.owner_user_id,p_installation_id:device.installation_id,
