@@ -40,24 +40,58 @@ begin
   v_definition := pg_get_functiondef(
     'public.supply_chain_list_demand_entry_locations(uuid,uuid,text,uuid)'::regprocedure
   );
-  v_old := $old$if not found or v_assignment.role_key not in ('primary','distributor') then raise exception 'Only Primary or Distributor can access demand entry locations'; end if;$old$;
-  v_new := $new$if not public.is_founder_system_owner() and (not found or v_assignment.role_key not in ('primary','distributor')) then raise exception 'Only Primary or Distributor can access demand entry locations'; end if;$new$;
+  v_old := $old$if not found or v_assignment.role_key not in ('primary','distributor') then
+    raise exception 'Only Primary or Distributor can access demand entry locations';
+  end if;$old$;
+  v_new := $new$if not public.is_founder_system_owner() and (not found or v_assignment.role_key not in ('primary','distributor')) then
+    raise exception 'Only Primary or Distributor can access demand entry locations';
+  end if;$new$;
   if position(v_old in v_definition)=0 then
     raise exception 'Founder patch could not locate Demand Entry Location role guard';
   end if;
-  execute replace(v_definition,v_old,v_new);
+  v_definition := replace(v_definition,v_old,v_new);
+  v_old := $old$(v_assignment.role_key='distributor' and l.id=v_assignment.location_id)$old$;
+  v_new := $new$(public.is_founder_system_owner() or (v_assignment.role_key='distributor' and l.id=v_assignment.location_id))$new$;
+  if position(v_old in v_definition)=0 then
+    raise exception 'Founder patch could not locate Distributor location scope predicate';
+  end if;
+  v_old := $old$(v_assignment.role_key='primary' and ($old$;
+  v_new := $new$(v_assignment.role_key='primary' and ($new$;
+  -- Founder sees active tenant Distributor points; non-Founder retains existing scope.
+  v_old := $old$((v_assignment.role_key='distributor' and l.id=v_assignment.location_id)
+      or (v_assignment.role_key='primary' and ($old$;
+  v_new := $new$(public.is_founder_system_owner()
+      or (v_assignment.role_key='distributor' and l.id=v_assignment.location_id)
+      or (v_assignment.role_key='primary' and ($new$;
+  if position(v_old in v_definition)=0 then
+    raise exception 'Founder patch could not locate Distributor list scope predicate';
+  end if;
+  v_definition := replace(v_definition,v_old,v_new);
+  execute v_definition;
 
   -- Initial ASM lookup: only active ASM assignments in the same Company + Concern
   -- and valid Distributor scope are returned.
   v_definition := pg_get_functiondef(
     'public.supply_chain_list_initial_asm_recipients(uuid,uuid,uuid)'::regprocedure
   );
-  v_old := $old$if not found or v_assignment.role_key not in ('primary','distributor') then raise exception 'Only Primary or Distributor can select an initial ASM'; end if;$old$;
-  v_new := $new$if not public.is_founder_system_owner() and (not found or v_assignment.role_key not in ('primary','distributor')) then raise exception 'Only Primary or Distributor can select an initial ASM'; end if;$new$;
+  v_old := $old$if not found or v_assignment.role_key not in ('primary','distributor') then
+    raise exception 'Only Primary or Distributor can select an initial ASM';
+  end if;$old$;
+  v_new := $new$if not public.is_founder_system_owner() and (not found or v_assignment.role_key not in ('primary','distributor')) then
+    raise exception 'Only Primary or Distributor can select an initial ASM';
+  end if;$new$;
   if position(v_old in v_definition)=0 then
     raise exception 'Founder patch could not locate Initial ASM role guard';
   end if;
-  execute replace(v_definition,v_old,v_new);
+  v_old := $old$(a.org_unit_id is null or (v_distributor.org_unit_id is not null
+      and public.org_unit_is_descendant(v_distributor.org_unit_id,a.org_unit_id)))$old$;
+  v_new := $new$(public.is_founder_system_owner() or a.org_unit_id is null or (v_distributor.org_unit_id is not null
+      and public.org_unit_is_descendant(v_distributor.org_unit_id,a.org_unit_id)))$new$;
+  if position(v_old in v_definition)=0 then
+    raise exception 'Founder patch could not locate Initial ASM tenant-scope predicate';
+  end if;
+  v_definition := replace(v_definition,v_old,v_new);
+  execute v_definition;
 
   -- A Founder can inspect valid workflow recipients for a demand in the active
   -- tenant even when the demand is assigned to another reviewer. Stage and role
@@ -65,14 +99,22 @@ begin
   v_definition := pg_get_functiondef(
     'public.supply_chain_list_demand_recipients(uuid,text)'::regprocedure
   );
-  v_old := $old$if not found or v_d.assigned_user_id<>auth.uid() then raise exception 'Demand is not assigned to you'; end if;$old$;
-  v_new := $new$if not found or (v_d.assigned_user_id<>auth.uid() and not public.is_founder_system_owner()) then raise exception 'Demand is not assigned to you'; end if;$new$;
+  v_old := $old$if not found or v_d.assigned_user_id<>auth.uid() then
+    raise exception 'Demand is not assigned to you';
+  end if;$old$;
+  v_new := $new$if not found or (v_d.assigned_user_id<>auth.uid() and not public.is_founder_system_owner()) then
+    raise exception 'Demand is not assigned to you';
+  end if;$new$;
   if position(v_old in v_definition)=0 then
     raise exception 'Founder patch could not locate Demand Recipient ownership guard';
   end if;
   v_definition := replace(v_definition,v_old,v_new);
-  v_old := $old$if v_actor_role<>v_d.assigned_role then raise exception 'Your active role does not match this demand stage'; end if;$old$;
-  v_new := $new$if v_actor_role<>v_d.assigned_role and not public.is_founder_system_owner() then raise exception 'Your active role does not match this demand stage'; end if;$new$;
+  v_old := $old$if v_actor_role<>v_d.assigned_role then
+    raise exception 'Your active role does not match this demand stage';
+  end if;$old$;
+  v_new := $new$if v_actor_role<>v_d.assigned_role and not public.is_founder_system_owner() then
+    raise exception 'Your active role does not match this demand stage';
+  end if;$new$;
   if position(v_old in v_definition)=0 then
     raise exception 'Founder patch could not locate Demand Recipient stage-role guard';
   end if;
