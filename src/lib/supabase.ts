@@ -34,7 +34,7 @@ const nativeFetch: typeof fetch = async (input, init = {}) => {
   if (!isProtectedRequest) return fetch(input, init);
   const inheritedHeaders = typeof Request !== 'undefined' && input instanceof Request ? input.headers : undefined;
   const headers = new Headers(init.headers || inheritedHeaders);
-  const clientInfo = (headers.get('x-client-info') || 'self-monitoring-system').replace(/;\\s*ims-device-proof=[^;]*/g,'').replace(/;\\s*ims-installation=[^;]*/g,'');
+  const clientInfo = (headers.get('x-client-info') || 'self-monitoring-system').replace(/;\s*ims-device-proof=[^;]*/g,'').replace(/;\s*ims-installation=[^;]*/g,'');
   if (installationId) headers.set('x-client-info', clientInfo + '; ims-installation=' + installationId);
   try {
     const raw = typeof window !== 'undefined' ? window.ImsNative?.signDeviceRequest() : undefined;
