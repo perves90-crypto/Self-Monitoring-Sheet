@@ -174,6 +174,17 @@ Deno.serve(async(req)=>{
     if(credentialRow.expires_at&&new Date(credentialRow.expires_at).getTime()<=Date.now())return response({error:"Device credential has expired. Sign in to renew it."},401);
     const device=await loadDevice(admin,credentialRow.device_id);
     if(!device||device.status!=="approved_active"||device.installation_type!=="native_android")return response({error:"This device is not an approved active native Android installation."},403);
+    const proofInstallationId=textValue(req.headers.get("x-ims-installation-id"),64);
+    const proofTimestamp=textValue(req.headers.get("x-ims-device-timestamp"),20);
+    const proofSignature=textValue(req.headers.get("x-ims-device-signature"),64);
+    if(proofInstallationId!==device.installation_id||!/^\\d{13}$/.test(proofTimestamp)||!/^([0-9a-f]{64})$/i.test(proofSignature))
+      return response({error:"Native device proof is missing or invalid."},403);
+    const {data:proofValid,error:proofError}=await admin.rpc("ims_verify_device_proof",{
+      p_owner_user_id:device.owner_user_id,p_installation_id:device.installation_id,
+      p_timestamp_ms:Number(proofTimestamp),p_signature:proofSignature
+    });
+    if(proofError)throw proofError;
+    if(!proofValid)return response({error:"This request was not signed by the registered Android installation."},403);
     const {data:ownerProfile,error:ownerProfileError}=await admin.from("user_profiles").select("is_active").eq("user_id",device.owner_user_id).maybeSingle();
     if(ownerProfileError)throw ownerProfileError;
     if(!ownerProfile?.is_active)return response({error:"The employee profile is inactive; alerts are disabled."},403);
