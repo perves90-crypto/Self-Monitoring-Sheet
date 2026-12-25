@@ -1,0 +1,162 @@
+package com.tkfood.selfmonitoring;
+
+import android.app.AlarmManager;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.os.Build;
+import android.os.PowerManager;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+import android.util.Log;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+public class ImsAlertReceiver extends BroadcastReceiver {
+    private static final String TAG = "IMSAlertReceiver";
+    private static final String ACTION = "com.tkfood.selfmonitoring.POLL_IMS_ALERTS";
+    private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
+
+    static PendingIntent pendingIntent(Context context) {
+        Intent intent = new Intent(context, ImsAlertReceiver.class).setAction(ACTION);
+        return PendingIntent.getBroadcast(context, 7301, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+    public static void schedule(Context context, int minutes) {
+        AlarmManager alarm = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (alarm == null) return;
+        long trigger = System.currentTimeMillis() + Math.max(1, minutes) * 60_000L;
+        PendingIntent pending = pendingIntent(context);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && alarm.canScheduleExactAlarms()) {
+            alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, pending);
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, pending);
+        } else {
+            alarm.setExact(AlarmManager.RTC_WAKEUP, trigger, pending);
+        }
+    }
+    public static void cancel(Context context) {
+        AlarmManager alarm = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (alarm != null) alarm.cancel(pendingIntent(context));
+    }
+
+    @Override
+    public void onReceive(Context context, Intent intent) {
+        SharedPreferences prefs = context.getSharedPreferences("ims_native_secure", Context.MODE_PRIVATE);
+        if (!prefs.getBoolean("poll_enabled", false)) return;
+        PowerManager power = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+        PowerManager.WakeLock wakeLock = power == null ? null : power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SelfMonitoring:IMSAlert");
+        if (wakeLock != null) wakeLock.acquire(60_000L);
+        PendingResult pending = goAsync();
+        Context app = context.getApplicationContext();
+        EXECUTOR.execute(() -> {
+            try {
+                poll(app);
+            } catch (Exception e) {
+                Log.w(TAG, "IMS alert poll failed; retrying in five minutes.", e);
+                schedule(app, 5);
+            } finally {
+                if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
+                pending.finish();
+            }
+        });
+    }
+
+    private void poll(Context context) throws Exception {
+        SharedPreferences prefs = context.getSharedPreferences("ims_native_secure", Context.MODE_PRIVATE);
+        String credential = ImsNativeBridge.readCredential(context);
+        String supabaseUrl = prefs.getString("supabase_url", "");
+        String anonKey = prefs.getString("supabase_anon_key", "");
+        if (credential == null || supabaseUrl.isEmpty() || anonKey.isEmpty()) {
+            prefs.edit().putBoolean("poll_enabled", false).apply();
+            return;
+        }
+        JSONObject result = post(supabaseUrl + "/functions/v1/ims-alert-service", anonKey, credential,
+            new JSONObject().put("operation", "poll"));
+        JSONArray alerts = result.optJSONArray("alerts");
+        if (alerts != null && alerts.length() > 0) speakAlerts(context, supabaseUrl, anonKey, credential, alerts);
+        int next = result.optInt("nextPollMinutes", prefs.getInt("poll_interval_minutes", 10));
+        if (next > 0) schedule(context, Math.max(1, Math.min(1440, next)));
+        else cancel(context);
+    }
+
+    private JSONObject post(String url, String anonKey, String credential, JSONObject body) throws Exception {
+        HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
+        connection.setRequestMethod("POST");
+        connection.setConnectTimeout(15000);
+        connection.setReadTimeout(20000);
+        connection.setDoOutput(true);
+        connection.setRequestProperty("Content-Type", "application/json");
+        connection.setRequestProperty("apikey", anonKey);
+        connection.setRequestProperty("x-ims-device-credential", credential);
+        try (OutputStream out = connection.getOutputStream()) { out.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
+        int code = connection.getResponseCode();
+        InputStream stream = code >= 200 && code < 300 ? connection.getInputStream() : connection.getErrorStream();
+        StringBuilder text = new StringBuilder();
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+            String line; while ((line = reader.readLine()) != null) text.append(line);
+        }
+        connection.disconnect();
+        if (code < 200 || code >= 300) throw new IllegalStateException("Alert API returned " + code + ": " + text);
+        return new JSONObject(text.toString());
+    }
+
+    private void speakAlerts(Context context, String url, String anonKey, String credential, JSONArray alerts) {
+        TextToSpeech tts = new TextToSpeech(context, status -> {
+            if (status != TextToSpeech.SUCCESS) {
+                recordAll(context, url, anonKey, credential, alerts, "failed", "Android Text-to-Speech engine is unavailable.");
+                return;
+            }
+            ttsLanguage(tts);
+            for (int i = 0; i < alerts.length(); i++) {
+                JSONObject job = alerts.optJSONObject(i);
+                if (job == null) continue;
+                String jobId = job.optString("id", "");
+                JSONObject payload = job.optJSONObject("payload");
+                String message = payload == null ? "" : payload.optString("message", "");
+                if (message.isEmpty()) continue;
+                String utteranceId = jobId;
+                tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                    @Override public void onStart(String id) { }
+                    @Override public void onDone(String id) { record(url, anonKey, credential, jobId, "delivered", "Local TTS completed."); }
+                    @Override public void onError(String id) { record(url, anonKey, credential, jobId, "failed", "Local TTS playback failed."); }
+                });
+                if (Build.VERSION.SDK_INT >= 21) tts.speak(message, TextToSpeech.QUEUE_ADD, null, utteranceId);
+                else tts.speak(message, TextToSpeech.QUEUE_ADD, null);
+            }
+            // The engine is released after the queued utterances complete.
+            new android.os.Handler(context.getMainLooper()).postDelayed(tts::shutdown, 60_000L);
+        }, "com.google.android.tts");
+    }
+    private void ttsLanguage(TextToSpeech tts) {
+        int result = tts.setLanguage(new Locale("en", "BD"));
+        if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) tts.setLanguage(Locale.ENGLISH);
+    }
+    private void recordAll(Context context, String url, String anonKey, String credential, JSONArray alerts, String result, String reason) {
+        for (int i = 0; i < alerts.length(); i++) {
+            JSONObject job = alerts.optJSONObject(i);
+            if (job != null) record(url, anonKey, credential, job.optString("id", ""), result, reason);
+        }
+    }
+    private void record(String url, String anonKey, String credential, String jobId, String result, String reason) {
+        if (jobId == null || jobId.isEmpty()) return;
+        try {
+            post(url + "/functions/v1/ims-alert-service", anonKey, credential,
+                new JSONObject().put("operation", "record_delivery").put("jobId", jobId)
+                    .put("channel", "local_tts").put("result", result).put("reason", reason));
+        } catch (Exception e) { Log.w(TAG, "Could not record local TTS delivery.", e); }
+    }
+}
