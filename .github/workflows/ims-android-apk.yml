@@ -10,6 +10,7 @@ on:
       - "package.json"
       - "package-lock.json"
       - "vite.config.*"
+      - "vite.config.ts"
       - ".github/workflows/ims-android-apk.yml"
   pull_request:
     branches: [main]
