@@ -35,10 +35,6 @@ begin
   end if;
   execute replace(v_definition,v_old,v_new);
 
-    raise exception 'Founder patch could not locate tenant-bound Demand Submit role guard';
-  end if;
-  execute replace(v_definition,v_old,v_new);
-
   -- Demand-entry location lookup: the Founder can choose only active locations in
   -- the selected tenant; existing Distributor/Primary scope checks still apply.
   v_definition := pg_get_functiondef(
