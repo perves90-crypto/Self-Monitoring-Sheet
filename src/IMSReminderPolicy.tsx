@@ -45,8 +45,12 @@ export default function IMSReminderPolicy() {
     if(!supabase||!regionId)return;
     setSaving(true);setError('');setMessage('');
     try{
+      const nativeRaw=window.ImsNative?.getDeviceInfo();
+      const installationId=nativeRaw?JSON.parse(nativeRaw).installationId:'';
+      if(!installationId)throw new Error('Use the approved native Android phone to change IMS reminder policy.');
       const {data,error:invokeError}=await supabase.functions.invoke('ims-device-management',{
-        body:{operation:'set_reminder_policy',regionUnitId:regionId,intervalMinutes:interval,isEnabled:enabled}
+        body:{operation:'set_reminder_policy',regionUnitId:regionId,intervalMinutes:interval,isEnabled:enabled},
+        headers:{'x-ims-installation-id':installationId}
       });
       if(invokeError)throw invokeError;
       if(data?.error)throw new Error(data.error);
