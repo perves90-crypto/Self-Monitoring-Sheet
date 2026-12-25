@@ -167,6 +167,15 @@ Deno.serve(async(req)=>{
     if(credentialRow.expires_at&&new Date(credentialRow.expires_at).getTime()<=Date.now())return response({error:"Device credential has expired. Sign in to renew it."},401);
     const device=await loadDevice(admin,credentialRow.device_id);
     if(!device||device.status!=="approved_active")return response({error:"This device is not approved and active."},403);
+    const {data:ownerProfile,error:ownerProfileError}=await admin.from("user_profiles").select("is_active").eq("user_id",device.owner_user_id).maybeSingle();
+    if(ownerProfileError)throw ownerProfileError;
+    if(!ownerProfile?.is_active)return response({error:"The employee profile is inactive; alerts are disabled."},403);
+    if(["so","asm","rsm"].includes(device.role_snapshot)){
+      const {data:currentAssignment,error:assignmentError}=await admin.from("user_scope_assignments").select("id")
+        .eq("user_id",device.owner_user_id).eq("role",device.role_snapshot).eq("org_unit_id",device.org_unit_id).eq("is_active",true).limit(1);
+      if(assignmentError)throw assignmentError;
+      if(!currentAssignment?.length)return response({error:"The employee's active role or organizational scope no longer matches this device registration."},403);
+    }
     const body=await req.json();
     const operation=textValue(body?.operation,32);
     const now=new Date();
