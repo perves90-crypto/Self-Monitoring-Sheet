@@ -14,6 +14,12 @@ type Device = {
 const allowedDeviceRoles = new Set(["so", "asm", "rsm", "admin", "system_admin", "national_admin", "mis", "it", "division_manager", "zone_manager"]);
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const textValue = (value: unknown, max = 120) => typeof value === "string" ? value.trim().slice(0, max) : "";
+function deviceProofFromRequest(req:Request) {
+  const clientInfo=req.headers.get("x-client-info")||"";
+  const proof=/ims-device-proof=([0-9a-f-]{36})\.([0-9]{13})\.([0-9a-f]{64})/i.exec(clientInfo);
+  const install=/ims-installation=([0-9a-f-]{36})/i.exec(clientInfo);
+  return {installationId:proof?.[1]||install?.[1]||"",timestamp:proof?.[2]||"",signature:proof?.[3]||""};
+}
 
 function response(body: Record<string, unknown>, status = 200) {
   return Response.json(body, { status, headers: corsHeaders });
@@ -73,9 +79,10 @@ async function getDevice(admin: SupabaseClient, deviceId: string) {
   return data as Device | null;
 }
 async function getCurrentApprovedDevice(admin:SupabaseClient,actorId:string,req:Request) {
-  const installationId=textValue(req.headers.get("x-ims-installation-id"),64);
-  const timestampText=textValue(req.headers.get("x-ims-device-timestamp"),20);
-  const signature=textValue(req.headers.get("x-ims-device-signature"),64);
+  const proof=deviceProofFromRequest(req);
+  const installationId=proof.installationId;
+  const timestampText=proof.timestamp;
+  const signature=proof.signature;
   if(!uuidPattern.test(installationId)||!/^\d{13}$/.test(timestampText)||!/^([0-9a-f]{64})$/i.test(signature))return null;
   const {data,error}=await admin.from("ims_device_registry").select("id,owner_user_id,org_unit_id,role_snapshot,installation_type,status,installation_id")
     .eq("owner_user_id",actorId).eq("installation_id",installationId)
@@ -165,7 +172,7 @@ Deno.serve(async (req) => {
       if (!ownAssignment || !allowedDeviceRoles.has(ownAssignment.role)) return response({ error: "A single active primary organization assignment is required before device registration." }, 403);
       const installationId = textValue(body.installationId, 64);
       if (!uuidPattern.test(installationId)) return response({ error: "A valid random installation ID is required." }, 400);
-      const requestInstallationId=textValue(req.headers.get("x-ims-installation-id"),64);
+      const requestInstallationId=deviceProofFromRequest(req).installationId;
       if(!uuidPattern.test(requestInstallationId)||requestInstallationId!==installationId)return response({error:"The installation identity header does not match this registration request."},403);
       const installationType = body.installationType === "native_android" ? "native_android" : "web_browser";
       const role = ownAssignment.role === "region_manager" ? "rsm" : ownAssignment.role === "sales_officer" ? "so" : ownAssignment.role;
