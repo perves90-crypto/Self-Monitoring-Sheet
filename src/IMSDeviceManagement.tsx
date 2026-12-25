@@ -84,7 +84,7 @@ export default function IMSDeviceManagement({ view = 'management' }: { view?: 'm
           setMessage('Allow exact alarms in Android Settings, return here, then tap Enable Background Voice Alerts again.');
           return;
         }
-        if(deviceInfo.ttsAvailable!==true)throw new Error('Android Text-to-Speech is unavailable. Enable or install a device TTS engine before continuing.');
+        if(deviceInfo.ttsAvailable!==true){window.ImsNative.openTtsSettings();setMessage('Enable or install an Android Text-to-Speech engine, return here, then tap Enable Background Voice Alerts again.');return;}
         if(deviceInfo.networkConnected!==true||deviceInfo.internetReachable!==true)throw new Error('Connect this phone to the internet before enabling background voice alerts.');
         const {data:credentialData,error:credentialError}=await supabase.functions.invoke('ims-device-management',{
           body:{operation:'issue_alert_credential',deviceId:row.id}
