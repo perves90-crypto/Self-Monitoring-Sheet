@@ -260,7 +260,7 @@ const roleScopes:Record<string,string>={
   rsm:'Assigned Region + Areas + SOs',
   zone_manager:'Assigned Zone + Regions + Areas + SOs',
   national_admin:'All Bangladesh Business Data',
-  system_admin:'Technical & Access Management Only',
+  system_admin:'Full System Owner — All Modules & Controls',
 };
 function defaultPermissionMatrix():PermissionMatrix {
   const roles=['sales_officer','asm','rsm','zone_manager','division_manager','national_admin','system_admin','mis'];
@@ -295,9 +295,7 @@ function defaultPermissionMatrix():PermissionMatrix {
   grant('national_admin','Self Monitoring Analysis',['export','download']);
   grant('mis','Reports',['export','download']);
   grant('mis','Self Monitoring Analysis',['export','download']);
-  grant('system_admin','Team Management',['create','edit','delete']);
-  grant('system_admin','Audit Trail',report);
-  grant('system_admin','Settings',['edit']);
+  for(const module of modules) grant('system_admin',module,permissionActions);
   return matrix;
 }
 function readPermissionMatrix():PermissionMatrix {
@@ -493,23 +491,23 @@ export default function App() {
   const [permissionMatrix,setPermissionMatrix] = useState<PermissionMatrix>(readPermissionMatrix);
   const [selectedPermissionRole,setSelectedPermissionRole] = useState('asm');
   const rawRoleKey = accountRole.toLowerCase().replace(/ /g,'_');
-  const roleKey = rawRoleKey === 'so' ? 'sales_officer' : rawRoleKey === 'it' ? 'system_admin' : rawRoleKey;
+  const roleKey = rawRoleKey === 'so' ? 'sales_officer' : rawRoleKey;
   const isAdminRole = roleKey === 'admin' || roleKey === 'system_admin' || roleKey === 'development_admin_preview';
-  const canManagePermissions = roleKey === 'admin' || roleKey === 'development_admin_preview';
+  const canManagePermissions = roleKey === 'admin' || roleKey === 'system_admin' || roleKey === 'development_admin_preview';
   const allowedPanels = roleKey === 'admin' || roleKey === 'development_admin_preview'
     ? panelNames
     : roleKey === 'concern_admin'
       ? ['Settings']
       : roleKey === 'system_admin'
-      ? (panelAccess.system_admin || ['Team Management','Audit Trail','Settings']).filter(panel => ['Team Management','Audit Trail','Settings'].includes(panel))
+      ? panelNames
       : roleKey === 'national_admin'
         ? [...new Set([...(panelAccess.national_admin || ['Dashboard','Reports','Self Monitoring Analysis']), ...((panelAccess.national_admin || ['Dashboard','Reports','Self Monitoring Analysis']).includes('Self Monitoring Analysis') ? ['AI Business Intelligence'] : [])])]
         : roleKey === 'sales_officer'
         ? [...new Set([...(panelAccess.sales_officer || ['Dashboard','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry']), 'Daily Sales Report', ...((panelAccess.sales_officer || ['Dashboard','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry']).includes('Self Monitoring Analysis') ? ['AI Business Intelligence'] : [])])]
         : [...new Set([...(panelAccess[roleKey] || ['Dashboard']), ...((panelAccess[roleKey] || []).includes('Self Monitoring Analysis') ? ['AI Business Intelligence'] : [])])];
-  const canManageTeam = roleKey === 'admin' || roleKey === 'development_admin_preview';
+  const canManageTeam = roleKey === 'admin' || roleKey === 'system_admin' || roleKey === 'development_admin_preview';
   const canManageDistributionSetup = ['system_admin','admin_department','admin','development_admin_preview'].includes(roleKey);
-  const canManageCalendar = roleKey === 'admin' || roleKey === 'development_admin_preview' || Boolean(permissionMatrix[roleKey]?.['Work Calendar']?.edit);
+  const canManageCalendar = roleKey === 'admin' || roleKey === 'system_admin' || roleKey === 'development_admin_preview' || Boolean(permissionMatrix[roleKey]?.['Work Calendar']?.edit);
   const persistRolePermission = async (role:string, panels:string[], actions:PermissionMatrix) => {
     if (!supabase) {
       localStorage.setItem('sms-panel-access-v1',JSON.stringify({...panelAccess,[role]:panels}));
@@ -1050,7 +1048,7 @@ export default function App() {
                   const SectionIcon = section.icon;
                   const isDirectPage = section.label === 'AI Business Intelligence';
                   if (isDirectPage && !allowedPanels.includes('AI Business Intelligence') && !isAdminRole) return null;
-                  const visibleChildren = isDirectPage ? [] : section.children.filter(child => child.page === 'Distribution Setup' ? canManageDistributionSetup : section.label === 'Supply Chain Management' ? (child.label === 'Master Data Import' ? ['admin_department','distribution_manager'].includes(supplyChainRole || '') : Boolean(supplyChainRole && child.roles?.includes(supplyChainRole))) : child.page === 'Panel Access' ? canManagePermissions : child.page === 'Audit Trail' ? isAdminRole && allowedPanels.includes('Audit Trail') : allowedPanels.includes(child.page));
+                  const visibleChildren = isDirectPage ? [] : section.children.filter(child => child.page === 'Distribution Setup' ? canManageDistributionSetup : section.label === 'Supply Chain Management' ? (roleKey === 'system_admin' || (child.label === 'Master Data Import' ? ['admin_department','distribution_manager'].includes(supplyChainRole || '') : Boolean(supplyChainRole && child.roles?.includes(supplyChainRole)))) : child.page === 'Panel Access' ? canManagePermissions : child.page === 'Audit Trail' ? isAdminRole && allowedPanels.includes('Audit Trail') : allowedPanels.includes(child.page));
                   if (!isDirectPage && !visibleChildren.length) return null;
                   const expanded = expandedMenu === section.label;
                   return <section className={'menu-section' + (expanded ? ' expanded' : '')} key={section.label} style={{'--menu-color':section.color} as React.CSSProperties}>
@@ -1092,7 +1090,7 @@ export default function App() {
         <section className="permission-table-panel">
           <div className="permission-table-wrap"><table className="permission-table"><thead><tr><th>MODULE / PANEL</th><th>VIEW</th>{permissionActions.map(action=><th key={action}>{action.toUpperCase()}</th>)}<th>DATA SCOPE</th></tr></thead>
             <tbody>{panelNames.map(panel=>{
-              const technicalLock=selectedPermissionRole==='system_admin'&&!['Team Management','Audit Trail','Settings'].includes(panel);
+              const technicalLock=false;
               return <tr key={panel}>
                 <td><strong>{panel}</strong></td>
                 <td><input type="checkbox" aria-label={selectedPermissionRole+' '+panel+' view'} disabled={technicalLock} checked={(panelAccess[selectedPermissionRole]||[]).includes(panel) && !technicalLock} onChange={e=>savePanelAccess(selectedPermissionRole,panel,e.target.checked)}/></td>
