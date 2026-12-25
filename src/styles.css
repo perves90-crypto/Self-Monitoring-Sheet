@@ -2623,3 +2623,31 @@ html, body, #root, .app-shell, .app-shell *, .secondary-page, .secondary-page * 
 @media (max-width: 380px) {
   .mobile-dashboard-clock-row { padding-left: 7px; padding-right: 7px; }
 }
+
+
+/* One clock instance only: on phones, move the header clock below Back/Exit
+   and reserve its space before the dashboard's green content area. */
+@media (max-width: 600px) {
+  .dashboard-header:has(.desktop-dashboard-clock) {
+    overflow: visible;
+    margin-bottom: 36px;
+  }
+  .dashboard-header:has(.desktop-dashboard-clock) .header-right {
+    position: static;
+  }
+  .dashboard-header .desktop-dashboard-clock {
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 10px;
+    z-index: 5;
+    display: grid !important;
+  }
+  .mobile-dashboard-clock-row {
+    display: none !important;
+  }
+}
+@media (max-width: 380px) {
+  .dashboard-header .desktop-dashboard-clock {
+    right: 7px;
+  }
+}
