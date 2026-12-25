@@ -35,8 +35,9 @@ begin
   end if;
   execute replace(v_definition,v_old,v_new);
 
-  -- Demand-entry location lookup: the Founder can choose only active locations in
-  -- the selected tenant; existing Distributor/Primary scope checks still apply.
+  -- Demand-entry location lookup: Founder may list all active Distributor points
+  -- inside the selected Company + Concern. Depot lookup remains tied to the selected
+  -- Distributor's active default Depot. Non-Founder assignment scope is unchanged.
   v_definition := pg_get_functiondef(
     'public.supply_chain_list_demand_entry_locations(uuid,uuid,text,uuid)'::regprocedure
   );
@@ -50,27 +51,32 @@ begin
     raise exception 'Founder patch could not locate Demand Entry Location role guard';
   end if;
   v_definition := replace(v_definition,v_old,v_new);
-  v_old := $old$(v_assignment.role_key='distributor' and l.id=v_assignment.location_id)$old$;
-  v_new := $new$(public.is_founder_system_owner() or (v_assignment.role_key='distributor' and l.id=v_assignment.location_id))$new$;
-  if position(v_old in v_definition)=0 then
-    raise exception 'Founder patch could not locate Distributor location scope predicate';
-  end if;
-  v_old := $old$(v_assignment.role_key='primary' and ($old$;
-  v_new := $new$(v_assignment.role_key='primary' and ($new$;
-  -- Founder sees active tenant Distributor points; non-Founder retains existing scope.
-  v_old := $old$((v_assignment.role_key='distributor' and l.id=v_assignment.location_id)
-      or (v_assignment.role_key='primary' and ($old$;
-  v_new := $new$(public.is_founder_system_owner()
+  v_old := $old$(
+      (v_assignment.role_key='distributor' and l.id=v_assignment.location_id)
+      or (v_assignment.role_key='primary' and (
+        v_assignment.org_unit_id is null
+        or (l.org_unit_id is not null
+          and public.org_unit_is_descendant(l.org_unit_id,v_assignment.org_unit_id))
+      ))
+    )$old$;
+  v_new := $new$(
+      public.is_founder_system_owner()
       or (v_assignment.role_key='distributor' and l.id=v_assignment.location_id)
-      or (v_assignment.role_key='primary' and ($new$;
+      or (v_assignment.role_key='primary' and (
+        v_assignment.org_unit_id is null
+        or (l.org_unit_id is not null
+          and public.org_unit_is_descendant(l.org_unit_id,v_assignment.org_unit_id))
+      ))
+    )$new$;
   if position(v_old in v_definition)=0 then
     raise exception 'Founder patch could not locate Distributor list scope predicate';
   end if;
   v_definition := replace(v_definition,v_old,v_new);
   execute v_definition;
 
-  -- Initial ASM lookup: only active ASM assignments in the same Company + Concern
-  -- and valid Distributor scope are returned.
+  -- Initial ASM lookup: return only active ASM assignments in the same tenant.
+  -- Founder may see all active ASM recipients in that Concern; other users retain
+  -- their existing Distributor/Primary scope restriction.
   v_definition := pg_get_functiondef(
     'public.supply_chain_list_initial_asm_recipients(uuid,uuid,uuid)'::regprocedure
   );
@@ -83,6 +89,7 @@ begin
   if position(v_old in v_definition)=0 then
     raise exception 'Founder patch could not locate Initial ASM role guard';
   end if;
+  v_definition := replace(v_definition,v_old,v_new);
   v_old := $old$(a.org_unit_id is null or (v_distributor.org_unit_id is not null
       and public.org_unit_is_descendant(v_distributor.org_unit_id,a.org_unit_id)))$old$;
   v_new := $new$(public.is_founder_system_owner() or a.org_unit_id is null or (v_distributor.org_unit_id is not null
