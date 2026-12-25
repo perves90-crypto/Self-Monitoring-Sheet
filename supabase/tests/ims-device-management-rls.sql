@@ -23,12 +23,12 @@ INSERT INTO public.user_scope_assignments(user_id,role,org_unit_id) VALUES
 ('00000000-0000-0000-0000-000000000004','so','50000000-0000-0000-0000-000000000002'),
 ('00000000-0000-0000-0000-000000000005','head_of_sales',NULL);
 
-INSERT INTO public.ims_device_registry(owner_user_id,installation_id,org_unit_id,role_snapshot,employee_code_snapshot,employee_name_snapshot,status)
+INSERT INTO public.ims_device_registry(owner_user_id,installation_id,org_unit_id,role_snapshot,employee_code_snapshot,employee_name_snapshot,device_designation,status)
 VALUES
-('00000000-0000-0000-0000-000000000001','a0000000-0000-0000-0000-000000000001','50000000-0000-0000-0000-000000000001','so','SO1','SO One','approved_active'),
-('00000000-0000-0000-0000-000000000004','a0000000-0000-0000-0000-000000000002','50000000-0000-0000-0000-000000000002','so','SO2','SO Two','approved_active'),
-('00000000-0000-0000-0000-000000000002','a0000000-0000-0000-0000-000000000003','30000000-0000-0000-0000-000000000001','asm','ASM1','ASM One','approved_active'),
-('00000000-0000-0000-0000-000000000003','a0000000-0000-0000-0000-000000000004','20000000-0000-0000-0000-000000000001','rsm','RSM1','RSM One','approved_active');
+('00000000-0000-0000-0000-000000000001','a0000000-0000-0000-0000-000000000001','50000000-0000-0000-0000-000000000001','so','SO1','SO One','primary','approved_active'),
+('00000000-0000-0000-0000-000000000004','a0000000-0000-0000-0000-000000000002','50000000-0000-0000-0000-000000000002','so','SO2','SO Two','primary','approved_active'),
+('00000000-0000-0000-0000-000000000002','a0000000-0000-0000-0000-000000000003','30000000-0000-0000-0000-000000000001','asm','ASM1','ASM One','secondary','approved_active'),
+('00000000-0000-0000-0000-000000000003','a0000000-0000-0000-0000-000000000004','20000000-0000-0000-0000-000000000001','rsm','RSM1','RSM One','secondary','approved_active');
 
 INSERT INTO public.ims_device_role_permissions(user_id,capability_key,scope_unit_id,granted_by)
 VALUES ('00000000-0000-0000-0000-000000000005','ims_device_read_all_so',NULL,'00000000-0000-0000-0000-000000000003');
@@ -98,13 +98,26 @@ BEGIN
 END $test$;
 
 INSERT INTO public.ims_device_registry(
-  owner_user_id,installation_id,org_unit_id,role_snapshot,employee_code_snapshot,employee_name_snapshot,status
+  owner_user_id,installation_id,org_unit_id,role_snapshot,employee_code_snapshot,employee_name_snapshot,device_designation,status
 ) VALUES (
   '00000000-0000-0000-0000-000000000001',
   'a0000000-0000-0000-0000-000000000011',
   '50000000-0000-0000-0000-000000000001',
-  'so','SO1','SO One','pending_asm_review'
+  'so','SO1','SO One','primary','pending_asm_review'
 );
+
+DO $test$
+DECLARE v_primary_count integer; v_old_designation text; v_new_designation text;
+BEGIN
+  SELECT count(*) INTO v_primary_count FROM public.ims_device_registry
+    WHERE owner_user_id='00000000-0000-0000-0000-000000000001'
+      AND status='approved_active' AND device_designation='primary';
+  SELECT device_designation INTO v_old_designation FROM public.ims_device_registry WHERE installation_id='a0000000-0000-0000-0000-000000000001';
+  SELECT device_designation INTO v_new_designation FROM public.ims_device_registry WHERE installation_id='a0000000-0000-0000-0000-000000000011';
+  IF v_primary_count <> 0 OR v_old_designation <> 'primary' OR v_new_designation <> 'primary' THEN
+    RAISE EXCEPTION 'Pending device must not replace active Primary before final approval.';
+  END IF;
+END $test$;
 
 SET ROLE service_role;
 SELECT * FROM public.ims_apply_device_decision(
@@ -137,12 +150,28 @@ SELECT * FROM public.ims_apply_device_decision(
   'rsm_decision','approved','RSM final approval.',
   'pending_rsm_decision','approved_active'
 );
+DO $test$
+DECLARE v_primary_count integer; v_old_designation text; v_new_designation text;
+BEGIN
+  SELECT count(*) INTO v_primary_count FROM public.ims_device_registry
+    WHERE owner_user_id='00000000-0000-0000-0000-000000000001'
+      AND status='approved_active' AND device_designation='primary';
+  SELECT device_designation INTO v_old_designation FROM public.ims_device_registry WHERE installation_id='a0000000-0000-0000-0000-000000000001';
+  SELECT device_designation INTO v_new_designation FROM public.ims_device_registry WHERE installation_id='a0000000-0000-0000-0000-000000000011';
+  IF v_primary_count <> 1 OR v_old_designation <> 'secondary' OR v_new_designation <> 'primary' THEN
+    RAISE EXCEPTION 'Approving a new Primary must atomically demote the old active Primary.';
+  END IF;
+END $test$;
 INSERT INTO public.ims_device_alert_credentials(device_id,token_hash)
 SELECT id,'ims-test-token-hash-001' FROM public.ims_device_registry
 WHERE installation_id='a0000000-0000-0000-0000-000000000011';
 SELECT * FROM public.ims_revoke_device(
   (SELECT id FROM public.ims_device_registry WHERE installation_id='a0000000-0000-0000-0000-000000000011'),
   '00000000-0000-0000-0000-000000000001','so','Test lost-device revocation.','approved_active'
+);
+SELECT * FROM public.ims_set_device_designation(
+  (SELECT id FROM public.ims_device_registry WHERE installation_id='a0000000-0000-0000-0000-000000000001'),
+  '00000000-0000-0000-0000-000000000001','so','primary','Restore original Primary device.'
 );
 RESET ROLE;
 
