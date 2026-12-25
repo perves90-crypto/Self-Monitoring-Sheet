@@ -68,6 +68,24 @@ export default function IMSDeviceManagement({ view = 'management' }: { view?: 'm
     try {
       if(operation==='enable_background'){
         if(!window.ImsNative)throw new Error('Install the native Android app to enable background voice alerts.');
+        const deviceInfo=JSON.parse(window.ImsNative.getDeviceInfo());
+        if(deviceInfo.notificationPermission!==true){
+          window.ImsNative.openNotificationSettings();
+          setMessage('Turn on notifications for Self Monitoring System, return here, then tap Enable Background Voice Alerts again.');
+          return;
+        }
+        if(deviceInfo.backgroundRestricted===true){
+          window.ImsNative.openBatteryOptimizationSettings();
+          setMessage('Allow Self Monitoring System to run without battery optimization restrictions, return here, then tap Enable Background Voice Alerts again.');
+          return;
+        }
+        if(deviceInfo.exactAlarmAllowed!==true){
+          window.ImsNative.requestExactAlarmPermission();
+          setMessage('Allow exact alarms in Android Settings, return here, then tap Enable Background Voice Alerts again.');
+          return;
+        }
+        if(deviceInfo.ttsAvailable!==true)throw new Error('Android Text-to-Speech is unavailable. Enable or install a device TTS engine before continuing.');
+        if(deviceInfo.networkConnected!==true||deviceInfo.internetReachable!==true)throw new Error('Connect this phone to the internet before enabling background voice alerts.');
         const {data:credentialData,error:credentialError}=await supabase.functions.invoke('ims-device-management',{
           body:{operation:'issue_alert_credential',deviceId:row.id}
         });
@@ -80,12 +98,9 @@ export default function IMSDeviceManagement({ view = 'management' }: { view?: 'm
           anonKey:import.meta.env.VITE_SUPABASE_ANON_KEY
         })));
         if(!stored?.stored)throw new Error('Android Keystore could not store the alert credential.');
-        const permission=JSON.parse(window.ImsNative.requestExactAlarmPermission());
         const scheduled=JSON.parse(window.ImsNative.schedulePoll(JSON.stringify({intervalMinutes:1})));
         if(!scheduled?.scheduled)throw new Error('Android could not schedule background polling.');
-        setMessage(permission?.permission==='requested'
-          ? 'Credential stored securely. Enable exact alarms in Android Settings, return to the app, then tap Enable Background Voice Alerts again.'
-          : 'Background voice alerts enabled. The device will now follow the server-defined IMS reminder schedule.');
+        setMessage('Background voice alerts enabled. The device will now follow the server-defined IMS reminder schedule.');
         return;
       }
       const { data, error: invokeError } = await supabase.functions.invoke('ims-device-management',{
