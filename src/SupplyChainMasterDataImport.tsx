@@ -245,7 +245,7 @@ export default function SupplyChainMasterDataImport({ companyId, concernId, role
   const [showCommitConfirm, setShowCommitConfirm] = useState(false);
   const [commitResult, setCommitResult] = useState<{ success?: boolean; created?: Record<string, number> } | null>(null);
   const idempotencyKey = useRef('');
-  const canUseImport = Boolean(supabase && companyId && concernId && (role === 'admin_department' || role === 'distribution_manager'));
+  const canUseImport = Boolean(supabase && companyId && concernId && (role === 'system_owner' || role === 'admin_department' || role === 'distribution_manager'));
   const errorCount = useMemo(() => issues.filter(issue => issue.severity === 'error').length, [issues]);
   const warningCount = useMemo(() => issues.filter(issue => issue.severity === 'warning').length, [issues]);
 

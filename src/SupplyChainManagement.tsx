@@ -26,7 +26,7 @@ type EventRow = { id: string; demand_id: string; action: string; actor_role: str
 const roleLabels: Record<string, string> = {
   primary: 'Primary', distributor: 'Distributor', asm: 'ASM', rsm: 'RSM',
   admin_department: 'Admin Department', order_management: 'Order Management',
-  finance: 'Finance', distribution_manager: 'Distribution Manager', depot: 'Depot', factory: 'Factory'
+  finance: 'Finance', distribution_manager: 'Distribution Manager', depot: 'Depot', factory: 'Factory', system_owner: 'Founder / System Owner'
 };
 const statusLabels: Record<string, string> = {
   pending_asm: 'Pending ASM', pending_rsm: 'Pending RSM', pending_admin: 'Pending Admin Department',
@@ -35,7 +35,7 @@ const statusLabels: Record<string, string> = {
   cancelled: 'Cancelled'
 };
 
-export default function SupplyChainManagement({ role, companyId, concernId, canManageMasterData = false }: { role: string | null; companyId: string | null; concernId: string | null; canManageMasterData?: boolean }) {
+export default function SupplyChainManagement({ role, companyId, concernId, canManageMasterData = false, isSystemOwner = false }: { role: string | null; companyId: string | null; concernId: string | null; canManageMasterData?: boolean; isSystemOwner?: boolean }) {
   const [rows, setRows] = useState<DemandRow[]>([]);
   const [locations, setLocations] = useState<LocationRow[]>([]);
   const [events, setEvents] = useState<EventRow[]>([]);
@@ -128,7 +128,7 @@ export default function SupplyChainManagement({ role, companyId, concernId, canM
   }), [events, demandById, locationById, status, query]);
   const title = section || 'Demand Status & Tracking';
 
-  if (!role && !(isDepotInventory && canManageMasterData)) return <main className="secondary-page"><section className="coming-panel"><h2>Supply Chain Management</h2><p>No active Supply Chain role is assigned to this account. Ask the administrator to assign an approved Supply Chain role.</p></section></main>;
+  if (!isSystemOwner && !role && !(isDepotInventory && canManageMasterData)) return <main className="secondary-page"><section className="coming-panel"><h2>Supply Chain Management</h2><p>No active Supply Chain role is assigned to this account. Ask the administrator to assign an approved Supply Chain role.</p></section></main>;
 
   return <main className="secondary-page supply-chain-page">
     <section className="supply-chain-heading">
@@ -141,7 +141,7 @@ export default function SupplyChainManagement({ role, companyId, concernId, canM
       <article><span>DELIVERY PENDING</span><strong>{rows.filter(row => row.workflow_status === 'delivery_pending').length}</strong></article>
       <article><span>MY ROLE</span><strong>{role ? (roleLabels[role] || role) : 'Admin Setup'}</strong></article>
     </section>
-    {isDepotInventory ? <DepotInventory role={role} canManageMasterData={canManageMasterData} /> : isMasterImport ? (role === 'admin_department' || role === 'distribution_manager') ? <><CompanySetupWizard /><SupplyChainMasterDataImport companyId={companyId} concernId={concernId} role={role} /></> : <section className="supply-chain-register"><h3>Access Restricted</h3><p>Only an assigned Admin Department or Distribution Manager with an active Company + Concern membership can validate or import Supply Chain master data.</p></section> : isHistory ? <section className="supply-chain-register">
+    {isDepotInventory ? <DepotInventory role={role} canManageMasterData={canManageMasterData} /> : isMasterImport ? (isSystemOwner || role === 'admin_department' || role === 'distribution_manager') ? <><CompanySetupWizard /><SupplyChainMasterDataImport companyId={companyId} concernId={concernId} role={role} /></> : <section className="supply-chain-register"><h3>Access Restricted</h3><p>Only an assigned Admin Department or Distribution Manager, or the Founder / System Owner, can validate or import Supply Chain master data.</p></section> : isHistory ? <section className="supply-chain-register">
         <div className="supply-chain-register-head"><div><h3>{isHistory ? 'Workflow Event History' : 'Demand Register'}</h3><p>Only records permitted by your active Supply Chain role are returned by the database.</p></div><div className="supply-chain-filters"><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search demand, distributor or depot"/><select value={status} onChange={e => setStatus(e.target.value)}><option value="all">All Statuses</option>{Object.entries(statusLabels).map(([key,label]) => <option key={key} value={key}>{label}</option>)}</select></div></div>
         {error && <div className="supply-chain-error"><AlertCircle size={16}/>{error}</div>}
         {loading ? <div className="supply-chain-empty">Loading authorized demand records…</div> : isHistory ? (filteredEvents.length === 0 ? <div className="supply-chain-empty"><Clock3 size={24}/><strong>No workflow events found</strong><span>Recorded submissions, edits, forwards and rollbacks will appear here.</span></div> : <div className="supply-chain-table-wrap"><table className="supply-chain-table"><thead><tr><th>DATE & TIME</th><th>DEMAND NO.</th><th>ACTION</th><th>ACTOR ROLE</th><th>FROM STATUS</th><th>TO STATUS</th><th>REASON / NOTE</th></tr></thead><tbody>{filteredEvents.map(event => { const demand = demandById.get(event.demand_id); return <tr key={event.id}><td>{new Date(event.created_at).toLocaleString('en-GB')}</td><td><strong>{demand?.demand_number || 'Restricted demand'}</strong></td><td>{event.action.replace(/_/g,' ').toUpperCase()}</td><td>{roleLabels[event.actor_role] || event.actor_role}</td><td>{statusLabels[event.from_status || ''] || event.from_status || '—'}</td><td>{statusLabels[event.to_status] || event.to_status}</td><td>{event.reason || '—'}</td></tr>; })}</tbody></table></div>) : filteredRows.length === 0 ? <div className="supply-chain-empty"><ClipboardList size={24}/><strong>No demand records found</strong><span>New records will appear here after an authorized user submits a demand.</span></div> :
