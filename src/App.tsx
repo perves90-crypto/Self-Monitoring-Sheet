@@ -396,11 +396,6 @@ function DashboardClock({ visible }: { visible: boolean }) {
   );
 }
 
-declare global {
-  interface Window {
-    ImsNative?: { getDeviceInfo: () => string };
-  }
-}
 
 export default function App() {
   const [authReady, setAuthReady] = useState(!supabase);
@@ -461,7 +456,7 @@ export default function App() {
     if (!authenticatedUser) throw new Error('Invalid Employee ID/Mobile Number or Password.');
     const [{ data: profile, error: profileError }, { data: assignment, error: assignmentError }] = await Promise.all([
       supabase.from('user_profiles').select('display_name,is_active,employee_code,phone').eq('user_id', authenticatedUser.id).maybeSingle(),
-      supabase.from('user_scope_assignments').select('role').eq('user_id', authenticatedUser.id).eq('is_active', true).eq('is_primary', true).maybeSingle()
+      client.from('user_scope_assignments').select('role').eq('user_id', authenticatedUser.id).eq('is_active', true).eq('is_primary', true).maybeSingle()
     ]);
     if (profileError || !profile || !profile.is_active || (loginMode === 'employee' && assignmentError)) {
       await supabase.auth.signOut();
@@ -541,7 +536,8 @@ export default function App() {
   }, []);
   const requiresPhoneDevice = !isFounder && ['so','sales_officer','asm','rsm','region_manager'].includes(accountRole.toLowerCase());
   useEffect(() => {
-    if (!supabase || !authenticated || !requiresPhoneDevice) {
+    const client = supabase;
+    if (!client || !authenticated || !requiresPhoneDevice) {
       setDeviceAuthorized(true);
       setDeviceGateLoading(false);
       return;
@@ -562,11 +558,11 @@ export default function App() {
       if (!alive) return;
       setDeviceGateLoading(true);
       try {
-        const {data:userData,error:userError}=await supabase.auth.getUser();
+        const {data:userData,error:userError}=await client.auth.getUser();
         if(userError||!userData.user||!installationId){if(alive)setDeviceAuthorized(false);return;}
         const [{data:assignment,error:assignmentError},{data,error}]=await Promise.all([
           supabase.from('user_scope_assignments').select('role,org_unit_id').eq('user_id',userData.user.id).eq('is_active',true).eq('is_primary',true).maybeSingle(),
-          supabase.from('ims_device_registry').select('id,role_snapshot,org_unit_id')
+          client.from('ims_device_registry').select('id,role_snapshot,org_unit_id')
             .eq('owner_user_id',userData.user.id).eq('installation_id',installationId)
             .eq('installation_type','native_android').eq('status','approved_active').maybeSingle()
         ]);
