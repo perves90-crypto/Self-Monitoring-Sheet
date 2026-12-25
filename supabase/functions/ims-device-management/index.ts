@@ -260,26 +260,26 @@ Deno.serve(async (req) => {
       const healthState = notification === false || exactAlarm === false ? "permission_blocked"
         : networkConnected === false ? "offline"
         : backgroundRestricted === true || (battery !== null && battery < 20) ? "warning" : "healthy";
-      const observedAt = new Date().toISOString();
-      const { error: telemetryError } = await admin.from("ims_device_telemetry").insert({
-        device_id: device.id, observed_at: observedAt, battery_percent: battery,
-        is_charging: typeof body.isCharging === "boolean" ? body.isCharging : null,
-        network_type: textValue(body.networkType, 40) || "unknown",
-        network_connected: networkConnected,
-        internet_reachable: typeof body.internetReachable === "boolean" ? body.internetReachable : null,
-        notification_permission: notification, exact_alarm_allowed: exactAlarm,
-        background_restricted: backgroundRestricted,
-        tts_available: typeof body.ttsAvailable === "boolean" ? body.ttsAvailable : null,
-        os_version: textValue(body.osVersion), app_version: textValue(body.appVersion),
-        health_state: healthState,
-        diagnostic: {},
+      const { data: telemetryRows, error: telemetryError } = await admin.rpc("ims_submit_device_telemetry", {
+        p_device_id: device.id,
+        p_owner_user_id: actorId,
+        p_battery_percent: battery,
+        p_is_charging: typeof body.isCharging === "boolean" ? body.isCharging : null,
+        p_network_type: textValue(body.networkType, 40) || "unknown",
+        p_network_connected: networkConnected,
+        p_internet_reachable: typeof body.internetReachable === "boolean" ? body.internetReachable : null,
+        p_notification_permission: notification,
+        p_exact_alarm_allowed: exactAlarm,
+        p_background_restricted: backgroundRestricted,
+        p_tts_available: typeof body.ttsAvailable === "boolean" ? body.ttsAvailable : null,
+        p_os_version: textValue(body.osVersion),
+        p_app_version: textValue(body.appVersion),
+        p_health_state: healthState,
+        p_sync_successful: body.syncSuccessful === true,
       });
       if (telemetryError) throw telemetryError;
-      const updates: Record<string, unknown> = { last_seen_at: observedAt, last_telemetry_at: observedAt, health_state: healthState, updated_at: observedAt };
-      if (body.syncSuccessful === true) updates.last_sync_at = observedAt;
-      const { error: updateError } = await admin.from("ims_device_registry").update(updates).eq("id", device.id);
-      if (updateError) throw updateError;
-      return response({ deviceId: device.id, healthState, observedAt });
+      const telemetry = Array.isArray(telemetryRows) ? telemetryRows[0] : telemetryRows;
+      return response({ deviceId: device.id, healthState: telemetry?.health_state || healthState, observedAt: telemetry?.observed_at || new Date().toISOString() });
     }
 
     return response({ error: "Unsupported IMS device operation." }, 400);
