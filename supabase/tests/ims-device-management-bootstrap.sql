@@ -30,6 +30,8 @@ CREATE TABLE public.user_scope_assignments (
   is_primary boolean NOT NULL DEFAULT true
 );
 
+GRANT SELECT ON public.user_scope_assignments, public.org_units TO authenticated;
+
 CREATE OR REPLACE FUNCTION public.org_unit_is_descendant(target_unit_id uuid, ancestor_unit_id uuid)
 RETURNS boolean LANGUAGE sql STABLE
 AS $$
