@@ -1,0 +1,41 @@
+name: Founder predicate anonymous ACL contract
+
+on:
+  pull_request:
+    paths:
+      - "tests/security/founder-predicate-anon-acl.sql"
+      - ".github/workflows/founder-predicate-anon-acl.yml"
+      - "docs/architecture/PRODUCTION_TENANT_OWNERSHIP_INVENTORY.md"
+  push:
+    branches:
+      - feat/tenant-role-ownership-foundation
+    paths:
+      - "tests/security/founder-predicate-anon-acl.sql"
+      - ".github/workflows/founder-predicate-anon-acl.yml"
+      - "docs/architecture/PRODUCTION_TENANT_OWNERSHIP_INVENTORY.md"
+
+jobs:
+  acl-contract:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run anonymous Founder predicate ACL contract
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql "host=localhost port=5432 dbname=postgres user=postgres" \
+            --set ON_ERROR_STOP=1 \
+            --file tests/security/founder-predicate-anon-acl.sql
