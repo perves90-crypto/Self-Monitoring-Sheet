@@ -87,24 +87,24 @@ AS $$ SELECT nullif(current_setting('phase36.user_id',true),'')::uuid $$;
 
 CREATE FUNCTION phase36.is_member(p_company uuid,p_concern uuid) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,phase36
-AS $
+AS $$
  SELECT EXISTS (
    SELECT 1 FROM phase36.memberships m
    WHERE m.user_id=phase36.current_user_id()
      AND m.company_id=p_company AND m.concern_id=p_concern AND m.active
  )
-$;
+$$;
 
 -- Test-only selected tenant context. In a real deployment this context MUST
 -- be derived/set by a trusted server-side transaction or verified claim;
 -- never trust a client-writable custom GUC as an authorization boundary.
 CREATE FUNCTION phase36.is_selected_member(p_company uuid,p_concern uuid) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,phase36
-AS $
+AS $$
  SELECT phase36.is_member(p_company,p_concern)
     AND nullif(current_setting('phase36.selected_company',true),'')::uuid = p_company
     AND nullif(current_setting('phase36.selected_concern',true),'')::uuid = p_concern
-$;
+$$;
 
 -- Demonstrates the ambiguity of the legacy tenantless "latest active role" pattern.
 CREATE FUNCTION phase36.actor_role_tenantless() RETURNS text
@@ -191,7 +191,7 @@ BEGIN
   PERFORM set_config('phase36.selected_concern','30000000-0000-0000-0000-000000000033',false);
   SELECT count(*) INTO v_count FROM phase36.stock_documents;
   IF v_count <> 0 THEN RAISE EXCEPTION 'FAIL: unselected/non-member tenant context exposed % rows',v_count; END IF;
-END $;
+END $$;
 
 RESET ROLE;
 SELECT 'PASS: scoped roles and selected-tenant RLS isolate duplicate-code Company + Concern fixtures' AS result;
