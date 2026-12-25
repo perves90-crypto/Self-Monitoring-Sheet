@@ -179,7 +179,7 @@ Deno.serve(async(req)=>{
     if(!ownerProfile?.is_active)return response({error:"The employee profile is inactive; alerts are disabled."},403);
     if(["so","asm","rsm"].includes(device.role_snapshot)){
       const {data:currentAssignment,error:assignmentError}=await admin.from("user_scope_assignments").select("id")
-        .eq("user_id",device.owner_user_id).eq("role",device.role_snapshot).eq("org_unit_id",device.org_unit_id).eq("is_active",true).limit(1);
+        .eq("user_id",device.owner_user_id).in("role",device.role_snapshot==="rsm"?["rsm","region_manager"]:device.role_snapshot==="so"?["so","sales_officer"]:[device.role_snapshot]).eq("org_unit_id",device.org_unit_id).eq("is_active",true).eq("is_primary",true).limit(1);
       if(assignmentError)throw assignmentError;
       if(!currentAssignment?.length)return response({error:"The employee's active role or organizational scope no longer matches this device registration."},403);
     }
