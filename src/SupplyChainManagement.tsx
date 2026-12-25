@@ -152,7 +152,7 @@ export default function SupplyChainManagement({ role, companyId, concernId, canM
               return <tr key={row.id}><td><strong>{row.demand_number}</strong><small>{row.bank_name || 'Bank details unavailable'}</small></td><td>{distributor?.location_name || '—'}<small>{distributor?.location_code || ''}</small></td><td>{depot?.location_name || 'Not allocated'}</td><td>৳ {Number(row.deposit_amount || 0).toLocaleString('en-BD',{maximumFractionDigits:2})}<small>{row.deposit_date || ''}</small></td><td>{new Date(row.created_at).toLocaleDateString('en-GB')}</td><td><span className={'supply-chain-status status-' + row.workflow_status}>{statusLabels[row.workflow_status] || row.workflow_status}</span></td><td>{roleLabels[row.assigned_role] || row.assigned_role}</td></tr>;
             })}
           </tbody></table></div>}
-      </section> : <SupplyChainDemandWorkflow mode={isEntry ? 'entry' : 'review'} role={role} companyId={companyId} concernId={concernId} section={section} onChanged={() => void load(true)} />}
+      </section> : <SupplyChainDemandWorkflow mode={isEntry ? 'entry' : 'review'} role={role} companyId={companyId} concernId={concernId} section={section} isSystemOwner={isSystemOwner} onChanged={() => void load(true)} />}
     <section className="supply-chain-security-note"><ShieldCheck size={15}/><span>Demand submission, edits, forwarding and rollback use tenant-bound database RPCs. Proof files are private and available only to the uploader and authorized demand reviewers.</span></section>
   </main>;
 }
