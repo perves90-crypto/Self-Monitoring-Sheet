@@ -333,6 +333,7 @@ export default function App() {
     if (!supabase) throw new Error('Authentication is not configured.');
     const value = identifier.trim();
     let data: { user: { id: string } | null };
+    let verifiedAccessRole: string | null = null;
     if (isPhoneIdentifier(value)) {
       if (loginMode !== 'employee') throw new Error('Use your Employee ID for Admin login modes.');
       const { data: signInData, error } = await supabase.auth.signInWithPassword({
@@ -365,6 +366,7 @@ export default function App() {
       if (!loginData?.session) {
         throw new Error(loginData?.error || 'The login service responded but did not return a session. Please check the employee-login function deployment and logs.');
       }
+      if (loginMode !== 'employee') verifiedAccessRole = typeof loginData.accessRole === 'string' ? loginData.accessRole : null;
       const { data: sessionData, error: sessionError } = await supabase.auth.setSession(loginData.session);
       if (sessionError || !sessionData.user) throw new Error('Could not establish a secure login session. Please try again.');
       data = { user: sessionData.user };
@@ -380,9 +382,13 @@ export default function App() {
       throw new Error('Account inactive or primary role missing. Contact the administrator.');
     }
     if (loginMode === 'concern_admin' || loginMode === 'super_admin') {
+      if (!verifiedAccessRole || (loginMode === 'concern_admin' && verifiedAccessRole !== 'concern_admin') || (loginMode === 'super_admin' && !['system_admin','national_admin'].includes(verifiedAccessRole))) {
+        await supabase.auth.signOut();
+        throw new Error('The server did not confirm the selected administrator role.');
+      }
       setPendingAssignment(false);
       setAccountName(profile.display_name);
-      setAccountRole(loginMode === 'concern_admin' ? 'concern_admin' : 'system_admin');
+      setAccountRole(verifiedAccessRole);
       setAuthenticated(true);
       return;
     }
@@ -480,7 +486,9 @@ export default function App() {
   const canManagePermissions = roleKey === 'admin' || roleKey === 'development_admin_preview';
   const allowedPanels = roleKey === 'admin' || roleKey === 'development_admin_preview'
     ? panelNames
-    : roleKey === 'system_admin'
+    : roleKey === 'concern_admin'
+      ? ['Dashboard','Settings']
+      : roleKey === 'system_admin'
       ? (panelAccess.system_admin || ['Team Management','Audit Trail','Settings']).filter(panel => ['Team Management','Audit Trail','Settings'].includes(panel))
       : roleKey === 'national_admin'
         ? [...new Set([...(panelAccess.national_admin || ['Dashboard','Reports','Self Monitoring Analysis']), ...((panelAccess.national_admin || ['Dashboard','Reports','Self Monitoring Analysis']).includes('Self Monitoring Analysis') ? ['AI Business Intelligence'] : [])])]
