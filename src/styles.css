@@ -2592,3 +2592,34 @@ html, body, #root, .app-shell, .app-shell *, .secondary-page, .secondary-page * 
   .digital-clock-time { font-size: 13px; }
   .dashboard-header:has(.founder-header-identity) .founder-header-identity { transform: translateX(5px); }
 }
+
+
+/* Mobile dashboard clock: align with the dashboard panel content edge without changing header height. */
+.mobile-dashboard-clock-row { display: none; }
+@media (max-width: 600px) {
+  .dashboard-header .desktop-dashboard-clock { display: none !important; }
+  .mobile-dashboard-clock-row {
+    display: flex;
+    justify-content: flex-end;
+    align-items: flex-start;
+    width: 100%;
+    max-width: 760px;
+    box-sizing: border-box;
+    margin: 0 auto;
+    padding: 5px 10px 4px;
+  }
+  .mobile-dashboard-clock-row .time-block {
+    display: grid;
+    justify-items: end;
+    gap: 1px;
+    padding: 0;
+    text-align: right;
+  }
+  .mobile-dashboard-clock-row .usage-label {
+    font-size: 6px;
+    line-height: 1.1;
+  }
+}
+@media (max-width: 380px) {
+  .mobile-dashboard-clock-row { padding-left: 7px; padding-right: 7px; }
+}
