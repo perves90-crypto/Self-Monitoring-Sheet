@@ -1,0 +1,240 @@
+import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-ims-device-credential",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+type Device = { id:string; owner_user_id:string; org_unit_id:string|null; role_snapshot:string; status:string; health_state:string };
+type Unit = { id:string; parent_id:string|null; unit_type:string; code:string; name:string; is_active:boolean };
+type Job = { id:string; alert_type:string; scheduled_for:string; payload:Record<string,unknown> };
+const textValue=(value:unknown,max=180)=>typeof value==="string"?value.trim().slice(0,max):"";
+function response(body:Record<string,unknown>,status=200){return Response.json(body,{status,headers:corsHeaders});}
+function dateShift(date:string,days:number){const d=new Date(date+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10);}
+function dhakaParts(date:Date){
+  const parts=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Dhaka",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(date);
+  const get=(type:string)=>parts.find(part=>part.type===type)?.value||"00";
+  return {date:get("year")+"-"+get("month")+"-"+get("day"),hour:Number(get("hour")),minute:Number(get("minute"))};
+}
+async function sha256(value:string){
+  const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest)).map(byte=>byte.toString(16).padStart(2,"0")).join("");
+}
+async function loadDevice(admin:SupabaseClient,deviceId:string){
+  const {data,error}=await admin.from("ims_device_registry").select("id,owner_user_id,org_unit_id,role_snapshot,status,health_state").eq("id",deviceId).maybeSingle();
+  if(error)throw error;return data as Device|null;
+}
+async function loadUnits(admin:SupabaseClient){
+  const {data,error}=await admin.from("org_units").select("id,parent_id,unit_type,code,name,is_active");
+  if(error)throw error;
+  return (data||[]) as Unit[];
+}
+function ancestors(unitId:string|null,units:Unit[]){
+  const map=new Map(units.map(unit=>[unit.id,unit]));
+  const result:Record<string,Unit>={};
+  let current=unitId?map.get(unitId):undefined;
+  for(let depth=0;current&&depth<8;depth++){
+    result[current.unit_type]=current;
+    current=current.parent_id?map.get(current.parent_id):undefined;
+  }
+  return result;
+}
+function isUnder(unitId:string,ancestorId:string,units:Unit[]){
+  const map=new Map(units.map(unit=>[unit.id,unit]));
+  let current=map.get(unitId);
+  for(let depth=0;current&&depth<8;depth++){
+    if(current.id===ancestorId)return true;
+    current=current.parent_id?map.get(current.parent_id):undefined;
+  }
+  return false;
+}
+async function createJob(admin:SupabaseClient,device:Device,reportDate:string,alertType:"so_ims_reminder"|"asm_pending_so_voice"|"rsm_pending_approval_voice",keySuffix:string,message:string,payload:Record<string,unknown>){
+  const idempotencyKey=[device.id,reportDate,alertType,keySuffix].join(":");
+  const {data,error}=await admin.from("ims_reminder_jobs").upsert({
+    device_id:device.id,owner_user_id:device.owner_user_id,reporting_date:reportDate,
+    alert_type:alertType,scheduled_for:new Date().toISOString(),idempotency_key:idempotencyKey,
+    payload:{...payload,message},status:"scheduled",
+  },{onConflict:"idempotency_key",ignoreDuplicates:true}).select("id,alert_type,scheduled_for,payload").maybeSingle();
+  if(error)throw error;
+  return data as Job|null;
+}
+async function recordCalendarException(admin:SupabaseClient,device:Device,reportDate:string,alertType:"so_ims_reminder"|"asm_pending_so_voice"|"rsm_pending_approval_voice",reason:string){
+  const idempotencyKey=[device.id,reportDate,"calendar_unknown"].join(":");
+  await admin.from("ims_reminder_jobs").upsert({
+    device_id:device.id,owner_user_id:device.owner_user_id,reporting_date:reportDate,
+    alert_type:alertType,scheduled_for:new Date().toISOString(),idempotency_key:idempotencyKey,
+    payload:{skipReason:reason},status:"skipped",
+  },{onConflict:"idempotency_key",ignoreDuplicates:true});
+  const {data:existing}=await admin.from("ims_device_audit_events").select("id").eq("device_id",device.id).eq("action","reminder_calendar_unknown").contains("after_data",{reporting_date:reportDate}).limit(1);
+  if(!existing?.length){
+    await admin.from("ims_device_audit_events").insert({
+      device_id:device.id,actor_user_id:null,actor_role:"system",action:"reminder_calendar_unknown",
+      reason,after_data:{reporting_date:reportDate},
+    });
+  }
+}
+async function submittedSoUnits(admin:SupabaseClient,reportDate:string,areaId:string){
+  const {data,error}=await admin.from("sales_entry_reports").select("so_unit_id,status")
+    .eq("report_date",reportDate).eq("area_unit_id",areaId).in("status",["pending_approval","approved"]);
+  if(error)throw error;
+  return new Set((data||[]).map((row:{so_unit_id:string})=>row.so_unit_id));
+}
+async function buildAsmAlerts(admin:SupabaseClient,device:Device,reportDate:string,units:Unit[]){
+  const areaId=device.org_unit_id;
+  if(!areaId)return [];
+  const area=units.find(unit=>unit.id===areaId);
+  if(!area||area.unit_type!=="asm_area"||!area.is_active)return [];
+  const soUnits=units.filter(unit=>unit.unit_type==="so"&&unit.is_active&&isUnder(unit.id,areaId,units));
+  if(!soUnits.length)return [];
+  const submitted=await submittedSoUnits(admin,reportDate,areaId);
+  const pending=soUnits.filter(unit=>!submitted.has(unit.id));
+  if(!pending.length)return [];
+  const soIds=pending.map(unit=>unit.id);
+  const {data:assignments,error:assignmentError}=await admin.from("user_scope_assignments")
+    .select("user_id,org_unit_id").eq("role","so").eq("is_active",true).in("org_unit_id",soIds);
+  if(assignmentError)throw assignmentError;
+  const userIds=[...new Set((assignments||[]).map((item:{user_id:string})=>item.user_id))];
+  const {data:profiles,error:profileError}=userIds.length?await admin.from("user_profiles").select("user_id,display_name,employee_code").in("user_id",userIds):{data:[],error:null};
+  if(profileError)throw profileError;
+  const profileMap=new Map((profiles||[]).map((profile:{user_id:string;display_name:string;employee_code:string})=>[profile.user_id,profile]));
+  const assignmentByUnit=new Map<string,string[]>();
+  for(const assignment of assignments||[]){
+    const ids=assignmentByUnit.get(assignment.org_unit_id)||[];
+    ids.push(assignment.user_id);assignmentByUnit.set(assignment.org_unit_id,ids);
+  }
+  const alerts:Job[]=[];
+  const map=new Map(units.map(unit=>[unit.id,unit]));
+  for(const so of pending){
+    const db=so.parent_id?map.get(so.parent_id):undefined;
+    const owners=assignmentByUnit.get(so.id)||[];
+    const profile=owners.length===1?profileMap.get(owners[0]):undefined;
+    const name=profile?.display_name||so.name;
+    const code=profile?.employee_code||so.code;
+    const message="IMS pending for Sales Officer "+name+(code?" ("+code+")":"")+". DB Point "+(db?.name||"not assigned")+".";
+    const job=await createJob(admin,device,reportDate,"asm_pending_so_voice",so.id,message,{soUnitId:so.id,employeeName:name,employeeCode:code,dbPoint:db?.name||"",areaName:area.name});
+    if(job)alerts.push(job);
+  }
+  return alerts;
+}
+async function buildRsmAlerts(admin:SupabaseClient,device:Device,reportDate:string){
+  const regionId=device.org_unit_id;
+  if(!regionId)return [];
+  const {data:reports,error}=await admin.from("sales_entry_reports")
+    .select("id,area_unit_id").eq("report_date",reportDate).eq("region_unit_id",regionId).eq("status","pending_approval");
+  if(error)throw error;
+  const counts=new Map<string,number>();
+  for(const report of reports||[]){if(report.area_unit_id)counts.set(report.area_unit_id,(counts.get(report.area_unit_id)||0)+1);}
+  if(!counts.size)return [];
+  const areaIds=[...counts.keys()];
+  const {data:assignments,error:assignmentError}=await admin.from("user_scope_assignments")
+    .select("user_id,org_unit_id").eq("role","asm").eq("is_active",true).in("org_unit_id",areaIds);
+  if(assignmentError)throw assignmentError;
+  const userIds=[...new Set((assignments||[]).map((item:{user_id:string})=>item.user_id))];
+  const {data:profiles,error:profileError}=userIds.length?await admin.from("user_profiles").select("user_id,display_name,employee_code").in("user_id",userIds):{data:[],error:null};
+  if(profileError)throw profileError;
+  const profileMap=new Map((profiles||[]).map((profile:{user_id:string;display_name:string;employee_code:string})=>[profile.user_id,profile]));
+  const assignmentByArea=new Map<string,string[]>();
+  for(const assignment of assignments||[]){const ids=assignmentByArea.get(assignment.org_unit_id)||[];ids.push(assignment.user_id);assignmentByArea.set(assignment.org_unit_id,ids);}
+  const alerts:Job[]=[];
+  for(const [areaId,count] of counts){
+    const owners=assignmentByArea.get(areaId)||[];
+    if(owners.length!==1)continue;
+    const profile=profileMap.get(owners[0]);
+    const name=profile?.display_name||"Assigned ASM";
+    const code=profile?.employee_code||"";
+    const message="ASM "+name+(code?" ("+code+")":"")+" has "+count+" pending IMS approval record"+(count===1?"":"s")+".";
+    const job=await createJob(admin,device,reportDate,"rsm_pending_approval_voice",owners[0],message,{asmUserId:owners[0],asmName:name,asmCode:code,pendingCount:count,areaUnitId:areaId});
+    if(job)alerts.push(job);
+  }
+  return alerts;
+}
+
+Deno.serve(async(req)=>{
+  if(req.method==="OPTIONS")return new Response("ok",{headers:corsHeaders});
+  if(req.method!=="POST")return response({error:"Method not allowed."},405);
+  try{
+    const url=Deno.env.get("SUPABASE_URL");
+    const serviceKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if(!url||!serviceKey)throw new Error("IMS alert service is not configured.");
+    const credential=textValue(req.headers.get("x-ims-device-credential"),128);
+    if(credential.length!==64)return response({error:"Device credential is missing or invalid."},401);
+    const tokenHash=await sha256(credential);
+    const admin=createClient(url,serviceKey,{auth:{persistSession:false,autoRefreshToken:false}});
+    const {data:credentialRow,error:credentialError}=await admin.from("ims_device_alert_credentials")
+      .select("id,device_id,expires_at,revoked_at,last_used_at").eq("token_hash",tokenHash).is("revoked_at",null).maybeSingle();
+    if(credentialError)throw credentialError;
+    if(!credentialRow)return response({error:"Device credential is invalid or revoked."},401);
+    if(credentialRow.expires_at&&new Date(credentialRow.expires_at).getTime()<=Date.now())return response({error:"Device credential has expired. Sign in to renew it."},401);
+    if(credentialRow.last_used_at&&Date.now()-new Date(credentialRow.last_used_at).getTime()<30000)return response({error:"Device polling rate limit exceeded."},429);
+    const device=await loadDevice(admin,credentialRow.device_id);
+    if(!device||device.status!=="approved_active")return response({error:"This device is not approved and active."},403);
+    const body=await req.json();
+    const operation=textValue(body?.operation,32);
+    const now=new Date();
+    await admin.from("ims_device_alert_credentials").update({last_used_at:now.toISOString()}).eq("id",credentialRow.id);
+
+    if(operation==="record_delivery"){
+      const jobId=textValue(body.jobId,64);
+      const channel=textValue(body.channel,32);
+      const result=textValue(body.result,32);
+      if(!/^[0-9a-f-]{36}$/i.test(jobId)||!["local_notification","local_tts"].includes(channel)||!["attempted","delivered","failed","permission_blocked","device_offline","unknown"].includes(result)){
+        return response({error:"Invalid delivery event."},400);
+      }
+      const {data:job,error:jobError}=await admin.from("ims_reminder_jobs").select("id,device_id,owner_user_id").eq("id",jobId).eq("device_id",device.id).eq("owner_user_id",device.owner_user_id).maybeSingle();
+      if(jobError)throw jobError;
+      if(!job)return response({error:"Alert job not found for this device."},404);
+      const {error:insertError}=await admin.from("ims_alert_delivery_events").insert({
+        job_id:job.id,device_id:device.id,owner_user_id:device.owner_user_id,
+        delivery_channel:channel,result,reason:textValue(body.reason,500),
+      });
+      if(insertError)throw insertError;
+      const jobStatus=result==="delivered"?"delivered":result==="attempted"?"scheduled":result==="permission_blocked"||result==="device_offline"?"skipped":"failed";
+      await admin.from("ims_reminder_jobs").update({status:jobStatus,updated_at:now.toISOString()}).eq("id",job.id);
+      return response({recorded:true,jobId:job.id,status:jobStatus});
+    }
+
+    if(operation!=="poll")return response({error:"Unsupported IMS alert operation."},400);
+    const units=await loadUnits(admin);
+    const parts=dhakaParts(now);
+    const reportingDate=parts.hour<9?dateShift(parts.date,-1):parts.date;
+    const type=device.role_snapshot==="so"?"so_ims_reminder":device.role_snapshot==="asm"?"asm_pending_so_voice":device.role_snapshot==="rsm"?"rsm_pending_approval_voice":null;
+    if(!type)return response({alerts:[],reportingDate,skipReason:"This device role does not receive IMS voice reminders."});
+    const {data:calendar,error:calendarError}=await admin.from("sales_work_calendar").select("day_status").eq("work_date",reportingDate).maybeSingle();
+    if(calendarError||!calendar){
+      await recordCalendarException(admin,device,reportingDate,type,"Work Calendar status is missing or unreadable; alerts were safely skipped.");
+      return response({alerts:[],reportingDate,skipReason:"Work Calendar status is unknown; no alert was scheduled."});
+    }
+    if(calendar.day_status!=="working_day")return response({alerts:[],reportingDate,skipReason:"The reporting date is not a working day."});
+
+    let alerts:Job[]=[];
+    if(device.role_snapshot==="so"){
+      if(!(parts.hour>=20||parts.hour<8))return response({alerts:[],reportingDate,skipReason:"Outside the SO reminder window."});
+      const scope=ancestors(device.org_unit_id,units);
+      if(!scope.region)return response({alerts:[],reportingDate,skipReason:"SO Region mapping is missing."});
+      const {data:policy,error:policyError}=await admin.from("ims_reminder_policies").select("reminder_interval_minutes,is_enabled").eq("region_unit_id",scope.region.id).maybeSingle();
+      if(policyError)throw policyError;
+      const interval=policy?.reminder_interval_minutes||10;
+      if(policy?.is_enabled===false)return response({alerts:[],reportingDate,skipReason:"SO reminders are disabled for this Region."});
+      const {data:submitted,error:reportError}=await admin.from("sales_entry_reports").select("id")
+        .eq("so_unit_id",device.org_unit_id).eq("report_date",reportingDate).in("status",["pending_approval","approved"]).limit(1);
+      if(reportError)throw reportError;
+      if(submitted?.length)return response({alerts:[],reportingDate,skipReason:"IMS submission is already recorded."});
+      const elapsed=parts.hour>=20?parts.hour*60+parts.minute-1200:240+parts.hour*60+parts.minute;
+      const slot=Math.floor(elapsed/interval);
+      const {data:profile}=await admin.from("user_profiles").select("display_name,employee_code").eq("user_id",device.owner_user_id).maybeSingle();
+      const name=profile?.display_name||"Sales Officer";
+      const message="Reminder. "+name+", your IMS entry for "+reportingDate+" has not been submitted. Please complete your IMS entry now.";
+      const job=await createJob(admin,device,reportingDate,"so_ims_reminder",String(slot),message,{employeeName:name,reportDate:reportingDate,intervalMinutes:interval,slot});
+      if(job)alerts=[job];
+    }else if(device.role_snapshot==="asm"){
+      if(parts.hour<7||parts.hour>=8)return response({alerts:[],reportingDate,skipReason:"ASM pending-SO voice alerts run from 7:00 AM to 8:00 AM."});
+      alerts=await buildAsmAlerts(admin,device,reportingDate,units);
+    }else if(device.role_snapshot==="rsm"){
+      if(parts.hour!==8)return response({alerts:[],reportingDate,skipReason:"RSM pending-approval voice alert runs at 8:00 AM."});
+      alerts=await buildRsmAlerts(admin,device,reportingDate);
+    }
+    return response({alerts,reportingDate,timezone:"Asia/Dhaka",observedAt:now.toISOString()});
+  }catch(error){
+    return response({error:error instanceof Error?error.message:"IMS alert request failed."},500);
+  }
+});
