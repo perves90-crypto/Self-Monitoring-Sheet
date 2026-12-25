@@ -105,11 +105,14 @@ export default function IMSDeviceRegistration() {
     if (!supabase || !installation) return;
     setSubmitting(true); setError(''); setMessage('');
     try {
+      const deviceSecretHex = nativeInfo ? window.ImsNative?.getRegistrationSecret() : '';
+      if(nativeInfo && (!deviceSecretHex || !/^[0-9a-f]{64}$/i.test(deviceSecretHex))) throw new Error('Android Keystore could not create a device proof key.');
       const { data, error: invokeError } = await supabase.functions.invoke('ims-device-management', {
         body: {
           operation: 'request_registration',
           installationId: installation,
           installationType: nativeInfo ? 'native_android' : 'web_browser',
+          deviceSecretHex,
           manufacturer: nativeInfo?.manufacturer || 'Browser',
           deviceModel: nativeInfo?.deviceModel || 'Web App Installation',
           osVersion: nativeInfo?.osVersion || navigator.userAgent.slice(0, 120),
