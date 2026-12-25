@@ -124,6 +124,7 @@ public class ImsAlertReceiver extends BroadcastReceiver {
         }
         connection.disconnect();
         if (code == 401 || code == 403) throw new IllegalStateException("ALERT_AUTH_REVOKED: " + code);
+        if (code == 401) throw new IllegalStateException("ALERT_AUTH_REVOKED: " + text);
         if (code < 200 || code >= 300) throw new IllegalStateException("Alert API returned " + code + ": " + text);
         return new JSONObject(text.toString());
     }
