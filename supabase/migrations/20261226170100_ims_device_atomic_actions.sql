@@ -175,9 +175,9 @@ begin
   update public.ims_device_registry
   set status = 'revoked', revoked_at = now(), revocation_reason = p_reason, updated_at = now()
   where id = p_device_id;
-  update public.ims_device_alert_credentials
+  update public.ims_device_alert_credentials as cred
   set revoked_at = now()
-  where device_id = p_device_id and revoked_at is null;
+  where cred.device_id = p_device_id and cred.revoked_at is null;
   insert into public.ims_device_audit_events(
     device_id, actor_user_id, actor_role, action, reason, before_data, after_data
   ) values (
