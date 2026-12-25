@@ -9,6 +9,8 @@ declare global {
       requestExactAlarmPermission: () => string;
       getRegistrationSecret: () => string;
       signDeviceRequest: () => string;
+      openNotificationSettings: () => string;
+      openBatteryOptimizationSettings: () => string;
     };
   }
 }
