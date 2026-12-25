@@ -278,6 +278,31 @@ Deno.serve(async (req) => {
       return response({ deviceId: device.id, designation: updatedDesignation?.designation || designation });
     }
 
+    if (operation === "issue_alert_credential") {
+      const deviceId = textValue(body.deviceId, 64);
+      if (!uuidPattern.test(deviceId)) return response({ error: "Valid device ID is required." }, 400);
+      const device = await getDevice(admin, deviceId);
+      if (!device || device.owner_user_id !== actorId || device.status !== "approved_active") {
+        return response({ error: "Only the owner of an approved active device can issue an alert credential." }, 403);
+      }
+      const random = new Uint8Array(32);
+      crypto.getRandomValues(random);
+      const rawCredential = Array.from(random).map(value => value.toString(16).padStart(2,"0")).join("");
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(rawCredential));
+      const tokenHash = Array.from(new Uint8Array(digest)).map(value => value.toString(16).padStart(2,"0")).join("");
+      const issuedAt = new Date();
+      const expiresAt = new Date(issuedAt.getTime() + 90 * 24 * 60 * 60 * 1000);
+      const { error: credentialError } = await admin.from("ims_device_alert_credentials").upsert({
+        device_id: device.id, token_hash: tokenHash, issued_at: issuedAt.toISOString(),
+        expires_at: expiresAt.toISOString(), revoked_at: null, last_used_at: null,
+      }, { onConflict: "device_id" });
+      if (credentialError) throw credentialError;
+      await writeAudit(admin, device, actorId, device.role_snapshot, "alert_credential_issued",
+        "A 90-day device-scoped alert credential was issued; the raw value is returned once.",
+        null, { expires_at: expiresAt.toISOString() });
+      return response({ deviceId: device.id, credential: rawCredential, expiresAt: expiresAt.toISOString(), storeSecurely: "Android Keystore" });
+    }
+
     if (operation === "submit_telemetry") {
       const deviceId = textValue(body.deviceId, 64);
       if (!uuidPattern.test(deviceId)) return response({ error: "Valid device ID is required." }, 400);
