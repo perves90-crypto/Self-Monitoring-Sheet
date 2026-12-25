@@ -1,0 +1,349 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import * as XLSX from 'xlsx';
+import { supabase } from './lib/supabase';
+import './ims-management.css';
+
+type Device = {
+  id: string;
+  owner_user_id: string;
+  installation_id: string;
+  org_unit_id: string | null;
+  role_snapshot: string;
+  employee_code_snapshot: string;
+  employee_name_snapshot: string;
+  manufacturer: string;
+  device_model: string;
+  os_version: string;
+  app_version: string;
+  status: string;
+  device_designation: string;
+  registration_requested_at: string;
+  reviewed_at: string | null;
+  activated_at: string | null;
+  revoked_at: string | null;
+  last_seen_at: string | null;
+  last_sync_at: string | null;
+  last_telemetry_at: string | null;
+  health_state: string;
+};
+type Telemetry = {
+  id: string;
+  device_id: string;
+  observed_at: string;
+  battery_percent: number | null;
+  is_charging: boolean | null;
+  network_type: string;
+  network_connected: boolean | null;
+  internet_reachable: boolean | null;
+  notification_permission: boolean | null;
+  exact_alarm_allowed: boolean | null;
+  background_restricted: boolean | null;
+  tts_available: boolean | null;
+  health_state: string;
+};
+type OrgUnit = { id: string; parent_id: string | null; unit_type: string; code: string; name: string };
+type AuditEvent = { id: string; action: string; actor_role: string; reason: string; created_at: string };
+type ApprovalEvent = { id: string; stage: string; action: string; actor_role: string; reason: string; created_at: string };
+type AlertEvent = { id: string; delivery_channel: string; result: string; reason: string; attempted_at: string };
+
+const STATUS_LABEL: Record<string, string> = {
+  pending_asm_review: 'Pending ASM Review',
+  pending_rsm_decision: 'Pending RSM Decision',
+  pending_division_manager: 'Pending Division Manager',
+  pending_admin_exception: 'Admin Exception',
+  approved_active: 'Active',
+  rejected: 'Rejected',
+  revoked: 'Revoked',
+  inactive: 'Inactive'
+};
+const HEALTH_LABEL: Record<string, string> = {
+  healthy: 'Healthy', warning: 'Warning', offline: 'Offline', stale: 'Stale',
+  permission_blocked: 'Permission Blocked', unknown: 'Unknown'
+};
+const dateTime = (value?: string | null) => value ? new Date(value).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' }) : '—';
+const safeName = (value: string) => (value || 'IMS_Device_Report').replace(/[^a-z0-9-_]+/gi, '_');
+
+function downloadExcel(rows: Record<string, unknown>[], filename: string, sheetName: string) {
+  const workbook = XLSX.utils.book_new();
+  const worksheet = XLSX.utils.json_to_sheet(rows);
+  XLSX.utils.book_append_sheet(workbook, worksheet, sheetName.slice(0, 31));
+  XLSX.writeFile(workbook, filename + '.xlsx');
+}
+
+export default function IMSManagement() {
+  const [devices, setDevices] = useState<Device[]>([]);
+  const [telemetry, setTelemetry] = useState<Telemetry[]>([]);
+  const [units, setUnits] = useState<OrgUnit[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [search, setSearch] = useState('');
+  const [roleFilter, setRoleFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [healthFilter, setHealthFilter] = useState('all');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [detailDevice, setDetailDevice] = useState<Device | null>(null);
+  const [approvalEvents, setApprovalEvents] = useState<ApprovalEvent[]>([]);
+  const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([]);
+  const [alertEvents, setAlertEvents] = useState<AlertEvent[]>([]);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState('');
+
+  const loadDashboard = useCallback(async () => {
+    if (!supabase) {
+      setError('Secure database connection is not configured.');
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError('');
+    const [deviceResult, telemetryResult] = await Promise.all([
+      supabase.from('ims_device_registry').select('id,owner_user_id,installation_id,org_unit_id,role_snapshot,employee_code_snapshot,employee_name_snapshot,manufacturer,device_model,os_version,app_version,status,device_designation,registration_requested_at,reviewed_at,activated_at,revoked_at,last_seen_at,last_sync_at,last_telemetry_at,health_state').order('registration_requested_at', { ascending: false }),
+      supabase.from('ims_device_telemetry').select('id,device_id,observed_at,battery_percent,is_charging,network_type,network_connected,internet_reachable,notification_permission,exact_alarm_allowed,background_restricted,tts_available,health_state').order('observed_at', { ascending: false }).limit(2000)
+    ]);
+    if (deviceResult.error) {
+      setError(deviceResult.error.message);
+      setDevices([]);
+      setTelemetry([]);
+      setUnits([]);
+      setLoading(false);
+      return;
+    }
+    const loadedDevices = (deviceResult.data || []) as Device[];
+    const loadedTelemetry = (telemetryResult.data || []) as Telemetry[];
+    setDevices(loadedDevices);
+    setTelemetry(loadedTelemetry);
+    const ids = [...new Set(loadedDevices.map(device => device.org_unit_id).filter((id): id is string => Boolean(id)))];
+    if (ids.length) {
+      const unitRows: OrgUnit[] = [];
+      let pending = ids;
+      const seen = new Set<string>();
+      for (let depth = 0; depth < 5 && pending.length; depth += 1) {
+        const fresh = pending.filter(id => !seen.has(id));
+        if (!fresh.length) break;
+        fresh.forEach(id => seen.add(id));
+        const { data } = await supabase.from('org_units').select('id,parent_id,unit_type,code,name').in('id', fresh);
+        const rows = (data || []) as OrgUnit[];
+        unitRows.push(...rows);
+        pending = rows.map(row => row.parent_id).filter((id): id is string => Boolean(id));
+      }
+      setUnits(unitRows);
+    } else setUnits([]);
+    if (telemetryResult.error) setError('Device list loaded, but health telemetry could not be read: ' + telemetryResult.error.message);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => { void loadDashboard(); }, [loadDashboard]);
+
+  const latestTelemetry = useMemo(() => {
+    const map = new Map<string, Telemetry>();
+    telemetry.forEach(item => {
+      const current = map.get(item.device_id);
+      if (!current || new Date(item.observed_at).getTime() > new Date(current.observed_at).getTime()) map.set(item.device_id, item);
+    });
+    return map;
+  }, [telemetry]);
+  const unitMap = useMemo(() => new Map(units.map(unit => [unit.id, unit])), [units]);
+  const unitPath = (device: Device) => {
+    const names: Record<string, string> = {};
+    let current = device.org_unit_id ? unitMap.get(device.org_unit_id) : undefined;
+    let depth = 0;
+    while (current && depth < 6) {
+      names[current.unit_type] = current.name;
+      current = current.parent_id ? unitMap.get(current.parent_id) : undefined;
+      depth += 1;
+    }
+    return {
+      zone: names.zone || '—',
+      region: names.region || '—',
+      area: names.asm_area || '—',
+      dbPoint: names.db_point || (device.role_snapshot === 'so' ? names.so || '—' : '—')
+    };
+  };
+  const visibleDevices = useMemo(() => devices.filter(device => {
+    const needle = search.trim().toLowerCase();
+    const matchesSearch = !needle || [
+      device.employee_name_snapshot, device.employee_code_snapshot, device.id,
+      device.installation_id, device.device_model, device.manufacturer
+    ].some(value => (value || '').toLowerCase().includes(needle));
+    const matchesRole = roleFilter === 'all' || device.role_snapshot === roleFilter;
+    const matchesStatus = statusFilter === 'all' || device.status === statusFilter;
+    const health = latestTelemetry.get(device.id)?.health_state || device.health_state || 'unknown';
+    const matchesHealth = healthFilter === 'all' || health === healthFilter;
+    return matchesSearch && matchesRole && matchesStatus && matchesHealth;
+  }), [devices, search, roleFilter, statusFilter, healthFilter, latestTelemetry]);
+
+  const counts = useMemo(() => ({
+    registered: devices.length,
+    active: devices.filter(device => device.status === 'approved_active').length,
+    offline: devices.filter(device => (latestTelemetry.get(device.id)?.health_state || device.health_state) === 'offline').length,
+    pending: devices.filter(device => ['pending_asm_review','pending_rsm_decision','pending_division_manager','pending_admin_exception'].includes(device.status)).length,
+    rejected: devices.filter(device => device.status === 'rejected').length,
+    revoked: devices.filter(device => device.status === 'revoked').length,
+    blocked: devices.filter(device => (latestTelemetry.get(device.id)?.health_state || device.health_state) === 'permission_blocked').length
+  }), [devices, latestTelemetry]);
+
+  const openDetails = async (device: Device) => {
+    if (!supabase) return;
+    setSelectedId(device.id);
+    setDetailDevice(device);
+    setDetailLoading(true);
+    setDetailError('');
+    const [approval, audit, alerts] = await Promise.all([
+      supabase.from('ims_device_approval_events').select('id,stage,action,actor_role,reason,created_at').eq('device_id', device.id).order('created_at', { ascending: false }).limit(100),
+      supabase.from('ims_device_audit_events').select('id,action,actor_role,reason,created_at').eq('device_id', device.id).order('created_at', { ascending: false }).limit(100),
+      supabase.from('ims_alert_delivery_events').select('id,delivery_channel,result,reason,attempted_at').eq('device_id', device.id).order('attempted_at', { ascending: false }).limit(100)
+    ]);
+    if (approval.error || audit.error || alerts.error) {
+      setDetailError([approval.error?.message, audit.error?.message, alerts.error?.message].filter(Boolean).join(' · '));
+    }
+    setApprovalEvents((approval.data || []) as ApprovalEvent[]);
+    setAuditEvents((audit.data || []) as AuditEvent[]);
+    setAlertEvents((alerts.data || []) as AlertEvent[]);
+    setDetailLoading(false);
+  };
+  const closeDetails = () => {
+    setSelectedId(null);
+    setDetailDevice(null);
+    setApprovalEvents([]);
+    setAuditEvents([]);
+    setAlertEvents([]);
+    setDetailError('');
+  };
+  const exportList = () => {
+    const rows = visibleDevices.map(device => {
+      const path = unitPath(device);
+      const health = latestTelemetry.get(device.id);
+      return {
+        'Employee Code': device.employee_code_snapshot,
+        'Employee Name': device.employee_name_snapshot,
+        Role: device.role_snapshot.toUpperCase(),
+        Zone: path.zone,
+        Region: path.region,
+        Area: path.area,
+        'DB Point': path.dbPoint,
+        Device: [device.manufacturer, device.device_model].filter(Boolean).join(' '),
+        Battery: health?.battery_percent == null ? '—' : health.battery_percent + '%',
+        Network: health?.network_type || 'Unknown',
+        Status: STATUS_LABEL[device.status] || device.status,
+        Health: HEALTH_LABEL[health?.health_state || device.health_state] || 'Unknown',
+        'Last Sync': dateTime(device.last_sync_at),
+        Designation: device.device_designation,
+        'Installation ID': device.installation_id
+      };
+    });
+    downloadExcel(rows, 'IMS_Device_Database_' + new Date().toISOString().slice(0, 10), 'Device Database');
+  };
+  const exportDetails = () => {
+    if (!detailDevice) return;
+    const path = unitPath(detailDevice);
+    const health = latestTelemetry.get(detailDevice.id);
+    const rows: Record<string, unknown>[] = [
+      { Section: 'Employee Information', Field: 'Employee Code', Value: detailDevice.employee_code_snapshot },
+      { Section: 'Employee Information', Field: 'Employee Name', Value: detailDevice.employee_name_snapshot },
+      { Section: 'Employee Information', Field: 'Role', Value: detailDevice.role_snapshot.toUpperCase() },
+      { Section: 'Organization', Field: 'Region', Value: path.region },
+      { Section: 'Organization', Field: 'Area', Value: path.area },
+      { Section: 'Organization', Field: 'DB Point', Value: path.dbPoint },
+      { Section: 'Device', Field: 'Device', Value: [detailDevice.manufacturer, detailDevice.device_model].filter(Boolean).join(' ') },
+      { Section: 'Device', Field: 'Installation ID', Value: detailDevice.installation_id },
+      { Section: 'Device', Field: 'OS / App Version', Value: detailDevice.os_version + ' / ' + detailDevice.app_version },
+      { Section: 'Registration', Field: 'Status', Value: STATUS_LABEL[detailDevice.status] || detailDevice.status },
+      { Section: 'Registration', Field: 'Designation', Value: detailDevice.device_designation },
+      { Section: 'Health', Field: 'Health State', Value: HEALTH_LABEL[health?.health_state || detailDevice.health_state] || 'Unknown' },
+      { Section: 'Health', Field: 'Battery', Value: health?.battery_percent == null ? '—' : health.battery_percent + '%' },
+      { Section: 'Health', Field: 'Network', Value: health?.network_type || 'Unknown' },
+      { Section: 'Health', Field: 'Observed At', Value: dateTime(health?.observed_at || detailDevice.last_telemetry_at) },
+      ...approvalEvents.map(event => ({ Section: 'Approval History', Field: event.stage + ' / ' + event.action, Value: event.reason, 'Actor Role': event.actor_role, 'Date/Time': dateTime(event.created_at) })),
+      ...alertEvents.map(event => ({ Section: 'Alert Delivery', Field: event.delivery_channel + ' / ' + event.result, Value: event.reason, 'Date/Time': dateTime(event.attempted_at) })),
+      ...auditEvents.map(event => ({ Section: 'Audit History', Field: event.action, Value: event.reason, 'Actor Role': event.actor_role, 'Date/Time': dateTime(event.created_at) }))
+    ];
+    downloadExcel(rows, safeName('IMS_Device_Details_' + detailDevice.employee_code_snapshot + '_' + detailDevice.id.slice(0, 8)), 'Device Details');
+  };
+  const printPdf = () => window.print();
+
+  const health = selectedId ? latestTelemetry.get(selectedId) : undefined;
+  const detailPath = detailDevice ? unitPath(detailDevice) : null;
+
+  return <section className="ims-management-page">
+    {!selectedId ? <>
+      <header className="ims-page-heading">
+        <div><span className="ims-eyebrow">IMS UNIFIED INTELLIGENT MANAGEMENT SYSTEM</span><h2>Device Database Dashboard</h2><p>Authorized device records and latest available health observations.</p></div>
+        <div className="ims-toolbar ims-no-print">
+          <button type="button" onClick={() => void loadDashboard()} disabled={loading}>↻ Refresh</button>
+          <button type="button" onClick={exportList} disabled={!visibleDevices.length}>Excel Download</button>
+          <button type="button" onClick={printPdf} disabled={!visibleDevices.length}>PDF / Print</button>
+        </div>
+      </header>
+      <div className="ims-kpi-grid">
+        {[
+          ['Registered', counts.registered, 'all'],
+          ['Active', counts.active, 'approved_active'],
+          ['Offline', counts.offline, 'offline'],
+          ['Pending Registration', counts.pending, 'pending_asm_review'],
+          ['Rejected', counts.rejected, 'rejected'],
+          ['Revoked', counts.revoked, 'revoked'],
+          ['Permission Blocked', counts.blocked, 'permission_blocked']
+        ].map(([label, value, key]) => <button type="button" className="ims-kpi" key={String(label)} onClick={() => {
+          if (key === 'offline' || key === 'permission_blocked') setHealthFilter(String(key));
+          else if (key === 'all') { setStatusFilter('all'); setHealthFilter('all'); }
+          else if (key === 'pending_asm_review') setStatusFilter('pending_asm_review');
+          else setStatusFilter(String(key));
+        }}><span>{label}</span><strong>{Number(value).toLocaleString('en-US')}</strong></button>)}
+      </div>
+      <section className="ims-list-panel">
+        <div className="ims-list-heading"><div><h3>Registered Device List</h3><span>{visibleDevices.length} matching device(s) · RLS-authorized records only</span></div></div>
+        <div className="ims-filters ims-no-print">
+          <input aria-label="Search devices" placeholder="Search employee, code, device or ID" value={search} onChange={event => setSearch(event.target.value)} />
+          <select aria-label="Filter by role" value={roleFilter} onChange={event => setRoleFilter(event.target.value)}><option value="all">All Roles</option>{['so','asm','rsm','admin','system_admin','national_admin','division_manager','zone_manager','mis','it'].map(role => <option key={role} value={role}>{role.toUpperCase()}</option>)}</select>
+          <select aria-label="Filter by status" value={statusFilter} onChange={event => setStatusFilter(event.target.value)}><option value="all">All Statuses</option>{Object.entries(STATUS_LABEL).map(([key,label]) => <option key={key} value={key}>{label}</option>)}</select>
+          <select aria-label="Filter by health" value={healthFilter} onChange={event => setHealthFilter(event.target.value)}><option value="all">All Health States</option>{Object.entries(HEALTH_LABEL).map(([key,label]) => <option key={key} value={key}>{label}</option>)}</select>
+        </div>
+        {loading ? <div className="ims-empty">Loading authorized device records…</div> : error && !devices.length ? <div className="ims-error" role="alert">{error}</div> : <div className="ims-table-scroll ims-print-area">
+          <div className="ims-print-title"><strong>IMS Unified Intelligent Management System</strong><span>Device Database · Generated {dateTime(new Date().toISOString())}</span></div>
+          <table className="ims-table"><thead><tr><th>Employee Code</th><th>Employee Name</th><th>Role</th><th>Region</th><th>Area</th><th>DB Point</th><th>Device / Model</th><th>Battery</th><th>Network</th><th>Status</th><th>Last Sync</th><th>Type</th></tr></thead>
+            <tbody>{visibleDevices.map(device => {
+              const path = unitPath(device);
+              const latest = latestTelemetry.get(device.id);
+              return <tr key={device.id}>
+                <td>{device.employee_code_snapshot || '—'}</td>
+                <td><button type="button" className="ims-name-link ims-no-print" onClick={() => void openDetails(device)}>{device.employee_name_snapshot || device.employee_code_snapshot || 'View Details'}</button><span className="ims-print-only">{device.employee_name_snapshot || device.employee_code_snapshot}</span></td>
+                <td>{device.role_snapshot.toUpperCase()}</td><td>{path.region}</td><td>{path.area}</td><td>{path.dbPoint}</td>
+                <td>{[device.manufacturer, device.device_model].filter(Boolean).join(' ') || '—'}</td>
+                <td>{latest?.battery_percent == null ? '—' : latest.battery_percent + '%'}</td>
+                <td>{latest?.network_type || 'Unknown'}</td>
+                <td><span className={'ims-state ims-state-' + device.status}>{STATUS_LABEL[device.status] || device.status}</span></td>
+                <td>{dateTime(device.last_sync_at)}</td><td>{device.device_designation}</td>
+              </tr>;
+            })}</tbody>
+          </table>
+          {!visibleDevices.length && <div className="ims-empty">No device records match the current filters.</div>}
+          <footer className="ims-print-footer">Confidential · Visible records are limited by the signed-in user's authorization.</footer>
+        </div>}
+        {error && devices.length > 0 && <p className="ims-inline-warning">{error}</p>}
+      </section>
+    </> : <section className="ims-details-page">
+      <header className="ims-page-heading ims-no-print"><div><span className="ims-eyebrow">IMS DEVICE RECORD</span><h2>Device Details</h2><p>{detailDevice?.employee_name_snapshot} · {detailDevice?.employee_code_snapshot}</p></div>
+        <div className="ims-toolbar"><button type="button" onClick={closeDetails}>← Back to Dashboard</button><button type="button" onClick={() => detailDevice && void openDetails(detailDevice)}>↻ Refresh</button><button type="button" onClick={exportDetails} disabled={!detailDevice}>Excel Download</button><button type="button" onClick={printPdf} disabled={!detailDevice}>PDF / Print</button></div>
+      </header>
+      {detailLoading && <div className="ims-empty">Loading device details and history…</div>}
+      {detailError && <div className="ims-inline-warning" role="alert">{detailError}</div>}
+      {detailDevice && !detailLoading && <div className="ims-print-area">
+        <div className="ims-print-title"><strong>IMS Unified Intelligent Management System — Device Details</strong><span>Generated {dateTime(new Date().toISOString())}</span></div>
+        <section className="ims-detail-card"><h3>Employee Information</h3><dl><div><dt>Employee Name</dt><dd>{detailDevice.employee_name_snapshot || '—'}</dd></div><div><dt>Employee Code</dt><dd>{detailDevice.employee_code_snapshot || '—'}</dd></div><div><dt>Role</dt><dd>{detailDevice.role_snapshot.toUpperCase()}</dd></div><div><dt>Region</dt><dd>{detailPath?.region}</dd></div><div><dt>Area</dt><dd>{detailPath?.area}</dd></div><div><dt>DB Point</dt><dd>{detailPath?.dbPoint}</dd></div></dl></section>
+        <section className="ims-detail-card"><h3>Device / Installation Information</h3><dl><div><dt>Manufacturer / Model</dt><dd>{[detailDevice.manufacturer, detailDevice.device_model].filter(Boolean).join(' ') || '—'}</dd></div><div><dt>Installation ID</dt><dd>{detailDevice.installation_id}</dd></div><div><dt>OS / App Version</dt><dd>{detailDevice.os_version} / {detailDevice.app_version}</dd></div><div><dt>Designation</dt><dd>{detailDevice.device_designation}</dd></div></dl></section>
+        <section className="ims-detail-card"><h3>Registration and Approval</h3><dl><div><dt>Status</dt><dd>{STATUS_LABEL[detailDevice.status] || detailDevice.status}</dd></div><div><dt>Requested</dt><dd>{dateTime(detailDevice.registration_requested_at)}</dd></div><div><dt>Reviewed</dt><dd>{dateTime(detailDevice.reviewed_at)}</dd></div><div><dt>Activated</dt><dd>{dateTime(detailDevice.activated_at)}</dd></div><div><dt>Revoked</dt><dd>{dateTime(detailDevice.revoked_at)}</dd></div></dl>
+          <HistoryTable title="Approval History" rows={approvalEvents.map(event => ({ date: dateTime(event.created_at), action: event.stage + ' · ' + event.action, actor: event.actor_role, reason: event.reason }))} />
+        </section>
+        <section className="ims-detail-card"><h3>Current / Last-known Health</h3><p className="ims-observation">Observation time: {dateTime(health?.observed_at || detailDevice.last_telemetry_at)} · Values are last-known, not live.</p><dl><div><dt>Health</dt><dd>{HEALTH_LABEL[health?.health_state || detailDevice.health_state] || 'Unknown'}</dd></div><div><dt>Battery</dt><dd>{health?.battery_percent == null ? 'Unknown' : health.battery_percent + '%'}</dd></div><div><dt>Charging</dt><dd>{health?.is_charging == null ? 'Unknown' : health.is_charging ? 'Yes' : 'No'}</dd></div><div><dt>Network</dt><dd>{health?.network_type || 'Unknown'}</dd></div><div><dt>Internet Reachable</dt><dd>{health?.internet_reachable == null ? 'Unknown' : health.internet_reachable ? 'Yes' : 'No'}</dd></div><div><dt>Notifications</dt><dd>{health?.notification_permission == null ? 'Unknown' : health.notification_permission ? 'Allowed' : 'Blocked'}</dd></div><div><dt>Exact Alarm</dt><dd>{health?.exact_alarm_allowed == null ? 'Unknown' : health.exact_alarm_allowed ? 'Allowed' : 'Not Allowed'}</dd></div><div><dt>Background Restricted</dt><dd>{health?.background_restricted == null ? 'Unknown' : health.background_restricted ? 'Yes' : 'No'}</dd></div><div><dt>Text-to-Speech</dt><dd>{health?.tts_available == null ? 'Unknown' : health.tts_available ? 'Available' : 'Unavailable'}</dd></div></dl>
+        </section>
+        <section className="ims-detail-card"><h3>IMS Reminder / Voice Alert Delivery History</h3><HistoryTable title="Delivery History" rows={alertEvents.map(event => ({ date: dateTime(event.attempted_at), action: event.delivery_channel + ' · ' + event.result, actor: 'System', reason: event.reason }))} /></section>
+        <section className="ims-detail-card"><h3>Audit History</h3><HistoryTable title="Audit History" rows={auditEvents.map(event => ({ date: dateTime(event.created_at), action: event.action, actor: event.actor_role, reason: event.reason }))} /></section>
+        <footer className="ims-print-footer">Confidential · Device details shown only within the signed-in user's authorized scope.</footer>
+      </div>}
+    </section>}
+  </section>;
+}
+
+function HistoryTable({ title, rows }: { title: string; rows: { date: string; action: string; actor: string; reason: string }[] }) {
+  return <div className="ims-history"><h4>{title}</h4>{rows.length ? <div className="ims-table-scroll"><table className="ims-table"><thead><tr><th>Date / Time</th><th>Action</th><th>Actor</th><th>Reason</th></tr></thead><tbody>{rows.map((row, index) => <tr key={index}><td>{row.date}</td><td>{row.action}</td><td>{row.actor || '—'}</td><td>{row.reason || '—'}</td></tr>)}</tbody></table></div> : <p>No history records are available.</p>}</div>;
+}
