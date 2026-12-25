@@ -125,6 +125,7 @@ public class ImsAlertReceiver extends BroadcastReceiver {
 
         java.util.concurrent.CountDownLatch initialized = new java.util.concurrent.CountDownLatch(1);
         java.util.concurrent.CountDownLatch completed = new java.util.concurrent.CountDownLatch(validJobs.size());
+        java.util.concurrent.ConcurrentHashMap<String,String> outcomes = new java.util.concurrent.ConcurrentHashMap<>();
         final TextToSpeech[] holder = new TextToSpeech[1];
         android.os.Handler main = new android.os.Handler(context.getMainLooper());
         main.post(() -> holder[0] = new TextToSpeech(context, status -> initialized.countDown(), "com.google.android.tts"));
@@ -140,11 +141,11 @@ public class ImsAlertReceiver extends BroadcastReceiver {
         engine.setOnUtteranceProgressListener(new UtteranceProgressListener() {
             @Override public void onStart(String id) { }
             @Override public void onDone(String id) {
-                EXECUTOR.execute(() -> record(url, anonKey, credential, id, "delivered", "Local TTS completed."));
+                outcomes.put(id, "delivered");
                 completed.countDown();
             }
             @Override public void onError(String id) {
-                EXECUTOR.execute(() -> record(url, anonKey, credential, id, "failed", "Local TTS playback failed."));
+                outcomes.put(id, "failed");
                 completed.countDown();
             }
         });
@@ -157,11 +158,16 @@ public class ImsAlertReceiver extends BroadcastReceiver {
             if (Build.VERSION.SDK_INT >= 21) result = engine.speak(message, TextToSpeech.QUEUE_ADD, null, jobId);
             else result = engine.speak(message, TextToSpeech.QUEUE_ADD, null);
             if (result == TextToSpeech.ERROR) {
-                EXECUTOR.execute(() -> record(url, anonKey, credential, jobId, "failed", "Android rejected the TTS request."));
+                outcomes.put(jobId, "failed");
                 completed.countDown();
             }
         }
         completed.await(50, java.util.concurrent.TimeUnit.SECONDS);
+        for (JSONObject job : validJobs) {
+            String jobId = job.optString("id", "");
+            String outcome = outcomes.getOrDefault(jobId, "failed");
+            record(url, anonKey, credential, jobId, outcome, outcome.equals("delivered") ? "Local TTS completed." : "Local TTS did not complete successfully.");
+        }
         main.post(engine::shutdown);
     }
     private void ttsLanguage(TextToSpeech tts) {
