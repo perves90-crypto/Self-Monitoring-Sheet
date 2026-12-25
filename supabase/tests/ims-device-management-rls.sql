@@ -394,9 +394,14 @@ END $test$;
 
 SET ROLE authenticated;
 SET request.jwt.claim.sub = '00000000-0000-0000-0000-000000000003';
+SET request.headers = '{}';
 DO $test$
 DECLARE v_count integer; v_policy_count integer;
+  ts bigint := floor(extract(epoch from statement_timestamp())*1000)::bigint;
+  sig text;
 BEGIN
+  sig:=encode(extensions.hmac(convert_to('a0000000-0000-0000-0000-000000000004:'||ts::text,'UTF8'),decode(repeat('c',64),'hex'),'sha256'),'hex');
+  PERFORM set_config('request.headers',jsonb_build_object('x-client-info','test; ims-device-proof=a0000000-0000-0000-0000-000000000004.'||ts::text||'.'||sig)::text,false);
   SELECT count(*) INTO v_policy_count FROM public.ims_reminder_policies
     WHERE region_unit_id='20000000-0000-0000-0000-000000000001';
   IF v_policy_count <> 1 THEN RAISE EXCEPTION 'RSM must read reminder policy for assigned Region'; END IF;
