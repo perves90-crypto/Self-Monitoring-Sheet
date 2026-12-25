@@ -14,6 +14,9 @@ type Device = {
 const allowedDeviceRoles = new Set(["so", "asm", "rsm", "admin", "system_admin", "national_admin", "mis", "it", "division_manager", "zone_manager"]);
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const textValue = (value: unknown, max = 120) => typeof value === "string" ? value.trim().slice(0, max) : "";
+function isNativeAppOrigin(req:Request) {
+  return req.headers.get("origin")==="https://appassets.androidplatform.net";
+}
 function deviceProofFromRequest(req:Request) {
   const clientInfo=req.headers.get("x-client-info")||"";
   const proof=/ims-device-proof=([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\.([0-9]{13})\.([0-9a-f]{64})/i.exec(clientInfo);
@@ -79,6 +82,7 @@ async function getDevice(admin: SupabaseClient, deviceId: string) {
   return data as Device | null;
 }
 async function getCurrentApprovedDevice(admin:SupabaseClient,actorId:string,req:Request) {
+  if(!isNativeAppOrigin(req))return null;
   const proof=deviceProofFromRequest(req);
   const installationId=proof.installationId;
   const timestampText=proof.timestamp;
@@ -175,6 +179,7 @@ Deno.serve(async (req) => {
       const requestInstallationId=deviceProofFromRequest(req).installationId;
       if(!uuidPattern.test(requestInstallationId)||requestInstallationId!==installationId)return response({error:"The installation identity header does not match this registration request."},403);
       const installationType = body.installationType === "native_android" ? "native_android" : "web_browser";
+      if(installationType==="native_android"&&!isNativeAppOrigin(req))return response({error:"Native Android registration must originate from the installed Self Monitoring System app."},403);
       const role = ownAssignment.role === "region_manager" ? "rsm" : ownAssignment.role === "sales_officer" ? "so" : ownAssignment.role;
       if (["so","asm","rsm"].includes(role) && installationType !== "native_android") {
         return response({ error: "SO, ASM and RSM accounts must register their phone from the Self Monitoring System Android app. A browser session is not an approved phone device." }, 403);
