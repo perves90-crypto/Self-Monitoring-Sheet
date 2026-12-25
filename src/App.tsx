@@ -396,6 +396,12 @@ function DashboardClock({ visible }: { visible: boolean }) {
   );
 }
 
+declare global {
+  interface Window {
+    ImsNative?: { getDeviceInfo: () => string };
+  }
+}
+
 export default function App() {
   const [authReady, setAuthReady] = useState(!supabase);
   const [authenticated, setAuthenticated] = useState(!supabase);
@@ -404,6 +410,8 @@ export default function App() {
   const [accountName, setAccountName] = useState(supabase ? '' : 'Development Preview');
   const [isFounder, setIsFounder] = useState(!supabase);
   const [accountRole, setAccountRole] = useState(supabase ? '' : 'development_admin_preview');
+  const [deviceAuthorized,setDeviceAuthorized] = useState(!supabase);
+  const [deviceGateLoading,setDeviceGateLoading] = useState(false);
   const [supplyChainRole, setSupplyChainRole] = useState<string | null>(supabase ? null : 'admin_department');
   const [supplyChainCompanyId, setSupplyChainCompanyId] = useState<string | null>(null);
   const [supplyChainConcernId, setSupplyChainConcernId] = useState<string | null>(null);
@@ -531,6 +539,42 @@ export default function App() {
     });
     return () => { alive = false; listener.subscription.unsubscribe(); };
   }, []);
+  const requiresPhoneDevice = !isFounder && ['so','sales_officer','asm','rsm','region_manager'].includes(accountRole.toLowerCase());
+  useEffect(() => {
+    if (!supabase || !authenticated || !requiresPhoneDevice) {
+      setDeviceAuthorized(true);
+      setDeviceGateLoading(false);
+      return;
+    }
+    let alive = true;
+    const getInstallationId = () => {
+      try {
+        const raw = window.ImsNative?.getDeviceInfo();
+        if (raw) {
+          const parsed = JSON.parse(raw) as {installationId?:string};
+          if (parsed.installationId) return parsed.installationId;
+        }
+      } catch { /* use the browser-scoped ID; the database will not approve it for sales roles */ }
+      try { return window.localStorage.getItem('sms-ims-installation-id-v1') || ''; } catch { return ''; }
+    };
+    const installationId = getInstallationId();
+    const check = async () => {
+      if (!alive) return;
+      setDeviceGateLoading(true);
+      try {
+        const {data:userData,error:userError}=await supabase.auth.getUser();
+        if(userError||!userData.user||!installationId){if(alive)setDeviceAuthorized(false);return;}
+        const {data,error}=await supabase.from('ims_device_registry').select('id')
+          .eq('owner_user_id',userData.user.id).eq('installation_id',installationId)
+          .eq('installation_type','native_android').eq('status','approved_active').maybeSingle();
+        if(alive)setDeviceAuthorized(!error&&Boolean(data));
+      } catch { if(alive)setDeviceAuthorized(false); }
+      finally { if(alive)setDeviceGateLoading(false); }
+    };
+    void check();
+    const timer=window.setInterval(()=>void check(),30000);
+    return ()=>{alive=false;window.clearInterval(timer);};
+  },[authenticated,accountRole,isFounder,requiresPhoneDevice]);
   const logout = async () => { window.sessionStorage.removeItem('sms-active-login-mode'); if (!supabase) { setAuthenticated(true); return; } await supabase.auth.signOut(); setAuthenticated(false); };
   const [page, setPageState] = useState<PageName>(() => readPageFromHash());
   const [pageStack, setPageStack] = useState<PageName[]>(() => [readPageFromHash()]);
