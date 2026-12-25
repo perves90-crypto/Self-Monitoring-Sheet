@@ -7,6 +7,8 @@ declare global {
       storeAlertCredential: (json: string) => string;
       schedulePoll: (json: string) => string;
       requestExactAlarmPermission: () => string;
+      getRegistrationSecret: () => string;
+      signDeviceRequest: () => string;
     };
   }
 }
