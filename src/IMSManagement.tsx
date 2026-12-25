@@ -7,6 +7,7 @@ type Device = {
   id: string;
   owner_user_id: string;
   installation_id: string;
+  installation_type: string;
   org_unit_id: string | null;
   role_snapshot: string;
   employee_code_snapshot: string;
@@ -106,7 +107,7 @@ export default function IMSManagement({ view = 'dashboard' }: { view?: 'dashboar
     setLoading(true);
     setError('');
     const [deviceResult, telemetryResult] = await Promise.all([
-      supabase.from('ims_device_registry').select('id,owner_user_id,installation_id,org_unit_id,role_snapshot,employee_code_snapshot,employee_name_snapshot,manufacturer,device_model,os_version,app_version,status,device_designation,registration_requested_at,reviewed_at,activated_at,revoked_at,last_seen_at,last_sync_at,last_telemetry_at,health_state').order('registration_requested_at', { ascending: false }),
+      supabase.from('ims_device_registry').select('id,owner_user_id,installation_id,installation_type,org_unit_id,role_snapshot,employee_code_snapshot,employee_name_snapshot,manufacturer,device_model,os_version,app_version,status,device_designation,registration_requested_at,reviewed_at,activated_at,revoked_at,last_seen_at,last_sync_at,last_telemetry_at,health_state').order('registration_requested_at', { ascending: false }),
       supabase.from('ims_device_telemetry').select('id,device_id,observed_at,battery_percent,is_charging,network_type,network_connected,internet_reachable,notification_permission,exact_alarm_allowed,background_restricted,tts_available,health_state').order('observed_at', { ascending: false }).limit(2000)
     ]);
     if (deviceResult.error) {
@@ -253,6 +254,7 @@ export default function IMSManagement({ view = 'dashboard' }: { view?: 'dashboar
         Health: HEALTH_LABEL[health?.health_state || device.health_state] || 'Unknown',
         'Last Sync': dateTime(device.last_sync_at),
         Designation: device.device_designation,
+        Platform: device.installation_type,
         'Installation ID': device.installation_id
       };
     });
@@ -272,6 +274,7 @@ export default function IMSManagement({ view = 'dashboard' }: { view?: 'dashboar
       { Section: 'Organization', Field: 'Area', Value: path.area },
       { Section: 'Organization', Field: 'DB Point', Value: path.dbPoint },
       { Section: 'Device', Field: 'Device', Value: [detailDevice.manufacturer, detailDevice.device_model].filter(Boolean).join(' ') },
+      { Section: 'Device', Field: 'Platform', Value: detailDevice.installation_type },
       { Section: 'Device', Field: 'Installation ID', Value: detailDevice.installation_id },
       { Section: 'Device', Field: 'OS / App Version', Value: detailDevice.os_version + ' / ' + detailDevice.app_version },
       { Section: 'Registration', Field: 'Status', Value: STATUS_LABEL[detailDevice.status] || detailDevice.status },
@@ -334,7 +337,7 @@ export default function IMSManagement({ view = 'dashboard' }: { view?: 'dashboar
         </div>
         {loading ? <div className="ims-empty">Loading authorized device records…</div> : error && !devices.length ? <div className="ims-error" role="alert">{error}</div> : <div className="ims-table-scroll ims-print-area">
           <div className="ims-print-title"><strong>IMS Unified Intelligent Management System</strong><span>Device Database · Generated {dateTime(new Date().toISOString())}</span></div>
-          <table className="ims-table"><thead><tr><th>Employee Code</th><th>Employee Name</th><th>Role</th><th>Region</th><th>Area</th><th>DB Point</th><th>Device / Model</th><th>Battery</th><th>Network</th><th>Health</th><th>Status</th><th>Last Sync</th><th>Type</th></tr></thead>
+          <table className="ims-table"><thead><tr><th>Employee Code</th><th>Employee Name</th><th>Role</th><th>Region</th><th>Area</th><th>DB Point</th><th>Device / Model</th><th>Platform</th><th>Battery</th><th>Network</th><th>Health</th><th>Status</th><th>Last Sync</th><th>Type</th></tr></thead>
             <tbody>{visibleDevices.map(device => {
               const path = unitPath(device);
               const latest = latestTelemetry.get(device.id);
@@ -342,7 +345,7 @@ export default function IMSManagement({ view = 'dashboard' }: { view?: 'dashboar
                 <td>{device.employee_code_snapshot || '—'}</td>
                 <td><button type="button" className="ims-name-link ims-no-print" onClick={() => void openDetails(device)}>{device.employee_name_snapshot || device.employee_code_snapshot || 'View Details'}</button><span className="ims-print-only">{device.employee_name_snapshot || device.employee_code_snapshot}</span></td>
                 <td>{device.role_snapshot.toUpperCase()}</td><td>{path.region}</td><td>{path.area}</td><td>{path.dbPoint}</td>
-                <td>{[device.manufacturer, device.device_model].filter(Boolean).join(' ') || '—'}</td>
+                <td>{[device.manufacturer, device.device_model].filter(Boolean).join(' ') || '—'}</td><td>{device.installation_type}</td>
                 <td>{latest?.battery_percent == null ? '—' : latest.battery_percent + '%'}</td>
                 <td>{networkLabel(latest)}</td><td>{HEALTH_LABEL[latest?.health_state || device.health_state] || 'Unknown'}</td>
                 <td><span className={'ims-state ims-state-' + device.status}>{STATUS_LABEL[device.status] || device.status}</span></td>
@@ -364,7 +367,7 @@ export default function IMSManagement({ view = 'dashboard' }: { view?: 'dashboar
       {detailDevice && !detailLoading && <div className="ims-print-area">
         <div className="ims-print-title"><strong>IMS Unified Intelligent Management System — Device Details</strong><span>Generated {dateTime(new Date().toISOString())}</span></div>
         <section className="ims-detail-card"><h3>Employee Information</h3><dl><div><dt>Employee Name</dt><dd>{detailDevice.employee_name_snapshot || '—'}</dd></div><div><dt>Employee Code</dt><dd>{detailDevice.employee_code_snapshot || '—'}</dd></div><div><dt>Role</dt><dd>{detailDevice.role_snapshot.toUpperCase()}</dd></div><div><dt>Zone</dt><dd>{detailPath?.zone}</dd></div><div><dt>Division</dt><dd>{detailPath?.division}</dd></div><div><dt>Region</dt><dd>{detailPath?.region}</dd></div><div><dt>Area</dt><dd>{detailPath?.area}</dd></div><div><dt>DB Point</dt><dd>{detailPath?.dbPoint}</dd></div></dl></section>
-        <section className="ims-detail-card"><h3>Device / Installation Information</h3><dl><div><dt>Manufacturer / Model</dt><dd>{[detailDevice.manufacturer, detailDevice.device_model].filter(Boolean).join(' ') || '—'}</dd></div><div><dt>Installation ID</dt><dd>{detailDevice.installation_id}</dd></div><div><dt>OS / App Version</dt><dd>{detailDevice.os_version} / {detailDevice.app_version}</dd></div><div><dt>Designation</dt><dd>{detailDevice.device_designation}</dd></div></dl></section>
+        <section className="ims-detail-card"><h3>Device / Installation Information</h3><dl><div><dt>Manufacturer / Model</dt><dd>{[detailDevice.manufacturer, detailDevice.device_model].filter(Boolean).join(' ') || '—'}</dd></div><div><dt>Platform</dt><dd>{detailDevice.installation_type}</dd></div><div><dt>Installation ID</dt><dd>{detailDevice.installation_id}</dd></div><div><dt>OS / App Version</dt><dd>{detailDevice.os_version} / {detailDevice.app_version}</dd></div><div><dt>Designation</dt><dd>{detailDevice.device_designation}</dd></div></dl></section>
         <section className="ims-detail-card"><h3>Registration and Approval</h3><dl><div><dt>Status</dt><dd>{STATUS_LABEL[detailDevice.status] || detailDevice.status}</dd></div><div><dt>Requested</dt><dd>{dateTime(detailDevice.registration_requested_at)}</dd></div><div><dt>Reviewed</dt><dd>{dateTime(detailDevice.reviewed_at)}</dd></div><div><dt>Activated</dt><dd>{dateTime(detailDevice.activated_at)}</dd></div><div><dt>Revoked</dt><dd>{dateTime(detailDevice.revoked_at)}</dd></div></dl>
           <HistoryTable title="Approval History" rows={approvalEvents.map(event => ({ date: dateTime(event.created_at), action: event.stage + ' · ' + event.action, actor: event.actor_role, reason: event.reason }))} />
         </section>
