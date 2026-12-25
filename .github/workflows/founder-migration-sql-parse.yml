@@ -1,0 +1,48 @@
+name: Founder Migration SQL Parse Check
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/migrations/20261225120000_founder_system_owner_permissions.sql"
+      - "supabase/migrations/20261225150000_founder_supply_chain_workflow_access.sql"
+      - "supabase/migrations/20261225170000_founder_depot_inventory_read_access.sql"
+      - ".github/workflows/founder-migration-sql-parse.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  parse-sql:
+    name: Parse Founder migration SQL (static only)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PostgreSQL SQL parser
+        run: python -m pip install --disable-pip-version-check pglast==7.25
+      - name: Parse all Founder migration files
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from pglast import parse_sql
+
+          files = [
+              Path("supabase/migrations/20261225120000_founder_system_owner_permissions.sql"),
+              Path("supabase/migrations/20261225150000_founder_supply_chain_workflow_access.sql"),
+              Path("supabase/migrations/20261225170000_founder_depot_inventory_read_access.sql"),
+          ]
+
+          for path in files:
+              if not path.is_file():
+                  raise SystemExit(f"Missing migration file: {path}")
+              sql = path.read_text(encoding="utf-8")
+              statements = parse_sql(sql)
+              print(f"PASS: {path} ({len(statements)} top-level SQL statements parsed)")
+
+          print("Static PostgreSQL syntax parsing passed.")
+          print("NOTE: This does not execute migrations or validate schema dependencies, function bodies, RLS behavior, or runtime authorization.")
+          PY
