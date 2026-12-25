@@ -24,7 +24,7 @@ end;
 $$;
 
 -- Founder-only System Owner authorization.
--- This is intentionally bound to BOTH the verified employee code and immutable auth UUID.
+-- This is intentionally bound to the verified Founder mobile identity, immutable Auth UUID, and active profile.
 -- Other system_admin accounts retain only their assigned role permissions.
 create or replace function public.is_founder_system_owner()
 returns boolean
