@@ -153,7 +153,7 @@ begin
   if v_headers is null or btrim(v_headers)='' then return false; end if;
   begin
     v_client_info := coalesce((v_headers::jsonb)->>'x-client-info','');
-    v_proof := regexp_match(v_client_info,'ims-device-proof=([0-9a-f-]{36})\\.([0-9]{13})\\.([0-9a-f]{64})','i');
+    v_proof := regexp_match(v_client_info,'ims-device-proof=([0-9a-f-]{36})\.([0-9]{13})\\.([0-9a-f]{64})','i');
     if v_proof is null then return false; end if;
     v_installation_id := v_proof[1];
     v_timestamp_text := v_proof[2];
