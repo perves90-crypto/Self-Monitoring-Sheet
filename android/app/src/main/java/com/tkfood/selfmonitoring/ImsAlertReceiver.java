@@ -92,7 +92,7 @@ public class ImsAlertReceiver extends BroadcastReceiver {
         }
         JSONObject pollPayload = new JSONObject(new ImsNativeBridge(context).getDeviceInfo());
         pollPayload.put("operation", "poll");
-        JSONObject result = post(supabaseUrl + "/functions/v1/ims-alert-service", anonKey, credential, pollPayload);
+        JSONObject result = post(context, supabaseUrl + "/functions/v1/ims-alert-service", anonKey, credential, pollPayload);
         JSONArray alerts = result.optJSONArray("alerts");
         if (alerts != null && alerts.length() > 0) speakAlerts(context, supabaseUrl, anonKey, credential, alerts);
         int next = result.optInt("nextPollMinutes", prefs.getInt("poll_interval_minutes", 10));
@@ -100,7 +100,7 @@ public class ImsAlertReceiver extends BroadcastReceiver {
         else cancel(context);
     }
 
-    private JSONObject post(String url, String anonKey, String credential, JSONObject body) throws Exception {
+    private JSONObject post(Context context, String url, String anonKey, String credential, JSONObject body) throws Exception {
         HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
         connection.setRequestMethod("POST");
         connection.setConnectTimeout(15000);
@@ -109,10 +109,15 @@ public class ImsAlertReceiver extends BroadcastReceiver {
         connection.setRequestProperty("Content-Type", "application/json");
         connection.setRequestProperty("apikey", anonKey);
         connection.setRequestProperty("x-ims-device-credential", credential);
+        JSONObject proof = new JSONObject(new ImsNativeBridge(context).signDeviceRequest());
+        connection.setRequestProperty("x-ims-installation-id", proof.optString("installationId", ""));
+        connection.setRequestProperty("x-ims-device-timestamp", proof.optString("timestamp", ""));
+        connection.setRequestProperty("x-ims-device-signature", proof.optString("signature", ""));
         try (OutputStream out = connection.getOutputStream()) { out.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
         int code = connection.getResponseCode();
         InputStream stream = code >= 200 && code < 300 ? connection.getInputStream() : connection.getErrorStream();
         StringBuilder text = new StringBuilder();
+        if(stream==null)throw new IllegalStateException("Alert API returned HTTP "+code+" without a response body.");
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
             String line; while ((line = reader.readLine()) != null) text.append(line);
         }
@@ -174,7 +179,7 @@ public class ImsAlertReceiver extends BroadcastReceiver {
         for (JSONObject job : validJobs) {
             String jobId = job.optString("id", "");
             String outcome = outcomes.getOrDefault(jobId, "failed");
-            record(url, anonKey, credential, jobId, outcome, outcome.equals("delivered") ? "Local TTS completed." : "Local TTS did not complete successfully.");
+            record(context, url, anonKey, credential, jobId, outcome, outcome.equals("delivered") ? "Local TTS completed." : "Local TTS did not complete successfully.");
         }
         main.post(engine::shutdown);
     }
@@ -185,13 +190,13 @@ public class ImsAlertReceiver extends BroadcastReceiver {
     private void recordAll(Context context, String url, String anonKey, String credential, JSONArray alerts, String result, String reason) {
         for (int i = 0; i < alerts.length(); i++) {
             JSONObject job = alerts.optJSONObject(i);
-            if (job != null) record(url, anonKey, credential, job.optString("id", ""), result, reason);
+            if (job != null) record(context, url, anonKey, credential, job.optString("id", ""), result, reason);
         }
     }
-    private void record(String url, String anonKey, String credential, String jobId, String result, String reason) {
+    private void record(Context context, String url, String anonKey, String credential, String jobId, String result, String reason) {
         if (jobId == null || jobId.isEmpty()) return;
         try {
-            post(url + "/functions/v1/ims-alert-service", anonKey, credential,
+            post(context, url + "/functions/v1/ims-alert-service", anonKey, credential,
                 new JSONObject().put("operation", "record_delivery").put("jobId", jobId)
                     .put("channel", "local_tts").put("result", result).put("reason", reason));
         } catch (Exception e) { Log.w(TAG, "Could not record local TTS delivery.", e); }
