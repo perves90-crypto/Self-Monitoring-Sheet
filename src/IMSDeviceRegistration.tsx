@@ -43,6 +43,7 @@ const dateTime = (value?: string | null) => value ? new Date(value).toLocaleStri
 export default function IMSDeviceRegistration() {
   const [installation, setInstallation] = useState('');
   const [devices, setDevices] = useState<OwnDevice[]>([]);
+  const [designation,setDesignation] = useState<'primary'|'secondary'>('secondary');
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -57,7 +58,7 @@ export default function IMSDeviceRegistration() {
       .select('id,installation_id,manufacturer,device_model,os_version,app_version,status,device_designation,registration_requested_at,reviewed_at,activated_at,revoked_at')
       .eq('owner_user_id', userData.user.id).order('registration_requested_at',{ascending:false});
     if (listError) setError(listError.message);
-    else { setDevices((data || []) as OwnDevice[]); setError(''); }
+    else { const loaded=(data || []) as OwnDevice[]; setDevices(loaded); setDesignation(loaded.some(device=>device.status==='approved_active'&&device.device_designation==='primary')?'secondary':'primary'); setError(''); }
     setLoading(false);
   }, []);
 
@@ -78,7 +79,7 @@ export default function IMSDeviceRegistration() {
           deviceModel: 'Web App Installation',
           osVersion: navigator.userAgent.slice(0, 120),
           appVersion: 'Web',
-          designation: 'primary'
+          designation
         }
       });
       if (invokeError) throw invokeError;
@@ -102,6 +103,7 @@ export default function IMSDeviceRegistration() {
         <div><dt>Registration Method</dt><dd>Web installation (native Android registration pending)</dd></div>
         <div><dt>Device Metadata</dt><dd>Limited browser metadata only</dd></div>
       </dl>
+      <div className="ims-policy-controls ims-no-print"><label>Device Designation<select value={designation} onChange={event=>setDesignation(event.target.value as 'primary'|'secondary')}><option value="primary">Primary Device</option><option value="secondary">Secondary Device</option></select></label></div>
       <div className="ims-toolbar ims-no-print" style={{marginTop:10}}>
         <button type="button" onClick={() => void register()} disabled={submitting || !installation}>{submitting ? 'Submitting…' : 'Register This Device'}</button>
       </div>
