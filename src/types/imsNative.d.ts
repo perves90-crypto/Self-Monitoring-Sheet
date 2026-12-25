@@ -11,6 +11,7 @@ declare global {
       signDeviceRequest: () => string;
       openNotificationSettings: () => string;
       openBatteryOptimizationSettings: () => string;
+      openTtsSettings: () => string;
     };
   }
 }
