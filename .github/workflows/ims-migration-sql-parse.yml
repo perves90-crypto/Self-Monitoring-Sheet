@@ -12,6 +12,7 @@ on:
     branches: [main]
     paths:
       - "supabase/migrations/20261226170000_ims_device_management_foundation.sql"
+      - "supabase/migrations/20261226170100_ims_device_atomic_actions.sql"
       - "supabase/tests/ims-device-management-*.sql"
       - ".github/workflows/ims-migration-sql-parse.yml"
   workflow_dispatch:
