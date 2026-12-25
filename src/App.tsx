@@ -554,9 +554,10 @@ export default function App() {
       try { return window.localStorage.getItem('sms-ims-installation-id-v1') || ''; } catch { return ''; }
     };
     const installationId = getInstallationId();
+    let firstCheck = true;
     const check = async () => {
       if (!alive) return;
-      setDeviceGateLoading(true);
+      if(firstCheck)setDeviceGateLoading(true);
       try {
         const {data:userData,error:userError}=await client.auth.getUser();
         if(userError||!userData.user||!installationId){if(alive)setDeviceAuthorized(false);return;}
@@ -570,7 +571,7 @@ export default function App() {
         const matches=Boolean(data&&assignment&&!assignmentError&&!error&&data.role_snapshot===normalizedRole&&data.org_unit_id===assignment.org_unit_id);
         if(alive)setDeviceAuthorized(matches);
       } catch { if(alive)setDeviceAuthorized(false); }
-      finally { if(alive)setDeviceGateLoading(false); }
+      finally { if(alive&&firstCheck){setDeviceGateLoading(false);firstCheck=false;} }
     };
     void check();
     const timer=window.setInterval(()=>void check(),30000);
