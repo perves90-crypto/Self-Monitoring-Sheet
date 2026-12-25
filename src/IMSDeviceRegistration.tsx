@@ -21,6 +21,7 @@ type NativeInfo = {
 type OwnDevice = {
   id: string;
   installation_id: string;
+  installation_type: string;
   manufacturer: string;
   device_model: string;
   os_version: string;
@@ -59,6 +60,7 @@ const dateTime = (value?: string | null) => value ? new Date(value).toLocaleStri
 export default function IMSDeviceRegistration() {
   const [installation, setInstallation] = useState('');
   const [nativeInfo,setNativeInfo] = useState<NativeInfo|null>(null);
+  const [requiresNative,setRequiresNative] = useState(false);
   const telemetrySent=useRef('');
   const [devices, setDevices] = useState<OwnDevice[]>([]);
   const [designation,setDesignation] = useState<'primary'|'secondary'>('secondary');
@@ -72,8 +74,10 @@ export default function IMSDeviceRegistration() {
     setLoading(true);
     const { data: userData, error: userError } = await supabase.auth.getUser();
     if (userError || !userData.user) { setError('Please sign in to register this device.'); setLoading(false); return; }
+    const {data:assignments}=await supabase.from('user_scope_assignments').select('role').eq('user_id',userData.user.id).eq('is_active',true);
+    setRequiresNative((assignments||[]).some(item=>['so','asm','rsm'].includes(item.role)));
     const { data, error: listError } = await supabase.from('ims_device_registry')
-      .select('id,installation_id,manufacturer,device_model,os_version,app_version,status,device_designation,registration_requested_at,reviewed_at,activated_at,revoked_at')
+      .select('id,installation_id,installation_type,manufacturer,device_model,os_version,app_version,status,device_designation,registration_requested_at,reviewed_at,activated_at,revoked_at')
       .eq('owner_user_id', userData.user.id).order('registration_requested_at',{ascending:false});
     if (listError) setError(listError.message);
     else { const loaded=(data || []) as OwnDevice[]; setDevices(loaded); setDesignation(loaded.some(device=>device.status==='approved_active'&&device.device_designation==='primary')?'secondary':'primary'); setError(''); }
@@ -115,6 +119,7 @@ export default function IMSDeviceRegistration() {
         body: {
           operation: 'request_registration',
           installationId: installation,
+          installationType: nativeInfo ? 'native_android' : 'web_browser',
           manufacturer: nativeInfo?.manufacturer || 'Browser',
           deviceModel: nativeInfo?.deviceModel || 'Web App Installation',
           osVersion: nativeInfo?.osVersion || navigator.userAgent.slice(0, 120),
@@ -137,7 +142,7 @@ export default function IMSDeviceRegistration() {
     </header>
     <section className="ims-detail-card">
       <h3>Register This Installation</h3>
-      <p className="ims-observation">{nativeInfo?'Native Android installation detected. A random installation ID and available device diagnostics are collected.':'This web build uses a random browser installation ID with limited metadata. Install the Android app for background voice alerts and native diagnostics.'}</p>
+      <p className="ims-observation">{nativeInfo?'Native Android installation detected. A random installation ID and available device diagnostics are collected.':requiresNative?'SO, ASM and RSM accounts must register from the native Android app. Browser registration is not accepted.':'This web browser installation has limited metadata.'}</p>
       <dl>
         <div><dt>Installation ID</dt><dd>{installation || 'Preparing…'}</dd></div>
         <div><dt>Registration Method</dt><dd>{nativeInfo?'Native Android installation':'Web browser installation'}</dd></div>
@@ -145,7 +150,7 @@ export default function IMSDeviceRegistration() {
       </dl>
       <div className="ims-policy-controls ims-no-print"><label>Device Designation<select value={designation} onChange={event=>setDesignation(event.target.value as 'primary'|'secondary')}><option value="primary">Primary Device</option><option value="secondary">Secondary Device</option></select></label></div>
       <div className="ims-toolbar ims-no-print" style={{marginTop:10}}>
-        <button type="button" onClick={() => void register()} disabled={submitting || !installation}>{submitting ? 'Submitting…' : 'Register This Device'}</button>
+        <button type="button" onClick={() => void register()} disabled={submitting || !installation || (requiresNative && !nativeInfo)}>{submitting ? 'Submitting…' : 'Register This Device'}</button>
       </div>
       {message && <p className="ims-success" role="status">{message}</p>}
       {error && <p className="ims-inline-warning" role="alert">{error}</p>}
@@ -153,8 +158,8 @@ export default function IMSDeviceRegistration() {
     <section className="ims-list-panel">
       <div className="ims-list-heading"><div><h3>My Registered Devices</h3><span>Only device records belonging to the signed-in user are displayed.</span></div></div>
       {loading ? <div className="ims-empty">Loading your device registrations…</div> : <div className="ims-table-scroll">
-        <table className="ims-table"><thead><tr><th>Device</th><th>Installation ID</th><th>Designation</th><th>Status</th><th>Requested</th><th>Reviewed</th><th>Activated</th></tr></thead>
-          <tbody>{devices.map(device => <tr key={device.id}><td>{[device.manufacturer,device.device_model].filter(Boolean).join(' ') || 'Unknown'}</td><td>{device.installation_id}</td><td>{device.device_designation}</td><td><span className={'ims-state ims-state-'+device.status}>{statusLabel[device.status] || device.status}</span></td><td>{dateTime(device.registration_requested_at)}</td><td>{dateTime(device.reviewed_at)}</td><td>{dateTime(device.activated_at)}</td></tr>)}</tbody>
+        <table className="ims-table"><thead><tr><th>Device</th><th>Installation ID</th><th>Platform</th><th>Designation</th><th>Status</th><th>Requested</th><th>Reviewed</th><th>Activated</th></tr></thead>
+          <tbody>{devices.map(device => <tr key={device.id}><td>{[device.manufacturer,device.device_model].filter(Boolean).join(' ') || 'Unknown'}</td><td>{device.installation_id}</td><td>{device.installation_type}</td><td>{device.device_designation}</td><td><span className={'ims-state ims-state-'+device.status}>{statusLabel[device.status] || device.status}</span></td><td>{dateTime(device.registration_requested_at)}</td><td>{dateTime(device.reviewed_at)}</td><td>{dateTime(device.activated_at)}</td></tr>)}</tbody>
         </table>
         {!devices.length && <div className="ims-empty">No device registration records found for this account.</div>}
       </div>}
