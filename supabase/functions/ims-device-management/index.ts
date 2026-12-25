@@ -145,7 +145,7 @@ Deno.serve(async (req) => {
       const installationId = textValue(body.installationId, 64);
       if (!uuidPattern.test(installationId)) return response({ error: "A valid random installation ID is required." }, 400);
       const installationType = body.installationType === "native_android" ? "native_android" : "web_browser";
-      const role = ownAssignment.role;
+      const role = ownAssignment.role === "region_manager" ? "rsm" : ownAssignment.role === "sales_officer" ? "so" : ownAssignment.role;
       if (["so","asm","rsm"].includes(role) && installationType !== "native_android") {
         return response({ error: "SO, ASM and RSM accounts must register their phone from the Self Monitoring System Android app. A browser session is not an approved phone device." }, 403);
       }
