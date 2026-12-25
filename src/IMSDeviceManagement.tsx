@@ -69,8 +69,7 @@ export default function IMSDeviceManagement({ view = 'management' }: { view?: 'm
       if(operation==='enable_background'){
         if(!window.ImsNative)throw new Error('Install the native Android app to enable background voice alerts.');
         const {data:credentialData,error:credentialError}=await supabase.functions.invoke('ims-device-management',{
-          body:{operation:'issue_alert_credential',deviceId:row.id},
-          headers:{'x-ims-installation-id':row.installation_id}
+          body:{operation:'issue_alert_credential',deviceId:row.id}
         });
         if(credentialError)throw credentialError;
         if(credentialData?.error)throw new Error(credentialData.error);
