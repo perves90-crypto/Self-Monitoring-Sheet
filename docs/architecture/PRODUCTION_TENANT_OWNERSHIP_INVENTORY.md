@@ -9,7 +9,7 @@ Status: inventory and classification draft; no database writes performed.
 
 - 40 public base tables; all 40 have RLS enabled.
 - 44 public RLS policies across 35 tables.
-- 5 RLS-enabled tables have no direct policy in pg_policies; these are deny-by-default for ordinary direct access, but their SECURITY DEFINER / service workflows still require review.
+- Supabase Security Advisor reports 5 RLS-enabled tables with no direct policy; these are deny-by-default for ordinary direct access, but their SECURITY DEFINER / service workflows still require review.
 - 97 public routines, 93 SECURITY DEFINER.
 - 28 public non-internal triggers.
 - One private Storage bucket: supply-chain-deposit-proofs; three authenticated policies (SELECT, INSERT, DELETE).
@@ -76,9 +76,9 @@ Status: inventory and classification draft; no database writes performed.
 ## RLS observations requiring explicit review
 
 1. All 40 tables have RLS enabled; this is positive but not proof of tenant isolation.
-2. Five tables have no direct policies: ai_analyst_source_status, concern_common_passwords, concern_password_rotation_audit, supply_chain_master_import_runs, team_login_security, plus sales_entry_approved_report appears in the policy listing with no policies. Confirm exact table count from current metadata before treating this as a complete list. Direct access should remain denied unless a reviewed RPC/service path is intended.
+2. Five tables have no direct policies, matching Supabase Security Advisor: ai_analyst_source_status, concern_common_passwords, concern_password_rotation_audit, supply_chain_master_import_runs, and team_login_security. Keep direct access closed unless a reviewed RPC/service path is intended. sales_entry_approved_report also had no row in pg_policies; verify its relation kind and RLS status separately before classifying it as a sixth table.
 3. RLS policy review shows many policies delegate to SECURITY DEFINER helpers. With 93 such public routines, a full function-by-function audit is a prerequisite before claiming tenant isolation.
-4. Foreign key catalog query returned no visible FK entries for these tables in this snapshot. Verify constraints by schema-qualified catalog query and inspect migration history; do not assume referential integrity exists.
+4. A corrected schema-qualified `pg_constraint` query confirms numerous foreign keys (including composite tenant-safe constraints in Supply Chain). The earlier empty result was a query/scope issue, not evidence that the database lacks foreign keys. However, core Sales Entry, SKU Stock and org-scope tables still lack explicit Company/Concern foreign-key lineage; review each relationship before extending tenants.
 5. Supply Chain tables have explicit Company/Concern scope, but many child tables inherit tenant through parent IDs. Add composite tenant-safe references only after validating all current rows and write paths.
 6. Storage proof bucket is private and has explicit authenticated policies tied to demand visibility / upload authorization. Preserve this relationship.
 7. Some global read policies (reporting_cycles, sales_work_calendar, sku_items) may be intentional. Product decisions are required before converting them to tenant-scoped.
@@ -99,3 +99,141 @@ Status: inventory and classification draft; no database writes performed.
 - No Production DDL/DML, backfill, grants, policy changes, or function changes were made during this audit.
 - No Production migration, merge, or deployment was initiated.
 - No Company/Concern or employee records were modified.
+
+## SECURITY DEFINER function audit — first pass
+
+Production catalog and Supabase Security Advisor snapshot (2026-12-25):
+
+- 93 public SECURITY DEFINER routines.
+- 52 are executable by authenticated; 41 are not executable by authenticated (typically trigger/service-only).
+- 1 is executable by anon: `public.is_founder_system_owner()`.
+- 0 have EXECUTE granted to PUBLIC as a role in the effective privilege check; anon and authenticated grants are separately visible.
+- All 93 have a fixed function-level search_path. 67 set search_path to public; the rest use pg_catalog/public or a restricted public/pg_temp combination.
+- public schema CREATE is false for PUBLIC, anon and authenticated, reducing the risk of untrusted object injection into the public schema.
+- One SECURITY DEFINER function contains dynamic SQL: `rls_auto_enable()`. The observed statement uses format('%I', schema_name/table_name) for identifier quoting and is not directly executable by anon/authenticated; inspect its event-trigger attachment and owner in the next pass.
+- Supabase Security Advisor also reports leaked-password protection disabled. This is an Auth project setting, not changed during this database audit.
+
+### Confirmed observations
+
+1. `is_founder_system_owner()` is SECURITY DEFINER, fixed to pg_catalog/public, and its body returns true only when auth.uid() equals the immutable Founder Auth UUID and an active profile matches the verified Founder phone. Anonymous calls have auth.uid() = NULL and therefore return false. However, anon EXECUTE is unnecessary exposure for a role predicate. Recommend revoking anon EXECUTE while preserving required authenticated/internal use; do not change Production until separately approved.
+2. `is_team_admin()` delegates Founder recognition to `is_founder_system_owner()` and otherwise checks an active primary admin scope. This matches the intended Founder-vs-ordinary-admin distinction at the helper level; still test all caller paths and tenant boundaries.
+3. Sales Entry write/approval RPCs inspected (including `sales_entry_submit` and `sales_entry_approve`) explicitly require auth.uid() and use SO scope/role checks. Continue full review of edit/delete/rollback/date-unlock routines and cross-tenant data lineage.
+4. Supply Chain demand submission with explicit Company/Concern parameters checks active membership, validates same-Concern Distributor/Depot and ASM assignments, and writes Company/Concern IDs. Master import preflight checks active membership and limits the role to assigned Admin Department / Distribution Manager or Founder; commit invokes preflight before writes. Continue checking all workflow transitions and location/role assignment RPCs.
+5. SKU stock write RPCs inspected require auth.uid(), SKU & Stock edit permission, and DB Point access checks. Current scope helper resolves DB codes through operational scope rather than explicit Company/Concern columns; this remains a key SaaS tenant-lineage gap to resolve before adding a second Company.
+6. Notification contact/follow-up/comment RPCs inspected check the caller's recipient row and active Company/Concern membership; scope filtering is also applied for manager follow-up.
+7. Two service-only routines still use `auth.role()` to test service_role (`create_company_with_initial_concern`, `set_concern_common_password`). Supabase guidance now prefers explicit role/grant contracts over auth.role() checks; because these routines are not callable by authenticated/anon in current ACL, treat as modernization work, not a confirmed exploit.
+8. 52 authenticated-callable SECURITY DEFINER routines are not automatically vulnerabilities: many are intended RPC endpoints and perform in-function authorization. Each must be checked for authentication, tenant membership, row scope, input validation, and whether output reveals cross-tenant data. Advisor findings are a review queue, not a blanket instruction to revoke EXECUTE.
+
+### Initial risk register
+
+| Priority | Finding | Assessment | Safe next action |
+|---|---|---|---|
+| P1 | anon can execute is_founder_system_owner() | Confirmed unnecessary exposure; current function returns false to anonymous caller, but predicate should not be public | Prepare minimal ACL migration; preserve authenticated and owner/internal calls; test anon/authenticated behavior in disposable PostgreSQL |
+| P1 | Org-scoped sales and SKU stock data lacks explicit tenant columns | Architectural tenant-lineage gap; current single-company scope may be functioning | Map every org root and DB code to the single existing Company + Concern; design tenant-safe lookup |
+| P1 | 93 SECURITY DEFINER routines, 52 authenticated-callable | Large privileged API surface; advisor warnings require review, not indiscriminate revoke | Finish function-by-function authorization matrix and cross-tenant tests |
+| P2 | 5 RLS-enabled tables have no direct policy | Direct access is closed; likely RPC/service-only design, but callers must be verified | Trace each table's writers/readers, grants, triggers and service workflows |
+| P2 | 67 functions set search_path=public | Fixed but broad search path; explicit object qualification and schema CREATE controls matter | Review unqualified object references, extensions and trigger execution paths |
+| P2 | Two service-only routines use auth.role() | Deprecated-style role check | Modernize only with exact service-role integration tests |
+| P2 | Auth leaked-password protection disabled | Advisor warning; account setting, not changed | Review separately with explicit user approval |
+
+### Scope and limitations of this first pass
+
+- The function audit is metadata + selected source review, not a complete manual review of all 93 function bodies.
+- No adversarial RPC calls were made against Production.
+- No EXECUTE grants/revokes, function definitions, RLS policies, table data, or Auth settings were changed.
+- No claim of full tenant isolation is made until all 93 routines, Edge Functions, Storage paths, triggers, and cross-tenant test cases are reviewed.
+
+
+## Follow-up security audit — Edge Functions, event triggers, Storage, views and jobs
+
+Read-only Production snapshot (2026-12-25). Seven Edge Functions are ACTIVE:
+
+| Function | Version | verify_jwt | First-pass assessment |
+|---|---:|---:|---|
+| ai-business-insights | 7 | true | Validates caller JWT with auth.getUser(token); reads reports, units, SKU and directory data using caller JWT so table RLS applies. It then intersects requested reporting scope with directory-derived scope. Review directory-to-org-unit identity matching and target RPC tenant lineage before multi-tenant launch. |
+| employee-login | 11 | false | Intentional custom credential/login endpoint: accepts Employee ID or mobile + password and then issues a Supabase Auth session. It uses service-role reads to resolve profile, active Concern memberships and Concern-scoped password hashes, then performs Auth password sign-in. Requires dedicated abuse/rate-limit, account-enumeration, lockout, credential-rotation and tenant-selection review; verify exact mode handling and that membership selection cannot ambiguously authorize the wrong Concern. |
+| team-create-account | 9 | true | Verifies supplied JWT with auth.getUser, checks active primary Head Office Admin scope plus active primary Concern Admin membership, then provisions/deactivates accounts and updates profiles, org units, memberships and assignments via service role. High-impact endpoint; current implementation uses central employee directory/profile/scope records and must be made tenant-explicit before multiple Companies are onboarded. Review transactionality/partial failure and deactivation blast radius. |
+| team-account-preflight | 8 | true | Verifies JWT and Admin + Concern Admin membership; performs read-only directory/profile/assignment/membership/Auth-user preflight. Its directory/profile and assignment scans are broad and should be explicitly tenant-filtered before multi-tenant operation. |
+| team-auth-admin | 8 | true | Retired endpoint; returns HTTP 410 and does not perform privileged operations. |
+| company-concern-setup | 7 | true | Validates JWT with auth.getUser and delegates creation to the restricted create_company_with_initial_concern RPC. Verify the RPC's platform-admin and tenant-bootstrap invariants in the remaining routine audit. |
+| concern-common-password | 7 | true | Validates JWT, checks the caller's active Concern Admin or Platform Super Admin membership for the selected Concern, and writes through a restricted RPC. Uses service role for credential material; confirm error handling and password fingerprint uniqueness in the routine review. |
+
+Important: CORS currently allows origin `*` on these functions. CORS is not authentication, and JWT/authorization checks still matter; nevertheless, production origins should be constrained where practical. The employee-login endpoint has `verify_jwt=false` because it is the pre-authentication login flow; do not simply turn JWT verification on, as that would break sign-in. Instead, test request throttling, abuse controls, generic errors, and credential verification.
+
+### Event trigger and RLS auto-enable
+
+- Event trigger `ensure_rls` is enabled for `ddl_command_end` and invokes `public.rls_auto_enable()`.
+- The trigger and function are owned by `postgres`; the function is SECURITY DEFINER with `search_path=pg_catalog`.
+- Function ACL is limited to postgres and service_role; anon/authenticated have no direct EXECUTE.
+- The function only considers CREATE TABLE / CREATE TABLE AS / SELECT INTO events in the public schema and uses `format('%I.%I', ...)` identifier quoting before enabling RLS.
+- No direct user-facing exploit was identified in this first pass. Continue validating exception handling and behavior for partitioned tables and future DDL.
+
+### Storage proof bucket
+
+- `supply-chain-deposit-proofs` is private, has a 10 MiB file-size limit, and permits only PDF, JPEG and PNG MIME types.
+- Three authenticated policies exist on `storage.objects`: INSERT, SELECT and DELETE; there is no UPDATE policy.
+- Upload path requires four UUID folder segments (Company, Concern, Demand, uploader user) and a UUID filename with PDF/PNG/JPG extension, then calls `supply_chain_can_upload_demand_proof(company, concern, demand, auth.uid())`.
+- Read policy requires the object path to match a demand's stored `deposit_proof_path` and `supply_chain_can_view_demand(demand.id)`.
+- Delete policy permits the uploader to delete only a proof that is not linked to a demand.
+- This is a strong tenant-aware path design. Keep the bucket private and preserve the path/authorization contract; still inspect the helper function bodies, MIME/content validation, file size limits, and all client upload/download code.
+
+### Views and scheduled jobs
+
+- `public.sales_entry_approved_report` is a view, not a base table. Its definition joins `sales_entry_reports` and `sales_entry_lines` and filters approved reports. Catalog confirms `security_invoker=true`, so underlying RLS is honored for callers; the view is owned by postgres and grants SELECT to anon/authenticated/service_role, but the security-invoker option prevents owner-context RLS bypass.
+- One active pg_cron job exists: job 1 runs `select public.ai_notification_run_scheduled();` every 15 minutes. The routine is postgres-owned SECURITY DEFINER, executable only by postgres/service_role, with fixed `search_path=public, pg_temp`. It enumerates active Company/Concern memberships for source-readiness upserts; then scans recent approved reports and calls a service-only processor that derives tenant rows from active SO assignments/memberships. This is not a direct user RPC, but remains a privileged scheduled path requiring cross-tenant duplicate-assignment tests.
+- The catalog shows 39 enabled non-internal triggers across public/storage in this snapshot. Important application triggers include org parent validation, sales hierarchy snapshots, assignment validation, team-directory auditing, sales-entry action permission, target ownership, notification audit/dispatch, SKU stock ledger capture, Supply Chain role-location validation, demand proof-path validation and immutable depot-ledger enforcement. Trigger functions need classification alongside RPCs; triggers are not independently callable APIs.
+
+### Foreign-key correction and tenant-lineage implications
+
+- Schema-qualified catalog inspection confirms foreign keys exist; the earlier empty FK result was a query issue.
+- Supply Chain has strong composite Company/Concern references, including demand-to-Concern, demand-to-Depot/Distributor, role-assignment-to-location and location-to-Concern constraints.
+- Sales Entry tables have foreign keys to org units, SKU, users, report parents and workflow rows, but the inspected core sales relations do not yet carry Company/Concern composite lineage.
+- `user_scope_assignments` references `user_profiles` and `org_units`; it has no Company/Concern columns or composite tenant FK.
+- SKU Stock documents/ledger use operational DB-point scope and do not have explicit Company/Concern composite lineage.
+- Therefore, existing FKs protect entity existence and several parent-child links, but do not by themselves establish tenant isolation for the legacy sales/SKU modules.
+
+### New risk register items
+
+| Priority | Finding | Assessment | Safe next action |
+|---|---|---|---|
+| P1 | employee-login is pre-auth and service-role backed | Expected for login, but exposed to credential-stuffing/abuse if throttling and lockout are absent | Inspect full handler and platform rate-limit controls; test generic responses and account lockout without changing Production |
+| P1 | team provisioning uses service role across central employee/org tables | Correctly gates caller with Admin and Concern Admin checks, but tenant filters and transactionality need explicit verification | Add tenant-scoped provisioning design and failure-atomicity tests before second Company |
+| P1 | legacy Sales/SKU tables lack explicit Company/Concern composite lineage | Existing FKs do not provide tenant identity | Map org roots and DB points to the one existing Company + Concern, then design composite tenant references |
+| P2 | approved-report view has no policy row | It is a view with `security_invoker=true`; base-table RLS is honored | Verify all consumers still use the intended caller grants and RLS |
+| P2 | Storage bucket permits authenticated proof uploads | Policies are tightly scoped to tenant/demand/uploader; still validate upload limits/content | Inspect helper routines and client upload code; preserve private bucket |
+| P2 | CORS wildcard on Edge Functions | CORS is not auth, but broad origin allowance increases browser-origin surface | Consider explicit production origin allowlist after confirming all app origins |
+| P2 | scheduled notification job | One postgres-owned SECURITY DEFINER 15-minute job; source readiness is tenant-enumerated, report processor derives tenant through active SO membership | Test duplicate/multi-tenant SO assignments and tenant-specific reporting-cycle selection in disposable PostgreSQL |
+
+### Confirmed non-actions in this follow-up
+
+- Edge Function sources were read only; no function was deployed or modified.
+- No Storage object, bucket, policy, trigger, view, cron job, grant or database record was changed.
+- No Production DDL/DML, migration, merge or deployment was performed.
+
+
+## SECURITY DEFINER routine review — high-impact write paths (selected batch)
+
+A source-level batch reviewed 18 high-impact functions covering Sales Entry correction/admin actions, SKU Stock writes, Target & Achievement writes, Supply Chain workflow/master imports and employee-directory import. This is not yet a complete review of all 93 routines.
+
+### Confirmed positive controls in inspected paths
+
+- `sales_entry_edit` requires a non-null authenticated user, locks the report row, restricts edits to pending/correction states, checks actor role plus `sales_entry_can_act_for_so`, validates active SKUs and records a reasoned audit snapshot.
+- `sales_entry_delete` locks the report, permits only pending states, and checks assigned ASM/RSM scope before soft deletion and audit.
+- `sales_entry_admin_rollback` locks report and date-unlock rows, requires admin permission and a reason, moves approved reports to pending correction, preserves the independent new-entry unlock flag and writes both workflow and audit history.
+- `target_achievement_save` and `target_achievement_delete` require authentication, panel/operation permissions, and org-scope checks; updates/deletes are audited.
+- `sku_stock_commit_transfer` requires authentication, SKU & Stock edit permission and access to both source and destination DB Points; it validates transfer IDs and JSON snapshots before the atomic transaction writes.
+- Supply Chain master-import preflight and commit bind operations to explicit Company/Concern membership, check the assigned Admin Department / Distribution Manager role or Founder, validate employee membership in the selected Concern, and use tenant-scoped location lookups.
+- The selected Supply Chain workflow routines use explicit Company/Concern IDs and active membership/role assignment helpers; continue reviewing each transition's from/to assignee and location constraints.
+
+### Tenant-lineage gaps requiring resolution before a second Company
+
+- `admin_import_team_directory_v5` and `admin_upsert_team_directory` are authenticated-callable SECURITY DEFINER functions and authorize via `is_team_admin()`, but their data writes target the central `team_directory` / `org_units` model without Company/Concern parameters. The V5 import resolves Area names globally and provisions DB Points globally. This may be consistent with today's single-Company model, but is not sufficient for multi-Company isolation.
+- `target_achievement_save` / `target_achievement_delete` use `is_team_admin()` or `can_access_org_unit()` and write globally keyed reporting cycles/targets; no explicit Company/Concern input or tenant FK exists. Tenant identity must be resolved from the org hierarchy and enforced consistently for both admin and scoped users.
+- `sales_entry_admin_rollback`, `sales_entry_admin_set_calendar_day` and `sales_entry_admin_set_date_unlock` operate on globally keyed report dates/calendar records. Confirm that the business rule is intentionally Company-wide for all future tenants, or redesign with tenant/calendar identity before multi-Company onboarding.
+- `sku_stock_commit_transfer` checks DB Point access but receives DB codes/snapshots rather than Company/Concern IDs. Its access helper must resolve each DB Point to the caller's active Company + Concern, not just a matching code/name, before the SaaS tenant boundary is expanded.
+- Some helper routines are called from functions and triggers with service/owner context; source-level tests must prove tenant predicates are not bypassed through admin or trigger paths.
+
+### Remaining uncertainty
+
+- The batch source review is selective. It does not yet establish complete safety of all function overloads, all 93 SECURITY DEFINER bodies, all caller grants, or all Edge Function call chains.
+- No Production RPC was invoked with forged identifiers or cross-tenant payloads. All adversarial validation belongs in disposable PostgreSQL with a production-shaped second-Company fixture.
