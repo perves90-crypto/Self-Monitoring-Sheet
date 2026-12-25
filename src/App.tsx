@@ -456,7 +456,7 @@ export default function App() {
     if (!authenticatedUser) throw new Error('Invalid Employee ID/Mobile Number or Password.');
     const [{ data: profile, error: profileError }, { data: assignment, error: assignmentError }] = await Promise.all([
       supabase.from('user_profiles').select('display_name,is_active,employee_code,phone').eq('user_id', authenticatedUser.id).maybeSingle(),
-      client.from('user_scope_assignments').select('role').eq('user_id', authenticatedUser.id).eq('is_active', true).eq('is_primary', true).maybeSingle()
+      supabase.from('user_scope_assignments').select('role').eq('user_id', authenticatedUser.id).eq('is_active', true).eq('is_primary', true).maybeSingle()
     ]);
     if (profileError || !profile || !profile.is_active || (loginMode === 'employee' && assignmentError)) {
       await supabase.auth.signOut();
