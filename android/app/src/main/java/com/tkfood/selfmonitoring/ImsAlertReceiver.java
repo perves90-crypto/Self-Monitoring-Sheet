@@ -90,8 +90,9 @@ public class ImsAlertReceiver extends BroadcastReceiver {
             prefs.edit().putBoolean("poll_enabled", false).apply();
             return;
         }
-        JSONObject result = post(supabaseUrl + "/functions/v1/ims-alert-service", anonKey, credential,
-            new JSONObject().put("operation", "poll"));
+        JSONObject pollPayload = new JSONObject(new ImsNativeBridge(context).getDeviceInfo());
+        pollPayload.put("operation", "poll");
+        JSONObject result = post(supabaseUrl + "/functions/v1/ims-alert-service", anonKey, credential, pollPayload);
         JSONArray alerts = result.optJSONArray("alerts");
         if (alerts != null && alerts.length() > 0) speakAlerts(context, supabaseUrl, anonKey, credential, alerts);
         int next = result.optInt("nextPollMinutes", prefs.getInt("poll_interval_minutes", 10));
