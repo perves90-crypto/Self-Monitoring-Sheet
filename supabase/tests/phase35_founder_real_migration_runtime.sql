@@ -1,10 +1,10 @@
 -- Phase 35: execute the real Founder migrations on top of the real Phase 31C/31D/33 prerequisites.
 -- Disposable PostgreSQL 17 only. No Production credentials or data are used.
-\\set ON_ERROR_STOP on
+\set ON_ERROR_STOP on
 
 -- Reuse the Phase 31C integration fixture: it creates realistic tenant-aware demand RPCs
 -- and applies the exact Phase 31C migration, including the 14-argument submit function.
-\\ir supabase/tests/phase31c_tenant_bound_demand_rpcs.sql
+\ir supabase/tests/phase31c_tenant_bound_demand_rpcs.sql
 
 -- Minimal Supabase Storage surface required by the exact Phase 31D migration.
 CREATE SCHEMA storage;
@@ -45,10 +45,10 @@ CREATE TABLE public.user_scope_assignments(
 );
 
 -- Apply exact Phase 31D frontend support migration against Phase 31C RPCs/tables.
-\\ir supabase/migrations/20261224235900_phase31d_supply_chain_frontend_support.sql
+\ir supabase/migrations/20261224235900_phase31d_supply_chain_frontend_support.sql
 
 -- Apply exact Phase 33 import migration and retain its real dynamic role guard.
-\\ir supabase/migrations/20261225050000_phase33_secure_supply_chain_master_import.sql
+\ir supabase/migrations/20261225050000_phase33_secure_supply_chain_master_import.sql
 
 -- Seed the exact Founder identity in the existing test Concern. Existing Phase 31C
 -- fixtures use this Company/Concern and the Founder has no Supply Chain role assignment.
@@ -72,9 +72,9 @@ VALUES(
 );
 
 -- Execute the exact three Founder migrations in production order.
-\\ir supabase/migrations/20261225120000_founder_system_owner_permissions.sql
-\\ir supabase/migrations/20261225150000_founder_supply_chain_workflow_access.sql
-\\ir supabase/migrations/20261225170000_founder_depot_inventory_read_access.sql
+\ir supabase/migrations/20261225120000_founder_system_owner_permissions.sql
+\ir supabase/migrations/20261225150000_founder_supply_chain_workflow_access.sql
+\ir supabase/migrations/20261225170000_founder_depot_inventory_read_access.sql
 
 -- Verify immutable identity binding, tenant boundary, role separation and read-only inventory scope.
 SELECT set_config('request.jwt.claim.sub','97dce10f-3eea-4300-8d13-e849a5d9e3e0',false);
@@ -143,4 +143,4 @@ BEGIN
  END IF;
 END $$;
 
-\\echo 'PASS: Phase 35 executed the exact Founder identity, workflow and Depot read migrations after real Phase 31C/31D/33 prerequisites.'
+\echo 'PASS: Phase 35 executed the exact Founder identity, workflow and Depot read migrations after real Phase 31C/31D/33 prerequisites.'
