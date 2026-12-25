@@ -198,19 +198,22 @@ Deno.serve(async (req) => {
         nextStatus = decision === "approve" ? "approved_active" : "rejected";
       }
       if (!permitted) return response({ error: "You are not the assigned approver for this device and approval stage." }, 403);
-      const { data: updated, error: updateError } = await admin.from("ims_device_registry").update({
-        status: nextStatus, reviewed_by: actorId, reviewed_at: new Date().toISOString(),
-        activated_at: nextStatus === "approved_active" ? new Date().toISOString() : null,
-      }).eq("id", device.id).eq("status", device.status).select("id,status").maybeSingle();
-      if (updateError) throw updateError;
-      if (!updated) return response({ error: "The device approval status changed concurrently. Refresh and try again." }, 409);
-      const eventAction = operation === "asm_recommend" ? action : action;
-      const eventRows = [{ device_id: device.id, stage, action: eventAction, actor_user_id: actorId, actor_role: actorRole, reason, from_status: device.status, to_status: nextStatus }];
-      if (operation === "asm_recommend") eventRows.push({ device_id: device.id, stage: "asm_recommendation", action: "forwarded", actor_user_id: actorId, actor_role: actorRole, reason: "Forwarded to assigned RSM for final decision.", from_status: device.status, to_status: nextStatus });
-      const { error: eventError } = await admin.from("ims_device_approval_events").insert(eventRows);
-      if (eventError) throw eventError;
-      await writeAudit(admin, device, actorId, actorRole, operation, reason, { status: device.status }, { status: nextStatus, decision });
-      return response({ deviceId: device.id, status: nextStatus });
+      const { data: appliedRows, error: applyError } = await admin.rpc("ims_apply_device_decision", {
+        p_device_id: device.id,
+        p_actor_user_id: actorId,
+        p_actor_role: actorRole,
+        p_stage: stage,
+        p_action: action,
+        p_reason: reason,
+        p_expected_status: device.status,
+        p_next_status: nextStatus,
+      });
+      if (applyError) {
+        if (/concurrently|status changed/i.test(applyError.message)) return response({ error: "The device approval status changed concurrently. Refresh and try again." }, 409);
+        throw applyError;
+      }
+      const applied = Array.isArray(appliedRows) ? appliedRows[0] : appliedRows;
+      return response({ deviceId: device.id, status: applied?.status || nextStatus });
     }
 
     if (operation === "revoke_device" || operation === "set_designation") {
