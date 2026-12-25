@@ -34,15 +34,14 @@ const nativeFetch: typeof fetch = async (input, init = {}) => {
   if (!isProtectedRequest) return fetch(input, init);
   const inheritedHeaders = typeof Request !== 'undefined' && input instanceof Request ? input.headers : undefined;
   const headers = new Headers(init.headers || inheritedHeaders);
-  if (installationId) headers.set('x-ims-installation-id', installationId);
+  const clientInfo = headers.get('x-client-info') || 'self-monitoring-system';
+  if (installationId) headers.set('x-client-info', clientInfo + '; ims-installation=' + installationId);
   try {
     const raw = typeof window !== 'undefined' ? window.ImsNative?.signDeviceRequest() : undefined;
     if (raw) {
       const proof = JSON.parse(raw) as {installationId?:string;timestamp?:string;signature?:string};
       if (proof.installationId && proof.timestamp && proof.signature) {
-        headers.set('x-ims-installation-id', proof.installationId);
-        headers.set('x-ims-device-timestamp', proof.timestamp);
-        headers.set('x-ims-device-signature', proof.signature);
+        headers.set('x-client-info', clientInfo + '; ims-device-proof=' + proof.installationId + '.' + proof.timestamp + '.' + proof.signature);
       }
     }
   } catch { /* protected requests without proof are denied by RLS */ }
