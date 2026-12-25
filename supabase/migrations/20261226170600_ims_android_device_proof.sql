@@ -136,6 +136,8 @@ declare
   v_timestamp_text text;
   v_timestamp bigint;
   v_signature text;
+  v_client_info text;
+  v_proof text[];
   v_requires_device boolean;
 begin
   if (select auth.uid()) is null then return false; end if;
@@ -150,10 +152,56 @@ begin
   v_headers := current_setting('request.headers',true);
   if v_headers is null or btrim(v_headers)='' then return false; end if;
   begin
-    v_installation_id := coalesce((v_headers::jsonb)->>'x-ims-installation-id','');
-    v_timestamp_text := coalesce((v_headers::jsonb)->>'x-ims-device-timestamp','');
-    v_signature := coalesce((v_headers::jsonb)->>'x-ims-device-signature','');
-    if v_timestamp_text !~ '^[0-9]{13}$' then return false; end if;
+    v_client_info := coalesce((v_headers::jsonb)->>'x-client-info','');
+    v_proof := regexp_match(v_client_info,'ims-device-proof=([0-9a-f-]{36})\\.([0-9]{13})\\.([0-9a-f]{64})','i');
+    if v_proof is null then return false; end if;
+    v_installation_id := v_proof[1];
+    v_timestamp_text := v_proof[2];
+    v_signature := v_proof[3];
+    if v_timestamp_text !~ '^[0-9]{13}
+  exception when others then
+    return false;
+  end;
+  if v_installation_id !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then return false; end if;
+
+  return exists (
+    select 1
+    from public.ims_device_registry d
+    join public.user_scope_assignments a
+      on a.user_id=d.owner_user_id
+     and a.org_unit_id=d.org_unit_id
+     and a.is_active
+     and a.is_primary
+     and (
+       (d.role_snapshot='so' and a.role in ('so','sales_officer'))
+       or (d.role_snapshot='asm' and a.role='asm')
+       or (d.role_snapshot='rsm' and a.role in ('rsm','region_manager'))
+     )
+    join public.user_profiles p on p.user_id=d.owner_user_id and p.is_active
+    where d.owner_user_id=(select auth.uid())
+      and d.installation_id=v_installation_id::uuid
+      and d.installation_type='native_android'
+      and d.status='approved_active'
+      and private.ims_device_proof_valid(d.owner_user_id,d.installation_id,v_timestamp,v_signature)
+  );
+end;
+$ims$;
+revoke all on function private.ims_current_device_is_authorized() from public, anon;
+grant usage on schema private to authenticated;
+grant execute on function private.ims_current_device_is_authorized() to authenticated;
+
+create or replace function public.ims_current_device_access_status()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $ims$
+  select private.ims_current_device_is_authorized();
+$ims$;
+revoke all on function public.ims_current_device_access_status() from public, anon;
+grant execute on function public.ims_current_device_access_status() to authenticated;
+ then return false; end if;
     v_timestamp := v_timestamp_text::bigint;
   exception when others then
     return false;
