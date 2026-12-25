@@ -107,11 +107,6 @@ export default function FounderDashboard({ onNavigate }: { onNavigate?: (page: s
         </div>
       </section>
 
-      <section className="founder-toolbar" aria-label="Dashboard customization">
-        <div className="founder-toolbar-copy"><strong>My Dashboard Layout</strong><span>Arrange widgets to match your priorities</span></div>
-
-      </section>
-
       <div className="founder-filter-row">
         <label>Show section
           <select value={selectedGroup} onChange={event => setSelectedGroup(event.target.value)}>
