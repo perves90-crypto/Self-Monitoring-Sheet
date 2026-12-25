@@ -21,7 +21,8 @@ INSERT INTO public.user_scope_assignments(user_id,role,org_unit_id) VALUES
 ('00000000-0000-0000-0000-000000000002','asm','30000000-0000-0000-0000-000000000001'),
 ('00000000-0000-0000-0000-000000000003','rsm','20000000-0000-0000-0000-000000000001'),
 ('00000000-0000-0000-0000-000000000004','so','50000000-0000-0000-0000-000000000002'),
-('00000000-0000-0000-0000-000000000005','head_of_sales',NULL);
+('00000000-0000-0000-0000-000000000005','head_of_sales',NULL),
+('00000000-0000-0000-0000-000000000006','admin',NULL);
 
 INSERT INTO public.ims_device_registry(owner_user_id,installation_id,org_unit_id,role_snapshot,employee_code_snapshot,employee_name_snapshot,device_designation,status)
 VALUES
@@ -32,6 +33,91 @@ VALUES
 
 INSERT INTO public.ims_device_role_permissions(user_id,capability_key,scope_unit_id,granted_by)
 VALUES ('00000000-0000-0000-0000-000000000005','ims_device_read_all_so',NULL,'00000000-0000-0000-0000-000000000003');
+
+-- Operational data access requires the exact approved native installation for SO/ASM/RSM.
+SET ROLE authenticated;
+SET request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+SET request.headers = '{}';
+DO $test$
+BEGIN
+  IF private.ims_current_device_is_authorized() THEN RAISE EXCEPTION 'SO without installation header must be blocked'; END IF;
+  IF public.can_access_org_unit('50000000-0000-0000-0000-000000000001') THEN RAISE EXCEPTION 'SO without device must not access org-scoped operational data'; END IF;
+  IF public.sales_entry_can_act_for_so('50000000-0000-0000-0000-000000000001') THEN RAISE EXCEPTION 'SO without device must not act on sales entries'; END IF;
+  IF public.has_role_panel_access('Daily Sales Report') THEN RAISE EXCEPTION 'SO without device must not open operational panels'; END IF;
+  IF public.has_role_permission('Daily Sales Report','create') THEN RAISE EXCEPTION 'SO without device must not create sales entries'; END IF;
+  IF NOT public.has_role_panel_access('IMS Device Registration') OR NOT public.has_role_panel_access('IMS Approval Monitor') THEN
+    RAISE EXCEPTION 'Device registration and approval status must remain accessible before device approval';
+  END IF;
+  IF public.sku_stock_can_access_db_code('DB-1') THEN RAISE EXCEPTION 'SO without device must not access stock data'; END IF;
+  IF public.supply_chain_has_active_concern_membership(auth.uid(),'60000000-0000-0000-0000-000000000001','70000000-0000-0000-0000-000000000001') THEN
+    RAISE EXCEPTION 'SO without device must not access Supply Chain operations';
+  END IF;
+END $test$;
+RESET ROLE;
+
+SET ROLE authenticated;
+SET request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+SET request.headers = '{"x-ims-installation-id":"a0000000-0000-0000-0000-000000000001"}';
+DO $test$
+BEGIN
+  IF NOT private.ims_current_device_is_authorized() THEN RAISE EXCEPTION 'Approved native SO installation should be authorized'; END IF;
+  IF NOT public.can_access_org_unit('50000000-0000-0000-0000-000000000001') THEN RAISE EXCEPTION 'Approved SO cannot access own operational scope'; END IF;
+  IF NOT public.sales_entry_can_act_for_so('50000000-0000-0000-0000-000000000001') THEN RAISE EXCEPTION 'Approved SO cannot act on own sales entry'; END IF;
+  IF NOT public.has_role_panel_access('Daily Sales Report') OR NOT public.has_role_permission('Daily Sales Report','create') THEN RAISE EXCEPTION 'Approved SO operational access should be restored'; END IF;
+  IF NOT public.sku_stock_can_access_db_code('DB-1') THEN RAISE EXCEPTION 'Approved SO should access assigned DB stock scope'; END IF;
+  IF NOT public.supply_chain_has_active_concern_membership(auth.uid(),'60000000-0000-0000-0000-000000000001','70000000-0000-0000-0000-000000000001') THEN
+    RAISE EXCEPTION 'Approved SO Supply Chain access should be restored';
+  END IF;
+END $test$;
+RESET ROLE;
+
+-- A different phone's approved installation must not authorize this session.
+SET ROLE authenticated;
+SET request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+SET request.headers = '{"x-ims-installation-id":"a0000000-0000-0000-0000-000000000002"}';
+DO $test$
+BEGIN
+  IF private.ims_current_device_is_authorized() THEN RAISE EXCEPTION 'Another employee phone must not authorize this SO session'; END IF;
+END $test$;
+RESET ROLE;
+
+-- ASM and RSM must also use their own approved installation and remain scope-limited.
+SET ROLE authenticated;
+SET request.jwt.claim.sub = '00000000-0000-0000-0000-000000000002';
+SET request.headers = '{"x-ims-installation-id":"a0000000-0000-0000-0000-000000000003"}';
+DO $test$
+BEGIN
+  IF NOT private.ims_current_device_is_authorized() OR NOT public.can_access_org_unit('50000000-0000-0000-0000-000000000001') THEN
+    RAISE EXCEPTION 'Approved ASM should access SO records in assigned Area';
+  END IF;
+  IF public.can_access_org_unit('50000000-0000-0000-0000-000000000002') THEN
+    RAISE EXCEPTION 'ASM must not access another Area';
+  END IF;
+END $test$;
+RESET ROLE;
+
+SET ROLE authenticated;
+SET request.jwt.claim.sub = '00000000-0000-0000-0000-000000000003';
+SET request.headers = '{"x-ims-installation-id":"a0000000-0000-0000-0000-000000000004"}';
+DO $test$
+BEGIN
+  IF NOT private.ims_current_device_is_authorized() OR NOT public.can_access_org_unit('50000000-0000-0000-0000-000000000002') THEN
+    RAISE EXCEPTION 'Approved RSM should access records in assigned Region';
+  END IF;
+END $test$;
+RESET ROLE;
+
+-- Admin accounts are not blocked by the sales-phone requirement.
+SET ROLE authenticated;
+SET request.jwt.claim.sub = '00000000-0000-0000-0000-000000000006';
+SET request.headers = '{}';
+DO $test$
+BEGIN
+  IF NOT private.ims_current_device_is_authorized() OR NOT public.can_access_org_unit('50000000-0000-0000-0000-000000000001') THEN
+    RAISE EXCEPTION 'Admin access must not depend on an SO/ASM/RSM phone registration';
+  END IF;
+END $test$;
+RESET ROLE;
 
 -- ASM sees own device and SO devices in own Area, not another Area.
 SET ROLE authenticated;
