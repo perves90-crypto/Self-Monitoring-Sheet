@@ -80,17 +80,23 @@ async function submittedSoUnits(admin:SupabaseClient,reportDate:string,areaId:st
   if(error)throw error;
   return new Set((data||[]).map((row:{so_unit_id:string})=>row.so_unit_id));
 }
-async function buildAsmAlerts(admin:SupabaseClient,device:Device,reportDate:string,units:Unit[]){
+async function buildAsmAlerts(admin:SupabaseClient,device:Device,reportDate:string,units:Unit[]):Promise<{alerts:Job[];hasMore:boolean}>{
   const areaId=device.org_unit_id;
-  if(!areaId)return [];
+  if(!areaId)return {alerts:[],hasMore:false};
   const area=units.find(unit=>unit.id===areaId);
-  if(!area||area.unit_type!=="asm_area"||!area.is_active)return [];
+  if(!area||area.unit_type!=="asm_area"||!area.is_active)return {alerts:[],hasMore:false};
   const soUnits=units.filter(unit=>unit.unit_type==="so"&&unit.is_active&&isUnder(unit.id,areaId,units));
-  if(!soUnits.length)return [];
+  if(!soUnits.length)return {alerts:[],hasMore:false};
   const submitted=await submittedSoUnits(admin,reportDate,areaId);
   const pending=soUnits.filter(unit=>!submitted.has(unit.id));
-  if(!pending.length)return [];
-  const soIds=pending.map(unit=>unit.id);
+  if(!pending.length)return {alerts:[],hasMore:false};
+  const {data:processedJobs,error:processedError}=await admin.from("ims_reminder_jobs").select("payload")
+    .eq("device_id",device.id).eq("reporting_date",reportDate).eq("alert_type","asm_pending_so_voice");
+  if(processedError)throw processedError;
+  const processedIds=new Set((processedJobs||[]).map((job:{payload:Record<string,unknown>})=>String(job.payload?.soUnitId||"")));
+  const remaining=pending.filter(unit=>!processedIds.has(unit.id));
+  const batch=remaining.slice(0,10);
+  const soIds=batch.map(unit=>unit.id);
   const {data:assignments,error:assignmentError}=await admin.from("user_scope_assignments")
     .select("user_id,org_unit_id").eq("role","so").eq("is_active",true).in("org_unit_id",soIds);
   if(assignmentError)throw assignmentError;
@@ -105,7 +111,7 @@ async function buildAsmAlerts(admin:SupabaseClient,device:Device,reportDate:stri
   }
   const alerts:Job[]=[];
   const map=new Map(units.map(unit=>[unit.id,unit]));
-  for(const so of pending){
+  for(const so of batch){
     const db=so.parent_id?map.get(so.parent_id):undefined;
     const owners=assignmentByUnit.get(so.id)||[];
     const profile=owners.length===1?profileMap.get(owners[0]):undefined;
@@ -115,7 +121,7 @@ async function buildAsmAlerts(admin:SupabaseClient,device:Device,reportDate:stri
     const job=await createJob(admin,device,reportDate,"asm_pending_so_voice",so.id,message,{soUnitId:so.id,employeeName:name,employeeCode:code,dbPoint:db?.name||"",areaName:area.name});
     if(job)alerts.push(job);
   }
-  return alerts;
+  return {alerts,hasMore:remaining.length>batch.length};
 }
 async function buildRsmAlerts(admin:SupabaseClient,device:Device,reportDate:string){
   const regionId=device.org_unit_id;
@@ -244,8 +250,9 @@ Deno.serve(async(req)=>{
       return response({alerts,reportingDate,timezone:"Asia/Dhaka",observedAt:now.toISOString(),nextPollMinutes:interval,skipReason:alerts.length?undefined:"This reminder slot was already processed."});
     }else if(device.role_snapshot==="asm"){
       if(parts.hour<7||parts.hour>=8)return response({alerts:[],reportingDate,nextPollMinutes:minutesUntil(parts,7),skipReason:"ASM pending-SO voice alerts run from 7:00 AM to 8:00 AM."});
-      alerts=await buildAsmAlerts(admin,device,reportingDate,units);
-      return response({alerts,reportingDate,timezone:"Asia/Dhaka",observedAt:now.toISOString(),nextPollMinutes:minutesUntil(parts,7),skipReason:alerts.length?undefined:"No pending SO IMS records were found or today's alerts were already processed."});
+      const asmBatch=await buildAsmAlerts(admin,device,reportingDate,units);
+      alerts=asmBatch.alerts;
+      return response({alerts,reportingDate,timezone:"Asia/Dhaka",observedAt:now.toISOString(),nextPollMinutes:asmBatch.hasMore?1:minutesUntil(parts,7),skipReason:alerts.length?undefined:"No pending SO IMS records were found or today's alerts were already processed."});
     }else if(device.role_snapshot==="rsm"){
       if(parts.hour!==8)return response({alerts:[],reportingDate,nextPollMinutes:minutesUntil(parts,8),skipReason:"RSM pending-approval voice alert runs at 8:00 AM."});
       alerts=await buildRsmAlerts(admin,device,reportingDate);
