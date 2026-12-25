@@ -622,7 +622,7 @@ export default function App() {
   const [permissionMatrix,setPermissionMatrix] = useState<PermissionMatrix>(readPermissionMatrix);
   const [selectedPermissionRole,setSelectedPermissionRole] = useState('asm');
   const rawRoleKey = accountRole.toLowerCase().replace(/ /g,'_');
-  const roleKey = rawRoleKey === 'so' ? 'sales_officer' : rawRoleKey;
+  const roleKey = rawRoleKey === 'so' || rawRoleKey === 'sales_officer' ? 'sales_officer' : rawRoleKey === 'region_manager' ? 'rsm' : rawRoleKey;
   const isAdminRole = isFounder || roleKey === 'admin' || roleKey === 'development_admin_preview';
   const canManagePermissions = isFounder || roleKey === 'admin' || roleKey === 'development_admin_preview';
   const roleAllowedPanels = isFounder || roleKey === 'admin' || roleKey === 'development_admin_preview'
