@@ -179,7 +179,14 @@ function BroadcastSkuPanel({ title, items, tone }: { title: string; items: {code
   </article>;
 }
 function formatTime(date: Date) {
-  return date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
+  return date.toLocaleTimeString('en-GB', { timeZone: 'Asia/Dhaka', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+}
+function getBangladeshClockTheme(date: Date) {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Dhaka', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(date);
+  const year = Number(parts.find(part => part.type === 'year')?.value || 2026);
+  const month = Number(parts.find(part => part.type === 'month')?.value || 1);
+  const day = Number(parts.find(part => part.type === 'day')?.value || 1);
+  return Math.floor(Date.UTC(year, month - 1, day) / 86400000) % 7;
 }
 
 
@@ -987,9 +994,12 @@ export default function App() {
         </div>}
         {!isFounder && <label className="global-unit-control header-unit-center">DISPLAY UNIT <select aria-label="Global display unit" value={displayUnit} onChange={e => setDisplayUnit(e.target.value as 'Carton' | 'Piece' | 'Value')}><option value="Carton">Carton</option><option value="Piece">Piece</option><option value="Value">Value</option></select></label>}
         <div className="header-right">
-          {(isDashboard || page === 'Founder Dashboard') && <div className="time-block" aria-label="Daily timer">
-            <span className="time-label">TODAY TIME</span>
-            <strong>{formatTime(now)}</strong>
+          {(isDashboard || page === 'Founder Dashboard') && <div className="time-block" aria-label="Bangladesh digital clock">
+            <div className="digital-clock" data-theme-index={getBangladeshClockTheme(now)}>
+              <span className="time-label">BANGLADESH TIME</span>
+              <strong className="digital-clock-time">{formatTime(now)}</strong>
+              <span className="digital-clock-date">{now.toLocaleDateString('bn-BD', { timeZone: 'Asia/Dhaka', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span>
+            </div>
             <span className="usage-label">TODAY USAGE <b>{formatDuration(usage)}</b></span>
           </div>}
           <div className="page-navigation">
