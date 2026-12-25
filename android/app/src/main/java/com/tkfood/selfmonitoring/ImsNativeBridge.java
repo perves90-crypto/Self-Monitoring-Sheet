@@ -213,6 +213,18 @@ public class ImsNativeBridge {
     }
 
     @JavascriptInterface
+    public String openTtsSettings() {
+        try {
+            Intent intent = new Intent(Settings.ACTION_TEXT_TO_SPEECH_SETTINGS);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(intent);
+            return "{\"opened\":true}";
+        } catch (Exception e) {
+            return "{\"opened\":false,\"error\":\"tts_settings_unavailable\"}";
+        }
+    }
+
+    @JavascriptInterface
     public String getDeviceInfo() {
         try {
             JSONObject result = new JSONObject();
