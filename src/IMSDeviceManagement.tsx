@@ -78,7 +78,7 @@ export default function IMSDeviceManagement({ view = 'management' }: { view?: 'm
   };
 
   const actionsFor = (row: DeviceRow) => {
-    const actions: {label:string;operation:string;decision?:string;kind?:string}[] = [];
+    const actions: {label:string;operation:string;decision?:string;designation?:string;kind?:string}[] = [];
     if (row.status === 'pending_asm_review' && actorRole === 'asm' && row.role_snapshot === 'so') {
       actions.push({label:'Recommend Approve',operation:'asm_recommend',decision:'approve'});
       actions.push({label:'Recommend Reject',operation:'asm_recommend',decision:'reject',kind:'danger'});
