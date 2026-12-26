@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { offlineLinesMatch, type OfflineSalesLine } from './imsOfflineSubmission';
+import { offlineLinesMatch, parseLegacyOfflineQueue, type OfflineSalesLine } from './imsOfflineSubmission';
 
 const queued: OfflineSalesLine[] = [
   { sku_id: 'sku-b', order_qty: 2, order_value: 120, ims_qty: 1, ims_value: 60 },
@@ -31,5 +31,23 @@ describe('offline IMS payload verification', () => {
     )) as unknown as OfflineSalesLine[];
     expect(offlineLinesMatch(dbRows, queued)).toBe(true);
     expect(offlineLinesMatch(null, queued)).toBe(false);
+  });
+});
+
+
+describe('legacy offline queue parsing', () => {
+  it('treats a missing queue as a valid empty queue', () => {
+    expect(parseLegacyOfflineQueue<OfflineSalesLine>(null)).toEqual({ valid: true, entries: [] });
+  });
+
+  it('reads a valid queue without changing its entries', () => {
+    const legacy = [{ id: 'old-1', ownerUserId: 'user-1' }];
+    expect(parseLegacyOfflineQueue(JSON.stringify(legacy))).toEqual({ valid: true, entries: legacy });
+  });
+
+  it('rejects malformed JSON and non-array JSON rather than treating them as empty', () => {
+    expect(parseLegacyOfflineQueue('{broken')).toEqual({ valid: false, entries: [] });
+    expect(parseLegacyOfflineQueue('{"id":"old-1"}')).toEqual({ valid: false, entries: [] });
+    expect(parseLegacyOfflineQueue('null')).toEqual({ valid: false, entries: [] });
   });
 });
