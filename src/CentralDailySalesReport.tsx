@@ -205,8 +205,16 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
       const nativeBefore=readNativeOfflineSubmissions();
       if(!nativeBefore.available){setError('Android offline queue could not be verified. Existing queued submissions were left untouched.');return;}
       let legacy:OfflineSubmission[]=[];
-      try{const stored=JSON.parse(localStorage.getItem(OFFLINE_SUBMISSION_KEY)||'[]');if(Array.isArray(stored))legacy=stored as OfflineSubmission[];}catch{}
       let migrationBlocked=false;
+      try{
+        const raw=localStorage.getItem(OFFLINE_SUBMISSION_KEY);
+        const stored=JSON.parse(raw||'[]');
+        if(Array.isArray(stored))legacy=stored as OfflineSubmission[];
+        else if(raw!==null)migrationBlocked=true;
+      }catch{
+        // Keep malformed legacy data untouched; never silently treat it as an empty queue.
+        migrationBlocked=true;
+      }
       for(const item of legacy){
         if(!item||!item.id||!item.ownerUserId||!item.soUnitId||!item.reportDate||!Array.isArray(item.lines)){migrationBlocked=true;continue;}
         let persisted=false;
@@ -233,7 +241,7 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
           }
         }else migrationBlocked=true;
       }
-      if(migrationBlocked)setError('Some older offline IMS entries could not yet be verified in encrypted Android storage. They remain preserved and will not be discarded.');
+      if(migrationBlocked)setError('Some older offline IMS entries could not yet be verified or read. Their browser copies remain untouched and will not be discarded.');
     }
     if(!navigator.onLine){setOfflineSubmissions(readOfflineSubmissions());return;}
     const queue=readOfflineSubmissions();
