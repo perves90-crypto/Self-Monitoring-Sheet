@@ -3,7 +3,7 @@ create table if not exists public.ims_device_alert_escalation_settings (
   id boolean primary key default true check (id),
   rsm_after_minutes smallint not null default 30 check (rsm_after_minutes between 1 and 1440),
   admin_after_minutes smallint not null default 60 check (admin_after_minutes between 2 and 2880),
-  repeat_admin_every_minutes smallint not null default 60 check (repeat_admin_every_minutes between 5 and 1440),
+  repeat_admin_every_minutes smallint check (repeat_admin_every_minutes between 5 and 1440),
   updated_by uuid references auth.users(id) on delete set null,
   updated_at timestamptz not null default now(),
   check (admin_after_minutes > rsm_after_minutes)
@@ -109,7 +109,7 @@ begin
    update public.ims_device_alerts set last_escalated_level=v_level,
      next_escalation_at=case when v_level=1 then v_alert.opened_at+make_interval(mins=>v_settings.rsm_after_minutes)
        when v_level=2 then v_alert.opened_at+make_interval(mins=>v_settings.admin_after_minutes)
-       else now()+make_interval(mins=>v_settings.repeat_admin_every_minutes) end,
+       else case when v_settings.repeat_admin_every_minutes is null then null else now()+make_interval(mins=>v_settings.repeat_admin_every_minutes) end end,
      updated_at=now()
    where id=v_alert.id;
    return query select v_alert.id,v_alert.device_id,v_alert.org_unit_id,v_level,v_role;
