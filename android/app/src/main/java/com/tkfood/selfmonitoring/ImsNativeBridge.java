@@ -18,6 +18,11 @@ import android.webkit.WebView;
 import android.speech.tts.TextToSpeech;
 
 import org.json.JSONObject;
+import org.json.JSONArray;
+import org.json.JSONException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Iterator;
 
 import java.security.KeyStore;
 import java.security.SecureRandom;
@@ -34,6 +39,33 @@ import android.security.keystore.KeyProperties;
 import android.util.Base64;
 
 public class ImsNativeBridge {
+    /** Stable JSON representation independent of JSONObject key order. */
+    private static String canonicalJson(Object value) throws JSONException {
+        if (value instanceof JSONObject) {
+            JSONObject object = (JSONObject) value;
+            ArrayList<String> keys = new ArrayList<>();
+            Iterator<String> iterator = object.keys();
+            while (iterator.hasNext()) keys.add(iterator.next());
+            Collections.sort(keys);
+            StringBuilder result = new StringBuilder("{");
+            for (int i = 0; i < keys.size(); i++) {
+                if (i > 0) result.append(',');
+                String key = keys.get(i);
+                result.append(JSONObject.quote(key)).append(':').append(canonicalJson(object.get(key)));
+            }
+            return result.append('}').toString();
+        }
+        if (value instanceof JSONArray) {
+            JSONArray array = (JSONArray) value;
+            StringBuilder result = new StringBuilder("[");
+            for (int i = 0; i < array.length(); i++) {
+                if (i > 0) result.append(',');
+                result.append(canonicalJson(array.get(i)));
+            }
+            return result.append(']').toString();
+        }
+        return JSONObject.valueToString(value);
+    }
     private static final String PREFS = "ims_native_secure";
     private static final String INSTALL_ID = "installation_id";
     private static final String CREDENTIAL = "alert_credential";
@@ -286,7 +318,7 @@ public class ImsNativeBridge {
                             Base64.decode(existingCiphertext, Base64.NO_WRAP));
                         JSONObject existingSubmission = new JSONObject(new String(
                             existingPlain, java.nio.charset.StandardCharsets.UTF_8));
-                        if (existingSubmission.similar(submission)) {
+                        if (canonicalJson(existingSubmission).equals(canonicalJson(submission))) {
                             return new JSONObject().put("persisted", true)
                                 .put("alreadyQueued", true).toString();
                         }
