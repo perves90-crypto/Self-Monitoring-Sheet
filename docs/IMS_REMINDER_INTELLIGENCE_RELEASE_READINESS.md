@@ -40,7 +40,7 @@ Updated: 2026-12-26
 - Web Build on commit `38187b5946393930a87d828a8963a323ca78a99e`: passed.
 - IMS Edge Function Type Check, including backup providers, OAuth/Shared Drive access, verified restore fallback, reminder schedule and Health Score tests, on commit `f0d1bd07a24a6118f69755e92b3882cedc8a044e`: passed.
 - SQL migrations through migration 728 plus isolated PostgreSQL RLS, backup settings/contract, transaction-consistent snapshot, transactional restore, device credential revocation, strict alert lifecycle and 30-minute health-check default tests on commit `38187b5946393930a87d828a8963a323ca78a99e`: passed.
-- Android Java/resources compilation on commit `3f84315be665d3a4c86eba773054d83803ae712d`: passed. Signing, APK assembly, signature verification and artifact upload were explicitly skipped as out of scope.
+- Android Java/resources compilation on commit `38187b5946393930a87d828a8963a323ca78a99e`: passed. Signing, APK assembly, signature verification and artifact upload were explicitly skipped as out of scope.
 
 These checks validate branch code and isolated CI database behavior only. No production migration, Edge Function deployment, merge, or production data change has been performed.
 
