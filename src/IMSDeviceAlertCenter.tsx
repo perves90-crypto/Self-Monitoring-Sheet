@@ -55,7 +55,7 @@ export default function IMSDeviceAlertCenter(){
       <td className="ims-no-print"><div className="ims-row-actions">
        {alert.status==='new'&&<button type="button" disabled={busy===alert.id} onClick={()=>void act(alert,'acknowledge_alert')}>{busy===alert.id?'Working…':'Acknowledge'}</button>}
        {alert.status==='acknowledged'&&<button type="button" disabled={busy===alert.id} onClick={()=>void act(alert,'start_work')}>{busy===alert.id?'Working…':'Start Work'}</button>}
-       {alert.status!=='resolved'&&<button type="button" disabled={busy===alert.id} onClick={()=>void act(alert,'resolve_alert')}>{busy===alert.id?'Working…':'Verify & Resolve'}</button>}
+       {alert.status==='in_progress'&&<button type="button" disabled={busy===alert.id} onClick={()=>void act(alert,'resolve_alert')}>{busy===alert.id?'Working…':'Verify & Resolve'}</button>}
       </div></td>
      </tr>)}</tbody>
     </table>
