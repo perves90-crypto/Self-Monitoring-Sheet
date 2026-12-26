@@ -104,8 +104,8 @@ jobs:
           "$AAPT" dump badging "$APK" | tee "$RUNNER_TEMP/apk-manifest-report.txt"
           grep -q "package: name='com.tkfood.selfmonitoring.debug'" "$RUNNER_TEMP/apk-manifest-report.txt"
           if [[ -n "$IMS_ANDROID_KEYSTORE_PATH" ]]; then
-            EXPECTED_CERT="$(keytool -list -v -keystore "$IMS_ANDROID_KEYSTORE_PATH" -storepass "$IMS_ANDROID_KEYSTORE_PASSWORD" -alias "$IMS_ANDROID_KEY_ALIAS" | awk '/SHA256:/{print $2; exit}' | tr -d ':')"
-            ACTUAL_CERT="$(awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print $2; exit}' "$RUNNER_TEMP/apk-signature-report.txt" | tr -d '[:space:]')"
+            EXPECTED_CERT="$(keytool -list -v -keystore "$IMS_ANDROID_KEYSTORE_PATH" -storepass "$IMS_ANDROID_KEYSTORE_PASSWORD" -alias "$IMS_ANDROID_KEY_ALIAS" | awk '/SHA256:/{print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+            ACTUAL_CERT="$(awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print $2; exit}' "$RUNNER_TEMP/apk-signature-report.txt" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')"
             test -n "$EXPECTED_CERT" && test -n "$ACTUAL_CERT"
             test "$EXPECTED_CERT" = "$ACTUAL_CERT"
             echo "APK signer SHA-256 matches the configured persistent keystore certificate."
