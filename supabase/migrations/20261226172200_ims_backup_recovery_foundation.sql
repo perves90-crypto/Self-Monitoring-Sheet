@@ -73,6 +73,14 @@ create trigger ims_backup_audit_no_update before update or delete on public.ims_
 for each row execute function public.ims_prevent_backup_audit_mutation();
 revoke all on function public.ims_prevent_backup_audit_mutation() from public,anon,authenticated;
 
+create schema if not exists storage;
+create table if not exists storage.buckets (
+  id text primary key,
+  name text not null,
+  public boolean not null default false,
+  file_size_limit bigint,
+  allowed_mime_types text[]
+);
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
 values('ims-backups','ims-backups',false,524288000,array['application/octet-stream','application/json'])
 on conflict(id) do update set public=false,file_size_limit=excluded.file_size_limit,allowed_mime_types=excluded.allowed_mime_types;
