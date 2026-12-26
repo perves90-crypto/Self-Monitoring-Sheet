@@ -3,7 +3,7 @@ import { Check, ClipboardList, RefreshCw, RotateCcw, Save, Send, Trash2 } from '
 import { supabase } from './lib/supabase';
 import { getCentralSkuMaster, sortCentralSkusByCompanyMasterOrder } from './domain/skuMaster';
 import { getPreviousReportingDate, getReportingDate } from './domain/reportingDate';
-import { offlineLinesMatch } from './domain/imsOfflineSubmission';
+import { offlineLinesMatch, parseLegacyOfflineQueue } from './domain/imsOfflineSubmission';
 import { useDisplayUnit, unitLabel } from './domain/displayUnit';
 import ExportScopeFilters from './ExportScopeFilters';
 import ReportExportActions from './ReportExportActions';
@@ -204,17 +204,9 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
     if(window.ImsNative?.getOfflineSubmissions&&window.ImsNative?.markImsSubmittedOffline){
       const nativeBefore=readNativeOfflineSubmissions();
       if(!nativeBefore.available){setError('Android offline queue could not be verified. Existing queued submissions were left untouched.');return;}
-      let legacy:OfflineSubmission[]=[];
-      let migrationBlocked=false;
-      try{
-        const raw=localStorage.getItem(OFFLINE_SUBMISSION_KEY);
-        const stored=JSON.parse(raw||'[]');
-        if(Array.isArray(stored))legacy=stored as OfflineSubmission[];
-        else if(raw!==null)migrationBlocked=true;
-      }catch{
-        // Keep malformed legacy data untouched; never silently treat it as an empty queue.
-        migrationBlocked=true;
-      }
+      const legacyParse=parseLegacyOfflineQueue<OfflineSubmission>(localStorage.getItem(OFFLINE_SUBMISSION_KEY));
+      let legacy:OfflineSubmission[]=legacyParse.entries;
+      let migrationBlocked=!legacyParse.valid;
       for(const item of legacy){
         if(!item||!item.id||!item.ownerUserId||!item.soUnitId||!item.reportDate||!Array.isArray(item.lines)){migrationBlocked=true;continue;}
         let persisted=false;
