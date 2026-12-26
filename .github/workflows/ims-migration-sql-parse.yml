@@ -37,6 +37,7 @@ on:
       - "supabase/migrations/20261226173000_ims_escalation_audit_hardening.sql"
       - "supabase/migrations/20261226173100_ims_atomic_escalation_policy_update.sql"
       - "supabase/tests/ims-escalation-policy-atomic-update.sql"
+      - "supabase/tests/ims-escalation-runtime-regression.sql"
       - "supabase/tests/ims-escalation-audit-hardening.sql"
       - "supabase/tests/ims-escalation-policy-audit.sql"
       - "supabase/tests/ims-health-check-default.sql"
