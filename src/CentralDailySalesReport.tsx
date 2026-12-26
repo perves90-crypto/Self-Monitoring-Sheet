@@ -173,7 +173,6 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
         &&item.reportDate===entry.reportDate&&item.entryReason===entry.entryReason
         &&offlineLinesMatch(item.lines,entry.lines));
       if(!verified){
-        try{window.ImsNative.confirmImsSubmissionSynced(JSON.stringify({reportDate:entry.reportDate,soUnitId:entry.soUnitId,idempotencyKey:entry.id}));}catch{}
         throw new Error('Encrypted Android offline queue could not be verified; the local reminder stop flag was rolled back.');
       }
     }else{
