@@ -1,3 +1,4 @@
+import { isBackupRetentionCandidate } from "../../../src/domain/imsBackupRetention.ts";
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const cors = {
@@ -235,10 +236,7 @@ async function pruneRetention(admin: SupabaseClient, actorId: string | null, act
   if (error) throw error;
   // Only partial runs explicitly marked as retention-prune retries are eligible.
   // Incomplete backup uploads remain untouched by retention cleanup.
-  const candidates = (runs || []).filter((run: any) =>
-    run.status === "completed" || run.status === "restored"
-    || (run.status === "partial" && run.destinations?._retention?.pending === true)
-  );
+  const candidates = (runs || []).filter(isBackupRetentionCandidate);
   const keep = new Set<string>();
   candidates.filter((run: any) => run.backup_kind === "manual").forEach((run: any) => keep.add(run.id));
   candidates.filter((run: any) => run.backup_kind !== "manual").slice(0, settings.daily_retention_days)
