@@ -123,9 +123,15 @@ The existing display helper `src/domain/displayUnit.ts` converts Cartons to Piec
 5. Define and enforce one explicit DO quantity precision/minimum rule in the server transaction. The current repository evidence does not establish the business-approved minimum increment.
 6. Primary invoice valuation continues to use the approved DP Rate snapshot, not the existing display helper's TP-based Value conversion.
 
-### Remaining unit decision gate
+### Remaining conversion and quantity-rule gate
 
-The schema establishes that conversion metadata exists, but does not prove every active SKU has valid, reconciled conversion data or that Depot batch quantities are already stored in cartons rather than pieces/base units. Confirm the live SKU master and Depot opening-balance unit before implementing stock allocation. No code currently converts or mutates Depot stock for Primary Demand.
+The business owner has since confirmed that Depot batch quantities are in **Cartons**; the canonical-unit question is closed. The remaining checks are:
+
+- Verify every active SKU's `pieces_per_carton` value is present, positive and reconciled before showing Piece equivalents.
+- Confirm the business-approved minimum DO increment/precision. Depot batch and reservation arithmetic remains `numeric(18,3)` Cartons until that decision is recorded.
+- Confirm the live SKU master data and live Depot opening balances match the repository's documented definitions.
+
+No code currently converts or mutates Depot stock for Primary Demand.
 
 ## Confirmed canonical stock unit — Carton (2026-12-26)
 
