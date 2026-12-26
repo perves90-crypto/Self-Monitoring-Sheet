@@ -6,6 +6,8 @@ declare
   v_device_id uuid;
   v_rsm_device uuid;
   v_admin_device uuid;
+  v_asm_device uuid;
+  v_initial_alert_id uuid;
   v_level smallint;
   v_role text;
   v_job_id uuid;
@@ -57,6 +59,50 @@ begin
     'admin','CI-ADMIN-1','CI Global Admin','CI Device','CI','PostgreSQL','1.0.0',
     'approved_active'
   ) returning id into v_admin_device;
+
+  -- New alerts must immediately notify the owning SO and responsible ASM.
+  insert into public.user_scope_assignments(user_id,role,org_unit_id,is_active,is_primary)
+  values ('00000000-0000-0000-0000-000000000005','asm','81000000-0000-0000-0000-000000000003',true,true);
+
+  insert into public.ims_device_registry(
+    owner_user_id,installation_id,role_snapshot,employee_code_snapshot,
+    employee_name_snapshot,device_model,manufacturer,os_version,app_version,
+    status,org_unit_id
+  ) values (
+    '00000000-0000-0000-0000-000000000005',
+    '81000000-0000-0000-0000-000000000015',
+    'asm','CI-ASM-1','CI Responsible ASM','CI Device','CI','PostgreSQL','1.0.0',
+    'approved_active','81000000-0000-0000-0000-000000000003'
+  ) returning id into v_asm_device;
+
+  v_initial_alert_id := public.ims_create_device_alert(
+    v_device_id,null,'ci_initial_notification','warning','CI initial alert','Immediate recipient regression'
+  );
+  if not exists (
+    select 1 from public.ims_device_alert_escalation_events
+    where alert_id=v_initial_alert_id and escalation_level=0
+      and target_role='so' and recipient_user_id='00000000-0000-0000-0000-000000000001'
+  ) then
+    raise exception 'New alert did not create an immediate SO notification event.';
+  end if;
+  if not exists (
+    select 1 from public.ims_device_alert_escalation_events
+    where alert_id=v_initial_alert_id and escalation_level=0
+      and target_role='asm' and recipient_user_id='00000000-0000-0000-0000-000000000005'
+  ) then
+    raise exception 'New alert did not create an immediate responsible ASM notification event.';
+  end if;
+  if not exists (
+    select 1 from public.ims_reminder_jobs
+    where device_id=v_device_id and alert_type='device_escalation_voice'
+      and payload->>'deviceAlertId'=v_initial_alert_id::text
+  ) or not exists (
+    select 1 from public.ims_reminder_jobs
+    where device_id=v_asm_device and alert_type='device_escalation_voice'
+      and payload->>'deviceAlertId'=v_initial_alert_id::text
+  ) then
+    raise exception 'Immediate SO/ASM alert events did not enqueue both Android delivery jobs.';
+  end if;
 
   update public.ims_device_alert_escalation_settings
   set rsm_after_minutes=30,admin_after_minutes=60,repeat_admin_every_minutes=5
