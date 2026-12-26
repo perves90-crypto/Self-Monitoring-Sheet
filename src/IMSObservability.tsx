@@ -7,6 +7,7 @@ type Device = { id:string; employee_name_snapshot:string; employee_code_snapshot
 type VoiceRow = { id:string; device_id:string; owner_user_id:string; delivery_channel:string; result:string; reason:string; attempted_at:string };
 type AuditRow = { id:string; device_id:string|null; actor_role:string; action:string; reason:string; created_at:string };
 const dateTime=(value:string)=>new Date(value).toLocaleString('en-GB',{timeZone:'Asia/Dhaka'});
+const dhakaDate=(value:string)=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Dhaka',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value));
 export default function IMSObservability({view}:{view:'voice'|'audit'}) {
   const [devices,setDevices]=useState<Device[]>([]);
   const [voiceRows,setVoiceRows]=useState<VoiceRow[]>([]);
@@ -62,7 +63,7 @@ export default function IMSObservability({view}:{view:'voice'|'audit'}) {
   const exportExcel=()=>{
     const wb=XLSX.utils.book_new();const ws=XLSX.utils.json_to_sheet(exportRows);
     XLSX.utils.book_append_sheet(wb,ws,view==='voice'?'Voice Alert':'Audit History');
-    XLSX.writeFile(wb,'IMS_'+(view==='voice'?'Voice_Alert':'Audit_History')+'_'+new Date().toISOString().slice(0,10)+'.xlsx');
+    XLSX.writeFile(wb,'IMS_'+(view==='voice'?'Voice_Alert':'Audit_History')+'_'+dhakaDate(new Date().toISOString())+'.xlsx');
   };
   return <section className="ims-management-page">
     <header className="ims-page-heading"><div><span className="ims-eyebrow">IMS UNIFIED INTELLIGENT MANAGEMENT SYSTEM</span><h2>{view==='voice'?'Voice Alert Delivery History':'Device Audit History'}</h2><p>{view==='voice'?'Read-only record of local notification and Text-to-Speech delivery attempts.':'Append-only record of device registration, approval, health and management changes.'}</p></div>
