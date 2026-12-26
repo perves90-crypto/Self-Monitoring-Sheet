@@ -357,6 +357,17 @@ Deno.serve(async (req) => {
       const results = await pruneRetention(admin, actorId, actorType);
       return reply({ success: results.every(item => item.pruned), retention: results });
     }
+    if (operation === "acknowledge_backup_alert") {
+      const alertId = typeof body.alertId === "string" ? body.alertId : "";
+      if (!/^[0-9a-f-]{36}$/i.test(alertId)) throw new Error("A valid backup alert ID is required.");
+      const { data, error } = await admin.from("ims_backup_alerts").update({
+        status: "acknowledged", acknowledged_by: actorId, acknowledged_at: new Date().toISOString(),
+      }).eq("id", alertId).eq("status", "new").select("id,status,acknowledged_at").maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error("Backup alert is missing or already acknowledged.");
+      await audit(admin, null, actorId, actorType, "settings_changed", null, { action: "backup_alert_acknowledged", alertId });
+      return reply({ alert: data });
+    }
     if (operation === "list_backup_alerts") {
       const { data, error } = await admin.from("ims_backup_alerts").select("*").order("created_at", { ascending: false }).limit(100);
       if (error) throw error;
