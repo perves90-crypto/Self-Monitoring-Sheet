@@ -293,6 +293,33 @@ async function snapshot(admin: SupabaseClient) {
   }
   return { ...data, rowCounts };
 }
+function validateBackupEnvelope(value: any) {
+  if (!value || value.version !== 1 || value.algorithm !== "AES-256-GCM"
+    || typeof value.iv !== "string" || typeof value.ciphertext !== "string") {
+    throw new Error("Backup encryption envelope is invalid or unsupported.");
+  }
+  const iv = fromB64(value.iv);
+  const ciphertext = fromB64(value.ciphertext);
+  if (iv.length !== 12 || ciphertext.length < 16) {
+    throw new Error("Backup encryption envelope has invalid IV or ciphertext length.");
+  }
+  return { iv, ciphertext };
+}
+function validateBackupBundle(value: any) {
+  if (!value || typeof value !== "object" || value.schemaVersion !== 1
+    || !value.tables || typeof value.tables !== "object" || Array.isArray(value.tables)) {
+    throw new Error("Backup snapshot schema is invalid or unsupported.");
+  }
+  const verifiedCounts: Record<string, number> = {};
+  for (const [table, rows] of Object.entries(value.tables)) {
+    if (!Array.isArray(rows)) throw new Error("Backup snapshot contains an invalid table payload: " + table);
+    verifiedCounts[table] = rows.length;
+  }
+  if (value.rowCounts && JSON.stringify(value.rowCounts) !== JSON.stringify(verifiedCounts)) {
+    throw new Error("Backup snapshot row counts do not match its table contents.");
+  }
+  return { ...value, rowCounts: verifiedCounts };
+}
 async function encryptBundle(value: unknown) {
   const secret = Deno.env.get("IMS_BACKUP_ENCRYPTION_KEY") || "";
   if (!secret) throw new Error("IMS_BACKUP_ENCRYPTION_KEY is not configured.");
@@ -514,12 +541,12 @@ Deno.serve(async (req) => {
       const bytes = verified.bytes;
       const checksum = verified.checksum;
       await audit(admin, run.id, actorId, actorType, "backup_downloaded", verified.source, { checksum, bytes: bytes.length });
-      const envelope = JSON.parse(new TextDecoder().decode(bytes));
+      const envelope = validateBackupEnvelope(JSON.parse(new TextDecoder().decode(bytes)));
       const raw = fromB64(Deno.env.get("IMS_BACKUP_ENCRYPTION_KEY") || "");
       if (raw.length !== 32) throw new Error("Backup encryption key is not configured correctly.");
       const key = await crypto.subtle.importKey("raw", arrayBuffer(raw), "AES-GCM", false, ["decrypt"]);
-      const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: arrayBuffer(fromB64(envelope.iv)) }, key, arrayBuffer(fromB64(envelope.ciphertext)));
-      const bundle = JSON.parse(new TextDecoder().decode(plain));
+      const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: arrayBuffer(envelope.iv) }, key, arrayBuffer(envelope.ciphertext));
+      const bundle = validateBackupBundle(JSON.parse(new TextDecoder().decode(plain)));
       const { data: restoreResult, error: restoreError } = await admin.rpc("ims_restore_backup_snapshot", {
         p_snapshot: bundle, p_actor_user_id: actorId, p_confirm: true,
       });
@@ -540,12 +567,12 @@ Deno.serve(async (req) => {
       const bytes = verified.bytes;
       const checksum = verified.checksum;
       await audit(admin, run.id, actorId, actorType, "backup_downloaded", verified.source, { checksum, bytes: bytes.length });
-      const envelope = JSON.parse(new TextDecoder().decode(bytes));
+      const envelope = validateBackupEnvelope(JSON.parse(new TextDecoder().decode(bytes)));
       const raw = fromB64(Deno.env.get("IMS_BACKUP_ENCRYPTION_KEY") || "");
       if (raw.length !== 32) throw new Error("Backup encryption key is not configured correctly.");
       const key = await crypto.subtle.importKey("raw", arrayBuffer(raw), "AES-GCM", false, ["decrypt"]);
-      const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: arrayBuffer(fromB64(envelope.iv)) }, key, arrayBuffer(fromB64(envelope.ciphertext)));
-      const bundle = JSON.parse(new TextDecoder().decode(plain));
+      const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: arrayBuffer(envelope.iv) }, key, arrayBuffer(envelope.ciphertext));
+      const bundle = validateBackupBundle(JSON.parse(new TextDecoder().decode(plain)));
       await audit(admin, run.id, actorId, actorType, "restore_previewed", verified.source, { checksum, rowCounts: bundle.rowCounts });
       return reply({ previewOnly: true, restoreEnabled: false, backupId: run.id, backupDate: run.backup_date, checksumVerified: true, rowCounts: bundle.rowCounts, message: "Integrity and contents preview passed. Confirm explicitly to restore this backup." });
     }
