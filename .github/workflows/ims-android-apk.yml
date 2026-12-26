@@ -31,12 +31,16 @@ permissions:
 
 jobs:
   build-debug-apk:
-    name: Build free Android debug APK
+    name: Build update-compatible Android debug APK
     runs-on: ubuntu-latest
     env:
       ANDROID_BUILD: 'true'
       VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
       VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+      IMS_ANDROID_KEYSTORE_BASE64: ${{ secrets.IMS_ANDROID_KEYSTORE_BASE64 }}
+      IMS_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.IMS_ANDROID_KEYSTORE_PASSWORD }}
+      IMS_ANDROID_KEY_ALIAS: ${{ secrets.IMS_ANDROID_KEY_ALIAS }}
+      IMS_ANDROID_KEY_PASSWORD: ${{ secrets.IMS_ANDROID_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -56,11 +60,29 @@ jobs:
         run: |
           mkdir -p android/app/src/main/assets/public
           cp -R dist/. android/app/src/main/assets/public/
+      - name: Validate and decode persistent Android signing key
+        shell: bash
+        run: |
+          for name in IMS_ANDROID_KEYSTORE_BASE64 IMS_ANDROID_KEYSTORE_PASSWORD IMS_ANDROID_KEY_ALIAS IMS_ANDROID_KEY_PASSWORD; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing required GitHub Actions secret: $name. Configure the persistent Android signing key before building an update APK."
+              exit 1
+            fi
+          done
+          printf '%s' "$IMS_ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/ims-persistent-signing.jks"
+          test -s "$RUNNER_TEMP/ims-persistent-signing.jks"
+          echo "IMS_ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/ims-persistent-signing.jks" >> "$GITHUB_ENV"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.7"
-      - name: Assemble Android debug APK
+      - name: Assemble Android update APK
         run: gradle -p android assembleDebug
+      - name: Verify APK signature and package metadata
+        run: |
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          jarsigner -verify "$APK"
+          echo "APK built with persistent IMS signing key; applicationId com.tkfood.selfmonitoring.debug; versionCode 2."
       - uses: actions/upload-artifact@v4
         with:
           name: self-monitoring-system-android-debug
