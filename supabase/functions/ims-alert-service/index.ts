@@ -349,7 +349,7 @@ Deno.serve(async(req)=>{
 
     let alerts:Job[]=[];
     if(device.role_snapshot==="so"){
-      if(!(parts.hour>=20||parts.hour<8))return response({alerts:[],reportingDate,nextPollMinutes:minutesUntil(parts,20),skipReason:"Outside the SO reminder window."});
+      if(!(parts.hour>=20||parts.hour<9))return response({alerts:[],reportingDate,nextPollMinutes:minutesUntil(parts,20),skipReason:"Outside the SO reminder window."});
       const scope=ancestors(device.org_unit_id,units);
       if(!scope.region)return response({alerts:[],reportingDate,nextPollMinutes:minutesUntil(parts,20),skipReason:"SO Region mapping is missing."});
       const {data:policy,error:policyError}=await admin.from("ims_reminder_policies").select("reminder_interval_minutes,is_enabled").eq("region_unit_id",scope.region.id).maybeSingle();
@@ -360,7 +360,7 @@ Deno.serve(async(req)=>{
         .eq("so_unit_id",device.org_unit_id).eq("report_date",reportingDate).in("status",["pending_approval","approved"]).limit(1);
       if(reportError)throw reportError;
       if(submitted?.length)return response({alerts:[],reportingDate,nextPollMinutes:minutesUntil(parts,20),skipReason:"IMS submission is already recorded."});
-      const elapsed=parts.hour>=20?parts.hour*60+parts.minute-1200:240+parts.hour*60+parts.minute;
+      const elapsed=parts.hour>=20?parts.hour*60+parts.minute-1200:300+parts.hour*60+parts.minute;
       const slot=Math.floor(elapsed/interval);
       const {data:profile}=await admin.from("user_profiles").select("display_name,employee_code").eq("user_id",device.owner_user_id).maybeSingle();
       const name=profile?.display_name||"Sales Officer";
