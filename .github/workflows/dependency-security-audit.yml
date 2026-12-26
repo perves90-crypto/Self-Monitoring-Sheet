@@ -1,0 +1,38 @@
+name: Dependency Security Audit
+on:
+  push:
+    branches: [feature/ims-reminder-voice-alert]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Resolve dependency tree without changing repository files
+        run: npm install --package-lock-only --ignore-scripts
+      - name: Report exact npm security advisories
+        shell: bash
+        run: |
+          npm audit --json > npm-audit.json || true
+          node --input-type=commonjs -e '
+            const report = require("./npm-audit.json");
+            const meta = report.metadata?.vulnerabilities || {};
+            console.log("VULNERABILITY_TOTALS", JSON.stringify(meta));
+            for (const [name, item] of Object.entries(report.vulnerabilities || {})) {
+              console.log(JSON.stringify({
+                package: name,
+                severity: item.severity,
+                direct: item.isDirect,
+                range: item.range,
+                fixAvailable: item.fixAvailable,
+                via: item.via.map(v => typeof v === "string" ? v : {
+                  title: v.title, url: v.url, range: v.range
+                })
+              }));
+            }
+          '
