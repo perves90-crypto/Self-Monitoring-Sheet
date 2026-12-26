@@ -104,6 +104,18 @@ Deno.serve(async(req)=>{
    const acknowledged=Array.isArray(ackRows)?ackRows[0]:ackRows;
    return reply({alertId,status:acknowledged?.status||"acknowledged"});
   }
+  if(op==="start_work"){
+   if(alert.status==="resolved")return reply({error:"Resolved alerts cannot be moved to in progress."},409);
+   const {data:workRows,error}=await admin.rpc("ims_start_device_alert_work",{
+    p_alert_id:alertId,p_actor_user_id:user.id,p_actor_role:roles[0]||"user",p_reason:str(body.reason,500)
+   });
+   if(error){
+    if(/must be acknowledged|resolved|not found/i.test(error.message))return reply({error:error.message},409);
+    throw error;
+   }
+   const working=Array.isArray(workRows)?workRows[0]:workRows;
+   return reply({alertId,status:working?.status||"in_progress",assignedTo:working?.assigned_to||user.id,assignedAt:working?.assigned_at});
+  }
   if(op==="resolve_alert"){
    if(body.recoveryVerified!==true)return reply({error:"Verified recovery is required before resolving an alert."},400);
    const evidence=body.evidence&&typeof body.evidence==="object"?body.evidence:{};
