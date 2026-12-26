@@ -2,11 +2,35 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <style>
-      html, body { touch-action: pan-x pan-y; }
+      @media (max-width: 767px) {
+        html, body { touch-action: pan-x pan-y; }
+      }
+      @media (min-width: 768px) {
+        html, body { touch-action: auto; }
+      }
     </style>
+    <script>
+      (function () {
+        function syncAppZoomMode() {
+          var mobileView = window.innerWidth <= 767;
+          var viewport = document.querySelector('meta[name="viewport"]');
+          if (viewport) {
+            viewport.setAttribute('content', mobileView
+              ? 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover'
+              : 'width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover');
+          }
+          if (window.ImsNative && typeof window.ImsNative.setZoomEnabled === 'function') {
+            window.ImsNative.setZoomEnabled(!mobileView);
+          }
+        }
+        window.addEventListener('resize', syncAppZoomMode, { passive: true });
+        window.addEventListener('orientationchange', syncAppZoomMode, { passive: true });
+        document.addEventListener('DOMContentLoaded', syncAppZoomMode);
+        syncAppZoomMode();
+      })();
+    </script>
     <meta name="theme-color" content="#173b70" />
     <meta name="description" content="Self Monitoring System sales management application" />
     <title>Self Monitoring System</title>
