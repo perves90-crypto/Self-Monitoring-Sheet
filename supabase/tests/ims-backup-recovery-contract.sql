@@ -12,6 +12,12 @@ BEGIN
   END IF;
   SELECT public INTO v_public FROM storage.buckets WHERE id='ims-backups';
   IF v_public IS DISTINCT FROM false THEN RAISE EXCEPTION 'IMS backup bucket must remain private.'; END IF;
+  IF to_regprocedure('public.ims_restore_backup_snapshot(jsonb,uuid,boolean)') IS NULL THEN
+    RAISE EXCEPTION 'Transactional Admin restore RPC is missing.';
+  END IF;
+  IF has_function_privilege('authenticated','public.ims_restore_backup_snapshot(jsonb,uuid,boolean)','EXECUTE') THEN
+    RAISE EXCEPTION 'Authenticated users must not execute the privileged restore RPC directly.';
+  END IF;
   IF NOT EXISTS (
     SELECT 1 FROM pg_trigger
     WHERE tgrelid='public.ims_backup_audit_events'::regclass
