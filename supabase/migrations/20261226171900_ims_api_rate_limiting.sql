@@ -43,3 +43,15 @@ revoke all on function public.ims_consume_rate_limit(text,integer,integer) from 
 grant execute on function public.ims_consume_rate_limit(text,integer,integer) to service_role;
 
 create index if not exists ims_api_rate_limits_updated_at_idx on public.ims_api_rate_limits(updated_at);
+
+do $schedule$
+declare v_job_id bigint;
+begin
+ if exists(select 1 from pg_extension where extname='pg_cron') then
+   select jobid into v_job_id from cron.job where jobname='ims-api-rate-limit-cleanup-daily' limit 1;
+   if v_job_id is not null then perform cron.unschedule(v_job_id); end if;
+   perform cron.schedule('ims-api-rate-limit-cleanup-daily','0 3 * * *',
+     $$delete from public.ims_api_rate_limits where updated_at<now()-interval '1 day'$$);
+ end if;
+end;
+$schedule$;
