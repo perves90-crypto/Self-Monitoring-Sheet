@@ -46,6 +46,20 @@ Required checks:
 
 Do not use a successful SQL exit code alone as proof of security or business correctness.
 
+## 4A. Automated post-apply catalog assertions
+
+After the V3 draft has been applied successfully to the disposable database, run:
+
+```sh
+psql "$DISPOSABLE_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/primary-order-invoice-v3-catalog-assertions.sql
+```
+
+The test script is read-only. It asserts the seven expected Primary tables, six trigger functions, eight triggers, the named V3 constraints, RLS enabled on every Primary table, and absence of direct table/function privileges for PUBLIC, anon and authenticated (when those Supabase roles exist).
+
+This catalog assertion script does NOT insert synthetic fixtures and does NOT exercise actual FK/CHECK/trigger behavior. It is a first automated gate only. The positive/negative fixture tests and runtime privilege tests in the sections below remain separate required work.
+
+Never set `DISPOSABLE_DATABASE_URL` to a linked Supabase or Production connection.
+
 ## 5. Positive and negative constraint tests
 
 Use isolated transactions and synthetic rows. Roll each fixture transaction back after its assertions, unless the test specifically requires a committed record for a subsequent test.
