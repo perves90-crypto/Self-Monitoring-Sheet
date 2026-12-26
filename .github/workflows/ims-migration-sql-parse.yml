@@ -29,6 +29,7 @@ on:
       - "supabase/migrations/20261226172200_ims_backup_recovery_foundation.sql"
       - "supabase/migrations/20261226172300_ims_backup_midnight_schedule.sql"
       - "supabase/migrations/20261226172400_ims_transactional_backup_restore.sql"
+      - "supabase/migrations/20261226172500_ims_consistent_backup_snapshot.sql"
       - "supabase/tests/ims-backup-recovery-contract.sql"
       - "supabase/tests/ims-device-management-*.sql"
       - ".github/workflows/ims-migration-sql-parse.yml"
@@ -60,6 +61,7 @@ on:
       - "supabase/migrations/20261226172200_ims_backup_recovery_foundation.sql"
       - "supabase/migrations/20261226172300_ims_backup_midnight_schedule.sql"
       - "supabase/migrations/20261226172400_ims_transactional_backup_restore.sql"
+      - "supabase/migrations/20261226172500_ims_consistent_backup_snapshot.sql"
       - "supabase/tests/ims-backup-recovery-contract.sql"
       - "supabase/tests/ims-device-management-*.sql"
       - ".github/workflows/ims-migration-sql-parse.yml"
@@ -196,6 +198,10 @@ jobs:
         env:
           PGPASSWORD: ims_test_password
         run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226172400_ims_transactional_backup_restore.sql
+      - name: Apply transaction-consistent backup snapshot RPC
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226172500_ims_consistent_backup_snapshot.sql
       - name: Run device scope and direct-write RLS tests
         env:
           PGPASSWORD: ims_test_password
