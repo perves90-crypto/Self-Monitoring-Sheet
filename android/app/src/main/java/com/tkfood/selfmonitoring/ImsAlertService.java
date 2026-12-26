@@ -37,6 +37,9 @@ public class ImsAlertService extends Service {
     private static final String CHANNEL_ID = "ims_background_voice";
     private static final int NOTIFICATION_ID = 7302;
     private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
+    private final Object pollLock = new Object();
+    private boolean pollInProgress;
+    private int latestStartId;
     private PowerManager.WakeLock wakeLock;
 
     @Override
@@ -66,6 +69,14 @@ public class ImsAlertService extends Service {
             wakeLock.acquire(30L * 60L * 1000L);
         }
         Context app = getApplicationContext();
+        synchronized (pollLock) {
+            latestStartId = startId;
+            if (pollInProgress) {
+                Log.i(TAG, "IMS poll already running; coalescing duplicate service start.");
+                return START_NOT_STICKY;
+            }
+            pollInProgress = true;
+        }
         EXECUTOR.execute(() -> {
             try {
                 poll(app);
@@ -79,7 +90,12 @@ public class ImsAlertService extends Service {
                     ImsAlertReceiver.schedule(app, 5);
                 }
             } finally {
-                stopSelf(startId);
+                int completedStartId;
+                synchronized (pollLock) {
+                    pollInProgress = false;
+                    completedStartId = latestStartId;
+                }
+                stopSelfResult(completedStartId);
             }
         });
         return START_NOT_STICKY;
