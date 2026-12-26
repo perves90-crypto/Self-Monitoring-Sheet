@@ -156,9 +156,10 @@ public class ImsAlertService extends Service {
         JSONObject pollPayload = new JSONObject(new ImsNativeBridge(context).getDeviceInfo());
         pollPayload.put("operation", "poll");
         JSONObject result = post(context, supabaseUrl + "/functions/v1/ims-alert-service", anonKey, credential, pollPayload);
-        JSONObject offlineSchedule = result.optJSONObject("offlineSchedule");
-        if (offlineSchedule != null) {
-            prefs.edit().putString("offline_reminder_schedule", offlineSchedule.toString()).apply();
+        if (result.has("offlineSchedule")) {
+            JSONObject offlineSchedule = result.optJSONObject("offlineSchedule");
+            if (offlineSchedule != null) prefs.edit().putString("offline_reminder_schedule", offlineSchedule.toString()).apply();
+            else prefs.edit().remove("offline_reminder_schedule").apply();
         }
         JSONArray alerts = result.optJSONArray("alerts");
         if (alerts != null && alerts.length() > 0) speakAlerts(context, supabaseUrl, anonKey, credential, alerts);
