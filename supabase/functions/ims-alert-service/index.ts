@@ -329,6 +329,17 @@ Deno.serve(async(req)=>{
     }
 
     if(operation!=="poll")return response({error:"Unsupported IMS alert operation."},400);
+    // Escalation deliveries are role-independent and take priority over routine IMS reminders.
+    const {data:escalationJobs,error:escalationError}=await admin.from("ims_reminder_jobs")
+      .select("id,alert_type,scheduled_for,payload")
+      .eq("device_id",device.id).eq("alert_type","device_escalation_voice")
+      .eq("status","scheduled").lte("scheduled_for",now.toISOString())
+      .order("scheduled_for",{ascending:true}).limit(10);
+    if(escalationError)throw escalationError;
+    if(escalationJobs?.length){
+      return response({alerts:escalationJobs,timezone:"Asia/Dhaka",observedAt:now.toISOString(),
+        nextPollMinutes:1,deliveryPriority:"device_escalation"});
+    }
     const units=await loadUnits(admin);
     const parts=dhakaParts(now);
     const reportingDate=parts.hour<9?dateShift(parts.date,-1):parts.date;
