@@ -13,8 +13,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Resolve dependency tree without changing repository files
-        run: npm install --package-lock-only --ignore-scripts
+      - name: Verify committed lockfile and audit exact dependency graph
+        run: test -s package-lock.json
       - name: Report exact npm security advisories
         shell: bash
         run: |
