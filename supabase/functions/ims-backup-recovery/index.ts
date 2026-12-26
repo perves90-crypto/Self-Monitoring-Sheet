@@ -231,7 +231,7 @@ async function pruneRetention(admin: SupabaseClient, actorId: string | null, act
   if (settingsError) throw settingsError;
   const { data: runs, error } = await admin.from("ims_backup_runs")
     .select("id,backup_date,backup_kind,status,destinations")
-    .in("status", ["completed", "partial", "restored"]).order("backup_date", { ascending: false }).limit(2000);
+    .in("status", ["completed", "restored"]).order("backup_date", { ascending: false }).limit(2000);
   if (error) throw error;
   const candidates = runs || [];
   const keep = new Set<string>();
