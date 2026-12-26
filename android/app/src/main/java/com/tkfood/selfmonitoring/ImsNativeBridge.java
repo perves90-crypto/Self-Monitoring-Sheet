@@ -64,7 +64,10 @@ public class ImsNativeBridge {
             }
             return result.append(']').toString();
         }
-        return JSONObject.valueToString(value);
+        if (value == null || value == JSONObject.NULL) return "null";
+        if (value instanceof String) return JSONObject.quote((String) value);
+        if (value instanceof Number || value instanceof Boolean) return value.toString();
+        throw new JSONException("Unsupported JSON value type: " + value.getClass().getName());
     }
     private static final String PREFS = "ims_native_secure";
     private static final String INSTALL_ID = "installation_id";
