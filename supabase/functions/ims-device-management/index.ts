@@ -635,6 +635,7 @@ Deno.serve(async (req) => {
         p_exact_alarm_allowed: exactAlarm,
         p_background_restricted: backgroundRestricted,
         p_tts_available: typeof body.ttsAvailable === "boolean" ? body.ttsAvailable : null,
+        p_reminder_service_available: typeof body.reminderServiceAvailable === "boolean" ? body.reminderServiceAvailable : null,
         p_os_version: textValue(body.osVersion),
         p_app_version: textValue(body.appVersion),
         p_health_state: healthState,
