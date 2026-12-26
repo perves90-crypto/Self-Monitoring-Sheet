@@ -112,14 +112,15 @@ begin
   end loop;
 
   -- Ensure all six trigger functions are not executable by PUBLIC/anon/authenticated.
-  foreach role_name in array array['public','anon','authenticated'] loop
-    if role_name='public' then
-      if exists (
-        select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
-        where n.nspname='public' and p.proname = any(expected_functions)
-          and has_function_privilege('public', p.oid, 'EXECUTE')
-      ) then raise exception 'PUBLIC can execute a Primary trigger function'; end if;
-    elsif exists (select 1 from pg_roles where rolname=role_name) then
+  if exists (
+    select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+    cross join lateral aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+    where n.nspname='public' and p.proname = any(expected_functions)
+      and a.grantee=0 and a.privilege_type='EXECUTE'
+  ) then raise exception 'PUBLIC can execute a Primary trigger function'; end if;
+
+  foreach role_name in array array['anon','authenticated'] loop
+    if exists (select 1 from pg_roles where rolname=role_name) then
       if exists (
         select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
         where n.nspname='public' and p.proname = any(expected_functions)
