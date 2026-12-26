@@ -344,6 +344,8 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return reply({ error: "Method not allowed." }, 405);
   let admin: SupabaseClient | null = null;
   let runId: string | null = null;
+  let restoreRunId: string | null = null;
+  let restoreSucceeded = false;
   let actorId: string | null = null;
   let actorType = "system";
   try {
@@ -506,6 +508,8 @@ Deno.serve(async (req) => {
       if (!["completed", "restored"].includes(run.status) || !run.checksum_hex || !run.destinations) {
         throw new Error("Selected backup is not eligible for restore.");
       }
+      restoreRunId = run.id;
+      await audit(admin, run.id, actorId, actorType, "restore_started", null, { checksum: run.checksum_hex, confirmed: true });
       const verified = await downloadVerifiedBackup(admin, run);
       const bytes = verified.bytes;
       const checksum = verified.checksum;
@@ -516,20 +520,16 @@ Deno.serve(async (req) => {
       const key = await crypto.subtle.importKey("raw", arrayBuffer(raw), "AES-GCM", false, ["decrypt"]);
       const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: arrayBuffer(fromB64(envelope.iv)) }, key, arrayBuffer(fromB64(envelope.ciphertext)));
       const bundle = JSON.parse(new TextDecoder().decode(plain));
-      await audit(admin, run.id, actorId, actorType, "restore_started", verified.source, { checksum, confirmed: true });
       const { data: restoreResult, error: restoreError } = await admin.rpc("ims_restore_backup_snapshot", {
         p_snapshot: bundle, p_actor_user_id: actorId, p_confirm: true,
       });
-      if (restoreError) {
-        await audit(admin, run.id, actorId, actorType, "restore_failed", null, { error: restoreError.message });
-        throw new Error(restoreError.message);
-      }
+      if (restoreError) throw new Error(restoreError.message);
+      restoreSucceeded = true;
+      await audit(admin, run.id, actorId, actorType, "restore_completed", verified.source, { checksum, result: restoreResult as Record<string, unknown> });
       const { error: statusError } = await admin.from("ims_backup_runs").update({
         status: "restored", updated_at: new Date().toISOString(),
       }).eq("id", run.id);
-      if (statusError) throw statusError;
-      await audit(admin, run.id, actorId, actorType, "restore_completed", "supabase_private", { checksum, result: restoreResult as Record<string, unknown> });
-      return reply({ success: true, backupId: run.id, restore: restoreResult });
+      return reply({ success: true, backupId: run.id, restore: restoreResult, metadataUpdated: !statusError });
     }
     if (operation === "preview_restore") {
       const backupId = typeof body.backupId === "string" ? body.backupId : "";
@@ -552,6 +552,10 @@ Deno.serve(async (req) => {
     return reply({ error: "Unsupported backup operation." }, 400);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Backup operation failed.";
+    if (admin && restoreRunId && !restoreSucceeded) {
+      try { await audit(admin, restoreRunId, actorId, actorType, "restore_failed", null, { error: message }); }
+      catch { /* retain the original restore failure */ }
+    }
     if (admin && runId) {
       try {
         await admin.from("ims_backup_runs").update({ status: "failed", last_error: message.slice(0, 1000), updated_at: new Date().toISOString() }).eq("id", runId);
