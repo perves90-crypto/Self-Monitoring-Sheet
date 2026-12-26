@@ -3,7 +3,7 @@ import { Check, ClipboardList, RefreshCw, RotateCcw, Save, Send, Trash2 } from '
 import { supabase } from './lib/supabase';
 import { getCentralSkuMaster, sortCentralSkusByCompanyMasterOrder } from './domain/skuMaster';
 import { getPreviousReportingDate, getReportingDate } from './domain/reportingDate';
-import { offlineLinesMatch, parseLegacyOfflineQueue, isValidLegacyOfflineSubmission, removeVerifiedLegacySubmission, readLegacyOfflineQueue } from './domain/imsOfflineSubmission';
+import { offlineLinesMatch, isValidLegacyOfflineSubmission, removeVerifiedLegacySubmission, readLegacyOfflineQueue } from './domain/imsOfflineSubmission';
 import { useDisplayUnit, unitLabel } from './domain/displayUnit';
 import ExportScopeFilters from './ExportScopeFilters';
 import ReportExportActions from './ReportExportActions';
