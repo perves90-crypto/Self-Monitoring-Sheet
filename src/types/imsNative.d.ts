@@ -4,6 +4,7 @@ declare global {
   interface Window {
     ImsNative?: {
       getDeviceInfo: () => string;
+      setVoicePreferences: (json: string) => string;
       markImsSubmittedOffline: (json: string) => string;
       confirmImsSubmissionSynced: (json: string) => string;
       storeAlertCredential: (json: string) => string;
