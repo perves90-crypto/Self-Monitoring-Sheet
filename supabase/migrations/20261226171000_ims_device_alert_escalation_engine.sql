@@ -1,0 +1,111 @@
+-- IMS Device Alert lifecycle and time-based escalation queue.
+create table if not exists public.ims_device_alert_escalation_settings (
+  id boolean primary key default true check (id),
+  rsm_after_minutes smallint not null default 30 check (rsm_after_minutes between 1 and 1440),
+  admin_after_minutes smallint not null default 60 check (admin_after_minutes between 2 and 2880),
+  repeat_admin_every_minutes smallint not null default 60 check (repeat_admin_every_minutes between 5 and 1440),
+  updated_by uuid references auth.users(id) on delete set null,
+  updated_at timestamptz not null default now(),
+  check (admin_after_minutes > rsm_after_minutes)
+);
+insert into public.ims_device_alert_escalation_settings(id) values(true) on conflict(id) do nothing;
+
+create table if not exists public.ims_device_alerts (
+  id uuid primary key default gen_random_uuid(),
+  device_id uuid not null references public.ims_device_registry(id) on delete restrict,
+  org_unit_id uuid references public.org_units(id) on delete restrict,
+  alert_type text not null,
+  severity text not null default 'warning' check (severity in ('info','warning','high','critical')),
+  title text not null,
+  description text not null default '',
+  status text not null default 'new' check (status in ('new','acknowledged','in_progress','resolved')),
+  opened_at timestamptz not null default now(),
+  acknowledged_by uuid references auth.users(id) on delete set null,
+  acknowledged_at timestamptz,
+  assigned_to uuid references auth.users(id) on delete set null,
+  resolved_by uuid references auth.users(id) on delete set null,
+  resolved_at timestamptz,
+  resolution_evidence jsonb not null default '{}'::jsonb,
+  last_escalated_level smallint not null default 0 check (last_escalated_level between 0 and 3),
+  next_escalation_at timestamptz,
+  created_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  check ((status <> 'resolved') or (resolved_by is not null and resolved_at is not null))
+);
+create index if not exists ims_device_alerts_due_idx on public.ims_device_alerts(status,next_escalation_at) where status <> 'resolved';
+create index if not exists ims_device_alerts_scope_idx on public.ims_device_alerts(org_unit_id,opened_at desc);
+
+create table if not exists public.ims_device_alert_escalation_events (
+  id uuid primary key default gen_random_uuid(),
+  alert_id uuid not null references public.ims_device_alerts(id) on delete restrict,
+  escalation_level smallint not null check (escalation_level between 1 and 3),
+  target_role text not null check (target_role in ('asm','rsm','admin')),
+  recipient_user_id uuid references auth.users(id) on delete set null,
+  delivery_status text not null default 'queued' check (delivery_status in ('queued','delivered','failed','acknowledged')),
+  created_at timestamptz not null default now(),
+  delivered_at timestamptz,
+  acknowledged_at timestamptz,
+  unique(alert_id,escalation_level,recipient_user_id)
+);
+create index if not exists ims_device_alert_escalation_alert_idx on public.ims_device_alert_escalation_events(alert_id,created_at);
+
+alter table public.ims_device_alert_escalation_settings enable row level security;
+alter table public.ims_device_alerts enable row level security;
+alter table public.ims_device_alert_escalation_events enable row level security;
+revoke all on public.ims_device_alert_escalation_settings,public.ims_device_alerts,public.ims_device_alert_escalation_events from anon,authenticated;
+grant select,insert,update on public.ims_device_alert_escalation_settings,public.ims_device_alerts,public.ims_device_alert_escalation_events to service_role;
+
+create or replace function public.ims_create_device_alert(
+ p_device_id uuid,p_actor_user_id uuid,p_alert_type text,p_severity text,p_title text,p_description text
+) returns uuid
+language plpgsql security definer set search_path=''
+as $ims$
+declare v_device public.ims_device_registry%rowtype; v_id uuid; v_interval smallint;
+begin
+ select * into v_device from public.ims_device_registry where id=p_device_id;
+ if not found then raise exception 'Device not found.'; end if;
+ if p_alert_type='' or p_title='' then raise exception 'Alert type and title are required.'; end if;
+ select repeat_admin_every_minutes into v_interval from public.ims_device_alert_escalation_settings where id=true;
+ insert into public.ims_device_alerts(device_id,org_unit_id,alert_type,severity,title,description,created_by,next_escalation_at)
+ values(p_device_id,v_device.org_unit_id,p_alert_type,p_severity,p_title,coalesce(p_description,''),p_actor_user_id,now()+make_interval(mins=>30))
+ returning id into v_id;
+ insert into public.ims_device_audit_events(device_id,actor_user_id,actor_role,action,reason,after_data)
+ values(p_device_id,p_actor_user_id,'system','device_alert_created',p_title,jsonb_build_object('alert_id',v_id,'severity',p_severity,'alert_type',p_alert_type));
+ return v_id;
+end;
+$ims$;
+
+create or replace function public.ims_escalate_due_device_alerts()
+returns table(alert_id uuid,device_id uuid,org_unit_id uuid,escalation_level smallint,target_role text)
+language plpgsql security definer set search_path=''
+as $ims$
+declare v_settings public.ims_device_alert_escalation_settings%rowtype; v_alert public.ims_device_alerts%rowtype; v_level smallint; v_role text;
+begin
+ select * into v_settings from public.ims_device_alert_escalation_settings where id=true;
+ for v_alert in select * from public.ims_device_alerts
+   where status <> 'resolved' and next_escalation_at is not null and next_escalation_at <= now()
+   order by next_escalation_at for update skip locked
+ loop
+   if v_alert.last_escalated_level=0 then v_level:=1;v_role:='asm';
+   elsif v_alert.last_escalated_level=1 then v_level:=2;v_role:='rsm';
+   elsif v_alert.last_escalated_level=2 then v_level:=3;v_role:='admin';
+   else v_level:=3;v_role:='admin'; end if;
+   insert into public.ims_device_alert_escalation_events(alert_id,escalation_level,target_role)
+   values(v_alert.id,v_level,v_role)
+   on conflict(alert_id,escalation_level,recipient_user_id) do nothing;
+   update public.ims_device_alerts set last_escalated_level=v_level,
+     next_escalation_at=case when v_level=1 then v_alert.opened_at+make_interval(mins=>v_settings.rsm_after_minutes)
+       when v_level=2 then v_alert.opened_at+make_interval(mins=>v_settings.admin_after_minutes)
+       else now()+make_interval(mins=>v_settings.repeat_admin_every_minutes) end,
+     updated_at=now()
+   where id=v_alert.id;
+   return query select v_alert.id,v_alert.device_id,v_alert.org_unit_id,v_level,v_role;
+ end loop;
+end;
+$ims$;
+
+revoke all on function public.ims_create_device_alert(uuid,uuid,text,text,text,text) from public,anon,authenticated;
+revoke all on function public.ims_escalate_due_device_alerts() from public,anon,authenticated;
+grant execute on function public.ims_create_device_alert(uuid,uuid,text,text,text,text) to service_role;
+grant execute on function public.ims_escalate_due_device_alerts() to service_role;
