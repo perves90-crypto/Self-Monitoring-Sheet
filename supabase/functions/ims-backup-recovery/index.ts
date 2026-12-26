@@ -102,7 +102,7 @@ async function googleDriveUpload(objectKey: string, bytes: Uint8Array) {
   const body = new Uint8Array(prefix.length + bytes.length + suffix.length);
   body.set(prefix); body.set(bytes, prefix.length); body.set(suffix, prefix.length + bytes.length);
   const upload = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name", {
-    method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": `multipart/related; boundary=${boundary}` }, body,
+    method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": `multipart/related; boundary=${boundary}` }, body: arrayBuffer(body),
   });
   if (!upload.ok) throw new Error(`Google Drive upload failed (${upload.status}).`);
   const file = await upload.json();
