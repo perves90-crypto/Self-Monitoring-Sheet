@@ -85,7 +85,7 @@ export default function IMSBackupRecovery() {
 
   const restore = () => {
     if (!preview?.checksumVerified) return;
-    const confirmed = window.confirm("Restore this backup now? This replaces recoverable business/configuration data, prevents duplicate IMS submissions, revokes old device proof credentials, and sets all restored devices to INACTIVE. Every employee device must register again.");
+    const confirmed = window.confirm("Restore this backup now? This merges recoverable records, keeps existing IMS submissions without creating duplicates, revokes old device proof credentials, and sets all restored devices to INACTIVE. Every employee device must register again.");
     if (confirmed) void act(preview.backupId, "restore_backup", { backupId: preview.backupId, confirmRestore: true });
   };
 
