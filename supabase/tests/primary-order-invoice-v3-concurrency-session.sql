@@ -12,13 +12,16 @@
 insert into primary_v3_test_harness.concurrent_barrier(run_id, session_id)
 values (:'run_id'::uuid, :'session_id');
 
+select set_config('primary_test.run_id', :'run_id', false);
+
 do $barrier$
-declare participant_count integer; attempts integer := 0;
+declare participant_count integer; attempts integer := 0; test_run_id uuid;
 begin
+  test_run_id := current_setting('primary_test.run_id')::uuid;
   loop
     select count(*) into participant_count
       from primary_v3_test_harness.concurrent_barrier
-     where run_id = :'run_id'::uuid;
+     where run_id = test_run_id;
     exit when participant_count >= 2;
     attempts := attempts + 1;
     if attempts > 300 then
