@@ -254,7 +254,7 @@ begin
    on conflict(alert_id,escalation_level,recipient_user_id) do nothing;
    update public.ims_device_alerts set last_escalated_level=v_level,
      next_escalation_at=case when v_level=1 then v_alert.opened_at+make_interval(mins=>v_settings.admin_after_minutes)
-       else now()+make_interval(mins=>v_settings.repeat_admin_every_minutes) end,
+       else case when v_settings.repeat_admin_every_minutes is null then null else now()+make_interval(mins=>v_settings.repeat_admin_every_minutes) end end,
      updated_at=now()
    where id=v_alert.id;
    return query select v_alert.id,v_alert.device_id,v_alert.org_unit_id,v_level,v_role;
