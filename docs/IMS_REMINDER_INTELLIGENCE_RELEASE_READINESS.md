@@ -10,7 +10,7 @@ Updated: 2026-12-26
 - Global reminder policy, RSM regional overrides, Admin global override precedence, versioned policy history, and append-only audit snapshots.
 - Asia/Dhaka SO reminder window (20:00–09:00), Work Calendar working-day enforcement, and submission-aware reminder stopping.
 - Approved reminder stages: Normal follows configured interval; Urgent after 30 minutes unsubmitted; Final Warning after 60 minutes unsubmitted.
-- Approved alert lifecycle: New → Acknowledged → In Progress → Resolved, with actor/timestamp audit history.
+- Approved alert lifecycle: New → Acknowledged → In Progress → Resolved. The In Progress transition now has a dedicated service-role RPC with append-only actor/timestamp audit and an Alert Center action; CI validation is pending.
 - Offline SO submission queue with Android Keystore-encrypted payload storage, local reminder suppression after verified local persistence, duplicate protection, and automatic retry on reconnect/app resume.
 - Cached local SO reminders while offline, plus local notification/voice alerts for internet loss and recovery.
 - Device-specific Bangla/English/Bangla+English preferences, requested male/female/system voice preference, TTS fallback behavior, and an on-device voice test.
@@ -43,7 +43,7 @@ These checks validate branch code and isolated CI database behavior only. No pro
 
 ## Remaining items — not marked complete
 
-1. **Backup & Recovery implementation:** approved policy must be implemented and tested across Supabase Private Storage, Google Drive, and Cloudflare R2. Google Drive and Cloudflare R2 are selected; their accounts/credentials must be configured securely (never shared in chat), then upload, integrity verification, retention, failure retry, and restore tests must pass before secondary backup is operational.
+1. **Backup & Recovery implementation:** approved policy must be implemented and tested across Supabase Private Storage, Google Drive, and Cloudflare R2. Google Drive and Cloudflare R2 are selected; service credentials must be configured securely as Supabase Edge Function secrets (never shared in chat), then upload, integrity verification, retention, failure retry, and restore tests must pass before secondary backup is operational.
 2. **Admin-configured escalation repeat interval:** must be set by Admin; do not invent a default.
 3. **On-device validation:** runtime testing on Samsung Galaxy A05s (Android 15) and the wider OEM matrix remains pending. Android compilation is not proof of real-device background, Doze, reboot, permission, or TTS behavior.
 4. **Production release:** merge, production migrations, Edge Function deployment, and production configuration changes require the user's explicit approval.
