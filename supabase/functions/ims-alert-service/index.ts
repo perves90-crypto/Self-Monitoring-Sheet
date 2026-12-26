@@ -132,6 +132,9 @@ async function buildAsmAlerts(admin:SupabaseClient,device:Device,reportDate:stri
 async function buildRsmAlerts(admin:SupabaseClient,device:Device,reportDate:string){
   const regionId=device.org_unit_id;
   if(!regionId)return [];
+  const {data:region,error:regionError}=await admin.from("org_units").select("name").eq("id",regionId).maybeSingle();
+  if(regionError)throw regionError;
+  const regionName=region?.name||"your region";
   const {data:reports,error}=await admin.from("sales_entry_reports")
     .select("id,area_unit_id").eq("report_date",reportDate).eq("region_unit_id",regionId).eq("status","pending_approval");
   if(error)throw error;
