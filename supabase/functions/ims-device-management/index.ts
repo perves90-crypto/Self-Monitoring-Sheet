@@ -175,6 +175,21 @@ Deno.serve(async (req) => {
       return response({ regionUnitId: policy?.region_unit_id || regionUnitId, intervalMinutes: policy?.reminder_interval_minutes || intervalMinutes, isEnabled: policy?.is_enabled ?? enabled, updatedAt: policy?.updated_at || new Date().toISOString() });
     }
 
+    if (operation === "get_global_reminder_policy") {
+      const permitted = ["admin","system_admin","national_admin"].includes(actorRole)
+        || await actorHasCapability(admin, actorId, "ims_device_admin_override", null);
+      if (!permitted) return response({ error: "Only an authorized Admin can view the Global Reminder Policy." }, 403);
+      const { data: policy, error } = await admin.from("ims_global_reminder_policy")
+        .select("reminder_interval_minutes,is_enabled,global_override_enabled,updated_at").eq("id", true).maybeSingle();
+      if (error) throw error;
+      return response({
+        intervalMinutes: policy?.reminder_interval_minutes || 10,
+        isEnabled: policy?.is_enabled ?? true,
+        globalOverrideEnabled: policy?.global_override_enabled ?? false,
+        updatedAt: policy?.updated_at || null,
+      });
+    }
+
     if (operation === "set_global_reminder_policy") {
       const intervalMinutes = Number(body.intervalMinutes);
       const enabled = typeof body.isEnabled === "boolean" ? body.isEnabled : true;
