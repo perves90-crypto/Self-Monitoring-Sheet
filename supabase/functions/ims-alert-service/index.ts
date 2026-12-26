@@ -175,18 +175,28 @@ async function buildRsmAlerts(admin:SupabaseClient,device:Device,reportDate:stri
     .select("user_id,org_unit_id").eq("role","asm").eq("is_active",true).eq("is_primary",true).in("org_unit_id",areaIds);
   if(assignmentError)throw assignmentError;
   const userIds=[...new Set((assignments||[]).map((item:{user_id:string})=>item.user_id))];
-  const {data:profiles,error:profileError}=userIds.length?await admin.from("user_profiles").select("user_id,display_name,employee_code").in("user_id",userIds):{data:[],error:null};
+  const {data:profiles,error:profileError}=userIds.length?await admin.from("user_profiles")
+    .select("user_id,display_name,employee_code,is_active").in("user_id",userIds):{data:[],error:null};
   if(profileError)throw profileError;
-  const profileMap=new Map((profiles||[]).map((profile:{user_id:string;display_name:string;employee_code:string})=>[profile.user_id,profile]));
+  // A disabled ASM account must not receive or be named in a live voice alert.
+  const profileMap=new Map((profiles||[])
+    .filter((profile:{is_active:boolean})=>profile.is_active===true)
+    .map((profile:{user_id:string;display_name:string;employee_code:string;is_active:boolean})=>[profile.user_id,profile]));
   const assignmentByArea=new Map<string,string[]>();
-  for(const assignment of assignments||[]){const ids=assignmentByArea.get(assignment.org_unit_id)||[];ids.push(assignment.user_id);assignmentByArea.set(assignment.org_unit_id,ids);}
+  for(const assignment of assignments||[]){
+    if(!profileMap.has(assignment.user_id))continue;
+    const ids=assignmentByArea.get(assignment.org_unit_id)||[];
+    if(!ids.includes(assignment.user_id))ids.push(assignment.user_id);
+    assignmentByArea.set(assignment.org_unit_id,ids);
+  }
   const alerts:Job[]=[];
   for(const [areaId,count] of counts){
     const owners=assignmentByArea.get(areaId)||[];
     if(owners.length!==1)continue;
     const profile=profileMap.get(owners[0]);
-    const name=profile?.display_name||"Assigned ASM";
-    const code=profile?.employee_code||"";
+    if(!profile)continue;
+    const name=profile.display_name||"Assigned ASM";
+    const code=profile.employee_code||"";
     const message="ASM "+name+(code?" ("+code+")":"")+" has "+count+" pending IMS approval record"+(count===1?"":"s")+".";
     const messageBn="RSM সতর্কতা। "+regionName+" অঞ্চলে ASM "+name+"-এর অধীনে "+count+"টি IMS অনুমোদনের অপেক্ষায় রয়েছে.";
     const job=await createJob(admin,device,reportDate,"rsm_pending_approval_voice",owners[0],message,{asmUserId:owners[0],asmName:name,asmCode:code,pendingCount:count,areaUnitId:areaId,message_bn:messageBn});
