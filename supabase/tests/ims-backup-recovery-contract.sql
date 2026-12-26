@@ -38,5 +38,14 @@ BEGIN
     v_blocked := position('append-only' in lower(SQLERRM)) > 0;
   END;
   IF NOT v_blocked THEN RAISE EXCEPTION 'Backup audit history accepted an update.'; END IF;
+  INSERT INTO public.user_scope_assignments(user_id,role,org_unit_id,is_active,is_primary)
+  VALUES('00000000-0000-0000-0000-000000000001','admin',null,true,true);
+  PERFORM public.ims_restore_backup_snapshot(
+    '{"schemaVersion":1,"tables":{"org_units":[{"id":"f0000000-0000-0000-0000-000000000001","parent_id":null,"unit_type":"zone","code":"RESTORE-CI","name":"Restore CI","is_active":true}]}}'::jsonb,
+    '00000000-0000-0000-0000-000000000001',true
+  );
+  IF NOT EXISTS (SELECT 1 FROM public.org_units WHERE id='f0000000-0000-0000-0000-000000000001' AND code='RESTORE-CI') THEN
+    RAISE EXCEPTION 'Transactional restore did not insert the approved snapshot row.';
+  END IF;
   RAISE NOTICE 'IMS backup metadata contract passed.';
 END $$;
