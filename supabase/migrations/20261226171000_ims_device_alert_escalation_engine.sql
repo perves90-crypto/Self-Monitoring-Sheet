@@ -35,6 +35,7 @@ create table if not exists public.ims_device_alerts (
 );
 create index if not exists ims_device_alerts_due_idx on public.ims_device_alerts(status,next_escalation_at) where status <> 'resolved';
 create index if not exists ims_device_alerts_scope_idx on public.ims_device_alerts(org_unit_id,opened_at desc);
+create unique index if not exists ims_device_alerts_one_open_type_idx on public.ims_device_alerts(device_id,alert_type) where status <> 'resolved';
 
 create table if not exists public.ims_device_alert_escalation_events (
   id uuid primary key default gen_random_uuid(),
@@ -154,8 +155,11 @@ begin
  where device_id=new.device_id and alert_type=v_type and status<>'resolved'
  order by opened_at desc limit 1;
  if v_existing is null then
-  perform public.ims_create_device_alert(new.device_id,null,v_type,v_severity,v_title,
-    'Automatically detected from device telemetry: '||new.health_state);
+  begin
+   perform public.ims_create_device_alert(new.device_id,null,v_type,v_severity,v_title,
+     'Automatically detected from device telemetry: '||new.health_state);
+  exception when unique_violation then null;
+  end;
  end if;
  return new;
 end;
