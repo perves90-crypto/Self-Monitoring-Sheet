@@ -282,6 +282,12 @@ Deno.serve(async(req)=>{
     }
 
     let telemetryWarning="";
+    const {data:healthSettings,error:healthSettingsError}=await admin.from("ims_device_alert_escalation_settings")
+      .select("health_check_interval_minutes").eq("id",true).maybeSingle();
+    if(healthSettingsError)throw healthSettingsError;
+    const healthCheckInterval=Number.isInteger(healthSettings?.health_check_interval_minutes)
+      ?healthSettings.health_check_interval_minutes as number:null;
+    const pollNext=(minutes:number)=>healthCheckInterval===null?minutes:Math.min(minutes,healthCheckInterval);
     if(operation==="poll"){
       if(credentialRow.last_used_at&&Date.now()-new Date(credentialRow.last_used_at).getTime()<30000)return response({error:"Device polling rate limit exceeded."},429);
       await admin.from("ims_device_alert_credentials").update({last_used_at:now.toISOString()}).eq("id",credentialRow.id);
@@ -363,18 +369,18 @@ Deno.serve(async(req)=>{
 
     let alerts:Job[]=[];
     if(device.role_snapshot==="so"){
-      if(!isWithinSoReminderWindow(parts.hour,parts.minute))return response({alerts:[],reportingDate,nextPollMinutes:minutesUntil(parts,20),skipReason:"Outside the SO reminder window."});
+      if(!isWithinSoReminderWindow(parts.hour,parts.minute))return response({alerts:[],reportingDate,nextPollMinutes:pollNext(minutesUntil(parts,20)),skipReason:"Outside the SO reminder window."});
       const scope=ancestors(device.org_unit_id,units);
-      if(!scope.region)return response({alerts:[],reportingDate,nextPollMinutes:minutesUntil(parts,20),skipReason:"SO Region mapping is missing."});
+      if(!scope.region)return response({alerts:[],reportingDate,nextPollMinutes:pollNext(minutesUntil(parts,20)),skipReason:"SO Region mapping is missing."});
       const {data:policyRows,error:policyError}=await admin.rpc("ims_get_effective_reminder_policy",{p_region_unit_id:scope.region.id});
       if(policyError)throw policyError;
       const policy=Array.isArray(policyRows)?policyRows[0]:policyRows;
       const interval=policy?.reminder_interval_minutes||10;
-      if(policy?.is_enabled===false)return response({alerts:[],reportingDate,nextPollMinutes:minutesUntil(parts,20),policySource:policy?.source||"unknown",skipReason:"SO reminders are disabled by the effective Global / Regional policy."});
+      if(policy?.is_enabled===false)return response({alerts:[],reportingDate,nextPollMinutes:pollNext(minutesUntil(parts,20)),policySource:policy?.source||"unknown",skipReason:"SO reminders are disabled by the effective Global / Regional policy."});
       const {data:submitted,error:reportError}=await admin.from("sales_entry_reports").select("id")
         .eq("so_unit_id",device.org_unit_id).eq("report_date",reportingDate).in("status",["pending_approval","approved"]).limit(1);
       if(reportError)throw reportError;
-      if(submitted?.length)return response({alerts:[],reportingDate,nextPollMinutes:minutesUntil(parts,20),skipReason:"IMS submission is already recorded."});
+      if(submitted?.length)return response({alerts:[],reportingDate,nextPollMinutes:pollNext(minutesUntil(parts,20)),skipReason:"IMS submission is already recorded."});
       const elapsed=parts.hour>=20?parts.hour*60+parts.minute-1200:soReminderElapsedMinutes(parts.hour,parts.minute);
       const slot=Math.floor(elapsed/interval);
       const {data:profile}=await admin.from("user_profiles").select("display_name,employee_code").eq("user_id",device.owner_user_id).maybeSingle();
@@ -383,19 +389,19 @@ Deno.serve(async(req)=>{
       const messageBn="প্রিয় "+name+", "+reportingDate+" তারিখের IMS এখনো জমা হয়নি। অনুগ্রহ করে IMS এন্ট্রি সম্পন্ন করুন.";
       const job=await createJob(admin,device,reportingDate,"so_ims_reminder",String(slot),message,{employeeName:name,reportDate:reportingDate,intervalMinutes:interval,slot,message_bn:messageBn});
       if(job)alerts=[job];
-      return response({alerts,reportingDate,timezone:"Asia/Dhaka",observedAt:now.toISOString(),nextPollMinutes:interval,policySource:policy?.source||"unknown",policyVersion:policy?.policy_version||1,telemetryWarning:telemetryWarning||undefined,skipReason:alerts.length?undefined:"This reminder slot was already processed."});
+      return response({alerts,reportingDate,timezone:"Asia/Dhaka",observedAt:now.toISOString(),nextPollMinutes:pollNext(interval),policySource:policy?.source||"unknown",policyVersion:policy?.policy_version||1,telemetryWarning:telemetryWarning||undefined,skipReason:alerts.length?undefined:"This reminder slot was already processed."});
     }else if(device.role_snapshot==="asm"){
-      if(parts.hour<7||parts.hour>=8)return response({alerts:[],reportingDate,nextPollMinutes:minutesUntil(parts,7),skipReason:"ASM pending-SO voice alerts run from 7:00 AM to 8:00 AM."});
+      if(parts.hour<7||parts.hour>=8)return response({alerts:[],reportingDate,nextPollMinutes:pollNext(minutesUntil(parts,7)),skipReason:"ASM pending-SO voice alerts run from 7:00 AM to 8:00 AM."});
       const asmBatch=await buildAsmAlerts(admin,device,reportingDate,units);
       alerts=asmBatch.alerts;
-      return response({alerts,reportingDate,timezone:"Asia/Dhaka",observedAt:now.toISOString(),nextPollMinutes:asmBatch.hasMore?1:minutesUntil(parts,7),telemetryWarning:telemetryWarning||undefined,skipReason:alerts.length?undefined:"No pending SO IMS records were found or today's alerts were already processed."});
+      return response({alerts,reportingDate,timezone:"Asia/Dhaka",observedAt:now.toISOString(),nextPollMinutes:pollNext(asmBatch.hasMore?1:minutesUntil(parts,7)),telemetryWarning:telemetryWarning||undefined,skipReason:alerts.length?undefined:"No pending SO IMS records were found or today's alerts were already processed."});
     }else if(device.role_snapshot==="rsm"){
       // Keep a short catch-up window until the 9 AM reporting-date rollover so a delayed
       // reboot/alarm does not silently miss the 8 AM RSM voice alert. Job idempotency
       // keys still ensure each ASM area is announced at most once per reporting date.
-      if(parts.hour<8||parts.hour>=9)return response({alerts:[],reportingDate,nextPollMinutes:minutesUntil(parts,8),skipReason:"RSM pending-approval voice alert catch-up window is 8:00 AM–9:00 AM."});
+      if(parts.hour<8||parts.hour>=9)return response({alerts:[],reportingDate,nextPollMinutes:pollNext(minutesUntil(parts,8)),skipReason:"RSM pending-approval voice alert catch-up window is 8:00 AM–9:00 AM."});
       alerts=await buildRsmAlerts(admin,device,reportingDate);
-      return response({alerts,reportingDate,timezone:"Asia/Dhaka",observedAt:now.toISOString(),nextPollMinutes:Math.min(5,minutesUntil(parts,9)),telemetryWarning:telemetryWarning||undefined,skipReason:alerts.length?undefined:"No pending ASM approval records were found or today's alert was already processed."});
+      return response({alerts,reportingDate,timezone:"Asia/Dhaka",observedAt:now.toISOString(),nextPollMinutes:pollNext(Math.min(5,minutesUntil(parts,9))),telemetryWarning:telemetryWarning||undefined,skipReason:alerts.length?undefined:"No pending ASM approval records were found or today's alert was already processed."});
     }
     return response({alerts,reportingDate,timezone:"Asia/Dhaka",observedAt:now.toISOString()});
   }catch(error){
