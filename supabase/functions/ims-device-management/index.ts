@@ -139,6 +139,14 @@ Deno.serve(async (req) => {
     const actorRole = ownAssignment?.role || "unassigned";
     const body = await req.json();
     const operation = textValue(body?.operation, 48);
+    const strictOperations=["request_registration","issue_alert_credential","review_reactivation_request","reactivate_device","report_security_incident","review_security_incident"];
+    const rateLimit=operation==="submit_telemetry"?60:strictOperations.includes(operation)?10:120;
+    const {data:rateRows,error:rateError}=await admin.rpc("ims_consume_rate_limit",{
+      p_bucket_key:"ims-device-management:"+actorId+":"+operation,p_limit:rateLimit,p_window_seconds:60
+    });
+    if(rateError)throw rateError;
+    const rate=Array.isArray(rateRows)?rateRows[0]:rateRows;
+    if(!rate?.allowed)return response({error:"IMS API rate limit exceeded.",retryAfterSeconds:rate?.retry_after_seconds||60},429);
 
     if (operation === "list_capabilities") {
       const { data: grants, error: grantError } = await admin.from("ims_device_role_permissions")
