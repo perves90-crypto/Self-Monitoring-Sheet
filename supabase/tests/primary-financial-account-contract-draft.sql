@@ -8,7 +8,7 @@ DECLARE v_table text;
 BEGIN
   FOREACH v_table IN ARRAY ARRAY[
     'primary_credit_accounts','primary_online_payments','primary_credit_reservations',
-    'primary_credit_adjustments','primary_ledger_entries'
+    'primary_credit_reservation_payments','primary_credit_adjustments','primary_ledger_entries'
   ] LOOP
     IF to_regclass('public.'||v_table) IS NULL THEN
       RAISE EXCEPTION 'Missing expected financial table: %',v_table;
@@ -48,8 +48,11 @@ END $$;
 -- * Pending, unverified, failed, reversed, reserved, and allocated funds contribute zero.
 -- * A one-paisa over-cap order is rejected, including Admin/Finance attempts.
 -- * Concurrent reservations serialize and cannot overspend the account/payment.
+-- * Every payment-funded reservation has an explicit child allocation row tied to the same tenant and Distributor.
+-- * Sum of active child allocations equals reserved/allocated payment amounts; over-allocation is rejected atomically.
+-- * Payment and credit-account rows are locked in a deterministic order during concurrent reservation.
 -- * Payment references and reservation keys cannot be replayed.
--- * Ledger UPDATE/DELETE is rejected; corrections are compensating entries.
+-- * Ledger and approved credit-adjustment UPDATE/DELETE are rejected; corrections are compensating entries.
 -- * Cross-tenant and cross-Distributor reads/writes are rejected.
 -- * Opening import dry-run is read-only; failed batch rolls back completely.
 \echo 'PASS: Primary financial draft RLS and client-privilege contract checks';
