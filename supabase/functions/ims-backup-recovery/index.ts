@@ -308,7 +308,15 @@ Deno.serve(async (req) => {
     if (operation === "get_settings") {
       const { data, error } = await admin.from("ims_backup_settings").select("*").eq("id", true).single();
       if (error) throw error;
-      return reply({ settings: { ...data, daily_backup_time: String(data.daily_backup_time).slice(0, 5) } });
+      return reply({
+        settings: { ...data, daily_backup_time: String(data.daily_backup_time).slice(0, 5) },
+        integrations: {
+          encryptionKeyConfigured: Boolean(Deno.env.get("IMS_BACKUP_ENCRYPTION_KEY")),
+          googleDriveConfigured: Boolean(Deno.env.get("GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON")),
+          cloudflareR2Configured: Boolean(Deno.env.get("CLOUDFLARE_R2_ACCOUNT_ID") && Deno.env.get("CLOUDFLARE_R2_ACCESS_KEY_ID") && Deno.env.get("CLOUDFLARE_R2_SECRET_ACCESS_KEY") && Deno.env.get("CLOUDFLARE_R2_BUCKET")),
+          cronSecretConfigured: Boolean(Deno.env.get("IMS_BACKUP_CRON_SECRET")),
+        },
+      });
     }
     if (operation === "update_settings") {
       const enabled = body.enabled === true;
