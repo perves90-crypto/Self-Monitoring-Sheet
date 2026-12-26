@@ -289,6 +289,9 @@ Deno.serve(async (req) => {
     actorId = actor.actorId; actorType = actor.actorType;
     const body = await req.json();
     const operation = typeof body.operation === "string" ? body.operation : "";
+    if (actorType === "scheduler" && operation !== "run_backup") {
+      return reply({ error: "The scheduled backup credential is restricted to the run_backup operation." }, 403);
+    }
     if (operation === "get_settings") {
       const { data, error } = await admin.from("ims_backup_settings").select("*").eq("id", true).single();
       if (error) throw error;
