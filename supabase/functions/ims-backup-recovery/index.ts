@@ -513,21 +513,19 @@ Deno.serve(async (req) => {
       const backupId = typeof body.backupId === "string" ? body.backupId : "";
       const { data: run, error: runError } = await admin.from("ims_backup_runs").select("*").eq("id", backupId).single();
       if (runError) throw runError;
-      if (!["completed", "restored"].includes(run.status) || !run.checksum_hex || !run.destinations?.supabase_private?.path) {
+      if (!["completed", "restored"].includes(run.status) || !run.checksum_hex || !run.destinations) {
         throw new Error("Selected backup is not eligible for restore.");
       }
-      const { data: blob, error: downloadError } = await admin.storage.from("ims-backups").download(run.destinations.supabase_private.path);
-      if (downloadError || !blob) throw new Error("Backup file could not be downloaded from private storage.");
-      const bytes = new Uint8Array(await blob.arrayBuffer());
-      const checksum = await sha256(bytes);
-      if (!safeEqual(checksum, run.checksum_hex)) throw new Error("Backup SHA-256 checksum verification failed.");
+      const verified = await downloadVerifiedBackup(admin, run);
+      const bytes = verified.bytes;
+      const checksum = verified.checksum;
       const envelope = JSON.parse(new TextDecoder().decode(bytes));
       const raw = fromB64(Deno.env.get("IMS_BACKUP_ENCRYPTION_KEY") || "");
       if (raw.length !== 32) throw new Error("Backup encryption key is not configured correctly.");
       const key = await crypto.subtle.importKey("raw", arrayBuffer(raw), "AES-GCM", false, ["decrypt"]);
       const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: arrayBuffer(fromB64(envelope.iv)) }, key, arrayBuffer(fromB64(envelope.ciphertext)));
       const bundle = JSON.parse(new TextDecoder().decode(plain));
-      await audit(admin, run.id, actorId, actorType, "restore_started", "supabase_private", { checksum, confirmed: true });
+      await audit(admin, run.id, actorId, actorType, "restore_started", verified.source, { checksum, confirmed: true });
       const { data: restoreResult, error: restoreError } = await admin.rpc("ims_restore_backup_snapshot", {
         p_snapshot: bundle, p_actor_user_id: actorId, p_confirm: true,
       });
@@ -546,20 +544,18 @@ Deno.serve(async (req) => {
       const backupId = typeof body.backupId === "string" ? body.backupId : "";
       const { data: run, error } = await admin.from("ims_backup_runs").select("*").eq("id", backupId).single();
       if (error) throw error;
-      if (!run.checksum_hex || !run.destinations?.supabase_private?.path) throw new Error("Backup does not have a verified primary copy.");
-      const { data: blob, error: downloadError } = await admin.storage.from("ims-backups").download(run.destinations.supabase_private.path);
-      if (downloadError || !blob) throw new Error("Backup file could not be downloaded from private storage.");
-      const bytes = new Uint8Array(await blob.arrayBuffer());
-      const checksum = await sha256(bytes);
-      if (!safeEqual(checksum, run.checksum_hex)) throw new Error("Backup SHA-256 checksum verification failed.");
+      if (!run.checksum_hex || !run.destinations) throw new Error("Backup has no checksum-verified destination metadata.");
+      const verified = await downloadVerifiedBackup(admin, run);
+      const bytes = verified.bytes;
+      const checksum = verified.checksum;
       const envelope = JSON.parse(new TextDecoder().decode(bytes));
       const raw = fromB64(Deno.env.get("IMS_BACKUP_ENCRYPTION_KEY") || "");
       if (raw.length !== 32) throw new Error("Backup encryption key is not configured correctly.");
       const key = await crypto.subtle.importKey("raw", arrayBuffer(raw), "AES-GCM", false, ["decrypt"]);
       const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: arrayBuffer(fromB64(envelope.iv)) }, key, arrayBuffer(fromB64(envelope.ciphertext)));
       const bundle = JSON.parse(new TextDecoder().decode(plain));
-      await audit(admin, run.id, actorId, actorType, "restore_previewed", "supabase_private", { checksum, rowCounts: bundle.rowCounts });
-      return reply({ previewOnly: true, restoreEnabled: false, backupId: run.id, backupDate: run.backup_date, checksumVerified: true, rowCounts: bundle.rowCounts, message: "Integrity and contents preview passed. Data restore remains disabled until the transactional restore engine and duplicate-submission protections are installed." });
+      await audit(admin, run.id, actorId, actorType, "restore_previewed", verified.source, { checksum, rowCounts: bundle.rowCounts });
+      return reply({ previewOnly: true, restoreEnabled: false, backupId: run.id, backupDate: run.backup_date, checksumVerified: true, rowCounts: bundle.rowCounts, message: "Integrity and contents preview passed. Confirm explicitly to restore this backup." });
     }
     return reply({ error: "Unsupported backup operation." }, 400);
   } catch (error) {
