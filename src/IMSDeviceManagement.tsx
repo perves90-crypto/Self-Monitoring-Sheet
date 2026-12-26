@@ -94,6 +94,7 @@ export default function IMSDeviceManagement({ view = 'management' }: { view?: 'm
         if(!credentialData?.credential)throw new Error('The secure device credential was not returned.');
         const stored=JSON.parse(window.ImsNative.storeAlertCredential(JSON.stringify({
           credential:credentialData.credential,
+          expiresAt:credentialData.expiresAt,
           supabaseUrl:import.meta.env.VITE_SUPABASE_URL,
           anonKey:import.meta.env.VITE_SUPABASE_ANON_KEY
         })));
