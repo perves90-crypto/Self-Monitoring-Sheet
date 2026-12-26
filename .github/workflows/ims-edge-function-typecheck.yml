@@ -39,3 +39,5 @@ jobs:
         run: deno check supabase/functions/ims-alert-service/index.ts
       - name: Type-check device alert escalation service
         run: deno check supabase/functions/ims-device-alert-escalation/index.ts
+      - name: Run IMS schedule and health-score unit tests
+        run: deno test supabase/functions/ims-alert-service/schedule_test.ts supabase/functions/ims-device-management/health-score_test.ts
