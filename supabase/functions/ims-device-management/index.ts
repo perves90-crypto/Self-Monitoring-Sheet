@@ -365,6 +365,63 @@ Deno.serve(async (req) => {
       return response({ deviceId: device.id, status: applied?.status || nextStatus });
     }
 
+    if (operation === "report_security_incident") {
+      const deviceId = textValue(body.deviceId, 64);
+      const incidentType = textValue(body.incidentType, 80);
+      const description = textValue(body.description, 1500);
+      const severity = ["low","medium","high","critical"].includes(body.severity) ? body.severity : "medium";
+      if (!uuidPattern.test(deviceId) || !incidentType || description.length < 5) {
+        return response({ error: "Device, incident type and a description of at least 5 characters are required." }, 400);
+      }
+      const device = await getDevice(admin, deviceId);
+      if (!device) return response({ error: "Device record not found." }, 404);
+      const ancestors = await getAncestors(admin, device.org_unit_id);
+      const globalAdmin = ["admin","system_admin","national_admin"].includes(actorRole);
+      const inArea = Boolean(ancestors.asm_area && await actorRoleForScope(admin, actorId, "asm", ancestors.asm_area.id));
+      const inRegion = Boolean(ancestors.region && await actorRoleForScope(admin, actorId, "rsm", ancestors.region.id));
+      if (device.owner_user_id !== actorId && !globalAdmin && !inArea && !inRegion) {
+        return response({ error: "You cannot report an incident for this device." }, 403);
+      }
+      const { data: incident, error } = await admin.from("ims_device_security_incidents").insert({
+        device_id: device.id, incident_type: incidentType, severity, description, opened_by: actorId,
+      }).select("id,status,severity,opened_at").single();
+      if (error) throw error;
+      await writeAudit(admin, device, actorId, actorRole, "security_incident_opened", description,
+        null, { incident_id: incident.id, incident_type: incidentType, severity, status: incident.status });
+      return response({ deviceId: device.id, incident });
+    }
+
+    if (operation === "review_security_incident") {
+      const incidentId = textValue(body.incidentId, 64);
+      const decision = textValue(body.decision, 16);
+      const reason = textValue(body.reason, 1000);
+      if (!uuidPattern.test(incidentId) || !["resolve","keep_open"].includes(decision) || reason.length < 3) {
+        return response({ error: "A valid incident, review decision and reason are required." }, 400);
+      }
+      const { data: incident, error: incidentError } = await admin.from("ims_device_security_incidents")
+        .select("id,device_id,status,reviewed_at").eq("id", incidentId).maybeSingle();
+      if (incidentError) throw incidentError;
+      if (!incident || incident.reviewed_at) return response({ error: "This incident is missing or has already been reviewed." }, 409);
+      const device = await getDevice(admin, incident.device_id);
+      if (!device) return response({ error: "Device record not found." }, 404);
+      const ancestors = await getAncestors(admin, device.org_unit_id);
+      const globalAdmin = ["admin","system_admin","national_admin"].includes(actorRole);
+      const inArea = Boolean(ancestors.asm_area && await actorRoleForScope(admin, actorId, "asm", ancestors.asm_area.id));
+      const inRegion = Boolean(ancestors.region && await actorRoleForScope(admin, actorId, "rsm", ancestors.region.id));
+      if (!globalAdmin && !inArea && !inRegion) return response({ error: "Only Admin, the responsible RSM, or the responsible ASM can review this incident." }, 403);
+      const resolved = decision === "resolve";
+      const { error: updateError } = await admin.from("ims_device_security_incidents").update({
+        status: resolved ? "resolved" : incident.status === "resolved" ? "investigating" : incident.status,
+        reviewed_by: actorId, reviewed_at: new Date().toISOString(), review_note: reason,
+        resolved_at: resolved ? new Date().toISOString() : null, updated_at: new Date().toISOString(),
+      }).eq("id", incidentId).is("reviewed_at", null);
+      if (updateError) throw updateError;
+      await writeAudit(admin, device, actorId, actorRole, "security_incident_reviewed", reason,
+        { incident_id: incidentId, status: incident.status },
+        { status: resolved ? "resolved" : "investigating", reviewed: true });
+      return response({ incidentId, status: resolved ? "resolved" : "investigating", reviewed: true });
+    }
+
     if (operation === "request_reactivation") {
       const deviceId = textValue(body.deviceId, 64);
       const reason = textValue(body.reason, 1000);
