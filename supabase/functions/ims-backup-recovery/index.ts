@@ -269,6 +269,17 @@ async function pruneRetention(admin: SupabaseClient, actorId: string | null, act
   }
   return results;
 }
+async function retryUpload<T>(label: string, operation: () => Promise<T>, attempts = 3): Promise<T> {
+  let lastError: unknown = null;
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    try { return await operation(); }
+    catch (error) {
+      lastError = error;
+      if (attempt + 1 < attempts) await new Promise(resolve => setTimeout(resolve, 500 * (2 ** attempt)));
+    }
+  }
+  throw new Error(`${label} failed after ${attempts} attempts: ${lastError instanceof Error ? lastError.message : "unknown upload error"}`);
+}
 async function snapshot(admin: SupabaseClient) {
   const { data, error } = await admin.rpc("ims_build_backup_snapshot");
   if (error) throw new Error("Consistent database snapshot failed: " + error.message);
