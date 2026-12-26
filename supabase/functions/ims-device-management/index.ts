@@ -401,7 +401,7 @@ Deno.serve(async (req) => {
       const { data: incident, error: incidentError } = await admin.from("ims_device_security_incidents")
         .select("id,device_id,status,reviewed_at").eq("id", incidentId).maybeSingle();
       if (incidentError) throw incidentError;
-      if (!incident || incident.reviewed_at) return response({ error: "This incident is missing or has already been reviewed." }, 409);
+      if (!incident || incident.status === "resolved") return response({ error: "This incident is missing or already resolved." }, 409);
       const device = await getDevice(admin, incident.device_id);
       if (!device) return response({ error: "Device record not found." }, 404);
       const ancestors = await getAncestors(admin, device.org_unit_id);
@@ -414,7 +414,7 @@ Deno.serve(async (req) => {
         status: resolved ? "resolved" : incident.status === "resolved" ? "investigating" : incident.status,
         reviewed_by: actorId, reviewed_at: new Date().toISOString(), review_note: reason,
         resolved_at: resolved ? new Date().toISOString() : null, updated_at: new Date().toISOString(),
-      }).eq("id", incidentId).is("reviewed_at", null);
+      }).eq("id", incidentId);
       if (updateError) throw updateError;
       await writeAudit(admin, device, actorId, actorRole, "security_incident_reviewed", reason,
         { incident_id: incidentId, status: incident.status },
