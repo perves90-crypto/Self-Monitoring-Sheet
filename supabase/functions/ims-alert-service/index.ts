@@ -285,7 +285,7 @@ Deno.serve(async(req)=>{
     const {data:healthSettings,error:healthSettingsError}=await admin.from("ims_device_alert_escalation_settings")
       .select("health_check_interval_minutes").eq("id",true).maybeSingle();
     if(healthSettingsError)throw healthSettingsError;
-    const healthCheckInterval=Number.isInteger(healthSettings?.health_check_interval_minutes)
+    const healthCheckInterval=healthSettings && Number.isInteger(healthSettings.health_check_interval_minutes)
       ?healthSettings.health_check_interval_minutes as number:null;
     const pollNext=(minutes:number)=>healthCheckInterval===null?minutes:Math.min(minutes,healthCheckInterval);
     if(operation==="poll"){
