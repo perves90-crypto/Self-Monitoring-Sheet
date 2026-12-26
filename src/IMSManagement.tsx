@@ -66,7 +66,7 @@ const safeName = (value: string) => (value || 'IMS_Device_Report').replace(/[^a-
 const networkLabel = (item?: Telemetry) => !item ? 'Unknown' : (item.network_type || 'Unknown') + (item.network_connected == null ? '' : item.network_connected ? ' · Connected' : ' · Disconnected');
 const TELEMETRY_FRESHNESS_MS = 15 * 60 * 1000;
 const telemetryIsFresh = (item?: Telemetry) => Boolean(item && Date.now() - new Date(item.observed_at).getTime() <= TELEMETRY_FRESHNESS_MS && Date.now() >= new Date(item.observed_at).getTime());
-const effectiveHealth = (item?: Telemetry, fallback = 'unknown') => item ? (telemetryIsFresh(item) ? item.health_state : 'stale') : fallback;
+const effectiveHealth = (item?: Telemetry) => item ? (telemetryIsFresh(item) ? item.health_state : 'stale') : 'unknown';
 const dhakaDate = (value: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(value));
 
 function downloadExcel(rows: Record<string, unknown>[], filename: string, sheetName: string) {
@@ -185,7 +185,7 @@ export default function IMSManagement({ view = 'dashboard' }: { view?: 'dashboar
     const matchesRole = roleFilter === 'all' || device.role_snapshot === roleFilter;
     const isPending = ['pending_asm_review','pending_rsm_decision','pending_division_manager','pending_admin_exception'].includes(device.status);
     const matchesStatus = statusFilter === 'all' || (statusFilter === 'pending' ? isPending : device.status === statusFilter);
-    const health = effectiveHealth(latestTelemetry.get(device.id), device.health_state || 'unknown');
+    const health = effectiveHealth(latestTelemetry.get(device.id));
     const matchesHealth = healthFilter === 'all' || health === healthFilter;
     const path = unitPath(device);
     const lastSeen = device.last_seen_at ? dhakaDate(device.last_seen_at) : '';
@@ -203,7 +203,7 @@ export default function IMSManagement({ view = 'dashboard' }: { view?: 'dashboar
   const counts = useMemo(() => ({
     registered: devices.length,
     active: devices.filter(device => device.status === 'approved_active').length,
-    offline: devices.filter(device => effectiveHealth(latestTelemetry.get(device.id), device.health_state) === 'offline').length,
+    offline: devices.filter(device => effectiveHealth(latestTelemetry.get(device.id)) === 'offline').length,
     pending: devices.filter(device => ['pending_asm_review','pending_rsm_decision','pending_division_manager','pending_admin_exception'].includes(device.status)).length,
     rejected: devices.filter(device => device.status === 'rejected').length,
     revoked: devices.filter(device => device.status === 'revoked').length,
@@ -254,7 +254,7 @@ export default function IMSManagement({ view = 'dashboard' }: { view?: 'dashboar
         Battery: !telemetryIsFresh(health) || health?.battery_percent == null ? 'Stale / unknown' : health.battery_percent + '%',
         Network: telemetryIsFresh(health) ? networkLabel(health) : 'Stale / unknown',
         Status: STATUS_LABEL[device.status] || device.status,
-        Health: HEALTH_LABEL[effectiveHealth(health, device.health_state)] || 'Unknown',
+        Health: HEALTH_LABEL[effectiveHealth(health)] || 'Unknown',
         'Last Sync': dateTime(device.last_sync_at),
         Designation: device.device_designation,
         Platform: device.installation_type,
@@ -282,9 +282,9 @@ export default function IMSManagement({ view = 'dashboard' }: { view?: 'dashboar
       { Section: 'Device', Field: 'OS / App Version', Value: detailDevice.os_version + ' / ' + detailDevice.app_version },
       { Section: 'Registration', Field: 'Status', Value: STATUS_LABEL[detailDevice.status] || detailDevice.status },
       { Section: 'Registration', Field: 'Designation', Value: detailDevice.device_designation },
-      { Section: 'Health', Field: 'Health State', Value: HEALTH_LABEL[effectiveHealth(health, detailDevice.health_state)] || 'Unknown' },
-      { Section: 'Health', Field: 'Battery', Value: health?.battery_percent == null ? '—' : health.battery_percent + '%' },
-      { Section: 'Health', Field: 'Network', Value: networkLabel(health) },
+      { Section: 'Health', Field: 'Health State', Value: HEALTH_LABEL[effectiveHealth(health)] || 'Unknown' },
+      { Section: 'Health', Field: 'Battery', Value: !telemetryIsFresh(health) || health?.battery_percent == null ? 'Stale / unknown' : health.battery_percent + '%' },
+      { Section: 'Health', Field: 'Network', Value: telemetryIsFresh(health) ? networkLabel(health) : 'Stale / unknown' },
       { Section: 'Health', Field: 'Observed At', Value: dateTime(health?.observed_at || detailDevice.last_telemetry_at) },
       ...approvalEvents.map(event => ({ Section: 'Approval History', Field: event.stage + ' / ' + event.action, Value: event.reason, 'Actor Role': event.actor_role, 'Date/Time': dateTime(event.created_at) })),
       ...alertEvents.map(event => ({ Section: 'Alert Delivery', Field: event.delivery_channel + ' / ' + event.result, Value: event.reason, 'Date/Time': dateTime(event.attempted_at) })),
@@ -295,6 +295,7 @@ export default function IMSManagement({ view = 'dashboard' }: { view?: 'dashboar
   const printPdf = () => window.print();
 
   const health = selectedId ? latestTelemetry.get(selectedId) : undefined;
+  const healthFresh = telemetryIsFresh(health);
   const detailPath = detailDevice ? unitPath(detailDevice) : null;
 
   return <section className="ims-management-page">
@@ -374,7 +375,7 @@ export default function IMSManagement({ view = 'dashboard' }: { view?: 'dashboar
         <section className="ims-detail-card"><h3>Registration and Approval</h3><dl><div><dt>Status</dt><dd>{STATUS_LABEL[detailDevice.status] || detailDevice.status}</dd></div><div><dt>Requested</dt><dd>{dateTime(detailDevice.registration_requested_at)}</dd></div><div><dt>Reviewed</dt><dd>{dateTime(detailDevice.reviewed_at)}</dd></div><div><dt>Activated</dt><dd>{dateTime(detailDevice.activated_at)}</dd></div><div><dt>Revoked</dt><dd>{dateTime(detailDevice.revoked_at)}</dd></div></dl>
           <HistoryTable title="Approval History" rows={approvalEvents.map(event => ({ date: dateTime(event.created_at), action: event.stage + ' · ' + event.action, actor: event.actor_role, reason: event.reason }))} />
         </section>
-        <section className="ims-detail-card"><h3>Current / Last-known Health</h3><p className="ims-observation">Observation time: {dateTime(health?.observed_at || detailDevice.last_telemetry_at)} · {telemetryIsFresh(health) ? 'Recent observation; not a live connection.' : 'Stale / last-known observation; not current device status.'}</p><dl><div><dt>Health</dt><dd>{HEALTH_LABEL[health?.health_state || detailDevice.health_state] || 'Unknown'}</dd></div><div><dt>Battery</dt><dd>{health?.battery_percent == null ? 'Unknown' : health.battery_percent + '%'}</dd></div><div><dt>Charging</dt><dd>{health?.is_charging == null ? 'Unknown' : health.is_charging ? 'Yes' : 'No'}</dd></div><div><dt>Network</dt><dd>{telemetryIsFresh(health) ? networkLabel(health) : 'Stale / unknown'}</dd></div><div><dt>Last Sync</dt><dd>{dateTime(detailDevice.last_sync_at)}</dd></div><div><dt>Internet Reachable</dt><dd>{health?.internet_reachable == null ? 'Unknown' : health.internet_reachable ? 'Yes' : 'No'}</dd></div><div><dt>Notifications</dt><dd>{health?.notification_permission == null ? 'Unknown' : health.notification_permission ? 'Allowed' : 'Blocked'}</dd></div><div><dt>Exact Alarm</dt><dd>{health?.exact_alarm_allowed == null ? 'Unknown' : health.exact_alarm_allowed ? 'Allowed' : 'Not Allowed'}</dd></div><div><dt>Background Restricted</dt><dd>{health?.background_restricted == null ? 'Unknown' : health.background_restricted ? 'Yes' : 'No'}</dd></div><div><dt>Text-to-Speech</dt><dd>{health?.tts_available == null ? 'Unknown' : health.tts_available ? 'Available' : 'Unavailable'}</dd></div></dl>
+        <section className="ims-detail-card"><h3>Current / Last-known Health</h3><p className="ims-observation">Observation time: {dateTime(health?.observed_at || detailDevice.last_telemetry_at)} · {telemetryIsFresh(health) ? 'Recent observation; not a live connection.' : 'Stale / last-known observation; not current device status.'}</p><dl><div><dt>Health</dt><dd>{HEALTH_LABEL[effectiveHealth(health)] || 'Unknown'}</dd></div><div><dt>Battery</dt><dd>{!healthFresh || health?.battery_percent == null ? 'Stale / unknown' : health.battery_percent + '%'}</dd></div><div><dt>Charging</dt><dd>{!healthFresh || health?.is_charging == null ? 'Stale / unknown' : health.is_charging ? 'Yes' : 'No'}</dd></div><div><dt>Network</dt><dd>{telemetryIsFresh(health) ? networkLabel(health) : 'Stale / unknown'}</dd></div><div><dt>Last Sync</dt><dd>{dateTime(detailDevice.last_sync_at)}</dd></div><div><dt>Internet Reachable</dt><dd>{!healthFresh || health?.internet_reachable == null ? 'Stale / unknown' : health.internet_reachable ? 'Yes' : 'No'}</dd></div><div><dt>Notifications</dt><dd>{!healthFresh || health?.notification_permission == null ? 'Stale / unknown' : health.notification_permission ? 'Allowed' : 'Blocked'}</dd></div><div><dt>Exact Alarm</dt><dd>{!healthFresh || health?.exact_alarm_allowed == null ? 'Stale / unknown' : health.exact_alarm_allowed ? 'Allowed' : 'Not Allowed'}</dd></div><div><dt>Background Restricted</dt><dd>{!healthFresh || health?.background_restricted == null ? 'Stale / unknown' : health.background_restricted ? 'Yes' : 'No'}</dd></div><div><dt>Text-to-Speech</dt><dd>{!healthFresh || health?.tts_available == null ? 'Stale / unknown' : health.tts_available ? 'Available' : 'Unavailable'}</dd></div></dl>
         </section>
         <section className="ims-detail-card"><h3>IMS Reminder / Voice Alert Delivery History</h3><HistoryTable title="Delivery History" rows={alertEvents.map(event => ({ date: dateTime(event.attempted_at), action: event.delivery_channel + ' · ' + event.result, actor: 'System', reason: event.reason }))} /></section>
         <section className="ims-detail-card"><h3>Audit History</h3><HistoryTable title="Audit History" rows={auditEvents.map(event => ({ date: dateTime(event.created_at), action: event.action, actor: event.actor_role, reason: event.reason }))} /></section>
