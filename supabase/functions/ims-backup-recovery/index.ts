@@ -645,7 +645,10 @@ Deno.serve(async (req) => {
     }
     if (admin && runId) {
       try {
-        await admin.from("ims_backup_runs").update({ status: "failed", last_error: message.slice(0, 1000), updated_at: new Date().toISOString() }).eq("id", runId);
+        // Keep daily runs retryable after any interrupted stage. Marking a
+        // run "failed" would exclude it from the daily retry lookup while the
+        // unique (backup_date, backup_kind) key still prevents a replacement.
+        await admin.from("ims_backup_runs").update({ status: "partial", last_error: message.slice(0, 1000), updated_at: new Date().toISOString() }).eq("id", runId);
         await audit(admin, runId, actorId, actorType, "backup_failed", null, { error: message });
         await notifyBackupAdmins(admin, runId, "IMS Backup failed", message.slice(0, 900), "critical");
       } catch { /* retain the original operation failure */ }
