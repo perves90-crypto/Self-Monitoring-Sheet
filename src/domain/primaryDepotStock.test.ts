@@ -50,4 +50,11 @@ describe('Primary Depot availability projection (Cartons)', () => {
     const invalid = [{ ...batches[0], sourceReservedCartons: '101' }];
     expect(() => calculatePrimaryDepotAvailability(invalid, [], '2026-12-26')).toThrow('above on-hand');
   });
+  it('fails closed when Primary reservations exceed batch stock after source reservations', () => {
+    expect(() => calculatePrimaryDepotAvailability([batches[0]], [
+      { batchId: 'b1', skuId: 'sku1', remainingCartons: '80', state: 'unapproved_demand' },
+      { batchId: 'b1', skuId: 'sku1', remainingCartons: '11', state: 'approved_undelivered' },
+    ], '2026-12-26')).toThrow('exceed batch b1 stock');
+  });
+
 });
