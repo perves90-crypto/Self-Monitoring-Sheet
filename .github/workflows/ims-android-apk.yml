@@ -126,7 +126,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ env.IMS_ANDROID_KEYSTORE_BASE64 != '' && env.IMS_ANDROID_KEYSTORE_PASSWORD != '' && env.IMS_ANDROID_KEY_ALIAS != '' && env.IMS_ANDROID_KEY_PASSWORD != '' }}
         with:
-          name: self-monitoring-system-android-debug
+          name: self-monitoring-system-android-release-signed
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
