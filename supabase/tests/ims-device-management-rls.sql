@@ -10,6 +10,21 @@ INSERT INTO public.org_units(id,parent_id,unit_type,code,name) VALUES
 ('40000000-0000-0000-0000-000000000002','30000000-0000-0000-0000-000000000002','db_point','DB-2','DB Point 2'), -- DB 2
 ('50000000-0000-0000-0000-000000000002','40000000-0000-0000-0000-000000000002','so','SO-2','SO 2'); -- SO 2
 
+-- Division Manager approval actor must exist in auth.users because reviewed_by is FK-bound.
+INSERT INTO auth.users(
+  id, aud, role, email, encrypted_password,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at
+) VALUES (
+  '00000000-0000-0000-0000-000000000007',
+  'authenticated',
+  'authenticated',
+  'division.manager.ims-test@example.invalid',
+  '',
+  '{"provider":"email","providers":["email"]}'::jsonb,
+  '{"test_actor":"division_manager"}'::jsonb,
+  now(), now()
+);
+
 INSERT INTO public.user_scope_assignments(user_id,role,org_unit_id) VALUES
 ('00000000-0000-0000-0000-000000000001','so','50000000-0000-0000-0000-000000000001'),
 ('00000000-0000-0000-0000-000000000002','asm','30000000-0000-0000-0000-000000000001'),
