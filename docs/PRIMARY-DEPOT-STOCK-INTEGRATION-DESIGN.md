@@ -126,3 +126,38 @@ The existing display helper `src/domain/displayUnit.ts` converts Cartons to Piec
 ### Remaining unit decision gate
 
 The schema establishes that conversion metadata exists, but does not prove every active SKU has valid, reconciled conversion data or that Depot batch quantities are already stored in cartons rather than pieces/base units. Confirm the live SKU master and Depot opening-balance unit before implementing stock allocation. No code currently converts or mutates Depot stock for Primary Demand.
+
+## Confirmed canonical stock unit — Carton (2026-12-26)
+
+The business owner confirmed that Depot batch quantity is stored in **Carton**. This resolves the prior canonical-unit question.
+
+### Binding implementation rules
+
+- `supply_chain_depot_inventory_batches.quantity_on_hand` and `quantity_reserved` are interpreted as Cartons for Primary Demand integration.
+- Every Primary reservation, release, approval transition, dispatch quantity and remaining undelivered quantity is stored and transacted in Cartons.
+- The Primary DO quantity input is Carton-based. Do not silently accept Piece quantities as the transaction unit.
+- The existing Depot batch schema uses `numeric(18,3)`; retain that precision for batch and reservation arithmetic. A separate business decision is still needed before imposing a narrower order-entry increment/minimum.
+- Piece display is derived only: `Cartons × authoritative sku_items.pieces_per_carton`. It must never mutate the canonical stock quantity.
+- Missing or invalid `pieces_per_carton` prevents a reliable Piece display for that SKU; it does not change the underlying Carton balance.
+- Monetary Value display must not be used to derive stock quantity. Primary invoice pricing remains based on server-read DP Rate snapshots.
+- Server-side allocation must verify that the Depot batch's SKU is active and correctly mapped, and must exclude expired or otherwise ineligible batches. The current batch schema has no explicit damaged/blocked quantity or quality status; that eligibility model remains an implementation gap.
+
+### Stock figures for the single-page DO screen
+
+For each SKU, show all figures in Cartons:
+
+`Depot Stock` = sum of eligible batch `quantity_on_hand`
+
+`Source Reserved` = sum of eligible batch `quantity_reserved` (reservations owned by existing Supply Chain processes)
+
+`Primary Active Reserved` = sum of active Primary reservation remainders, counting both Unapproved Demand and Approved Undelivered exactly once
+
+`Available Stock` = max(0, Depot Stock - Source Reserved - Primary Active Reserved)
+
+`Unapproved Demand` = active Primary reservations whose order is not yet approved
+
+`Approved Undelivered` = active Primary reservations whose order is approved and not yet dispatched
+
+Approval changes the reservation classification only; it must not create another reservation. Dispatch reduces batch on-hand and the matching Primary reservation remainder in the same atomic transaction. Partial dispatch leaves the undispatched remainder reserved as Approved Undelivered.
+
+**Important display distinction:** the figures above are a target Primary Demand presentation contract. The exact batch allocation, cross-writer serialization and reconciliation are still blocked until every stock writer is identified and made to coordinate. Do not treat this formula as permission to deploy a reservation RPC.
