@@ -279,6 +279,25 @@ public class ImsNativeBridge {
     }
 
     @JavascriptInterface
+    public String setVoicePreferences(String json) {
+        try {
+            JSONObject input = new JSONObject(json);
+            String language = input.optString("language", "both");
+            String gender = input.optString("gender", "system");
+            if (!java.util.Arrays.asList("english","bangla","both").contains(language)
+                    || !java.util.Arrays.asList("system","male","female").contains(gender)) {
+                return new JSONObject().put("saved", false).put("error", "invalid_voice_preferences").toString();
+            }
+            boolean saved = prefs().edit().putString("voice_language", language)
+                .putString("voice_gender", gender).commit();
+            return new JSONObject().put("saved", saved).put("language", language).put("gender", gender).toString();
+        } catch (Exception e) {
+            try { return new JSONObject().put("saved", false).toString(); }
+            catch (Exception ignored) { return "{}"; }
+        }
+    }
+
+    @JavascriptInterface
     public String schedulePoll(String json) {
         try {
             JSONObject input = new JSONObject(json);
