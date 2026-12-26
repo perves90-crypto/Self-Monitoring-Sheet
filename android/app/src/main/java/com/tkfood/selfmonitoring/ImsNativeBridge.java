@@ -326,6 +326,20 @@ public class ImsNativeBridge {
     }
 
     @JavascriptInterface
+    public String testVoiceAlert() {
+        try {
+            Intent intent = new Intent(context, ImsAlertService.class);
+            intent.putExtra("ims_test_voice_alert", true);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent);
+            else context.startService(intent);
+            return new JSONObject().put("started", true).toString();
+        } catch (Exception e) {
+            try { return new JSONObject().put("started", false).put("error", "test_alert_start_failed").toString(); }
+            catch (Exception ignored) { return "{}"; }
+        }
+    }
+
+    @JavascriptInterface
     public String setVoicePreferences(String json) {
         try {
             JSONObject input = new JSONObject(json);
@@ -448,6 +462,7 @@ public class ImsNativeBridge {
             result.put("offlineSubmittedReportDates", getOfflineSubmittedReportDates());
             result.put("voiceLanguage", alertPrefs.getString("voice_language", "both"));
             result.put("voiceGender", alertPrefs.getString("voice_gender", "system"));
+            result.put("lastVoiceTestAt", alertPrefs.getString("last_voice_test_at", ""));
             return result.toString();
         } catch (Exception e) { return "{\"error\":\"device_info_unavailable\"}"; }
     }
