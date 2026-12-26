@@ -498,3 +498,58 @@ END $test$;
 
 SELECT 'IMS device, native registration, telemetry, reminder policy, alert delivery and scoped audit tests passed' AS result;
 
+
+
+-- Final decision coverage: RSM rejection for ASM and Division Manager decision for RSM.
+INSERT INTO public.ims_device_registry(
+  owner_user_id,installation_id,org_unit_id,role_snapshot,employee_code_snapshot,
+  employee_name_snapshot,device_designation,status
+) VALUES
+(
+  '00000000-0000-0000-0000-000000000002',
+  'a0000000-0000-0000-0000-000000000031',
+  '30000000-0000-0000-0000-000000000001',
+  'asm','ASM1','ASM One','secondary','pending_rsm_decision'
+),
+(
+  '00000000-0000-0000-0000-000000000003',
+  'a0000000-0000-0000-0000-000000000032',
+  '20000000-0000-0000-0000-000000000001',
+  'rsm','RSM1','RSM One','secondary','pending_division_manager'
+);
+
+SET ROLE service_role;
+SELECT * FROM public.ims_apply_device_decision(
+  (SELECT id FROM public.ims_device_registry WHERE installation_id='a0000000-0000-0000-0000-000000000031'),
+  '00000000-0000-0000-0000-000000000003','rsm',
+  'rsm_decision','rejected','RSM final rejection of ASM device.',
+  'pending_rsm_decision','rejected'
+);
+SELECT * FROM public.ims_apply_device_decision(
+  (SELECT id FROM public.ims_device_registry WHERE installation_id='a0000000-0000-0000-0000-000000000032'),
+  '00000000-0000-0000-0000-000000000007','division_manager',
+  'division_manager_decision','approved','Division Manager final approval of RSM device.',
+  'pending_division_manager','approved_active'
+);
+RESET ROLE;
+
+DO $test$
+DECLARE asm_status text; rsm_status text; asm_audit integer; rsm_audit integer;
+BEGIN
+  SELECT status INTO asm_status FROM public.ims_device_registry
+    WHERE installation_id='a0000000-0000-0000-0000-000000000031';
+  SELECT status INTO rsm_status FROM public.ims_device_registry
+    WHERE installation_id='a0000000-0000-0000-0000-000000000032';
+  SELECT count(*) INTO asm_audit FROM public.ims_device_audit_events
+    WHERE device_id=(SELECT id FROM public.ims_device_registry WHERE installation_id='a0000000-0000-0000-0000-000000000031')
+      AND action='rsm_decision';
+  SELECT count(*) INTO rsm_audit FROM public.ims_device_audit_events
+    WHERE device_id=(SELECT id FROM public.ims_device_registry WHERE installation_id='a0000000-0000-0000-0000-000000000032')
+      AND action='division_manager_decision';
+  IF asm_status <> 'rejected' OR asm_audit <> 1 THEN
+    RAISE EXCEPTION 'RSM final rejection of ASM device was not committed with audit.';
+  END IF;
+  IF rsm_status <> 'approved_active' OR rsm_audit <> 1 THEN
+    RAISE EXCEPTION 'Division Manager final approval of RSM device was not committed with audit.';
+  END IF;
+END $test$;
