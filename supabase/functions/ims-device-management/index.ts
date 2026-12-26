@@ -102,7 +102,7 @@ async function getCurrentApprovedDevice(admin:SupabaseClient,actorId:string,req:
 }
 async function actorRoleForScope(admin: SupabaseClient, actorId: string, role: string, scopeId: string) {
   const { data, error } = await admin.from("user_scope_assignments").select("role")
-    .eq("user_id", actorId).eq("role", role).eq("org_unit_id", scopeId).eq("is_active", true).limit(2);
+    .eq("user_id", actorId).eq("role", role).eq("org_unit_id", scopeId).eq("is_active", true).eq("is_primary", true).limit(2);
   if (error) throw error;
   return (data || []).length === 1;
 }
