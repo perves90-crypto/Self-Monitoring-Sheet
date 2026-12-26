@@ -27,6 +27,16 @@ const readOfflineSubmissions=():OfflineSubmission[]=>{try{
   const value=JSON.parse(localStorage.getItem(OFFLINE_SUBMISSION_KEY)||'[]');return Array.isArray(value)?value:[];
 }catch{return []}};
 const number = (value: unknown) => Number(value || 0);
+const offlineLinesMatch=(existing:unknown,queued:Line[])=>{
+  if(!Array.isArray(existing)||existing.length!==queued.length)return false;
+  const normalize=(rows:Line[])=>rows.map(line=>({sku_id:String(line.sku_id),order_qty:number(line.order_qty),order_value:number(line.order_value),ims_qty:number(line.ims_qty),ims_value:number(line.ims_value)})).sort((a,b)=>a.sku_id.localeCompare(b.sku_id));
+  const left=normalize(existing as Line[]),right=normalize(queued);
+  return left.every((line,index)=>line.sku_id===right[index].sku_id
+    &&Math.abs(line.order_qty-right[index].order_qty)<1e-8
+    &&Math.abs(line.order_value-right[index].order_value)<1e-6
+    &&Math.abs(line.ims_qty-right[index].ims_qty)<1e-8
+    &&Math.abs(line.ims_value-right[index].ims_value)<1e-6);
+};
 const money = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: 2 });
 const emptyQuantity = (): Quantity => ({ orderCartons: 0, orderPieces: 0, imsCartons: 0, imsPieces: 0 });
 
@@ -181,9 +191,11 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
       let committed=!submitError;
       if(submitError){
         const {data:existing,error:checkError}=await supabase.from('sales_entry_reports')
-          .select('id,entered_by,status,entry_reason').eq('so_unit_id',item.soUnitId).eq('report_date',item.reportDate).maybeSingle();
+          .select('id,entered_by,status,entry_reason,sales_entry_lines(sku_id,order_qty,order_value,ims_qty,ims_value)')
+          .eq('so_unit_id',item.soUnitId).eq('report_date',item.reportDate).maybeSingle();
         committed=!checkError&&Boolean(existing&&existing.entered_by===item.ownerUserId
-          &&(existing.entry_reason||'')===item.entryReason&&['pending_approval','approved'].includes(existing.status));
+          &&(existing.entry_reason||'')===item.entryReason&&['pending_approval','approved'].includes(existing.status)
+          &&offlineLinesMatch(existing.sales_entry_lines,item.lines));
       }
       if(!committed){remaining.push(item);setError(submitError?.message||'An offline IMS submission is waiting for a valid synchronization window.');continue;}
       if(window.ImsNative?.confirmImsSubmissionSynced){
