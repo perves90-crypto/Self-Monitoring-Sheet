@@ -139,28 +139,34 @@ public class ImsAlertReceiver extends BroadcastReceiver {
         if (validJobs.isEmpty()) return;
 
         java.util.concurrent.CountDownLatch initialized = new java.util.concurrent.CountDownLatch(1);
-        java.util.concurrent.CountDownLatch completed = new java.util.concurrent.CountDownLatch(validJobs.size());
+        java.util.concurrent.CountDownLatch completed = new java.util.concurrent.CountDownLatch(validJobs.size() * 2);
         java.util.concurrent.ConcurrentHashMap<String,String> outcomes = new java.util.concurrent.ConcurrentHashMap<>();
+        java.util.concurrent.ConcurrentHashMap<String,String> details = new java.util.concurrent.ConcurrentHashMap<>();
         final TextToSpeech[] holder = new TextToSpeech[1];
         android.os.Handler main = new android.os.Handler(context.getMainLooper());
         main.post(() -> holder[0] = new TextToSpeech(context, status -> initialized.countDown()));
-        if (!initialized.await(12, java.util.concurrent.TimeUnit.SECONDS) || holder[0] == null
-                || holder[0].getLanguage() == null) {
+        if (!initialized.await(12, java.util.concurrent.TimeUnit.SECONDS) || holder[0] == null) {
             recordAll(context, url, anonKey, credential, alerts, "failed", "Android Text-to-Speech engine could not initialize.");
             if (holder[0] != null) main.post(holder[0]::shutdown);
             return;
         }
 
         TextToSpeech engine = holder[0];
-        ttsLanguage(engine);
+        Locale english = Locale.ENGLISH;
+        Locale bangla = new Locale("bn", "BD");
+        boolean banglaAvailable = engine.isLanguageAvailable(bangla) >= TextToSpeech.LANG_AVAILABLE;
         engine.setOnUtteranceProgressListener(new UtteranceProgressListener() {
             @Override public void onStart(String id) { }
             @Override public void onDone(String id) {
-                outcomes.put(id, "delivered");
+                String jobId = id.endsWith("-bn") ? id.substring(0, id.length() - 3) : id.substring(0, id.length() - 3);
+                String language = id.endsWith("-bn") ? "bn" : "en";
+                outcomes.put(jobId + ":" + language, "delivered");
                 completed.countDown();
             }
             @Override public void onError(String id) {
-                outcomes.put(id, "failed");
+                String jobId = id.substring(0, id.length() - 3);
+                String language = id.endsWith("-bn") ? "bn" : "en";
+                outcomes.put(jobId + ":" + language, "failed");
                 completed.countDown();
             }
         });
@@ -169,25 +175,48 @@ public class ImsAlertReceiver extends BroadcastReceiver {
             String jobId = job.optString("id", "");
             JSONObject payload = job.optJSONObject("payload");
             String message = payload == null ? "" : payload.optString("message", "");
-            int result;
-            if (Build.VERSION.SDK_INT >= 21) result = engine.speak(message, TextToSpeech.QUEUE_ADD, null, jobId);
-            else result = engine.speak(message, TextToSpeech.QUEUE_ADD, null);
-            if (result == TextToSpeech.ERROR) {
-                outcomes.put(jobId, "failed");
+            String messageBn = payload == null ? "" : payload.optString("message_bn", "");
+            android.os.Bundle englishParams = new android.os.Bundle();
+            englishParams.putString(TextToSpeech.Engine.KEY_PARAM_LANGUAGE, english.getLanguage());
+            englishParams.putString(TextToSpeech.Engine.KEY_PARAM_COUNTRY, "");
+            int englishResult = engine.speak(message, TextToSpeech.QUEUE_ADD, englishParams, jobId + "-en");
+            if (englishResult == TextToSpeech.ERROR) {
+                outcomes.put(jobId + ":en", "failed");
+                completed.countDown();
+            }
+            if (banglaAvailable && !messageBn.isEmpty()) {
+                android.os.Bundle banglaParams = new android.os.Bundle();
+                banglaParams.putString(TextToSpeech.Engine.KEY_PARAM_LANGUAGE, bangla.getLanguage());
+                banglaParams.putString(TextToSpeech.Engine.KEY_PARAM_COUNTRY, bangla.getCountry());
+                int banglaResult = engine.speak(messageBn, TextToSpeech.QUEUE_ADD, banglaParams, jobId + "-bn");
+                if (banglaResult == TextToSpeech.ERROR) {
+                    outcomes.put(jobId + ":bn", "failed");
+                    completed.countDown();
+                }
+            } else {
+                outcomes.put(jobId + ":bn", "unavailable");
                 completed.countDown();
             }
         }
+
         completed.await(120, java.util.concurrent.TimeUnit.SECONDS);
         for (JSONObject job : validJobs) {
             String jobId = job.optString("id", "");
-            String outcome = outcomes.getOrDefault(jobId, "failed");
-            record(context, url, anonKey, credential, jobId, outcome, outcome.equals("delivered") ? "Local TTS completed." : "Local TTS did not complete successfully.");
+            String englishOutcome = outcomes.getOrDefault(jobId + ":en", "failed");
+            String banglaOutcome = outcomes.getOrDefault(jobId + ":bn", "failed");
+            boolean englishDelivered = "delivered".equals(englishOutcome);
+            boolean banglaDelivered = "delivered".equals(banglaOutcome);
+            String result = englishDelivered || banglaDelivered ? "delivered" : "failed";
+            String reason = englishDelivered && banglaDelivered
+                ? "English and Bangla local TTS completed."
+                : englishDelivered
+                    ? "English local TTS completed; Bangla TTS is unavailable or did not complete on this device."
+                    : banglaDelivered
+                        ? "Bangla local TTS completed; English TTS did not complete."
+                        : "Neither English nor Bangla local TTS completed successfully.";
+            record(context, url, anonKey, credential, jobId, result, reason);
         }
         main.post(engine::shutdown);
-    }
-    private void ttsLanguage(TextToSpeech tts) {
-        int result = tts.setLanguage(new Locale("en", "BD"));
-        if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) tts.setLanguage(Locale.ENGLISH);
     }
     private void recordAll(Context context, String url, String anonKey, String credential, JSONArray alerts, String result, String reason) {
         for (int i = 0; i < alerts.length(); i++) {
