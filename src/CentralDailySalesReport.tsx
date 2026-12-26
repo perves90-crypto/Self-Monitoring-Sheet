@@ -151,7 +151,7 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
       if(result.persisted!==true)throw new Error('Android Keystore could not safely persist the offline IMS data and reminder stop flag. Submission remains unsaved.');
       const verified=readOfflineSubmissions().some(item=>item.id===entry.id);
       if(!verified){
-        try{window.ImsNative.confirmImsSubmissionSynced(JSON.stringify({reportDate:entry.reportDate,soUnitId:entry.soUnitId}));}catch{}
+        try{window.ImsNative.confirmImsSubmissionSynced(JSON.stringify({reportDate:entry.reportDate,soUnitId:entry.soUnitId,idempotencyKey:entry.id}));}catch{}
         throw new Error('Encrypted Android offline queue could not be verified; the local reminder stop flag was rolled back.');
       }
     }else{
@@ -188,7 +188,7 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
       if(!committed){remaining.push(item);setError(submitError?.message||'An offline IMS submission is waiting for a valid synchronization window.');continue;}
       if(window.ImsNative?.confirmImsSubmissionSynced){
         let result:{cleared?:boolean}={};
-        try{result=JSON.parse(window.ImsNative.confirmImsSubmissionSynced(JSON.stringify({reportDate:item.reportDate,soUnitId:item.soUnitId}))||'{}');}catch{}
+        try{result=JSON.parse(window.ImsNative.confirmImsSubmissionSynced(JSON.stringify({reportDate:item.reportDate,soUnitId:item.soUnitId,idempotencyKey:item.id}))||'{}');}catch{}
         if(result.cleared!==true){remaining.push(item);setError('The report synced, but Android could not clear its local reminder flag yet.');continue;}
       }
       synced+=1;
