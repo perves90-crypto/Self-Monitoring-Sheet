@@ -419,7 +419,7 @@ for each row execute function public.primary_document_line_immutable();
 
 -- Invoice approval remains disabled pending explicit workflow/permission approval.
 create function public.primary_invoice_status_freeze()
-returns trigger language plpgsql set search_path = pg_catalog as $
+returns trigger language plpgsql set search_path = pg_catalog as $$
 begin
   if new.approval_status is distinct from old.approval_status
      or new.approved_by is distinct from old.approved_by
@@ -428,14 +428,14 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 create trigger trg_primary_invoice_status_freeze
 before update on public.primary_invoices
 for each row execute function public.primary_invoice_status_freeze();
 
 -- Idempotency identity/fingerprint is immutable; only processing -> completed.
 create function public.primary_order_idempotency_guard()
-returns trigger language plpgsql set search_path = pg_catalog as $
+returns trigger language plpgsql set search_path = pg_catalog as $$
 begin
   if tg_op = 'DELETE' then
     raise exception 'Primary idempotency records cannot be deleted';
@@ -457,7 +457,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 create trigger trg_primary_order_idempotency_guard
 before update or delete on public.primary_order_idempotency
 for each row execute function public.primary_order_idempotency_guard();
