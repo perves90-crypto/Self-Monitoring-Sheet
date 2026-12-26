@@ -377,6 +377,27 @@ public class ImsAlertService extends Service {
         }
     }
 
+    private int setPreferredLanguage(TextToSpeech engine, Locale locale, String gender) {
+        int languageStatus = engine.setLanguage(locale);
+        if (languageStatus < TextToSpeech.LANG_AVAILABLE || "system".equals(gender)) return languageStatus;
+        try {
+            for (android.speech.tts.Voice voice : engine.getVoices()) {
+                if (voice == null || voice.getLocale() == null
+                        || !locale.getLanguage().equals(voice.getLocale().getLanguage())) continue;
+                String name = voice.getName().toLowerCase(Locale.ROOT);
+                boolean matches = "female".equals(gender) ? name.contains("female")
+                    : name.contains("male") && !name.contains("female");
+                if (matches) {
+                    engine.setVoice(voice);
+                    return languageStatus;
+                }
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Requested TTS voice type is unavailable; using the installed system default.", e);
+        }
+        return languageStatus;
+    }
+
     private void speakAlerts(Context context, String url, String anonKey, String credential, JSONArray alerts) throws Exception {
         java.util.ArrayList<JSONObject> validJobs = new java.util.ArrayList<>();
         for (int i = 0; i < alerts.length(); i++) {
@@ -407,6 +428,11 @@ public class ImsAlertService extends Service {
         }
 
         TextToSpeech engine = holder[0];
+        SharedPreferences voicePrefs = context.getSharedPreferences("ims_native_secure", Context.MODE_PRIVATE);
+        String voiceLanguage = voicePrefs.getString("voice_language", "both");
+        String voiceGender = voicePrefs.getString("voice_gender", "system");
+        boolean speakEnglish = "english".equals(voiceLanguage) || "both".equals(voiceLanguage);
+        boolean speakBangla = "bangla".equals(voiceLanguage) || "both".equals(voiceLanguage);
         java.util.concurrent.ConcurrentHashMap<String,java.util.concurrent.CountDownLatch> waiters = new java.util.concurrent.ConcurrentHashMap<>();
         java.util.concurrent.ConcurrentHashMap<String,String> outcomes = new java.util.concurrent.ConcurrentHashMap<>();
         engine.setOnUtteranceProgressListener(new UtteranceProgressListener() {
@@ -431,8 +457,8 @@ public class ImsAlertService extends Service {
             boolean banglaDelivered = false;
 
             boolean timedOut = false;
-            int englishLanguage = engine.setLanguage(Locale.ENGLISH);
-            if (englishLanguage >= TextToSpeech.LANG_AVAILABLE) {
+            int englishLanguage = speakEnglish ? setPreferredLanguage(engine, Locale.ENGLISH, voiceGender) : TextToSpeech.LANG_NOT_SUPPORTED;
+            if (speakEnglish && englishLanguage >= TextToSpeech.LANG_AVAILABLE) {
                 String utteranceId = jobId + "-en";
                 java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
                 waiters.put(utteranceId, done);
@@ -449,9 +475,9 @@ public class ImsAlertService extends Service {
 
             // Do not queue the second language if the first utterance timed out:
             // stop() cancels the stuck utterance and prevents overlapping speech on retry.
-            if (!timedOut && !messageBn.isEmpty()) {
+            if (!timedOut && speakBangla && !messageBn.isEmpty()) {
                 Locale bangla = new Locale("bn", "BD");
-                int banglaLanguage = engine.setLanguage(bangla);
+                int banglaLanguage = setPreferredLanguage(engine, bangla, voiceGender);
                 if (banglaLanguage >= TextToSpeech.LANG_AVAILABLE) {
                     String utteranceId = jobId + "-bn";
                     java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
