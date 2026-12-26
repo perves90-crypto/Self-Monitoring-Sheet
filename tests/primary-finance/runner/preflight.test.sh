@@ -30,6 +30,8 @@ expect_blocked "missing explicit opt-in" env -u PRIMARY_FINANCE_TEST_ALLOW_DISPO
 expect_blocked "remote host" env PRIMARY_FINANCE_TEST_ALLOW_DISPOSABLE=1 PRIMARY_FINANCE_TEST_DATABASE_URL='postgresql://u:p@db.example.com:5432/primary_finance_test_demo' bash "$PREFLIGHT"
 expect_blocked "Supabase hostname" env PRIMARY_FINANCE_TEST_ALLOW_DISPOSABLE=1 PRIMARY_FINANCE_TEST_DATABASE_URL='postgresql://u:p@db.supabase.co:5432/primary_finance_test_demo' bash "$PREFLIGHT"
 expect_blocked "non-test database name" env PRIMARY_FINANCE_TEST_ALLOW_DISPOSABLE=1 PRIMARY_FINANCE_TEST_DATABASE_URL='postgresql://u:p@127.0.0.1:5432/postgres' bash "$PREFLIGHT"
+expect_blocked "non-PostgreSQL scheme" env PRIMARY_FINANCE_TEST_ALLOW_DISPOSABLE=1 PRIMARY_FINANCE_TEST_DATABASE_URL='https://u:p@127.0.0.1:5432/primary_finance_test_demo' bash "$PREFLIGHT"
+expect_blocked "query parameter override" env PRIMARY_FINANCE_TEST_ALLOW_DISPOSABLE=1 PRIMARY_FINANCE_TEST_DATABASE_URL='postgresql://u:p@127.0.0.1:5432/primary_finance_test_demo?host=remote.example.com' bash "$PREFLIGHT"
 
 valid_output="$(env PRIMARY_FINANCE_TEST_ALLOW_DISPOSABLE=1 PRIMARY_FINANCE_TEST_DATABASE_URL='postgresql://test_user:local_password@127.0.0.1:5432/primary_finance_test_sandbox' bash "$PREFLIGHT")"
 grep -Fq 'PASS: database endpoint is loopback-only.' <<<"$valid_output"
