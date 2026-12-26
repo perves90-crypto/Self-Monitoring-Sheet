@@ -56,7 +56,7 @@ psql "$DISPOSABLE_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/primary-
 
 The test script is read-only. It asserts the seven expected Primary tables, six trigger functions, eight triggers, the named V3 constraints, RLS enabled on every Primary table, and absence of direct table/function privileges for PUBLIC, anon and authenticated (when those Supabase roles exist).
 
-This catalog assertion script does NOT insert synthetic fixtures and does NOT exercise actual FK/CHECK/trigger behavior. It is a first automated gate only. The positive/negative fixture tests and runtime privilege tests in the sections below remain separate required work.
+This catalog assertion script does NOT insert synthetic fixtures and does NOT exercise actual FK/CHECK/trigger behavior. It is a first automated gate only. The positive/negative fixture tests, transaction atomicity, the two-session idempotency probe and runtime privilege tests remain separate required work.
 
 Never set `DISPOSABLE_DATABASE_URL` to a linked Supabase or Production connection.
 
@@ -99,6 +99,20 @@ For each negative test, record the exact SQLSTATE/message and confirm no partial
 - Confirm the draft does not accidentally create any approval workflow or allow approval metadata changes.
 
 Note: V3 does not yet implement the trusted submit RPC, event/row atomic orchestration, amount arithmetic, stock reservation, financial reservation, or a full invoice state machine. These must not be marked as tested by this contract.
+
+
+## 6A. Atomicity and two-session idempotency probe
+
+The fixture script additionally forces a child-row FK failure after inserting a synthetic Primary Order header inside a PL/pgSQL exception subtransaction. It asserts that the earlier header is absent after the failed child write. This tests PostgreSQL subtransaction rollback behavior for that synthetic write sequence; it does not prove a future submit RPC is correctly implemented.
+
+The disposable runner also launches two independent psql sessions against the same tenant, actor, operation and generated idempotency key. A committed two-session barrier ensures both sessions reach the insert attempt. Both use the exact V3 unique identity with ON CONFLICT DO NOTHING. Acceptance for this limited probe is:
+- both sessions register and complete;
+- exactly one session records that it inserted the idempotency row;
+- exactly one matching idempotency row exists.
+
+The concurrency harness uses a disposable-only primary_v3_test_harness schema. Harness barrier/result rows are cleaned after a successful run. The immutable idempotency test row remains until the entire disposable database/container is destroyed.
+
+**Important limit:** V3 has no trusted Order Submit RPC. This probe demonstrates uniqueness arbitration for the idempotency row only. It does not prove exactly-once Order creation, request replay response, same-key/different-payload conflict response, concurrent credit/advance-balance reservation, Depot stock reservation, or cross-process atomic Order + Lines + Events writes. Those require the future trusted submit transaction and its own integration/concurrency tests.
 
 ## 7. RLS and privilege test matrix
 
@@ -146,4 +160,4 @@ Acceptance is limited to the exact environment and file SHA tested. A disposable
 
 ## 10. Current gate
 
-**NOT RUN.** No disposable PostgreSQL database has been created, no PostgreSQL parser or migration test has been executed, and no Supabase project has been queried or changed. No Production migration or deployment is authorized by this document.
+**NOT RUN.** Test scripts and the two-session harness are authored but have not been executed. No disposable PostgreSQL database has been created, no PostgreSQL parser or migration test has been executed, and no Supabase project has been queried or changed. No Production migration or deployment is authorized by this document.
