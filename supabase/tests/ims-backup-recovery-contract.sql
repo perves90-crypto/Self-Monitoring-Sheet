@@ -35,6 +35,10 @@ BEGIN
   IF NOT (v_snapshot->'tables' ? 'org_units') THEN
     RAISE EXCEPTION 'Backup snapshot did not include organization units.';
   END IF;
+  IF to_regclass('public.ims_regional_reminder_policies') IS NOT NULL
+     AND NOT (v_snapshot->'tables' ? 'ims_regional_reminder_policies') THEN
+    RAISE EXCEPTION 'Backup snapshot omitted regional reminder policies.';
+  END IF;
   IF to_regprocedure('public.ims_restore_backup_snapshot(jsonb,uuid,boolean)') IS NULL THEN
     RAISE EXCEPTION 'Transactional Admin restore RPC is missing.';
   END IF;
