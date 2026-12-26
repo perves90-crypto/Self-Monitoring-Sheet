@@ -141,7 +141,7 @@ export default function IMSManagement({ view = 'dashboard' }: { view?: 'dashboar
     for (let offset = 0; ; offset += telemetryPageSize) {
       const { data, error: pageError } = await supabase.from('ims_device_telemetry')
         .select('id,device_id,observed_at,battery_percent,is_charging,network_type,network_connected,internet_reachable,notification_permission,exact_alarm_allowed,background_restricted,tts_available,health_state')
-        .order('observed_at', { ascending: false })
+        .order('observed_at', { ascending: false }).order('id', { ascending: true })
         .range(offset, offset + telemetryPageSize - 1);
       if (pageError) {
         telemetryErrorMessage = pageError.message;
