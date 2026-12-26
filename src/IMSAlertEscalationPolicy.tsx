@@ -5,6 +5,7 @@ export default function IMSAlertEscalationPolicy(){
  const [rsm,setRsm]=useState(30),[admin,setAdmin]=useState(60),[repeat,setRepeat]=useState(60);
  const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
  const load=useCallback(async()=>{
+  if(!supabase){setError('Secure database connection is not configured.');setLoading(false);return;}
   setLoading(true);setError('');
   const {data,error:e}=await supabase.functions.invoke('ims-device-alert-escalation',{body:{operation:'get_escalation_settings'}});
   if(e||data?.error){setError(data?.error||e?.message||'Could not load escalation policy.');setLoading(false);return;}
@@ -12,6 +13,7 @@ export default function IMSAlertEscalationPolicy(){
  },[]);
  useEffect(()=>{void load();},[load]);
  const save=async()=>{
+  if(!supabase){setError('Secure database connection is not configured.');return;}
   setSaving(true);setError('');setMessage('');
   const {data,error:e}=await supabase.functions.invoke('ims-device-alert-escalation',{body:{operation:'update_escalation_settings',rsmAfterMinutes:rsm,adminAfterMinutes:admin,repeatAdminEveryMinutes:repeat}});
   if(e||data?.error)setError(data?.error||e?.message||'Could not save escalation policy.');
@@ -19,6 +21,7 @@ export default function IMSAlertEscalationPolicy(){
   setSaving(false);
  };
  const process=async()=>{
+  if(!supabase){setError('Secure database connection is not configured.');return;}
   setSaving(true);setError('');setMessage('');
   const {data,error:e}=await supabase.functions.invoke('ims-device-alert-escalation',{body:{operation:'process_due_escalations'}});
   if(e||data?.error)setError(data?.error||e?.message||'Escalation processor failed.');
