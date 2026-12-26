@@ -208,8 +208,7 @@ RESET ROLE;
 -- Legacy region_manager role alias must receive the same RSM-scoped read access.
 SET ROLE authenticated;
 SET request.jwt.claim.sub = '00000000-0000-0000-0000-000000000008';
-DO $
-DECLARE n integer;
+DO $$1
 BEGIN
   SELECT count(*) INTO n FROM public.ims_device_registry;
   IF n <> 3 THEN RAISE EXCEPTION 'region_manager alias expected 3 scoped SO/ASM devices, got %', n; END IF;
