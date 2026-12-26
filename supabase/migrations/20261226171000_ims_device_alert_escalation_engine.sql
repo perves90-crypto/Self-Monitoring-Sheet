@@ -181,14 +181,26 @@ for each row execute function public.ims_create_telemetry_device_alert();
 
 
 -- Supabase-managed pg_cron invokes the escalation worker every minute.
-create extension if not exists pg_cron;
+-- Minimal isolated PostgreSQL CI images may not bundle pg_cron; production Supabase
+-- enables it, while those test environments still validate every table/function.
+do $extension$
+begin
+ if exists (select 1 from pg_available_extensions where name='pg_cron') then
+   create extension if not exists pg_cron;
+ end if;
+end;
+$extension$;
 do $schedule$
 declare v_job_id bigint;
 begin
- select jobid into v_job_id from cron.job where jobname='ims-device-alert-escalation-every-minute' limit 1;
- if v_job_id is not null then perform cron.unschedule(v_job_id); end if;
- perform cron.schedule('ims-device-alert-escalation-every-minute','* * * * *',
-   'select * from public.ims_escalate_due_device_alerts();');
+ if exists (select 1 from pg_extension where extname='pg_cron') then
+   select jobid into v_job_id from cron.job where jobname='ims-device-alert-escalation-every-minute' limit 1;
+   if v_job_id is not null then perform cron.unschedule(v_job_id); end if;
+   perform cron.schedule('ims-device-alert-escalation-every-minute','* * * * *',
+     'select * from public.ims_escalate_due_device_alerts();');
+ else
+   raise notice 'pg_cron unavailable; escalation scheduling must be enabled by the production Supabase scheduler.';
+ end if;
 end;
 $schedule$;
 
