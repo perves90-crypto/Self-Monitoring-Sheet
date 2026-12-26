@@ -146,7 +146,7 @@ BEGIN
     '00000000-0000-0000-0000-000000000001',true
   );
   IF (SELECT count(*) FROM public.org_units WHERE id='f0000000-0000-0000-0000-000000000001') <> 1
-     OR NOT EXISTS (SELECT 1 FROM public.org_units WHERE id='f00000000-0000-0000-0000-000000000001' AND code='RESTORE-CI') THEN
+     OR NOT EXISTS (SELECT 1 FROM public.org_units WHERE id='f0000000-0000-0000-0000-000000000001' AND code='RESTORE-CI') THEN
     RAISE EXCEPTION 'Repeated restore duplicated or overwrote an existing organization record.';
   END IF;
   v_blocked := false;
