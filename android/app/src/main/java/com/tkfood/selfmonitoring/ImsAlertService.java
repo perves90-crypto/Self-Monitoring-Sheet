@@ -103,8 +103,13 @@ public class ImsAlertService extends Service {
             } catch (Exception e) {
                 String message = e.getMessage() == null ? "" : e.getMessage();
                 if (message.contains("ALERT_AUTH_REVOKED")) {
-                    app.getSharedPreferences("ims_native_secure", Context.MODE_PRIVATE).edit().putBoolean("poll_enabled", false).apply();
-                    Log.w(TAG, "IMS alert credential is invalid or expired; background polling stopped.", e);
+                    // A revoked credential means this installation is no longer authorized.
+                    // Never keep an old employee/SO offline reminder schedule active.
+                    app.getSharedPreferences("ims_native_secure", Context.MODE_PRIVATE).edit()
+                        .putBoolean("poll_enabled", false)
+                        .remove("offline_reminder_schedule")
+                        .apply();
+                    Log.w(TAG, "IMS alert credential is invalid or expired; background polling stopped and cached offline schedule cleared.", e);
                 } else {
                     try {
                         JSONObject deviceInfo = new JSONObject(new ImsNativeBridge(app).getDeviceInfo());
