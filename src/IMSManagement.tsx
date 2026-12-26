@@ -207,7 +207,7 @@ export default function IMSManagement({ view = 'dashboard' }: { view?: 'dashboar
     pending: devices.filter(device => ['pending_asm_review','pending_rsm_decision','pending_division_manager','pending_admin_exception'].includes(device.status)).length,
     rejected: devices.filter(device => device.status === 'rejected').length,
     revoked: devices.filter(device => device.status === 'revoked').length,
-    blocked: devices.filter(device => effectiveHealth(latestTelemetry.get(device.id), device.health_state) === 'permission_blocked').length
+    blocked: devices.filter(device => effectiveHealth(latestTelemetry.get(device.id)) === 'permission_blocked').length
   }), [devices, latestTelemetry]);
 
   const openDetails = async (device: Device) => {
@@ -351,7 +351,7 @@ export default function IMSManagement({ view = 'dashboard' }: { view?: 'dashboar
                 <td>{device.role_snapshot.toUpperCase()}</td><td>{path.region}</td><td>{path.area}</td><td>{path.dbPoint}</td>
                 <td>{[device.manufacturer, device.device_model].filter(Boolean).join(' ') || '—'}</td><td>{device.installation_type}</td>
                 <td>{!telemetryIsFresh(latest) || latest?.battery_percent == null ? 'Stale / unknown' : latest.battery_percent + '%'}</td>
-                <td>{telemetryIsFresh(latest) ? networkLabel(latest) : 'Stale / unknown'}</td><td>{HEALTH_LABEL[effectiveHealth(latest, device.health_state)] || 'Unknown'}</td>
+                <td>{telemetryIsFresh(latest) ? networkLabel(latest) : 'Stale / unknown'}</td><td>{HEALTH_LABEL[effectiveHealth(latest)] || 'Unknown'}</td>
                 <td><span className={'ims-state ims-state-' + device.status}>{STATUS_LABEL[device.status] || device.status}</span></td>
                 <td>{dateTime(device.last_sync_at)}</td><td>{device.device_designation}</td>
               </tr>;
