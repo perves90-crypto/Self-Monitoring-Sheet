@@ -381,7 +381,7 @@ Deno.serve(async(req)=>{
       const messageBn="প্রিয় "+name+", "+reportingDate+" তারিখের IMS এখনো জমা হয়নি। অনুগ্রহ করে IMS এন্ট্রি সম্পন্ন করুন.";
       const job=await createJob(admin,device,reportingDate,"so_ims_reminder",String(slot),message,{employeeName:name,reportDate:reportingDate,intervalMinutes:interval,slot,message_bn:messageBn});
       if(job)alerts=[job];
-      return response({alerts,reportingDate,timezone:"Asia/Dhaka",observedAt:now.toISOString(),nextPollMinutes:interval,telemetryWarning:telemetryWarning||undefined,skipReason:alerts.length?undefined:"This reminder slot was already processed."});
+      return response({alerts,reportingDate,timezone:"Asia/Dhaka",observedAt:now.toISOString(),nextPollMinutes:interval,policySource:policy?.source||"unknown",policyVersion:policy?.policy_version||1,telemetryWarning:telemetryWarning||undefined,skipReason:alerts.length?undefined:"This reminder slot was already processed."});
     }else if(device.role_snapshot==="asm"){
       if(parts.hour<7||parts.hour>=8)return response({alerts:[],reportingDate,nextPollMinutes:minutesUntil(parts,7),skipReason:"ASM pending-SO voice alerts run from 7:00 AM to 8:00 AM."});
       const asmBatch=await buildAsmAlerts(admin,device,reportingDate,units);
