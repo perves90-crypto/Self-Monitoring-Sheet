@@ -116,8 +116,14 @@ public class ImsAlertService extends Service {
         }
         String localExpiry = prefs.getString("alert_credential_expires_at", "");
         long expiryMillis = 0L;
-        try { if (!localExpiry.isEmpty()) expiryMillis = java.time.Instant.parse(localExpiry).toEpochMilli(); }
-        catch (Exception ignored) { expiryMillis = 0L; }
+        try {
+            if (!localExpiry.isEmpty()) {
+                java.text.SimpleDateFormat expiryFormat = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US);
+                expiryFormat.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+                java.util.Date parsedExpiry = expiryFormat.parse(localExpiry);
+                if (parsedExpiry != null) expiryMillis = parsedExpiry.getTime();
+            }
+        } catch (Exception ignored) { expiryMillis = 0L; }
         if (expiryMillis == 0L || expiryMillis <= System.currentTimeMillis() + 30L * 24L * 60L * 60L * 1000L) {
             JSONObject renewal = post(context, supabaseUrl + "/functions/v1/ims-alert-service", anonKey, credential,
                 new JSONObject().put("operation", "renew_credential"));
