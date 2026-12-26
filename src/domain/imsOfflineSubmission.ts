@@ -57,6 +57,6 @@ export const isValidLegacyOfflineSubmission = (value: unknown): value is LegacyO
   return typeof item.id === 'string' && item.id.length > 0
     && typeof item.ownerUserId === 'string' && item.ownerUserId.length > 0
     && typeof item.soUnitId === 'string' && item.soUnitId.length > 0
-    && typeof item.reportDate === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(item.reportDate)
+    && typeof item.reportDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.reportDate)
     && Array.isArray(item.lines);
 };
