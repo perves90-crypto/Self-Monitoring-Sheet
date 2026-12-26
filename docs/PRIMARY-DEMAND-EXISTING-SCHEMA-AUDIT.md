@@ -16,13 +16,14 @@ Branch: `feature/ims-reminder-voice-alert`
 - `org_units` provides the hierarchy; `user_scope_assignments` is the existing employee role/scope source.
 - `supply_chain_role_assignments` is a separate Supply Chain workflow assignment model with company/concern membership controls added in Phase 31B.
 - The Supply Chain assignment table must not be treated as the authoritative Primary role system.
-- Existing role names differ between systems (`so` / `sales_officer`, `asm`, `rsm`, `distributor`, and admin variants). Primary server authorization needs a deliberate mapping from the active user scope assignments and tenant membership, not a copied Supply Chain role chain.
+- The current role constraint in migration 0030 includes `so`, `sales_officer`, `asm`, `rsm`, `region_manager`, `distributor`, `admin_department`, `admin`, `national_admin`, `system_admin`, `mis`, `it`, and management variants. Earlier role-alignment migrations use canonical `so`/`asm`/`rsm`; later migrations add compatibility aliases. Primary server authorization must normalize only explicitly allowed active roles and enforce the matching org scope plus active Company/Concern membership. Do not copy Supply Chain stage roles or approval routing.
+- Distributor accounts are linked by `supply_chain_distributors.user_id` and `location_id`; `user_scope_assignments` records the `distributor` role at its DB Point. This is sufficient as a candidate identity/scope mapping only when the selected distributor row, linked location, DB Point hierarchy and active tenant membership all agree. Do not rely on `supply_chain_role_assignments` for Primary authorization.
 - Existing `role_permissions` supports only its listed role keys and is configuration, not sufficient by itself as a server security boundary.
 
 ### SKU / price
 - `sku_items` is the shared SKU master.
-- Migration 0023 adds `dp_rate`, `tp_rate`, and other SKU stock fields. These are current product master price fields, but the audit has not yet established their business meaning, effective dates, approval history or whether they are the authoritative Primary invoice price.
-- Primary should reference active SKU IDs. It should snapshot the approved unit price, tax/discount treatment and SKU description onto each order/invoice line so later master price changes cannot rewrite history.
+- Migration 0023 adds `dp_rate` and `tp_rate` as `numeric(18,2)` current SKU master fields. The user has approved `sku_items.dp_rate` as the Primary order/invoice base price; `tp_rate` must not be used. Server-side code must read and snapshot DP Rate; never trust a client price.
+- Primary should reference active SKU IDs and snapshot DP Rate and SKU description onto each order/invoice line so later master changes cannot rewrite history. VAT is conditional: apply it only when an applicable authorized tax rule requires it, otherwise VAT is zero; snapshot the tax applicability/rate/amount used. Do not infer whether DP Rate is tax-inclusive or tax-exclusive.
 - Do not assume Supply Chain demand's requested-carton lines define Primary price or sales.
 
 ## Existing Supply Chain workflow — explicitly not reusable as Primary
@@ -51,3 +52,8 @@ Therefore the new Primary financial data model must be separate and purpose-buil
 - Primary Statement is generated from posted Primary ledger transactions; no manual statement entries.
 - Do not introduce a new Finance/Accounts role; first map the existing approved Admin/Finance permissions.
 - No production migration, live data change, Supabase deployment, or release was performed as part of this audit.
+
+## Primary invoice price and conditional VAT decision (2026-12-26)
+- Base price: SKU Master DP Rate (`sku_items.dp_rate`), not TP Rate.
+- VAT: charge only when an applicable authorized tax rule requires it; otherwise VAT is zero and no VAT is added.
+- The tax rule, rate, effective date and DP tax-inclusive/exclusive treatment must be explicit and snapshotted per invoice. No tax rate or inclusion rule is assumed by this audit.
