@@ -113,8 +113,8 @@ export default function IMSDeviceRegistration() {
         const native = window.ImsNative as typeof window.ImsNative & { registerDevice?: (json: string) => string };
         if (typeof native?.registerDevice !== 'function') throw new Error('Secure native device registration is unavailable. Please update the Android app.');
         const raw = native.registerDevice(JSON.stringify({
-          supabaseUrl: supabase.supabaseUrl,
-          anonKey: supabase.supabaseKey,
+          supabaseUrl: import.meta.env.VITE_SUPABASE_URL,
+          anonKey: import.meta.env.VITE_SUPABASE_ANON_KEY,
           accessToken,
           manufacturer: nativeInfo.manufacturer || 'Android',
           deviceModel: nativeInfo.deviceModel || 'Android device',
