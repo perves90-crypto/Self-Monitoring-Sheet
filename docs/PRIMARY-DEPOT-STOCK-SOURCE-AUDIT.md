@@ -2,109 +2,112 @@
 
 Date: 2026-12-26
 Branch: `feature/ims-reminder-voice-alert`
-Status: Read-only repository audit. No database or production changes.
+Status: Read-only repository audit. No database migration was applied and no production data was changed.
 
-## Executive finding
+## Corrected executive finding
 
-The existing SKU & Stock implementation does **not** currently establish an authoritative stock balance by Depot. Its operational stock snapshot is keyed by **DB Code + SKU Code**. A Distributor record may point to an assigned Depot through `assigned_depot_location_id`, but the inspected stock snapshot and ledger do not carry a Depot/location identifier.
+The repository **does contain a separate batch-wise Depot Inventory foundation**:
 
-Therefore, Primary Demand must not label the existing DB-scoped quantity as "Depot Stock" or assume it is the Depot's physical stock. A separate, verified Depot inventory source (or an explicitly approved mapping/reconciliation design) is required before Primary Demand can calculate Depot Stock or Available Stock.
+- Table: `supply_chain_depot_inventory_batches`
+- Movement ledger: `supply_chain_depot_inventory_ledger`
+- UI: `src/DepotInventory.tsx`
+
+This is a stronger candidate for Depot Stock than the DB Point stock snapshots. However, it is currently a **read-only foundation** in the inspected code: the UI performs SELECT queries only, the migration grants authenticated SELECT but revokes direct writes, and its comments reserve mutations for future secured receipt/dispatch/reservation RPCs. The repository migration's presence does not prove that it has been applied in the live Supabase database or that its batch balances have been populated and reconciled.
+
+Therefore, treat it as the candidate source of Depot physical stock, **not yet a verified live/operational source**. Primary Demand must not create orders against unverified or empty/unreconciled batch balances.
 
 ## Evidence inspected
 
-### 1. SKU & Stock UI and state
+### 1. Depot Inventory UI
 
-File: `src/SKUStock.tsx`
+File: `src/DepotInventory.tsx`
 
-- DB stock rows are represented with `dbCode`, `skuCode`, `openingQty`, `liftingQty`, optional transfer quantities, optional sales-out quantities, and a computed `quantity`.
-- The UI loads a central snapshot and stores DB stock rows in the `sms-db-sku-stock-v1` document.
-- Stock imports identify rows by DB Code and SKU Code.
-- No Depot ID/location field appears in the DB stock row shape shown by this module.
+The module reads:
 
-### 2. Central stock persistence
+- `supply_chain_depot_inventory_batches`
+- `supply_chain_locations` filtered to active Depot locations
+- active `sku_items`
 
-File: `src/domain/centralSkuStock.ts`
+Batch fields include Depot Location ID, SKU ID, batch number, production/expiry dates, quantity on hand, quantity reserved and source reference.
 
-- DB stock snapshots are saved through `sku_stock_save_db_stock(p_rows)`.
-- Snapshot rows are grouped and persisted by DB Code.
-- Central documents use `document_type='db_stock'`, with `document_key` and `scope_db_code` both set to the DB Code.
-- The loader reconstructs the DB stock array from these DB-scoped documents.
-- This is a DB-scoped stock document model, not a Depot-scoped inventory model.
+The UI calculates a displayed batch available quantity as:
 
-### 3. Database schema and access scope
+`max(0, quantity_on_hand - quantity_reserved)`
 
-Migration: `supabase/migrations/0023_central_sku_stock_backend.sql`
+It also displays expiry state. The current UI is read-only and its footer states that quantity changes are reserved for secured server-side receipt/dispatch transactions.
 
-- `sku_stock_documents` stores a JSON payload and a `scope_db_code`.
-- DB stock access is checked through DB Point organization scope and DB Code.
-- The document schema does not include a Depot/location foreign key or Depot-scoped stock identity.
+**Important gap:** the UI's displayed Available value does not itself exclude expired batches. Primary Demand must never allocate expired batches, even if their arithmetic available quantity is positive.
 
-Migration: `supabase/migrations/0026_atomic_db_stock_snapshot_save.sql`
+### 2. Depot inventory foundation migration
 
-- The save RPC validates DB Code and SKU Code for every row.
-- It writes one snapshot per DB Code.
-- The function permits negative balances intentionally.
-- It does not validate or store a Depot ID.
+Migration: `supabase/migrations/20261224170000_depot_inventory_foundation.sql`
 
-### 4. Stock movement ledger
+It defines:
 
-Migration: `supabase/migrations/0027_central_stock_transaction_ledger.sql`
+- `supply_chain_depot_inventory_batches`, keyed by Depot + SKU + batch number.
+- `supply_chain_depot_inventory_ledger`, an append-only stock movement audit.
+- Batch quantities as `numeric(18,3)`.
+- `quantity_reserved <= quantity_on_hand`.
+- Movement types including factory receipt, demand reservation, reservation release, demand dispatch, stock adjustment and opening balance.
+- Read-only RLS access through `supply_chain_can_view_depot_inventory`.
+- Direct authenticated writes are revoked.
+- Ledger UPDATE/DELETE is blocked by an immutable trigger.
 
-- `sku_stock_ledger` is keyed by DB Code and SKU Code.
-- It captures changes made to `sku_stock_documents` where `document_type='db_stock'`.
-- It records delta, previous balance and new balance as an audit trail.
-- Its own migration comment says the ledger records stock snapshot changes; it is not an order reservation system.
-- No Depot ID, Primary order ID, reservation state, or Primary Demand lifecycle is present.
-- It must not be repurposed as the Primary Demand reservation ledger.
+The migration comments explicitly state that stock mutations will be added through later secured receipt, dispatch and reservation RPCs.
 
-### 5. Existing DB stock reconciliation
+### 3. Later Depot read-access migration
 
-File: `src/domain/dbStockReconciliation.ts`
+Migration: `supabase/migrations/20261225170000_founder_depot_inventory_read_access.sql`
 
-The current DB stock calculation is:
+This tightens read access to active Company + Concern membership and matching Depot/management assignment (or verified Founder access within active membership). It remains read-only and does not add stock mutation RPCs.
 
-`Opening + Lifting + Transfer In - Transfer Out - Approved IMS Sales Out`
+### 4. Existing DB Point stock is a different stock model
 
-- Only IMS entries with status `Approved` contribute to sales-out.
-- Missing opening/lifting rows may still produce negative DB stock rows.
-- This formula is for DB stock reconciliation, not Depot physical inventory.
+Files/migrations:
 
-### 6. Distributor-to-Depot mapping
+- `src/SKUStock.tsx`
+- `src/domain/centralSkuStock.ts`
+- `supabase/migrations/0023_central_sku_stock_backend.sql`
+- `supabase/migrations/0026_atomic_db_stock_snapshot_save.sql`
+- `supabase/migrations/0027_central_stock_transaction_ledger.sql`
+
+That model is DB Code + SKU Code scoped. It is not Depot stock and must not be substituted for the Depot batch source.
+
+### 5. Existing Supply Chain Demand is separate
+
+Migration: `supabase/migrations/0029_supply_chain_demand_workflow.sql`
+
+It owns an existing Demand workflow and its own approval/delivery lifecycle. Primary Demand must not call its demand submit/forward/rollback RPCs, reuse its demand records, or change its approval workflow.
+
+### 6. Distributor-to-Depot assignment
 
 Migration: `supabase/migrations/0031_distributor_auto_code_common_password.sql`
 
-- Distributor provisioning stores `assigned_depot_location_id` on `supply_chain_distributors`.
-- The referenced `supply_chain_locations` row must be an active `location_type='depot'`.
-- This proves that a Distributor can be assigned to a Depot.
-- It does **not** prove that existing SKU & Stock quantities are stored by that Depot or that a Depot-level stock balance can be derived from DB stock.
+Distributor records include `assigned_depot_location_id`, linked to a Depot location. Primary server logic must resolve this assignment from the authenticated Distributor record or authorized employee context; it must not trust a Depot ID supplied by the browser. Snapshot the validated Depot identity on the Primary order.
 
-## Safe implementation boundary
+## Primary Demand integration boundary
 
-1. Keep the existing SKU Master as the read-only source for SKU identity and DP Rate, subject to tenant and active-SKU validation.
-2. Resolve the Distributor's assigned Depot using the server-validated `assigned_depot_location_id`; do not accept an arbitrary client Depot ID.
-3. Do not use DB-scoped stock as Depot Stock.
-4. Do not use `sku_stock_ledger` as a Primary reservation ledger.
-5. Do not alter existing Supply Chain Demand, SKU & Stock, IMS, or transfer workflows to make them fit Primary Demand.
-6. Before implementing Primary stock availability, identify and approve the actual Depot inventory source and its semantics.
+1. Candidate physical stock source: read the active, reconciled batch rows from `supply_chain_depot_inventory_batches`.
+2. Continue to keep Primary order, approval, invoice, dispatch and reservation documents in their own Primary tables and workflow.
+3. Do not create or modify `supply_chain_demands`, its lines, events, approval RPCs or delivery workflow.
+4. Do not use DB Point stock snapshots or `sku_stock_ledger` as Depot stock.
+5. Do not write directly from Primary UI to Supply Chain inventory tables.
+6. Any future Primary stock RPC must be server-authorized, tenant-scoped, atomic and batch-aware.
+7. Exclude expired batches from allocatable quantity. Define FIFO/FEFO allocation and partial dispatch rules before implementing.
+8. Preserve existing Supply Chain reservations when calculating Primary availability. Primary reservations must not overwrite or erase reservations owned by other workflows.
+9. Ensure every stock-changing workflow serializes against the same batch rows/locking protocol; otherwise separate reservation systems could oversell the same physical stock.
+10. No Primary stock migration or RPC should be applied until the live migration state, batch population and existing reservation writers are audited.
 
-## Unresolved questions / required evidence
+## Unresolved verification
 
-- Is there a separate Depot inventory table, document, ERP feed, or stock-on-hand integration not represented in the inspected SKU & Stock module?
-- What is the authoritative Depot stock quantity per Depot + SKU, including stock adjustments and physical counts?
-- Are stock quantities measured in cartons, pieces, or another base unit, and what conversion/precision rules apply?
-- What event reduces physical Depot stock: dispatch from Depot, confirmed delivery to Distributor, or another checkpoint?
-- How are existing reservations, pending dispatches, damaged/expired stock, and returns represented?
-- Which Depot-to-Distributor assignment changes are effective-dated, and how should existing open orders retain their original Depot?
+- Has `20261224170000_depot_inventory_foundation.sql` and the later read-access migration been applied to the target Supabase project?
+- Are opening stock and receipts populated with auditable source references and reconciled to physical counts?
+- Which existing server-side RPCs (if any, added after the inspected migrations) write batch quantities or reservations?
+- Do all stock writers lock the same Depot + SKU + batch rows before changing quantities?
+- Are batch quantities expressed in cartons, pieces or a base unit, and what are the conversion rules from SKU Master?
+- Confirm FEFO/FIFO policy, expired/near-expiry restrictions, damaged/blocked stock handling, and partial dispatch semantics.
+- Confirm how Primary reservations coexist with existing Supply Chain reservation totals without double-counting.
 
 ## Conclusion
 
-**Depot Stock source is not yet verified.** Primary Demand stock implementation must remain blocked at the data-source/RPC layer until the authoritative Depot inventory source and quantity semantics are identified. The UI specification may continue to show the required stock columns, but it must not display fabricated or DB-derived Depot figures.
-
-## Follow-up build finding
-
-During the same read-only review, GitHub Actions exposed malformed escaped template-literal delimiters in:
-
-- `src/domain/primaryCollectionPosting.ts`
-- `src/domain/primaryStatementReconciliation.ts`
-
-The literal escape characters before template delimiters and interpolation markers were removed in follow-up commits so TypeScript can parse these helpers. A new Web Build run is required against the branch head after both fixes; the earlier failed run predates the second fix and is not evidence of the final result.
+A Depot-specific batch stock source exists in the repository, but its live deployment, opening balances, receipt history and stock-writing transaction layer are not verified. It is the candidate Depot Stock source for Primary Demand, subject to those checks. Until then, Primary stock availability and reservations must remain fail-closed. No Production migration or data change was made.
