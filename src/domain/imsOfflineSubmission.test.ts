@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { offlineLinesMatch, parseLegacyOfflineQueue, isValidLegacyOfflineSubmission, removeVerifiedLegacySubmission, type OfflineSalesLine } from './imsOfflineSubmission';
+import { offlineLinesMatch, parseLegacyOfflineQueue, isValidLegacyOfflineSubmission, removeVerifiedLegacySubmission, readLegacyOfflineQueue, type OfflineSalesLine } from './imsOfflineSubmission';
 
 const queued: OfflineSalesLine[] = [
   { sku_id: 'sku-b', order_qty: 2, order_value: 120, ims_qty: 1, ims_value: 60 },
@@ -77,5 +77,16 @@ describe('verified legacy queue cleanup', () => {
   it('keeps records with a different identity', () => {
     const entries = [{ ...verified, ownerUserId: 'user-b' }];
     expect(removeVerifiedLegacySubmission(entries, verified)).toEqual(entries);
+  });
+});
+
+
+describe('legacy offline storage read failures', () => {
+  it('marks inaccessible storage invalid instead of treating it as empty', () => {
+    expect(readLegacyOfflineQueue(() => { throw new Error('storage blocked'); })).toEqual({ valid: false, entries: [] });
+  });
+  it('parses the raw queue when storage is readable', () => {
+    const entries = [{ id: 'q-2' }];
+    expect(readLegacyOfflineQueue(() => JSON.stringify(entries))).toEqual({ valid: true, entries });
   });
 });
