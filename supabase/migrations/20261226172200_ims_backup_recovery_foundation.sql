@@ -41,6 +41,9 @@ create table if not exists public.ims_backup_runs (
 alter table public.ims_backup_runs drop constraint if exists ims_backup_runs_status_check;
 alter table public.ims_backup_runs add constraint ims_backup_runs_status_check
   check (status in ('queued','running','partial','completed','failed','restore_previewed','restored','pruned'));
+create unique index if not exists ims_backup_runs_one_daily_per_date_idx
+  on public.ims_backup_runs(backup_date)
+  where backup_kind='daily' and status not in ('failed','pruned');
 create index if not exists ims_backup_runs_date_idx on public.ims_backup_runs(backup_date desc,created_at desc);
 create index if not exists ims_backup_runs_status_idx on public.ims_backup_runs(status,created_at desc);
 
