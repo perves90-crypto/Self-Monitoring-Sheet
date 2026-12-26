@@ -9,6 +9,9 @@ DECLARE
   v_public boolean;
   v_blocked boolean := false;
 BEGIN
+  IF (SELECT health_check_interval_minutes FROM public.ims_device_alert_escalation_settings WHERE id=true) <> 30 THEN
+    RAISE EXCEPTION 'Default IMS background health-check interval must be 30 minutes.';
+  END IF;
   SELECT relrowsecurity INTO v_rls FROM pg_class WHERE oid='public.ims_backup_settings'::regclass;
   IF NOT v_rls THEN RAISE EXCEPTION 'Backup settings must have RLS enabled.'; END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_class WHERE oid='public.ims_backup_alerts'::regclass AND relrowsecurity) THEN
