@@ -231,9 +231,14 @@ async function pruneRetention(admin: SupabaseClient, actorId: string | null, act
   if (settingsError) throw settingsError;
   const { data: runs, error } = await admin.from("ims_backup_runs")
     .select("id,backup_date,backup_kind,status,destinations")
-    .in("status", ["completed", "restored"]).order("backup_date", { ascending: false }).limit(2000);
+    .in("status", ["completed", "restored", "partial"]).order("backup_date", { ascending: false }).limit(2000);
   if (error) throw error;
-  const candidates = runs || [];
+  // Only partial runs explicitly marked as retention-prune retries are eligible.
+  // Incomplete backup uploads remain untouched by retention cleanup.
+  const candidates = (runs || []).filter((run: any) =>
+    run.status === "completed" || run.status === "restored"
+    || (run.status === "partial" && run.destinations?._retention?.pending === true)
+  );
   const keep = new Set<string>();
   candidates.filter((run: any) => run.backup_kind === "manual").forEach((run: any) => keep.add(run.id));
   candidates.filter((run: any) => run.backup_kind !== "manual").slice(0, settings.daily_retention_days)
@@ -268,6 +273,7 @@ async function pruneRetention(admin: SupabaseClient, actorId: string | null, act
       catch (error) { errors.push("Cloudflare R2: " + (error instanceof Error ? error.message : "delete failed")); }
     }
     const fullyPruned = errors.length === 0;
+    destinations._retention = { pending: !fullyPruned, lastAttemptAt: new Date().toISOString() };
     const { error: updateError } = await admin.from("ims_backup_runs").update({
       status: fullyPruned ? "pruned" : "partial",
       destinations, last_error: errors.join("; ").slice(0, 1000) || null, updated_at: new Date().toISOString(),
