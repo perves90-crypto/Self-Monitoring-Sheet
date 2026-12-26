@@ -2,6 +2,7 @@
 DO $$
 DECLARE
   v_snapshot jsonb;
+  v_backup_settings record;
   v_device_id uuid;
   v_alert_id uuid;
   v_invalid_alert_id uuid;
@@ -12,6 +13,13 @@ DECLARE
 BEGIN
   SELECT relrowsecurity INTO v_rls FROM pg_class WHERE oid='public.ims_backup_settings'::regclass;
   IF NOT v_rls THEN RAISE EXCEPTION 'Backup settings must have RLS enabled.'; END IF;
+  SELECT * INTO v_backup_settings FROM public.ims_backup_settings WHERE id=true;
+  IF v_backup_settings.daily_backup_time <> '00:00:00'::time
+     OR v_backup_settings.daily_retention_days <> 30
+     OR v_backup_settings.monthly_retention_count <> 12
+     OR v_backup_settings.yearly_retention_count <> 3 THEN
+    RAISE EXCEPTION 'Approved backup schedule and retention defaults are incorrect.';
+  END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_class WHERE oid='public.ims_backup_alerts'::regclass AND relrowsecurity) THEN
     RAISE EXCEPTION 'Backup Admin alerts must have RLS enabled.';
   END IF;
