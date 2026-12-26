@@ -161,6 +161,84 @@ async function r2Delete(objectKey: string) {
   });
   if (!response.ok && response.status !== 404) throw new Error(`Cloudflare R2 delete failed (${response.status}).`);
 }
+async function googleDriveDownload(fileId: string): Promise<Uint8Array> {
+  const raw = Deno.env.get("GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON") || "";
+  if (!raw) throw new Error("Google Drive service account is not configured.");
+  const account = JSON.parse(raw);
+  const now = Math.floor(Date.now() / 1000);
+  const b64url = (value: Uint8Array) => btoa(String.fromCharCode(...value)).replace(/=/g, "").replaceAll("+", "-").replaceAll("/", "_");
+  const unsigned = `${b64url(enc.encode(JSON.stringify({ alg: "RS256", typ: "JWT" })))}.${b64url(enc.encode(JSON.stringify({
+    iss: account.client_email, scope: "https://www.googleapis.com/auth/drive.file",
+    aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600,
+  })))}`;
+  const key = await crypto.subtle.importKey("pkcs8", arrayBuffer(pemBytes(account.private_key)), { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  const signature = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, arrayBuffer(enc.encode(unsigned))));
+  const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: `${unsigned}.${b64url(signature)}` }),
+  });
+  if (!tokenResponse.ok) throw new Error(`Google Drive OAuth token request failed (${tokenResponse.status}).`);
+  const token = (await tokenResponse.json()).access_token as string;
+  const response = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media&supportsAllDrives=true`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!response.ok) throw new Error(`Google Drive download failed (${response.status}).`);
+  return new Uint8Array(await response.arrayBuffer());
+}
+async function r2Download(objectKey: string): Promise<Uint8Array> {
+  const account = Deno.env.get("CLOUDFLARE_R2_ACCOUNT_ID") || "";
+  const access = Deno.env.get("CLOUDFLARE_R2_ACCESS_KEY_ID") || "";
+  const secret = Deno.env.get("CLOUDFLARE_R2_SECRET_ACCESS_KEY") || "";
+  const bucket = Deno.env.get("CLOUDFLARE_R2_BUCKET") || "";
+  if (!account || !access || !secret || !bucket) throw new Error("Cloudflare R2 credentials are not configured.");
+  const host = `${account}.r2.cloudflarestorage.com`, region = "auto", service = "s3";
+  const now = new Date(), amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, ""), date = amzDate.slice(0, 8);
+  const path = `/${bucket}/${objectKey.split("/").map(encodeURIComponent).join("/")}`;
+  const payloadHash = await sha256(new Uint8Array());
+  const canonicalHeaders = `host:${host}\nx-amz-content-sha256:${payloadHash}\nx-amz-date:${amzDate}\n`;
+  const signedHeaders = "host;x-amz-content-sha256;x-amz-date";
+  const canonicalRequest = `GET\n${path}\n\n${canonicalHeaders}\n${signedHeaders}\n${payloadHash}`;
+  const scope = `${date}/${region}/${service}/aws4_request`;
+  const toSign = `AWS4-HMAC-SHA256\n${amzDate}\n${scope}\n${await sha256(enc.encode(canonicalRequest))}`;
+  const kDate = await hmac(await importHmac(enc.encode("AWS4" + secret)), date);
+  const kRegion = await hmac(await importHmac(kDate), region);
+  const kService = await hmac(await importHmac(kRegion), service);
+  const kSigning = await hmac(await importHmac(kService), "aws4_request");
+  const signature = hex(await hmac(await importHmac(kSigning), toSign));
+  const response = await fetch(`https://${host}${path}`, {
+    headers: {
+      Authorization: `AWS4-HMAC-SHA256 Credential=${access}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
+      "x-amz-date": amzDate, "x-amz-content-sha256": payloadHash,
+    },
+  });
+  if (!response.ok) throw new Error(`Cloudflare R2 download failed (${response.status}).`);
+  return new Uint8Array(await response.arrayBuffer());
+}
+async function downloadVerifiedBackup(admin: SupabaseClient, run: any) {
+  const errors: string[] = [];
+  const candidates: Array<{ name: string; load: () => Promise<Uint8Array> }> = [];
+  const primaryPath = run.destinations?.supabase_private?.path;
+  if (primaryPath) candidates.push({ name: "supabase_private", load: async () => {
+    const { data, error } = await admin.storage.from("ims-backups").download(primaryPath);
+    if (error || !data) throw new Error(error?.message || "Private storage object is missing.");
+    return new Uint8Array(await data.arrayBuffer());
+  }});
+  const driveId = run.destinations?.google_drive?.fileId;
+  if (driveId) candidates.push({ name: "google_drive", load: () => googleDriveDownload(driveId) });
+  const r2Key = run.destinations?.cloudflare_r2?.objectKey;
+  if (r2Key) candidates.push({ name: "cloudflare_r2", load: () => r2Download(r2Key) });
+  for (const candidate of candidates) {
+    try {
+      const bytes = await candidate.load();
+      const checksum = await sha256(bytes);
+      if (!run.checksum_hex || !safeEqual(checksum, run.checksum_hex)) throw new Error("SHA-256 checksum mismatch.");
+      return { bytes, checksum, source: candidate.name };
+    } catch (error) {
+      errors.push(candidate.name + ": " + (error instanceof Error ? error.message : "download failed"));
+    }
+  }
+  throw new Error("No backup destination returned a checksum-verified copy. " + errors.join(" | "));
+}
 async function pruneRetention(admin: SupabaseClient, actorId: string | null, actorType: string) {
   const { data: settings, error: settingsError } = await admin.from("ims_backup_settings")
     .select("daily_retention_days,monthly_retention_count,yearly_retention_count").eq("id", true).single();
