@@ -57,28 +57,14 @@ public class ImsAlertReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         SharedPreferences prefs = context.getSharedPreferences("ims_native_secure", Context.MODE_PRIVATE);
         if (!prefs.getBoolean("poll_enabled", false)) return;
-        PowerManager power = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
-        PowerManager.WakeLock wakeLock = power == null ? null : power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SelfMonitoring:IMSAlert");
-        if (wakeLock != null) wakeLock.acquire(150_000L);
-        PendingResult pending = goAsync();
-        Context app = context.getApplicationContext();
-        EXECUTOR.execute(() -> {
-            try {
-                poll(app);
-            } catch (Exception e) {
-                String message = e.getMessage() == null ? "" : e.getMessage();
-                if (message.contains("ALERT_AUTH_REVOKED")) {
-                    app.getSharedPreferences("ims_native_secure", Context.MODE_PRIVATE).edit().putBoolean("poll_enabled", false).apply();
-                    Log.w(TAG, "IMS alert credential is invalid or expired; background polling stopped.", e);
-                } else {
-                    Log.w(TAG, "IMS alert poll failed; retrying in five minutes.", e);
-                    schedule(app, 5);
-                }
-            } finally {
-                if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
-                pending.finish();
-            }
-        });
+        Intent service = new Intent(context, ImsAlertService.class);
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(service);
+            else context.startService(service);
+        } catch (IllegalStateException | SecurityException e) {
+            Log.w(TAG, "Android did not allow the IMS foreground service to start; retrying.", e);
+            schedule(context, 5);
+        }
     }
 
     private void poll(Context context) throws Exception {
