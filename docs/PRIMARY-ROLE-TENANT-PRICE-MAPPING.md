@@ -1,0 +1,59 @@
+# Primary Demand — Tenant, Role and Price Mapping Gate
+
+Audit date: 2026-12-26
+Branch: `feature/ims-reminder-voice-alert`
+
+## Confirmed source mappings
+
+| Primary need | Existing source | Safe reuse |
+|---|---|---|
+| Distributor identity | `supply_chain_distributors` | Read-only lookup; resolve tenant through linked `supply_chain_locations` |
+| Distributor DB point | `supply_chain_distributors.db_point_area_unit_id` and linked location `org_unit_id` | Validate both agree; do not accept client-provided DB scope |
+| Employee role/scope | `user_scope_assignments` | Candidate authoritative employee mapping, subject to active tenant membership |
+| Company / Concern | `companies`, `concerns`, `user_concern_memberships` | Resolve from authenticated actor and selected Distributor's linked location |
+| Product identity | `sku_items` | Active SKU read-only lookup |
+| Current SKU prices | `sku_items.dp_rate`, `sku_items.tp_rate` | Read as current master values only; not yet approved as Primary order price policy |
+| Existing stock | `sku_stock_ledger` | Never use as financial balance or Primary Sales ledger |
+
+## Role key mapping observed
+
+The core employee scope schema and later role-alignment migrations contain variants including:
+- SO: `so`, `sales_officer`
+- ASM: `asm`
+- RSM: `rsm`, `region_manager`
+- Admin: `admin`, `system_admin`, `national_admin`, `admin_department`
+- Distributor: `distributor`
+
+The exact current role precedence and permitted Primary approval chain are not yet verified. The Supply Chain role table and Supply Chain stage routing are explicitly excluded. Do not infer Primary approval authority from those tables.
+
+## Tenant boundary
+
+Distributor tenant context is available through:
+` supply_chain_distributors.location_id -> supply_chain_locations.company_id / concern_id `
+
+Employee tenant eligibility must be established through active `user_concern_memberships` for the same Company and Concern. Before creating Primary RPCs, verify the exact membership schema, helper functions, and current admin permission checks. Every Primary record must carry immutable company/concern ownership and be checked against the linked Distributor tenant inside the database transaction.
+
+## Price policy — unresolved
+
+The SKU master exposes `dp_rate` and `tp_rate`; migration 0023 does not establish:
+- which rate is the Primary Distributor invoice rate;
+- whether the rate includes tax or any other charge;
+- whether price is effective-dated or Concern-specific;
+- whether authorized users may override price and which approval is required;
+- whether existing Primary requirements' TP/DP terminology applies to this workflow.
+
+Therefore the implementation must not silently choose DP or TP. Order submission must receive no trusted price from the client. The server must select a price from an approved, tenant-aware price policy and snapshot it onto the order and invoice line. That policy must be confirmed before enabling order submission.
+
+## Financial-account source — unresolved
+
+No existing authoritative Primary Advance Balance, unused credit, Credit Limit or verified/unallocated online-payment ledger has been identified. These balances must be created as a separate Primary ledger/account foundation, not copied from Supply Chain deposits or stock movements.
+
+## Safe next implementation boundary
+
+Before the first Primary database migration:
+1. Finish verifying the exact membership and tenant helper definitions.
+2. Confirm the Primary rate rule (DP/TP or another approved rate) and price override authority.
+3. Define the Primary approval chain and authorized Admin/Finance permission mapping.
+4. Then create isolated Primary tables, deny-by-default RLS, and transaction-safe RPCs.
+
+No Supply Chain table, function, navigation, or role assignment is modified. No production migration or deployment is performed.
