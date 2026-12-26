@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { offlineLinesMatch, parseLegacyOfflineQueue, type OfflineSalesLine } from './imsOfflineSubmission';
+import { offlineLinesMatch, parseLegacyOfflineQueue, isValidLegacyOfflineSubmission, type OfflineSalesLine } from './imsOfflineSubmission';
 
 const queued: OfflineSalesLine[] = [
   { sku_id: 'sku-b', order_qty: 2, order_value: 120, ims_qty: 1, ims_value: 60 },
@@ -49,5 +49,20 @@ describe('legacy offline queue parsing', () => {
     expect(parseLegacyOfflineQueue('{broken')).toEqual({ valid: false, entries: [] });
     expect(parseLegacyOfflineQueue('{"id":"old-1"}')).toEqual({ valid: false, entries: [] });
     expect(parseLegacyOfflineQueue('null')).toEqual({ valid: false, entries: [] });
+  });
+});
+
+
+describe('legacy offline submission validation', () => {
+  const valid = { id: 'q-1', ownerUserId: 'u-1', soUnitId: 'so-1', reportDate: '2026-12-26', lines: [] };
+  it('accepts a complete legacy submission identity', () => {
+    expect(isValidLegacyOfflineSubmission(valid)).toBe(true);
+  });
+  it('rejects missing identity fields, invalid dates, and non-array payloads', () => {
+    expect(isValidLegacyOfflineSubmission({ ...valid, ownerUserId: '' })).toBe(false);
+    expect(isValidLegacyOfflineSubmission({ ...valid, soUnitId: null })).toBe(false);
+    expect(isValidLegacyOfflineSubmission({ ...valid, reportDate: '26-12-2026' })).toBe(false);
+    expect(isValidLegacyOfflineSubmission({ ...valid, lines: {} })).toBe(false);
+    expect(isValidLegacyOfflineSubmission(null)).toBe(false);
   });
 });
