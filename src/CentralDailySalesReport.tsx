@@ -68,6 +68,7 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
   const soById = useMemo(() => new Map(soUnits.map(s => [s.id, s])), [soUnits]);
   const previousReport = useMemo(() => reports.find(r => r.so_unit_id === soUnitId && r.report_date === previousDate && r.status !== 'deleted' && r.sales_entry_lines.some(line => number(line.order_qty) > 0)), [reports, soUnitId, previousDate]);
   const currentDateReport = useMemo(() => reports.find(r => r.so_unit_id === soUnitId && r.report_date === date && r.status !== 'deleted'), [reports, soUnitId, date]);
+  const currentDateOfflineQueued=offlineSubmissions.some(item=>item.soUnitId===soUnitId&&item.reportDate===date);
   const previousSkuIds = useMemo(() => new Set((previousReport?.sales_entry_lines || []).filter(l => number(l.order_qty) > 0).map(l => l.sku_id)), [previousReport]);
   // IMS shows only SKUs with a positive Order quantity: the report being corrected, or the previous-day order for a new entry.
   const imsSkuIds = useMemo(() => new Set(editingReport ? editingReport.sales_entry_lines.filter(line => number(line.order_qty) > 0).map(line => line.sku_id) : [...previousSkuIds]), [previousSkuIds, editingReport]);
@@ -244,7 +245,22 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
     if (!payload.length) { setError('Enter at least one Order or IMS quantity.'); return; }
     if (actorRole !== 'so' && !entryReason.trim() && !editingReportId) { setError('Delegated entry reason is required.'); return; }
     if (editingReportId && !editReason.trim()) { setError('Edit reason is required.'); return; }
+    if(currentDateOfflineQueued){setError('An offline IMS submission is already queued for this SO and reporting date.');return;}
     setSaving(true); setError(''); setNotice('');
+    if(!editingReportId&&actorRole==='so'&&!navigator.onLine){
+      try{
+        queueOfflineSubmission({ownerUserId:actorUserId,soUnitId,reportDate:date,lines:payload,entryReason:entryReason.trim()});
+        setNotice('IMS submission is safely stored on this device. Its local reminder is stopped for this reporting date; automatic synchronization will start when internet returns.');
+        cancelEdit();
+      }catch(queueError){setError(queueError instanceof Error?queueError.message:'Offline IMS submission could not be stored.');}
+      setSaving(false);
+      return;
+    }
+    if(!editingReportId&&actorRole!=='so'&&!navigator.onLine){
+      setError('Delegated entries cannot be queued offline. Reconnect to submit securely.');
+      setSaving(false);
+      return;
+    }
     try {
       if (editingReportId) {
         const { error: rpcError } = await supabase.rpc('sales_entry_edit', { p_report_id: editingReportId, p_lines: payload, p_reason: editReason.trim() });
@@ -260,7 +276,19 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
       const failure = e as { message?: string; details?: string; hint?: string; code?: string };
       const parts = [failure?.message, failure?.details, failure?.hint].filter((part): part is string => Boolean(part && part.trim()));
       const diagnostic = parts.join(' — ');
-      setError(diagnostic || (failure?.code ? `Database error (${failure.code}).` : 'Could not save the Sales Entry. Please retry and contact Admin if the issue continues.'));
+      if(!editingReportId&&actorRole==='so'&&(!navigator.onLine||/network|fetch|timeout|connection/i.test(diagnostic))){
+        try{
+          queueOfflineSubmission({ownerUserId:actorUserId,soUnitId,reportDate:date,lines:payload,entryReason:entryReason.trim()});
+          setNotice('Connection was interrupted. IMS submission is safely queued on this device; local reminders are stopped for this reporting date until synchronization completes.');
+          setError('');
+          cancelEdit();
+          return;
+        }catch(queueError){
+          setError(queueError instanceof Error?queueError.message:'Network failed and local IMS queue storage was unavailable. Reminders remain active.');
+        }
+      }else{
+        setError(diagnostic || (failure?.code ? `Database error (${failure.code}).` : 'Could not save the Sales Entry. Please retry and contact Admin if the issue continues.'));
+      }
       console.error('Sales Entry save failed:', e);
     }
     finally { setSaving(false); }
