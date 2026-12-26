@@ -2,10 +2,11 @@ plugins {
     id "com.android.application"
 }
 
-
 dependencies {
     implementation 'androidx.webkit:webkit:1.12.1'
 }
+
+def imsSigningPath = System.getenv("IMS_ANDROID_KEYSTORE_PATH")
 
 android {
     namespace "com.tkfood.selfmonitoring"
@@ -15,8 +16,20 @@ android {
         applicationId "com.tkfood.selfmonitoring"
         minSdk 23
         targetSdk 35
-        versionCode 1
-        versionName "0.1.0"
+        // Increase this for every distributable APK so Android recognizes it as an update.
+        versionCode 2
+        versionName "0.2.0"
+    }
+
+    if (imsSigningPath) {
+        signingConfigs {
+            imsPersistent {
+                storeFile file(imsSigningPath)
+                storePassword System.getenv("IMS_ANDROID_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("IMS_ANDROID_KEY_ALIAS")
+                keyPassword System.getenv("IMS_ANDROID_KEY_PASSWORD")
+            }
+        }
     }
 
     sourceSets {
@@ -34,10 +47,18 @@ android {
         debug {
             applicationIdSuffix ".debug"
             versionNameSuffix "-debug"
+            // CI uses a persistent owner-controlled key; local builds retain the standard
+            // Android debug key unless the same signing environment is explicitly provided.
+            if (imsSigningPath) {
+                signingConfig signingConfigs.imsPersistent
+            }
         }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+            if (imsSigningPath) {
+                signingConfig signingConfigs.imsPersistent
+            }
         }
     }
 }
