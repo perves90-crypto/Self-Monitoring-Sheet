@@ -4,9 +4,10 @@ create or replace function public.ims_review_device_security_incident(
 ) returns table(incident_id uuid,status text)
 language plpgsql security definer set search_path=''
 as $ims$
-declare v_incident public.ims_device_security_incidents%rowtype;
-declare v_device public.ims_device_registry%rowtype;
-declare v_next_status text;
+declare
+  v_incident public.ims_device_security_incidents%rowtype;
+  v_device public.ims_device_registry%rowtype;
+  v_next_status text;
 begin
   if p_decision not in ('resolve','keep_open') or length(trim(coalesce(p_reason,'')))<3 then
     raise exception 'A valid incident decision and review reason are required.';
