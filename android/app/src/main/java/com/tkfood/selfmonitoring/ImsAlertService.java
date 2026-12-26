@@ -42,7 +42,13 @@ public class ImsAlertService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         createNotificationChannel();
-        Notification notification = new Notification.Builder(this, CHANNEL_ID)
+        Notification.Builder notificationBuilder;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            notificationBuilder = new Notification.Builder(this, CHANNEL_ID);
+        } else {
+            notificationBuilder = new Notification.Builder(this).setPriority(Notification.PRIORITY_LOW);
+        }
+        Notification notification = notificationBuilder
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("Self Monitoring System")
             .setContentText("IMS reminder service is checking for scheduled voice alerts.")
