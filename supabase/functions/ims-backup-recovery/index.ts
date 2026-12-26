@@ -451,27 +451,40 @@ Deno.serve(async (req) => {
       if (missing.length) throw new Error(`Backup destinations are not fully configured: ${missing.join(", ")}.`);
       const date = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(new Date());
       const backupKind = body.backupKind === "manual" ? "manual" : "daily";
+      let selectedRun: { id: string } | null = null;
       if (backupKind === "daily") {
         const { data: existing, error: existingError } = await admin.from("ims_backup_runs")
           .select("id,status,checksum_hex").eq("backup_date", date).eq("backup_kind", "daily")
           .in("status", ["queued", "running", "partial", "completed", "restored"]).maybeSingle();
         if (existingError) throw existingError;
-        if (existing) return reply({ success: existing.status === "completed" || existing.status === "restored", skipped: true, backupId: existing.id, status: existing.status, checksum: existing.checksum_hex, reason: "A daily backup for this Bangladesh date already exists; duplicate run prevented." });
-      }
-      const { data: run, error: runError } = await admin.from("ims_backup_runs").insert({
-        backup_date: date, status: "running", backup_kind: backupKind,
-        started_at: new Date().toISOString(), created_by: actorId,
-      }).select("id").single();
-      if (runError) {
-        if (runError.code === "23505" && backupKind === "daily") {
-          const { data: existing } = await admin.from("ims_backup_runs")
-            .select("id,status,checksum_hex").eq("backup_date", date).eq("backup_kind", "daily")
-            .in("status", ["queued", "running", "partial", "completed", "restored"]).maybeSingle();
-          if (existing) return reply({ success: existing.status === "completed" || existing.status === "restored", skipped: true, backupId: existing.id, status: existing.status, checksum: existing.checksum_hex, reason: "Concurrent daily backup request was deduplicated." });
+        if (existing && existing.status === "partial") {
+          const { data: resumed, error: resumeError } = await admin.from("ims_backup_runs")
+            .update({ status: "running", started_at: new Date().toISOString(), last_error: null, updated_at: new Date().toISOString() })
+            .eq("id", existing.id).eq("status", "partial").select("id").maybeSingle();
+          if (resumeError) throw resumeError;
+          if (resumed) selectedRun = resumed;
+          else return reply({ skipped: true, backupId: existing.id, status: "running", reason: "Another backup retry has already claimed this daily run." });
+        } else if (existing) {
+          return reply({ success: existing.status === "completed" || existing.status === "restored", skipped: true, backupId: existing.id, status: existing.status, checksum: existing.checksum_hex, reason: "A daily backup for this Bangladesh date already exists; duplicate run prevented." });
         }
-        throw runError;
       }
-      runId = run.id;
+      if (!selectedRun) {
+        const { data: created, error: runError } = await admin.from("ims_backup_runs").insert({
+          backup_date: date, status: "running", backup_kind: backupKind,
+          started_at: new Date().toISOString(), created_by: actorId,
+        }).select("id").single();
+        if (runError) {
+          if (runError.code === "23505" && backupKind === "daily") {
+            const { data: existing } = await admin.from("ims_backup_runs")
+              .select("id,status,checksum_hex").eq("backup_date", date).eq("backup_kind", "daily")
+              .in("status", ["queued", "running", "partial", "completed", "restored"]).maybeSingle();
+            if (existing) return reply({ success: existing.status === "completed" || existing.status === "restored", skipped: true, backupId: existing.id, status: existing.status, checksum: existing.checksum_hex, reason: "Concurrent daily backup request was deduplicated." });
+          }
+          throw runError;
+        }
+        selectedRun = created;
+      }
+      runId = selectedRun.id;
       await audit(admin, runId, actorId, actorType, "backup_started", null, { date });
       const bundle = await snapshot(admin);
       const encrypted = await encryptBundle(bundle);
