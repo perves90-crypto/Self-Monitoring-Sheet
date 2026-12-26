@@ -1,3 +1,5 @@
+alter table public.ims_device_alerts add column if not exists assigned_at timestamptz;
+
 -- Make alert acknowledgement and verified resolution atomic with append-only audit.
 create or replace function public.ims_acknowledge_device_alert(
   p_alert_id uuid,p_actor_user_id uuid,p_actor_role text,p_reason text
@@ -10,7 +12,7 @@ begin
   if not found or v_alert.status='resolved' then raise exception 'Alert is missing or already resolved.'; end if;
   update public.ims_device_alerts
   set status='acknowledged',acknowledged_by=p_actor_user_id,acknowledged_at=now(),
-      assigned_to=p_actor_user_id,updated_at=now()
+      assigned_to=p_actor_user_id,assigned_at=now(),updated_at=now()
   where id=p_alert_id;
   insert into public.ims_device_audit_events(
     device_id,actor_user_id,actor_role,action,reason,before_data,after_data
