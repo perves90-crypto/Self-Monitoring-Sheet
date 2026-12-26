@@ -41,3 +41,22 @@ export const parseLegacyOfflineQueue = <T>(raw: string | null): LegacyQueueParse
     return { valid: false, entries: [] };
   }
 };
+
+export type LegacyOfflineSubmissionIdentity = {
+  id: string;
+  ownerUserId: string;
+  soUnitId: string;
+  reportDate: string;
+  lines: unknown[];
+};
+
+/** Reject incomplete legacy queue records before attempting native encryption. */
+export const isValidLegacyOfflineSubmission = (value: unknown): value is LegacyOfflineSubmissionIdentity => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const item = value as Record<string, unknown>;
+  return typeof item.id === 'string' && item.id.length > 0
+    && typeof item.ownerUserId === 'string' && item.ownerUserId.length > 0
+    && typeof item.soUnitId === 'string' && item.soUnitId.length > 0
+    && typeof item.reportDate === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(item.reportDate)
+    && Array.isArray(item.lines);
+};
