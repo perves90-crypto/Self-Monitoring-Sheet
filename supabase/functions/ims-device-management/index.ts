@@ -212,7 +212,7 @@ Deno.serve(async (req) => {
         }
       }
       if (globalRole) status = "pending_admin_exception";
-      const { data: createdRows, error: createError } = await admin.rpc("ims_create_device_registration", {
+      const { data: createdRows, error: createError } = await admin.rpc("ims_create_device_registration_secure", {
         p_owner_user_id: actorId,
         p_actor_user_id: actorId,
         p_installation_id: installationId,
@@ -230,16 +230,11 @@ Deno.serve(async (req) => {
         p_approval_stage: approvalStage,
         p_actor_role: role,
         p_reason: assignedApprover ? "Registration request submitted for assigned approver." : "No unique active approver was found; routed to Admin exception queue.",
+        p_secret_hex: installationType === "native_android" ? deviceSecretHex : null,
       });
       if (createError) throw createError;
       const created = Array.isArray(createdRows) ? createdRows[0] : createdRows;
       if (!created?.device_id) throw new Error("Device registration did not return a device ID.");
-      if(installationType==="native_android"){
-        const {error:secretError}=await admin.rpc("ims_store_device_secret",{
-          p_device_id:created.device_id,p_owner_user_id:actorId,p_secret_hex:deviceSecretHex
-        });
-        if(secretError)throw secretError;
-      }
       return response({ deviceId: created.device_id, status: created.status, assignedApprover: Boolean(assignedApprover), alreadyRegistered: Boolean(created.already_registered) });
     }
 
