@@ -4,12 +4,12 @@ Status: DESIGN ONLY. No SQL function, role, grant, RLS policy, migration, or liv
 
 ## 1. Security boundary
 
-The proposed entry point is \`public.primary_submit_order(...)\`, callable only by an authenticated application session after a future reviewed release. It is the sole client-facing write boundary for initial Primary Order submission.
+The proposed entry point is `public.primary_submit_order(...)`, callable only by an authenticated application session after a future reviewed release. It is the sole client-facing write boundary for initial Primary Order submission.
 
 It must:
 - operate only on Primary-owned order, idempotency and event records;
 - never call Supply Chain Demand submit/approve/forward/rollback functions;
-- derive the actor from \`auth.uid()\` inside trusted database code;
+- derive the actor from `auth.uid()` inside trusted database code;
 - derive tenant, Distributor, Location, DB Point, Depot, role, scope, readiness and grant from canonical server-side records;
 - calculate DP pricing, VAT and totals server-side;
 - fail closed on missing, ambiguous, stale or conflicting authorization/source records;
@@ -19,15 +19,15 @@ The RPC must not be callable with a service-role key from a browser or mobile cl
 
 ## 2. Recommended ownership model
 
-Use a dedicated database role for the narrowly privileged RPC owner, provisionally named \`primary_order_rpc_owner\`.
+Use a dedicated database role for the narrowly privileged RPC owner, provisionally named `primary_order_rpc_owner`.
 
 Required properties:
 - NOLOGIN; no password or interactive login.
-- Not superuser; no \`BYPASSRLS\`; not a member of broad administrative roles.
+- Not superuser; no `BYPASSRLS`; not a member of broad administrative roles.
 - Not owner of the public schema, shared master tables, or Primary tables.
 - No ability to create objects in any schema on its runtime search path.
 - Receives only the table/sequence/function privileges needed by reviewed Primary RPCs.
-- Role membership is not granted to \`anon\`, \`authenticated\`, application users, or service clients.
+- Role membership is not granted to `anon`, `authenticated`, application users, or service clients.
 - Ownership changes and grants are performed only by a controlled migration/DB administrator after review.
 
 The role name is a proposal. Before creating it, inspect actual PostgreSQL/Supabase role capabilities, ownership, default privileges, schema grants and extension placement. Do not assume managed Supabase permits the desired ownership model unchanged.
@@ -35,7 +35,7 @@ The role name is a proposal. Before creating it, inspect actual PostgreSQL/Supab
 ### Why not use broad owners
 
 Do not make the RPC owned by:
-- \`postgres\`, a superuser, or a BYPASSRLS role;
+- `postgres`, a superuser, or a BYPASSRLS role;
 - the general Supabase service role;
 - the table owner when that owner bypasses RLS;
 - an application role shared with unrelated functions.
@@ -66,8 +66,8 @@ No choice is finalized until target-database ownership, RLS and grant behavior i
 
 Proposed privilege posture after explicit approval:
 - Revoke EXECUTE on the submit function from PUBLIC.
-- Revoke EXECUTE from \`anon\`.
-- Grant EXECUTE to \`authenticated\` only if the function is designed to run with an authenticated JWT context and its authorization derives from \`auth.uid()\`.
+- Revoke EXECUTE from `anon`.
+- Grant EXECUTE to `authenticated` only if the function is designed to run with an authenticated JWT context and its authorization derives from `auth.uid()`.
 - Do not grant the function to general application roles or expose it through a generic dynamic dispatcher.
 - No broad EXECUTE grant on a schema or all functions.
 - Do not grant authenticated direct INSERT/UPDATE/DELETE on Primary order, line, idempotency, event, reservation, or permission tables.
@@ -78,8 +78,8 @@ Exact SQL grants are intentionally omitted pending target privilege preflight.
 ## 5. Function hardening requirements
 
 Any future SECURITY DEFINER function must:
-- use a fixed, minimal \`search_path\`, preferably \`pg_catalog\` only;
-- schema-qualify every table, type, sequence, helper and function reference, including \`auth.uid()\`;
+- use a fixed, minimal `search_path`, preferably `pg_catalog` only;
+- schema-qualify every table, type, sequence, helper and function reference, including `auth.uid()`;
 - avoid dynamic SQL; if unavoidable, use strict identifier allowlists and parameter binding;
 - reject null actor and malformed input immediately;
 - never accept actor, role, tenant, Company/Concern, Location, Depot, price, VAT, balance, stock, approval status, permission or reservation state from client payload;
@@ -90,17 +90,17 @@ Any future SECURITY DEFINER function must:
 - avoid logging secrets, tokens, raw payment credentials or unnecessary personal data;
 - use a single database transaction and propagate failures so all writes roll back.
 
-Do not use a mutable session variable or caller-set custom GUC as proof of identity or authorization. The authoritative actor is the verified JWT subject surfaced by \`auth.uid()\`.
+Do not use a mutable session variable or caller-set custom GUC as proof of identity or authorization. The authoritative actor is the verified JWT subject surfaced by `auth.uid()`.
 
 ## 6. Authorization helper boundaries
 
 Future Primary-only helpers should be private implementation details, not general-purpose client APIs. Proposed logical separation:
 
-1. \`primary_resolve_submit_context\`: resolve canonical Distributor/Location/tenant/DB Point/Depot and active identity context.
-2. \`primary_check_submit_permission\`: verify tenant membership, verified operational assignment/scope and explicit \`primary.order.submit\` grant.
-3. \`primary_calculate_order_amounts\`: derive SKU DP rates and applicable VAT rule, then calculate exact totals.
-4. \`primary_claim_order_idempotency\`: claim or resolve actor/tenant/operation/key and compare server fingerprint.
-5. \`primary_submit_order\`: orchestrate all validated steps and persist the atomic write set.
+1. `primary_resolve_submit_context`: resolve canonical Distributor/Location/tenant/DB Point/Depot and active identity context.
+2. `primary_check_submit_permission`: verify tenant membership, verified operational assignment/scope and explicit `primary.order.submit` grant.
+3. `primary_calculate_order_amounts`: derive SKU DP rates and applicable VAT rule, then calculate exact totals.
+4. `primary_claim_order_idempotency`: claim or resolve actor/tenant/operation/key and compare server fingerprint.
+5. `primary_submit_order`: orchestrate all validated steps and persist the atomic write set.
 
 These names describe responsibilities only. They are not SQL signatures and must not be created as permissive public RPCs. Helpers should be non-executable by PUBLIC/anon/authenticated unless a separately justified internal grant is needed. Keep helper return values minimal.
 
@@ -119,7 +119,7 @@ Critical prerequisite: actual deployed role aliases, scope joins, Distributor te
 ## 8. Audit and transaction consistency
 
 Within the same transaction, record:
-- actor from \`auth.uid()\`;
+- actor from `auth.uid()`;
 - canonical Company/Concern, Distributor and Location;
 - operation version and idempotency identity (never credentials);
 - resulting Order ID and server-generated Order Number;
@@ -146,7 +146,7 @@ Run only against an isolated disposable database with the intended migration set
 ### Caller and function boundary
 - anon cannot execute submit RPC.
 - authenticated can execute only after an explicit grant to the function.
-- unauthenticated/null \`auth.uid()\` is rejected.
+- unauthenticated/null `auth.uid()` is rejected.
 - client-supplied actor UUID, role, tenant, grant, Depot, price, VAT, balance, stock or status is ignored/rejected.
 - no direct authenticated INSERT/UPDATE/DELETE on any authoritative Primary table.
 - no PUBLIC function execution; no unsafe schema-wide EXECUTE grants.
@@ -185,7 +185,7 @@ Record database version, migration set, function owner, grants, RLS mode, JWT ro
 
 1. Live target migration and schema state.
 2. Distributor → Location → Company/Concern → DB Point → Depot mapping and Distributor membership provisioning.
-3. Actual \`user_scope_assignments\` schema, role aliases, active assignment cardinality and hierarchy resolver.
+3. Actual `user_scope_assignments` schema, role aliases, active assignment cardinality and hierarchy resolver.
 4. Existing Admin permission semantics; no assumed bypass.
 5. Actual PostgreSQL role ownership, default privileges, RLS/FORCE RLS and function execution behavior.
 6. Authoritative financial ledger/payment source and every competing writer.
@@ -196,4 +196,4 @@ Record database version, migration set, function owner, grants, RLS mode, JWT ro
 
 ## 12. Delivery boundary
 
-This is a design document only. No function, role, grant, policy, migration, SQL test, live Supabase query, database mutation, UI change, deployment or release was performed. The existing V3 SQL remains in \`supabase/drafts\` and is not deployable. No tests are claimed as passed.
+This is a design document only. No function, role, grant, policy, migration, SQL test, live Supabase query, database mutation, UI change, deployment or release was performed. The existing V3 SQL remains in `supabase/drafts` and is not deployable. No tests are claimed as passed.
