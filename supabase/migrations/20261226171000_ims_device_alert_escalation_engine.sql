@@ -120,3 +120,46 @@ revoke all on function public.ims_create_device_alert(uuid,uuid,text,text,text,t
 revoke all on function public.ims_escalate_due_device_alerts() from public,anon,authenticated;
 grant execute on function public.ims_create_device_alert(uuid,uuid,text,text,text,text) to service_role;
 grant execute on function public.ims_escalate_due_device_alerts() to service_role;
+
+
+create or replace function public.ims_device_alert_scope_check(p_actor_user_id uuid,p_device_id uuid)
+returns boolean language sql stable security definer set search_path=''
+as $ims$
+ select exists(
+  select 1 from public.ims_device_registry d
+  where d.id=p_device_id and (
+   d.owner_user_id=p_actor_user_id
+   or exists(select 1 from public.user_scope_assignments a where a.user_id=p_actor_user_id and a.is_active
+     and a.role in ('admin','system_admin','national_admin'))
+   or exists(select 1 from public.user_scope_assignments a where a.user_id=p_actor_user_id and a.is_active and a.role='asm'
+     and public.org_unit_is_descendant(d.org_unit_id,a.org_unit_id))
+   or exists(select 1 from public.user_scope_assignments a where a.user_id=p_actor_user_id and a.is_active and a.role in ('rsm','region_manager')
+     and public.org_unit_is_descendant(d.org_unit_id,a.org_unit_id))
+  )
+ );
+$ims$;
+revoke all on function public.ims_device_alert_scope_check(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.ims_device_alert_scope_check(uuid,uuid) to service_role;
+
+create or replace function public.ims_create_telemetry_device_alert()
+returns trigger language plpgsql security definer set search_path=''
+as $ims$
+declare v_type text; v_title text; v_severity text; v_existing uuid;
+begin
+ if new.health_state='offline' then v_type:='device_offline';v_title:='IMS device is offline';v_severity:='high';
+ elsif new.health_state='permission_blocked' then v_type:='device_permission_blocked';v_title:='IMS reminder permission is blocked';v_severity:='warning';
+ elsif new.health_state='warning' then v_type:='device_health_warning';v_title:='IMS device health warning';v_severity:='warning';
+ else return new; end if;
+ select id into v_existing from public.ims_device_alerts
+ where device_id=new.device_id and alert_type=v_type and status<>'resolved'
+ order by opened_at desc limit 1;
+ if v_existing is null then
+  perform public.ims_create_device_alert(new.device_id,null,v_type,v_severity,v_title,
+    'Automatically detected from device telemetry: '||new.health_state);
+ end if;
+ return new;
+end;
+$ims$;
+drop trigger if exists ims_device_telemetry_alert_trigger on public.ims_device_telemetry;
+create trigger ims_device_telemetry_alert_trigger after insert on public.ims_device_telemetry
+for each row execute function public.ims_create_telemetry_device_alert();
