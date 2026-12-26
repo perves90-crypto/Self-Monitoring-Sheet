@@ -75,6 +75,8 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
   const previousReport = useMemo(() => reports.find(r => r.so_unit_id === soUnitId && r.report_date === previousDate && r.status !== 'deleted' && r.sales_entry_lines.some(line => number(line.order_qty) > 0)), [reports, soUnitId, previousDate]);
   const currentDateReport = useMemo(() => reports.find(r => r.so_unit_id === soUnitId && r.report_date === date && r.status !== 'deleted'), [reports, soUnitId, date]);
   const currentDateOfflineQueued=offlineSubmissions.some(item=>item.soUnitId===soUnitId&&item.reportDate===date);
+  const visibleOfflineSubmissions=offlineSubmissions.filter(item=>item.ownerUserId===actorUserId);
+  const hasOtherAccountOfflineSubmissions=offlineSubmissions.some(item=>item.ownerUserId!==actorUserId);
   const previousSkuIds = useMemo(() => new Set((previousReport?.sales_entry_lines || []).filter(l => number(l.order_qty) > 0).map(l => l.sku_id)), [previousReport]);
   // IMS shows only SKUs with a positive Order quantity: the report being corrected, or the previous-day order for a new entry.
   const imsSkuIds = useMemo(() => new Set(editingReport ? editingReport.sales_entry_lines.filter(line => number(line.order_qty) > 0).map(line => line.sku_id) : [...previousSkuIds]), [previousSkuIds, editingReport]);
@@ -389,11 +391,15 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
     {error && <p className="oe-notice" role="alert">{error}</p>}
     {editingReportId && editOriginTab !== 'Approval Inbox' && <section className="oe-correction-banner"><strong>EDIT / ROLLBACK CORRECTION MODE</strong><span>Report date: {editingReport?.report_date || date} · Status: {editingReport ? statusLabel(editingReport.status) : 'Pending Correction'}</span><small>You are editing the returned report. Save Corrections updates this existing report; it will not create a new entry.</small></section>}
     {notice && <p className="oe-notice" role="status">{notice}</p>}
-    {offlineSubmissions.length>0&&<section className="oe-correction-banner">
-      <strong>{offlineSubmissions.length} OFFLINE IMS SUBMISSION(S) WAITING TO SYNC</strong>
-      <span>{offlineSubmissions.map(item=>item.reportDate+' · '+(soById.get(item.soUnitId)?.name||item.soUnitId)).join(' | ')}</span>
-      <small>These entries are stored on this device. Local reminders are stopped only for their queued reporting dates. They will synchronize automatically when internet returns.</small>
+    {visibleOfflineSubmissions.length>0&&<section className="oe-correction-banner">
+      <strong>{visibleOfflineSubmissions.length} OFFLINE IMS SUBMISSION(S) WAITING TO SYNC</strong>
+      <span>{visibleOfflineSubmissions.map(item=>item.reportDate+' · '+(soById.get(item.soUnitId)?.name||'Assigned Sales Officer')).join(' | ')}</span>
+      <small>These entries belong to your signed-in account and are stored on this device. Local reminders are stopped only for their queued reporting dates. They will synchronize automatically when internet returns.</small>
       <button type="button" disabled={!navigator.onLine||saving} onClick={()=>void syncOfflineSubmissions()}>Sync Pending Entries</button>
+    </section>}
+    {hasOtherAccountOfflineSubmissions&&<section className="oe-correction-banner">
+      <strong>OFFLINE SUBMISSIONS FROM ANOTHER ACCOUNT ARE PROTECTED</strong>
+      <small>They are hidden from this account and will not synchronize under the current sign-in. Sign in with the original account to resume synchronization.</small>
     </section>}
     <ExportScopeFilters rows={scopedReports as any[]} optionRows={teamDirectory} value={scope} onChange={setScope} />
     {tab === 'Entry' ? <>
