@@ -101,8 +101,10 @@ export default function IMSManagement({ view = 'dashboard' }: { view?: 'dashboar
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState('');
   const detailRequestId = useRef(0);
+  const dashboardRequestId = useRef(0);
 
   const loadDashboard = useCallback(async () => {
+    const requestId = ++dashboardRequestId.current;
     if (!supabase) {
       setError('Secure database connection is not configured.');
       setLoading(false);
@@ -127,6 +129,7 @@ export default function IMSManagement({ view = 'dashboard' }: { view?: 'dashboar
       loadedDevices.push(...page);
       if (page.length < devicePageSize) break;
     }
+    if (requestId !== dashboardRequestId.current) return;
     if (deviceErrorMessage) {
       setError(deviceErrorMessage);
       setDevices(loadedDevices);
@@ -151,6 +154,7 @@ export default function IMSManagement({ view = 'dashboard' }: { view?: 'dashboar
       loadedTelemetry.push(...page);
       if (page.length < telemetryPageSize) break;
     }
+    if (requestId !== dashboardRequestId.current) return;
     setDevices(loadedDevices);
     setTelemetry(loadedTelemetry);
     const ids = [...new Set(loadedDevices.map(device => device.org_unit_id).filter((id): id is string => Boolean(id)))];
@@ -178,11 +182,15 @@ export default function IMSManagement({ view = 'dashboard' }: { view?: 'dashboar
       telemetryErrorMessage ? 'Device list loaded, but health telemetry could not be read completely: ' + telemetryErrorMessage : '',
       unitErrorMessage ? 'Organization names could not be loaded completely: ' + unitErrorMessage : ''
     ].filter(Boolean);
+    if (requestId !== dashboardRequestId.current) return;
     if (loadWarnings.length) setError(loadWarnings.join(' '));
     setLoading(false);
   }, []);
 
-  useEffect(() => { void loadDashboard(); }, [loadDashboard]);
+  useEffect(() => {
+    void loadDashboard();
+    return () => { dashboardRequestId.current += 1; };
+  }, [loadDashboard]);
 
   const latestTelemetry = useMemo(() => {
     const map = new Map<string, Telemetry>();
