@@ -139,8 +139,6 @@ public class ImsAlertReceiver extends BroadcastReceiver {
         if (validJobs.isEmpty()) return;
 
         java.util.concurrent.CountDownLatch initialized = new java.util.concurrent.CountDownLatch(1);
-        java.util.concurrent.CountDownLatch completed = new java.util.concurrent.CountDownLatch(validJobs.size() * 2);
-        java.util.concurrent.ConcurrentHashMap<String,String> outcomes = new java.util.concurrent.ConcurrentHashMap<>();
         final TextToSpeech[] holder = new TextToSpeech[1];
         final int[] initializationStatus = new int[] { TextToSpeech.ERROR };
         android.os.Handler main = new android.os.Handler(context.getMainLooper());
@@ -156,23 +154,17 @@ public class ImsAlertReceiver extends BroadcastReceiver {
         }
 
         TextToSpeech engine = holder[0];
-        Locale english = Locale.ENGLISH;
-        Locale bangla = new Locale("bn", "BD");
-        boolean banglaAvailable = engine.isLanguageAvailable(bangla) >= TextToSpeech.LANG_AVAILABLE;
+        java.util.concurrent.ConcurrentHashMap<String,java.util.concurrent.CountDownLatch> waiters = new java.util.concurrent.ConcurrentHashMap<>();
+        java.util.concurrent.ConcurrentHashMap<String,String> outcomes = new java.util.concurrent.ConcurrentHashMap<>();
         engine.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+            private void finish(String id, String outcome) {
+                outcomes.put(id, outcome);
+                java.util.concurrent.CountDownLatch waiter = waiters.get(id);
+                if (waiter != null) waiter.countDown();
+            }
             @Override public void onStart(String id) { }
-            @Override public void onDone(String id) {
-                String jobId = id.substring(0, id.length() - 3);
-                String language = id.endsWith("-bn") ? "bn" : "en";
-                outcomes.put(jobId + ":" + language, "delivered");
-                completed.countDown();
-            }
-            @Override public void onError(String id) {
-                String jobId = id.substring(0, id.length() - 3);
-                String language = id.endsWith("-bn") ? "bn" : "en";
-                outcomes.put(jobId + ":" + language, "failed");
-                completed.countDown();
-            }
+            @Override public void onDone(String id) { finish(id, "delivered"); }
+            @Override public void onError(String id) { finish(id, "failed"); }
         });
 
         for (JSONObject job : validJobs) {
@@ -180,36 +172,36 @@ public class ImsAlertReceiver extends BroadcastReceiver {
             JSONObject payload = job.optJSONObject("payload");
             String message = payload == null ? "" : payload.optString("message", "");
             String messageBn = payload == null ? "" : payload.optString("message_bn", "");
-            android.os.Bundle englishParams = new android.os.Bundle();
-            englishParams.putString(TextToSpeech.Engine.KEY_PARAM_LANGUAGE, english.getLanguage());
-            englishParams.putString(TextToSpeech.Engine.KEY_PARAM_COUNTRY, "");
-            int englishResult = engine.speak(message, TextToSpeech.QUEUE_ADD, englishParams, jobId + "-en");
-            if (englishResult == TextToSpeech.ERROR) {
-                outcomes.put(jobId + ":en", "failed");
-                completed.countDown();
-            }
-            if (banglaAvailable && !messageBn.isEmpty()) {
-                android.os.Bundle banglaParams = new android.os.Bundle();
-                banglaParams.putString(TextToSpeech.Engine.KEY_PARAM_LANGUAGE, bangla.getLanguage());
-                banglaParams.putString(TextToSpeech.Engine.KEY_PARAM_COUNTRY, bangla.getCountry());
-                int banglaResult = engine.speak(messageBn, TextToSpeech.QUEUE_ADD, banglaParams, jobId + "-bn");
-                if (banglaResult == TextToSpeech.ERROR) {
-                    outcomes.put(jobId + ":bn", "failed");
-                    completed.countDown();
-                }
-            } else {
-                outcomes.put(jobId + ":bn", "unavailable");
-                completed.countDown();
-            }
-        }
+            boolean englishDelivered = false;
+            boolean banglaDelivered = false;
 
-        completed.await(120, java.util.concurrent.TimeUnit.SECONDS);
-        for (JSONObject job : validJobs) {
-            String jobId = job.optString("id", "");
-            String englishOutcome = outcomes.getOrDefault(jobId + ":en", "failed");
-            String banglaOutcome = outcomes.getOrDefault(jobId + ":bn", "failed");
-            boolean englishDelivered = "delivered".equals(englishOutcome);
-            boolean banglaDelivered = "delivered".equals(banglaOutcome);
+            int englishLanguage = engine.setLanguage(Locale.ENGLISH);
+            if (englishLanguage >= TextToSpeech.LANG_AVAILABLE) {
+                String utteranceId = jobId + "-en";
+                java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+                waiters.put(utteranceId, done);
+                if (engine.speak(message, TextToSpeech.QUEUE_FLUSH, null, utteranceId) != TextToSpeech.ERROR) {
+                    done.await(60, java.util.concurrent.TimeUnit.SECONDS);
+                    englishDelivered = "delivered".equals(outcomes.get(utteranceId));
+                }
+                waiters.remove(utteranceId);
+            }
+
+            if (!messageBn.isEmpty()) {
+                Locale bangla = new Locale("bn", "BD");
+                int banglaLanguage = engine.setLanguage(bangla);
+                if (banglaLanguage >= TextToSpeech.LANG_AVAILABLE) {
+                    String utteranceId = jobId + "-bn";
+                    java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+                    waiters.put(utteranceId, done);
+                    if (engine.speak(messageBn, TextToSpeech.QUEUE_FLUSH, null, utteranceId) != TextToSpeech.ERROR) {
+                        done.await(60, java.util.concurrent.TimeUnit.SECONDS);
+                        banglaDelivered = "delivered".equals(outcomes.get(utteranceId));
+                    }
+                    waiters.remove(utteranceId);
+                }
+            }
+
             String result = englishDelivered || banglaDelivered ? "delivered" : "failed";
             String reason = englishDelivered && banglaDelivered
                 ? "English and Bangla local TTS completed."
