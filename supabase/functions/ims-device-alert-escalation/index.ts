@@ -35,10 +35,17 @@ Deno.serve(async(req)=>{
   if(op==="update_escalation_settings"){
    if(!isAdmin)return reply({error:"Only Admin can change escalation timings."},403);
    const rsm=Number(body.rsmAfterMinutes),adminAfter=Number(body.adminAfterMinutes),repeat=Number(body.repeatAdminEveryMinutes);
-   if(!Number.isInteger(rsm)||!Number.isInteger(adminAfter)||!Number.isInteger(repeat)||rsm<1||rsm>1440||adminAfter<=rsm||adminAfter>2880||repeat<5||repeat>1440)
-    return reply({error:"Invalid escalation timing. Admin escalation must be later than RSM escalation."},400);
+   const offlineAfter=Number(body.offlineAfterMinutes??30);
+   const healthCheckRaw=body.healthCheckIntervalMinutes;
+   const healthCheck=healthCheckRaw===null||healthCheckRaw===""||healthCheckRaw===undefined?null:Number(healthCheckRaw);
+   if(!Number.isInteger(rsm)||!Number.isInteger(adminAfter)||!Number.isInteger(repeat)||rsm<1||rsm>1440||adminAfter<=rsm||adminAfter>2880||repeat<5||repeat>1440
+      ||!Number.isInteger(offlineAfter)||offlineAfter<5||offlineAfter>1440
+      ||(healthCheck!==null&&(!Number.isInteger(healthCheck)||healthCheck<1||healthCheck>1440)))
+    return reply({error:"Invalid escalation or health monitoring settings."},400);
    const {error}=await admin.from("ims_device_alert_escalation_settings").upsert({
-    id:true,rsm_after_minutes:rsm,admin_after_minutes:adminAfter,repeat_admin_every_minutes:repeat,updated_by:user.id,updated_at:new Date().toISOString()
+    id:true,rsm_after_minutes:rsm,admin_after_minutes:adminAfter,repeat_admin_every_minutes:repeat,
+    offline_after_minutes:offlineAfter,health_check_interval_minutes:healthCheck,
+    updated_by:user.id,updated_at:new Date().toISOString()
    },{onConflict:"id"});
    if(error)throw error;
    const {data:openAlerts,error:openAlertsError}=await admin.from("ims_device_alerts")
@@ -54,13 +61,13 @@ Deno.serve(async(req)=>{
       .update({next_escalation_at:nextAt.toISOString(),updated_at:new Date().toISOString()}).eq("id",alert.id);
     if(rescheduleError)throw rescheduleError;
    }
-   return reply({saved:true,rsmAfterMinutes:rsm,adminAfterMinutes:adminAfter,repeatAdminEveryMinutes:repeat});
+   return reply({saved:true,rsmAfterMinutes:rsm,adminAfterMinutes:adminAfter,repeatAdminEveryMinutes:repeat,offlineAfterMinutes:offlineAfter,healthCheckIntervalMinutes:healthCheck});
   }
   if(op==="get_escalation_settings"){
    if(!isAdmin)return reply({error:"Only Admin can view global escalation settings."},403);
    const {data,error}=await admin.from("ims_device_alert_escalation_settings").select("*").eq("id",true).single();
    if(error)throw error;
-   return reply({rsmAfterMinutes:data.rsm_after_minutes,adminAfterMinutes:data.admin_after_minutes,repeatAdminEveryMinutes:data.repeat_admin_every_minutes});
+   return reply({rsmAfterMinutes:data.rsm_after_minutes,adminAfterMinutes:data.admin_after_minutes,repeatAdminEveryMinutes:data.repeat_admin_every_minutes,offlineAfterMinutes:data.offline_after_minutes??30,healthCheckIntervalMinutes:data.health_check_interval_minutes??null});
   }
   if(op==="process_due_escalations"){
    if(!isAdmin)return reply({error:"Only Admin can run the escalation processor."},403);
