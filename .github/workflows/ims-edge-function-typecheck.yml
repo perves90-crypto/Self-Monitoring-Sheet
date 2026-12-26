@@ -18,6 +18,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ims-edge-typecheck-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   typecheck:
     name: Type-check IMS Edge Functions
