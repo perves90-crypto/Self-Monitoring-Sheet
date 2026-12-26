@@ -45,20 +45,22 @@ The membership table enforces the Concern-to-Company pair with a composite forei
 
 ## Price policy — base rate approved
 
-**Approved by the user on 2026-12-26: Primary Distributor order/invoice base price is the SKU Master DP Rate (`sku_items.dp_rate`). TP Rate must not be used as the Primary invoice base rate.**
+**Approved by the user on 2026-12-26: Primary Distributor order/invoice base price is the SKU Master DP Rate (`sku_items.dp_rate`). TP Rate must not be used as the Primary invoice base rate. VAT is conditional: charge it only when applicable; otherwise VAT is zero.**
 
 Implementation requirements:
 - The server reads the active SKU's current DP Rate; client-supplied unit prices are ignored/rejected.
 - Snapshot the approved DP Rate onto each Primary order line and carry that immutable snapshot into the invoice line.
+- Determine VAT applicability from the applicable, authorized tax rule. If applicable, calculate and show VAT separately; if not applicable, record VAT as zero. Snapshot the applicability, rate, and amount used on the invoice so historical invoices do not change when tax settings change.
 - Preserve the rate snapshot for audit and historical statements even if the SKU Master DP Rate changes later.
 - Validate SKU active status and tenant/company/concern eligibility server-side.
-- Do not silently add tax, freight, discount, surcharge, or other adjustments to DP Rate.
+- Do not silently add VAT, freight, discount, surcharge, or other adjustments to the DP Rate base price. VAT, when applicable, is a separate invoice component.
 
 Still unresolved and must not be invented:
-- Whether DP Rate is tax-inclusive or tax-exclusive.
+- Whether DP Rate is tax-inclusive or tax-exclusive remains to be confirmed; do not infer or add VAT on top of a tax-inclusive DP Rate without an approved rule.
+- The applicable VAT rate(s), tax classification, effective dates, and source of the authorized tax rule must be established before live invoicing. VAT is zero when no applicable rule exists.
 - Whether DP Rate varies by Concern, effective date, or distributor type.
 - Whether any price override is permitted and who may approve it.
-- Rules for discounts, VAT/tax, freight, and other invoice adjustments.
+- Rules for discounts, freight, and other invoice adjustments.
 
 Until these remaining rules are confirmed, implement the base DP snapshot only and keep unapproved adjustments disabled.
 
