@@ -63,15 +63,21 @@ jobs:
       - name: Validate and decode persistent Android signing key
         shell: bash
         run: |
+          missing=()
           for name in IMS_ANDROID_KEYSTORE_BASE64 IMS_ANDROID_KEYSTORE_PASSWORD IMS_ANDROID_KEY_ALIAS IMS_ANDROID_KEY_PASSWORD; do
             if [[ -z "${!name}" ]]; then
-              echo "::error::Missing required GitHub Actions secret: $name. Configure the persistent Android signing key before building an update APK."
-              exit 1
+              missing+=("$name")
             fi
           done
+          if (( ${#missing[@]} > 0 )); then
+            printf '::error::Missing required GitHub Actions secrets: %s. Add all four repository Actions secrets before building an update APK.\n' "${missing[*]}"
+            exit 1
+          fi
           printf '%s' "$IMS_ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/ims-persistent-signing.jks"
           test -s "$RUNNER_TEMP/ims-persistent-signing.jks"
+          keytool -list -keystore "$RUNNER_TEMP/ims-persistent-signing.jks" -storepass "$IMS_ANDROID_KEYSTORE_PASSWORD" -alias "$IMS_ANDROID_KEY_ALIAS" >/dev/null
           echo "IMS_ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/ims-persistent-signing.jks" >> "$GITHUB_ENV"
+          echo "Persistent keystore file and configured alias validated."
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.7"
