@@ -132,7 +132,7 @@ export default function IMSBackupRecovery() {
           <td>{row.destinations?.supabase_private?.status || "—"}</td>
           <td>{row.destinations?.google_drive?.status || "—"}</td>
           <td>{row.destinations?.cloudflare_r2?.status || "—"}</td>
-          <td>{["completed", "restored"].includes(row.status) && <button type="button" disabled={!!busy} onClick={() => void act(row.id, "preview_restore", { backupId: row.id })}>Preview Restore</button>}</td>
+          <td>{["completed", "partial", "restored"].includes(row.status) && <button type="button" disabled={!!busy} onClick={() => void act(row.id, "preview_restore", { backupId: row.id })}>Preview Restore</button>}</td>
         </tr>)}</tbody>
       </table>{!backups.length && <div className="ims-empty">No backup records yet.</div>}</div>
     </section>
