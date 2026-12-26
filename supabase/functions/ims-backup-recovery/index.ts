@@ -225,23 +225,17 @@ async function pruneRetention(admin: SupabaseClient, actorId: string | null, act
   return results;
 }
 async function snapshot(admin: SupabaseClient) {
-  const tables: Record<string, unknown[]> = {};
-  const rowCounts: Record<string, number> = {};
-  for (const table of TABLES) {
-    const all: unknown[] = [];
-    for (let offset = 0; ; offset += PAGE_SIZE) {
-      const { data, error } = await admin.from(table).select("*").range(offset, offset + PAGE_SIZE - 1);
-      if (error) {
-        if (error.code === "42P01" || /does not exist|schema cache/i.test(error.message)) break;
-        throw new Error(`Snapshot failed for ${table}: ${error.message}`);
-      }
-      const rows = data || [];
-      all.push(...rows);
-      if (rows.length < PAGE_SIZE) break;
-    }
-    if (all.length) { tables[table] = all; rowCounts[table] = all.length; }
+  const { data, error } = await admin.rpc("ims_build_backup_snapshot");
+  if (error) throw new Error("Consistent database snapshot failed: " + error.message);
+  if (!data || typeof data !== "object" || !data.tables || typeof data.tables !== "object") {
+    throw new Error("Database snapshot RPC returned an invalid bundle.");
   }
-  return { schemaVersion: 1, createdAt: new Date().toISOString(), timezone: "Asia/Dhaka", tables, rowCounts };
+  const rowCounts: Record<string, number> = {};
+  for (const [table, rows] of Object.entries(data.tables as Record<string, unknown>)) {
+    if (!Array.isArray(rows)) throw new Error("Snapshot table payload is invalid: " + table);
+    rowCounts[table] = rows.length;
+  }
+  return { ...data, rowCounts };
 }
 async function encryptBundle(value: unknown) {
   const secret = Deno.env.get("IMS_BACKUP_ENCRYPTION_KEY") || "";
