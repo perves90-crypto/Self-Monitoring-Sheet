@@ -90,7 +90,27 @@ begin
     join pg_attribute a on a.attrelid=i.indrelid and a.attnum=k.attnum
     where i.indrelid=to_regclass('public.'||v_table) and i.indisprimary;
 
-    if v_table=any(v_append_only) or v_table=any(v_do_nothing) or v_pk_columns is null then
+    if v_table='sales_entry_reports' then
+      v_sql := format(
+        'insert into public.%I (%s) select %s from jsonb_populate_recordset(null::public.%I,$1) r where not exists (select 1 from public.sales_entry_reports existing where existing.so_unit_id=r.so_unit_id and existing.report_date=r.report_date) on conflict do nothing',
+        v_table,v_columns,v_columns,v_table
+      );
+    elsif v_table='daily_sales_entries' then
+      v_sql := format(
+        'insert into public.%I (%s) select %s from jsonb_populate_recordset(null::public.%I,$1) r where not exists (select 1 from public.daily_sales_entries existing where existing.so_unit_id=r.so_unit_id and existing.sku_id=r.sku_id and existing.sales_date=r.sales_date) on conflict do nothing',
+        v_table,v_columns,v_columns,v_table
+      );
+    elsif v_table='sales_entry_lines' then
+      v_sql := format(
+        'insert into public.%I (%s) select %s from jsonb_populate_recordset(null::public.%I,$1) r where exists (select 1 from public.sales_entry_reports parent where parent.id=r.report_id) and not exists (select 1 from public.sales_entry_lines existing where existing.report_id=r.report_id and existing.sku_id=r.sku_id) on conflict do nothing',
+        v_table,v_columns,v_columns,v_table
+      );
+    elsif v_table='sales_entry_workflow_events' then
+      v_sql := format(
+        'insert into public.%I (%s) select %s from jsonb_populate_recordset(null::public.%I,$1) r where exists (select 1 from public.sales_entry_reports parent where parent.id=r.report_id) on conflict do nothing',
+        v_table,v_columns,v_columns,v_table
+      );
+    elsif v_table=any(v_append_only) or v_table=any(v_do_nothing) or v_pk_columns is null then
       v_sql := format(
         'insert into public.%I (%s) select %s from jsonb_populate_recordset(null::public.%I,$1) on conflict do nothing',
         v_table,v_columns,v_columns,v_table
