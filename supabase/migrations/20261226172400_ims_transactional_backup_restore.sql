@@ -24,7 +24,7 @@ declare
     'ims_device_approval_events','ims_device_telemetry','ims_alert_delivery_events','ims_device_audit_events',
     'ims_device_alert_escalation_events'
   ];
-  v_do_nothing text[] := array['org_units','user_profiles','user_scope_assignments','sku_items','monthly_targets','work_calendar_days','sales_entry_date_unlocks','daily_sales_entries','sales_entry_reports','sales_entry_lines','ims_device_role_permissions','ims_reminder_jobs','ims_device_alerts','ims_reminder_policies','ims_regional_reminder_policies'];
+  v_do_nothing text[] := array['org_units','user_profiles','user_scope_assignments','sku_items','reporting_cycles','monthly_targets','work_calendar_days','sales_entry_date_unlocks','daily_sales_entries','sales_entry_reports','sales_entry_lines','ims_device_role_permissions','ims_reminder_jobs','ims_device_alerts','ims_reminder_policies','ims_regional_reminder_policies'];
   v_order text[] := array[
     'org_units','user_profiles','user_scope_assignments','ims_device_role_permissions','sku_items','reporting_cycles',
     'monthly_targets','work_calendar_days','sales_work_calendar','sales_entry_date_unlocks',
