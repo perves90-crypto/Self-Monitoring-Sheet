@@ -266,14 +266,26 @@ public class ImsNativeBridge {
             for (int i = 0; i < current.length(); i++) {
                 JSONObject item = current.optJSONObject(i);
                 if (item == null) continue;
-                if (!reportDate.equals(item.optString("reportDate")) || !soUnitId.equals(item.optString("soUnitId"))) next.put(item);
+                boolean sameSubmission = reportDate.equals(item.optString("reportDate"))
+                    && soUnitId.equals(item.optString("soUnitId"));
+                if (sameSubmission) {
+                    // Never replace an unconfirmed queued payload. A repeated call with
+                    // the same key is idempotent; a different key is a conflict.
+                    if (idempotencyKey.equals(item.optString("idempotencyKey"))) {
+                        return new JSONObject().put("persisted", true)
+                            .put("alreadyQueued", true).toString();
+                    }
+                    return new JSONObject().put("persisted", false)
+                        .put("error", "offline_submission_conflict").toString();
+                }
+                next.put(item);
             }
             next.put(new JSONObject().put("reportDate", reportDate).put("soUnitId", soUnitId)
                 .put("idempotencyKey", idempotencyKey).put("savedAt", System.currentTimeMillis())
                 .put("ciphertext", Base64.encodeToString(encrypted, Base64.NO_WRAP))
                 .put("iv", Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP)));
             boolean saved = prefs().edit().putString("offline_ims_submissions", next.toString()).commit();
-            return new JSONObject().put("persisted", saved).toString();
+            return new JSONObject().put("persisted", saved).put("alreadyQueued", false).toString();
         } catch (Exception e) {
             try { return new JSONObject().put("persisted", false).put("error", "offline_submission_storage_failed").toString(); }
             catch (Exception ignored) { return "{}"; }
@@ -295,7 +307,13 @@ public class ImsNativeBridge {
                 cipher.init(Cipher.DECRYPT_MODE, getOrCreateOfflineQueueKey(),
                     new GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)));
                 byte[] plain = cipher.doFinal(Base64.decode(ciphertext, Base64.NO_WRAP));
-                submissions.put(new JSONObject(new String(plain, java.nio.charset.StandardCharsets.UTF_8)));
+                JSONObject payload = new JSONObject(new String(plain, java.nio.charset.StandardCharsets.UTF_8));
+                // Carry the stable queue key alongside the decrypted payload so the
+                // sync acknowledgement can clear only this exact queued submission.
+                payload.put("reportDate", item.optString("reportDate", ""));
+                payload.put("soUnitId", item.optString("soUnitId", ""));
+                payload.put("idempotencyKey", item.optString("idempotencyKey", ""));
+                submissions.put(payload);
             }
             return new JSONObject().put("submissions", submissions).toString();
         } catch (Exception e) {
@@ -310,15 +328,25 @@ public class ImsNativeBridge {
             JSONObject input = new JSONObject(json);
             String reportDate = input.optString("reportDate", "");
             String soUnitId = input.optString("soUnitId", "");
+            String idempotencyKey = input.optString("idempotencyKey", "");
+            if (!reportDate.matches("\\d{4}-\\d{2}-\\d{2}") || soUnitId.isEmpty() || idempotencyKey.isEmpty()) {
+                return new JSONObject().put("cleared", false).put("error", "invalid_sync_acknowledgement").toString();
+            }
             org.json.JSONArray current = new org.json.JSONArray(prefs().getString("offline_ims_submissions", "[]"));
             org.json.JSONArray next = new org.json.JSONArray();
+            boolean matched = false;
             for (int i = 0; i < current.length(); i++) {
                 JSONObject item = current.optJSONObject(i);
                 if (item == null) continue;
-                if (!reportDate.equals(item.optString("reportDate")) || !soUnitId.equals(item.optString("soUnitId"))) next.put(item);
+                boolean exactSubmission = reportDate.equals(item.optString("reportDate"))
+                    && soUnitId.equals(item.optString("soUnitId"))
+                    && idempotencyKey.equals(item.optString("idempotencyKey"));
+                if (exactSubmission) matched = true;
+                else next.put(item);
             }
+            if (!matched) return new JSONObject().put("cleared", false).put("error", "queued_submission_not_found").toString();
             boolean saved = prefs().edit().putString("offline_ims_submissions", next.toString()).commit();
-            return new JSONObject().put("cleared", saved).toString();
+            return new JSONObject().put("cleared", saved).put("matched", matched).toString();
         } catch (Exception e) {
             try { return new JSONObject().put("cleared", false).toString(); }
             catch (Exception ignored) { return "{}"; }
