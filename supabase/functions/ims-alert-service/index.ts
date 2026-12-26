@@ -292,10 +292,11 @@ Deno.serve(async(req)=>{
       const exactAlarmAllowed=typeof body?.exactAlarmAllowed==="boolean"?body.exactAlarmAllowed:null;
       const backgroundRestricted=typeof body?.backgroundRestricted==="boolean"?body.backgroundRestricted:null;
       const ttsAvailable=typeof body?.ttsAvailable==="boolean"?body.ttsAvailable:null;
+      const reminderServiceAvailable=typeof body?.reminderServiceAvailable==="boolean"?body.reminderServiceAvailable:null;
       const healthState=networkConnected===false||internetReachable===false?"offline"
         :notificationPermission===false||exactAlarmAllowed===false||ttsAvailable===false?"permission_blocked"
-        :battery!==null&&battery<15||backgroundRestricted===true?"warning"
-        :battery===null||networkConnected===null||internetReachable===null||notificationPermission===null||exactAlarmAllowed===null||ttsAvailable===null?"unknown":"healthy";
+        :battery!==null&&battery<15||backgroundRestricted===true||reminderServiceAvailable===false?"warning"
+        :battery===null||networkConnected===null||internetReachable===null||notificationPermission===null||exactAlarmAllowed===null||ttsAvailable===null||reminderServiceAvailable===null?"unknown":"healthy";
       const {error:telemetryError}=await admin.rpc("ims_submit_device_telemetry",{
         p_device_id:device.id,p_owner_user_id:device.owner_user_id,p_battery_percent:battery,
         p_is_charging:typeof body?.isCharging==="boolean"?body.isCharging:null,
@@ -303,6 +304,7 @@ Deno.serve(async(req)=>{
         p_network_connected:networkConnected,p_internet_reachable:internetReachable,
         p_notification_permission:notificationPermission,p_exact_alarm_allowed:exactAlarmAllowed,
         p_background_restricted:backgroundRestricted,p_tts_available:ttsAvailable,
+        p_reminder_service_available:reminderServiceAvailable,
         p_os_version:textValue(body?.osVersion,80),p_app_version:textValue(body?.appVersion,40),
         p_health_state:healthState,p_sync_successful:false
       });
