@@ -39,28 +39,6 @@ public class ImsAlertService extends Service {
     private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
     private PowerManager.WakeLock wakeLock;
 
-    static PendingIntent pendingIntent(Context context) {
-        Intent intent = new Intent(context, ImsAlertReceiver.class).setAction(ACTION);
-        return PendingIntent.getBroadcast(context, 7301, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-    }
-    public static void schedule(Context context, int minutes) {
-        AlarmManager alarm = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
-        if (alarm == null) return;
-        long trigger = System.currentTimeMillis() + Math.max(1, minutes) * 60_000L;
-        PendingIntent pending = pendingIntent(context);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && alarm.canScheduleExactAlarms()) {
-            alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, pending);
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, pending);
-        } else {
-            alarm.setExact(AlarmManager.RTC_WAKEUP, trigger, pending);
-        }
-    }
-    public static void cancel(Context context) {
-        AlarmManager alarm = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
-        if (alarm != null) alarm.cancel(pendingIntent(context));
-    }
-
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         createNotificationChannel();
