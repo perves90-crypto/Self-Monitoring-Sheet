@@ -235,3 +235,59 @@ Safety decision:
 - Device Details includes a back-to-Dashboard action and PDF/Print plus Excel export.
 - The Dashboard device list has its own Excel download and PDF/Print output.
 - The individual detail export and list export must respect the same RLS-scoped device set and active filters.
+
+
+## 14. Owner-approved decision register — 2026-12-26
+
+The following decisions were explicitly approved by the owner and supersede conflicting earlier draft defaults in this document.
+
+### 14.1 SO reminder stop and daily window
+- SO reminder window is **8:00 PM through 9:00 AM Asia/Dhaka** on working days. This corrects the earlier 8:00 AM draft cutoff.
+- Stop the SO reminder immediately after a successful IMS Submit, even if the submitted report remains pending approval.
+- If submission fails, reminders remain eligible.
+- If offline submission is accepted and safely persisted in the device's local queue, stop local reminders for that reporting date and mark the submission as awaiting sync; show central confirmation only after successful server synchronization.
+- If local persistence fails, do not stop reminders.
+- All submissions and sync retries must use a stable idempotency key to prevent duplicate reports.
+
+### 14.2 Schedule precedence
+- Admin owns the Global Schedule. RSM can maintain a Regional Override only for their assigned Region.
+- When Admin enables Global Override, it temporarily supersedes all Regional Overrides.
+- When Global Override is disabled, the latest saved Regional Override resumes.
+- Every policy change stores a version and append-only audit snapshot.
+- The existing default interval remains 10 minutes; Admin/RSM can configure the permitted interval.
+- No SO or ASM schedule-edit permission is implied.
+
+### 14.3 Device reactivation
+- Admin may reactivate devices globally; RSM only inside their Region; ASM only inside their Area.
+- SO may request reactivation but cannot perform it.
+- Any open security incident must be reviewed before reactivation. The action, reason, actor, scope, and before/after state are audited.
+
+### 14.4 Device Health Score
+- Score is 100 points: Reminder Service 30; Internet 20; Notification Permission 15; Voice/TTS 15; Battery & Background 20.
+- Classification: Excellent 90–100; Good 75–89; Warning 50–74; Critical 0–49.
+- Recalculate on status changes and periodic background health checks.
+- Device Health Score is operational device health and must not directly reduce employee performance score.
+- Admin controls the periodic health-check interval and offline-alert threshold. Low-battery alert default is 20%; offline alert default is 30 minutes, both configurable by Admin.
+
+### 14.5 Alert escalation
+- Initial alert is sent immediately to SO and the responsible ASM.
+- If unresolved after 30 minutes, escalate to the responsible RSM.
+- If unresolved after 60 minutes, escalate to Admin.
+- Continued escalation uses the Admin-configured interval.
+- Keep immutable alert history; record acknowledgement, assignment, resolution, actor, and timestamps. Do not mark an alert resolved without verified recovery.
+
+### 14.6 Approved platform and security policies
+- Timezone: Asia/Dhaka (UTC+6).
+- Device credentials are installation-scoped, protected by Android Keystore, and validated server-side.
+- Detect material device clock anomalies and reject stale/replayed request proofs.
+- Use a retry/recovery queue for transient backend failures.
+- Each active device has its own identity and schedule state; notification IDs are unique and duplicate notifications are prevented.
+- Revalidate organizational scope after employee transfer.
+- APK in-place update compatibility requires the same package ID and signing certificate; signing verification is deferred until the owner has a computer.
+- Adopt a daily backup policy only to the extent supported by the current Supabase plan, with export-based recovery as a supplement. Restore is Admin-only and audited.
+- Registration and approval audit records and security incidents are retained permanently (archived, not deleted); reminder event retention follows the configured retention policy; configuration versions are retained.
+
+### 14.7 Implementation status and release boundary
+- This approval finalizes requirements only. Development may proceed on `feature/ims-reminder-voice-alert`.
+- No production migration, production data mutation, Edge Function deployment, merge to `main`, production web deployment, or APK release is authorized by this decision register.
+- Any production-impacting action requires separate explicit owner approval.
