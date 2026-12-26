@@ -89,7 +89,7 @@ export default function IMSBackupRecovery() {
     if (confirmed) void act(preview.backupId, "restore_backup", { backupId: preview.backupId, confirmRestore: true });
   };
 
-  return <section className="ims-management-page">
+  return <section className="ims-management-page ims-backup-recovery">
     <header className="ims-page-heading">
       <div><span className="ims-eyebrow">IMS UNIFIED INTELLIGENT MANAGEMENT SYSTEM</span><h2>Backup &amp; Recovery</h2><p>Encrypted daily backups, three storage destinations, integrity checks and Admin-controlled recovery.</p></div>
       <div className="ims-toolbar ims-no-print">
