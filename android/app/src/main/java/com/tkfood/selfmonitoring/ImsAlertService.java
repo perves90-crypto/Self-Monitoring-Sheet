@@ -200,6 +200,13 @@ public class ImsAlertService extends Service {
 
     private String postAlertNotification(Context context, JSONObject job) {
         String jobId = job.optString("id", "");
+        if (jobId.isEmpty()) return "failed";
+        // Persist notification completion per escalation job. Voice retries must
+        // never post the same Android notification again after it was shown.
+        SharedPreferences deliveryPrefs = context.getSharedPreferences("ims_alert_delivery", Context.MODE_PRIVATE);
+        java.util.Set<String> deliveredNotifications = new java.util.HashSet<>(
+            deliveryPrefs.getStringSet("notification_delivered_job_ids", java.util.Collections.emptySet()));
+        if (deliveredNotifications.contains(jobId)) return "delivered";
         JSONObject payload = job.optJSONObject("payload");
         String title = payload == null ? "IMS Device Alert" : payload.optString("title", "IMS Device Alert");
         String message = payload == null ? "An IMS device alert requires your attention." : payload.optString("message", "An IMS device alert requires your attention.");
@@ -244,6 +251,8 @@ public class ImsAlertService extends Service {
                 .setDefaults(Notification.DEFAULT_ALL)
                 .build();
             manager.notify(Math.abs(jobId.hashCode()), notification);
+            deliveredNotifications.add(jobId);
+            deliveryPrefs.edit().putStringSet("notification_delivered_job_ids", deliveredNotifications).apply();
             return "delivered";
         } catch (SecurityException e) {
             Log.w(TAG, "Android blocked IMS alert notification.", e);
