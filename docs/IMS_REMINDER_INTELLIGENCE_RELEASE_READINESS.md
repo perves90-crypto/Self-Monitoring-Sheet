@@ -6,9 +6,11 @@ Updated: 2026-12-26
 
 - Device registration, approval stages, scoped device management, and Admin exception handling for additional SO devices.
 - Device security incident reporting/review and reactivation request/approval/rejection, with atomic audit writes.
-- Device telemetry and 100-point Health Score, incomplete/unknown handling, configurable Admin health-check interval, 30-minute default offline threshold, and 20% low-battery warning.
+- Device telemetry and 100-point Health Score, incomplete/unknown handling, Admin-configurable health-check interval (approved 30-minute default), 30-minute default offline threshold, and 20% low-battery warning.
 - Global reminder policy, RSM regional overrides, Admin global override precedence, versioned policy history, and append-only audit snapshots.
 - Asia/Dhaka SO reminder window (20:00–09:00), Work Calendar working-day enforcement, and submission-aware reminder stopping.
+- Approved reminder stages: Normal follows configured interval; Urgent after 30 minutes unsubmitted; Final Warning after 60 minutes unsubmitted.
+- Approved alert lifecycle: New → Acknowledged → In Progress → Resolved, with actor/timestamp audit history.
 - Offline SO submission queue with Android Keystore-encrypted payload storage, local reminder suppression after verified local persistence, duplicate protection, and automatic retry on reconnect/app resume.
 - Cached local SO reminders while offline, plus local notification/voice alerts for internet loss and recovery.
 - Device-specific Bangla/English/Bangla+English preferences, requested male/female/system voice preference, TTS fallback behavior, and an on-device voice test.
@@ -16,23 +18,37 @@ Updated: 2026-12-26
 - Atomic per-user/per-device API rate limits with daily cleanup.
 - Device setup readiness checklist and scoped Alert Center assignment display.
 
+## Approved Backup & Recovery policy — implementation still pending
+
+- Backup format: encrypted JSON bundle.
+- Primary storage: Supabase Private Storage.
+- Secondary storage: External Secure Storage (provider/account not yet selected or connected).
+- Schedule: daily at 00:00 (midnight), Asia/Dhaka (UTC+6).
+- Integrity: SHA-256 checksum; encryption: AES-256.
+- Retention: 30 daily, 12 monthly, and 3 yearly copies.
+- Failure handling: automatic retry and Admin alert.
+- Restore: Admin only; integrity verification → preview → explicit Admin confirmation → restore.
+- Audit: record every backup, failure, download, and restore.
+- Recovery safeguards: prevent duplicate IMS submissions; never transfer old-device authorization automatically to a replacement device.
+- External backup must not be reported operational until a provider is selected, connected, and a real restore-tested copy is verified.
+
 ## Automated verification recorded
 
-- Web production build: passed.
-- Supabase Edge Function type checks and IMS schedule/Health Score tests: passed.
-- SQL migration application in isolated CI database and IMS RLS/rate-limit/alert-action tests: passed.
-- Android Java/resources compilation: passed before the signing stage.
+- Latest Web Build on commit `389d0bd9e1d96fb47ca2bece46b2082d7aaa77bd`: passed.
+- IMS Edge Function type checks and schedule/Health Score tests on commit `16c561d5da60f8b2276d90eed04aa14006bdaca8`: passed.
+- SQL migrations through migration 720 and IMS RLS/rate-limit/alert-action tests in isolated PostgreSQL CI on commit `55d93bc2365c7228218fb59cab0c7394e2f7ba0f`: passed.
+- Android Java/resources compilation and web tests: passed before the separate signing-key validation step. APK Signing is excluded and is not treated as a blocker or a success claim.
 
 These checks validate branch code and isolated CI database behavior only. No production migration, Edge Function deployment, merge, or production data change has been performed.
 
 ## Remaining items — not marked complete
 
-1. **Backup & Recovery decisions:** backup file format, private storage location, schedule/frequency, checksum method, retention/version policy, and detailed Admin restore approval steps still need final approval. Supabase Free Plan does not guarantee automated backups or Point-in-Time Recovery; secure export/recovery is therefore required.
-2. **Reminder stages:** Normal / Urgent / Final Warning are identified, but exact wording and timing remain unapproved. Current schedule continues to use the configured reminder interval.
+1. **Backup & Recovery implementation:** approved policy must be implemented and tested. External storage provider/account must be selected and connected before secondary backup can be operational.
+2. **Admin-configured escalation repeat interval:** must be set by Admin; do not invent a default.
 3. **On-device validation:** runtime testing on Samsung Galaxy A05s (Android 15) and the wider OEM matrix remains pending. Android compilation is not proof of real-device background, Doze, reboot, permission, or TTS behavior.
 4. **Production release:** merge, production migrations, Edge Function deployment, and production configuration changes require the user's explicit approval.
 5. **APK Signing:** explicitly excluded from this workstream and remains postponed.
 
 ## Release gate
 
-Do not label the entire non-signing scope successful until the remaining decisions are finalized, the approved backup/recovery behavior is implemented and tested, and the permitted real-device validation is completed. Keep APK Signing separate.
+Do not label the entire non-signing scope successful until approved backup/recovery behavior is implemented and tested, external storage is verified, remaining required Admin configuration and permitted real-device validation are complete. Keep APK Signing separate.
