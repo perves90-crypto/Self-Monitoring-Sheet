@@ -41,6 +41,10 @@ Deno.serve(async(req)=>{
     id:true,rsm_after_minutes:rsm,admin_after_minutes:adminAfter,repeat_admin_every_minutes:repeat,updated_by:user.id,updated_at:new Date().toISOString()
    },{onConflict:"id"});
    if(error)throw error;
+   const {error:rescheduleError}=await admin.from("ims_device_alerts")
+    .update({next_escalation_at:new Date(Date.now()+repeat*60*1000).toISOString(),updated_at:new Date().toISOString()})
+    .neq("status","resolved").gte("last_escalated_level",2).is("next_escalation_at",null);
+   if(rescheduleError)throw rescheduleError;
    return reply({saved:true,rsmAfterMinutes:rsm,adminAfterMinutes:adminAfter,repeatAdminEveryMinutes:repeat});
   }
   if(op==="get_escalation_settings"){
