@@ -223,7 +223,7 @@ public class ImsAlertService extends Service {
             Intent openApp = new Intent(context, MainActivity.class);
             openApp.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             PendingIntent content = PendingIntent.getActivity(context,
-                Math.abs(jobId.hashCode()), openApp,
+                (jobId.hashCode() & 0x7fffffff), openApp,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? new Notification.Builder(context, alertChannel)
@@ -268,6 +268,11 @@ public class ImsAlertService extends Service {
         }));
         if (!initialized.await(12, java.util.concurrent.TimeUnit.SECONDS)
                 || holder[0] == null || initializationStatus[0] != TextToSpeech.SUCCESS) {
+            for (JSONObject job : validJobs) {
+                String notificationResult = postAlertNotification(context, job);
+                record(context, url, anonKey, credential, job.optString("id", ""), "local_notification",
+                    notificationResult, "TTS unavailable; notification fallback attempted.");
+            }
             recordAll(context, url, anonKey, credential, alerts, "failed", "Android Text-to-Speech engine could not initialize.");
             if (holder[0] != null) main.post(holder[0]::shutdown);
             return;
