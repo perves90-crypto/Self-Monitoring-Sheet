@@ -354,7 +354,7 @@ END $test$;
 -- Telemetry and health transition audit are persisted atomically for the device owner.
 DO $test$
 BEGIN
-  IF has_function_privilege('authenticated','public.ims_submit_device_telemetry(uuid,uuid,smallint,boolean,text,boolean,boolean,boolean,boolean,boolean,boolean,text,text,text,boolean)','EXECUTE') THEN
+  IF has_function_privilege('authenticated','public.ims_submit_device_telemetry(uuid,uuid,smallint,boolean,text,boolean,boolean,boolean,boolean,boolean,boolean,boolean,text,text,text,boolean)','EXECUTE') THEN
     RAISE EXCEPTION 'Authenticated role must not execute privileged telemetry RPC';
   END IF;
 END $test$;
