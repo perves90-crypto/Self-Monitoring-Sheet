@@ -50,6 +50,22 @@ describe('Primary Finance source vs candidate comparison', () => {
     expect(result.rows[0].differences.some((d) => d.field === 'creditLimit')).toBe(true);
   });
 
+  it('calculates no-limit capacity from advance, unused credit and verified unallocated payments', () => {
+    const source = makeBatch('source-1');
+    const candidate = makeBatch('candidate-1');
+    for (const batch of [source, candidate]) {
+      batch.rows[0].creditLimit = null;
+      batch.rows[0].usedCredit = '0.00';
+      batch.rows[0].advanceBalance = '100.00';
+      batch.rows[0].unusedCreditBalance = '50.00';
+      batch.rows[0].verifiedUnallocatedOnlinePayments = '25.00';
+    }
+    const result = comparePrimaryFinanceBatches(source, candidate);
+    expect(result.status).toBe('reconciled');
+    expect(result.sourceTotals.availableCapacity).toBe('175.00');
+    expect(result.rows[0].sourceAvailableCapacity).toBe('175.00');
+  });
+
   it('reports missing and extra Distributor rows separately', () => {
     const source = makeBatch('source-1');
     const candidate = makeBatch('candidate-1');
