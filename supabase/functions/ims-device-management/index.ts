@@ -147,6 +147,47 @@ Deno.serve(async (req) => {
       return response({ capabilities: grants || [] });
     }
 
+    if (operation === "list_security_workflow") {
+      const globalAdmin = ["admin","system_admin","national_admin"].includes(actorRole);
+      const scopeAssignments = assignments.filter(item => item.is_primary && item.org_unit_id);
+      const { data: deviceRows, error: deviceError } = await admin.from("ims_device_registry")
+        .select("id,owner_user_id,org_unit_id,employee_name_snapshot,employee_code_snapshot,role_snapshot,status,manufacturer,device_model")
+        .order("registration_requested_at",{ascending:false}).limit(2000);
+      if (deviceError) throw deviceError;
+      const visibleDevices = [];
+      for (const row of deviceRows || []) {
+        let allowed = globalAdmin || row.owner_user_id === actorId;
+        if (!allowed && row.org_unit_id) {
+          const ancestors = await getAncestors(admin,row.org_unit_id);
+          for (const assignment of scopeAssignments) {
+            if (assignment.role === "rsm" || assignment.role === "region_manager") {
+              if (ancestors.region?.id === assignment.org_unit_id) allowed = true;
+            } else if (assignment.role === "asm") {
+              if (ancestors.asm_area?.id === assignment.org_unit_id) allowed = true;
+            }
+          }
+        }
+        if (allowed) visibleDevices.push(row);
+      }
+      const ids = visibleDevices.map(row=>row.id);
+      if (!ids.length) return response({ incidents: [], reactivationRequests: [] });
+      const [incidentResult,requestResult] = await Promise.all([
+        admin.from("ims_device_security_incidents")
+          .select("id,device_id,incident_type,severity,status,description,opened_at,reviewed_at,review_note")
+          .in("device_id",ids).order("opened_at",{ascending:false}).limit(500),
+        admin.from("ims_device_reactivation_requests")
+          .select("id,device_id,requested_by,request_reason,status,created_at,reviewed_at,review_reason")
+          .in("device_id",ids).order("created_at",{ascending:false}).limit(500)
+      ]);
+      if (incidentResult.error) throw incidentResult.error;
+      if (requestResult.error) throw requestResult.error;
+      const byId = new Map(visibleDevices.map(device=>[device.id,device]));
+      return response({
+        incidents:(incidentResult.data||[]).map(item=>({...item,device:byId.get(item.device_id)})),
+        reactivationRequests:(requestResult.data||[]).map(item=>({...item,device:byId.get(item.device_id)}))
+      });
+    }
+
     if (operation === "set_reminder_policy") {
       const regionUnitId = textValue(body.regionUnitId, 64);
       const intervalMinutes = Number(body.intervalMinutes);
