@@ -31,12 +31,12 @@ The SQL draft assumes Phase 31B's tenant columns exist. If they do not, stop; do
 ## Read-only SQL artifact
 
 `supabase/drafts/primary-distributor-tenant-readiness-dry-run.sql` is a SELECT-only review draft. It:
-- Returns one row per flagged Distributor.
-- Lists stable Distributor/User/Location identifiers and issue codes.
+- Returns one row per canonical Distributor, including READY rows, so the denominator and readiness counts are visible in the same query result.
+- Lists stable Distributor/User/Location identifiers, READY/BLOCKED result, issue codes, and windowed total/ready/blocked counts.
 - Checks tenant pair, membership, profile, operational scope, Supply Chain role, hierarchy and Depot consistency.
 - Performs no DDL, DML, RPC calls, inserts, updates, deletes or automatic repairs.
 
-It is not executed by this work. A separate summary query is included as a commented template. Before use, validate the exact deployed schema and run under a read-only database role.
+It is not executed by this work. The result includes complete evaluated Distributor rows and windowed total/ready/blocked counts. A zero-row result still requires independent confirmation that the canonical Distributor population is genuinely empty. Before use, validate the exact deployed schema and run under a read-only database role.
 
 ## Issue code interpretation
 
@@ -71,3 +71,23 @@ Do not count an account as ready merely because the SQL query returns no rows if
 6. Keep Primary Submit permission disabled until readiness and the separate provisioning correction are approved.
 
 No live Supabase inspection, SQL execution, migration, backfill, Supply Chain provisioning change, Primary permission grant, or production deployment is part of this commit.
+
+
+## Repository schema review update (2026-12-26)
+
+The draft was compared with the repository source migrations for the referenced tables:
+- `0001_initial_schema.sql`: `org_units`, `user_profiles`, and the base `user_scope_assignments` columns.
+- `0013_allow_division_org_unit.sql`: Division hierarchy type and parent chain.
+- `0030_admin_distribution_setup.sql` and `0031_distributor_auto_code_common_password.sql`: Distributor master, DB Point/Depot mapping, Distributor operational scope and provisioning inserts.
+- `20261223100000_concern_tenant_and_password_isolation.sql`: Company, Concern and user tenant membership.
+- `0029_supply_chain_demand_workflow.sql` and `20261224170000_depot_inventory_foundation.sql`: Supply Chain Location and role assignment structure.
+- `20261224211500_phase31b_supply_chain_tenant_enforcement.sql`: tenant columns expected by this audit.
+
+The query was hardened to:
+- Return every Distributor, not only exceptions.
+- Include total evaluated, READY and BLOCKED counts in the same snapshot result.
+- Detect extra active Distributor operational scopes, not merely absence of the exact expected scope.
+- Detect active primary Distributor role assignments that do not match the canonical Distributor Location/tenant.
+- Use explicit inner aliases in the membership aggregate for readability.
+
+Important limitation: this is a repository-source comparison, not a live Supabase schema verification. Phase 31B remains a candidate migration in the reviewed source and explicitly aborts when legacy Supply Chain rows exist. Until live applied migration state and exact columns are confirmed, the global result remains REVIEW REQUIRED and the audit must not be executed against production. The SQL draft has not been run or syntax-tested against PostgreSQL.
