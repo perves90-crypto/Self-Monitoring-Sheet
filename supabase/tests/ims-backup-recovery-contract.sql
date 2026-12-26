@@ -7,6 +7,9 @@ DECLARE
 BEGIN
   SELECT relrowsecurity INTO v_rls FROM pg_class WHERE oid='public.ims_backup_settings'::regclass;
   IF NOT v_rls THEN RAISE EXCEPTION 'Backup settings must have RLS enabled.'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_class WHERE oid='public.ims_backup_alerts'::regclass AND relrowsecurity) THEN
+    RAISE EXCEPTION 'Backup Admin alerts must have RLS enabled.';
+  END IF;
   SELECT public INTO v_public FROM storage.buckets WHERE id='ims-backups';
   IF v_public IS DISTINCT FROM false THEN RAISE EXCEPTION 'IMS backup bucket must remain private.'; END IF;
   IF NOT EXISTS (
