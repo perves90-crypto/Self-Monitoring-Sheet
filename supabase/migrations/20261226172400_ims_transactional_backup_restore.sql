@@ -24,7 +24,7 @@ declare
     'ims_device_approval_events','ims_device_telemetry','ims_device_audit_events',
     'ims_device_alert_escalation_events'
   ];
-  v_do_nothing text[] := array['daily_sales_entries','sales_entry_reports','sales_entry_lines'];
+  v_do_nothing text[] := array['daily_sales_entries','sales_entry_reports','sales_entry_lines','ims_reminder_jobs'];
   v_order text[] := array[
     'org_units','user_profiles','user_scope_assignments','sku_items','reporting_cycles',
     'monthly_targets','work_calendar_days','sales_work_calendar','sales_entry_date_unlocks',
@@ -49,6 +49,11 @@ begin
   -- A restored device must never inherit an old installation proof or active authorization.
   if to_regclass('private.ims_device_secrets') is not null then
     update private.ims_device_secrets set revoked_at=coalesce(revoked_at,now()) where revoked_at is null;
+  end if;
+  if to_regclass('public.ims_device_registry') is not null then
+    update public.ims_device_registry
+      set status='inactive',installation_id=gen_random_uuid(),
+          revoked_at=coalesce(revoked_at,now()),updated_at=now();
   end if;
 
   foreach v_table in array v_order loop
@@ -94,7 +99,12 @@ begin
       from pg_attribute a
       where a.attrelid=to_regclass('public.'||v_table)
         and a.attnum>0 and not a.attisdropped and a.attgenerated=''
-        and quote_ident(a.attname) <> all(string_to_array(replace(v_pk_columns,'"',''),','));
+        and not exists (
+          select 1 from pg_index pi
+          join unnest(pi.indkey) as pk(attnum) on true
+          where pi.indrelid=to_regclass('public.'||v_table) and pi.indisprimary
+            and pk.attnum=a.attnum
+        );
       if v_updates is null then
         v_sql := format(
           'insert into public.%I (%s) select %s from jsonb_populate_recordset(null::public.%I,$1) on conflict do nothing',
