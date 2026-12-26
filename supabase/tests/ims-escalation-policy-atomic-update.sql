@@ -6,7 +6,20 @@ declare
   v_expected timestamptz;
   v_actual timestamptz;
   v_version bigint;
+  v_null_rejected boolean := false;
 begin
+  begin
+    perform public.ims_update_device_alert_escalation_policy(
+      '00000000-0000-0000-0000-000000000006',
+      35,70,null,30,30
+    );
+  exception when others then
+    v_null_rejected := sqlerrm = 'Invalid IMS escalation policy values.';
+  end;
+  if not v_null_rejected then
+    raise exception 'Atomic policy RPC must reject a null Admin repeat interval.';
+  end if;
+
   insert into public.ims_device_alerts(
     device_id,org_unit_id,alert_type,severity,title,opened_at,last_escalated_level,next_escalation_at
   )
