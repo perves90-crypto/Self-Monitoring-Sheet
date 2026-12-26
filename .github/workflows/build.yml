@@ -23,7 +23,7 @@ jobs:
         with:
           node-version: 24
       - name: Install dependencies
-        run: npm install
+        run: npm ci
       - name: TypeScript and Vite build
         run: npm run build
       - name: Unit tests
