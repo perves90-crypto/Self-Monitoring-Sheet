@@ -462,17 +462,13 @@ Deno.serve(async (req) => {
       const inArea = Boolean(ancestors.asm_area && await actorRoleForScope(admin, actorId, "asm", ancestors.asm_area.id));
       const inRegion = Boolean(ancestors.region && await actorRoleForScope(admin, actorId, "rsm", ancestors.region.id));
       if (!globalAdmin && !inArea && !inRegion) return response({ error: "Only Admin, the responsible RSM, or the responsible ASM can review this incident." }, 403);
-      const resolved = decision === "resolve";
-      const { error: updateError } = await admin.from("ims_device_security_incidents").update({
-        status: resolved ? "resolved" : incident.status === "resolved" ? "investigating" : incident.status,
-        reviewed_by: actorId, reviewed_at: new Date().toISOString(), review_note: reason,
-        resolved_at: resolved ? new Date().toISOString() : null, updated_at: new Date().toISOString(),
-      }).eq("id", incidentId);
-      if (updateError) throw updateError;
-      await writeAudit(admin, device, actorId, actorRole, "security_incident_reviewed", reason,
-        { incident_id: incidentId, status: incident.status },
-        { status: resolved ? "resolved" : "investigating", reviewed: true });
-      return response({ incidentId, status: resolved ? "resolved" : "investigating", reviewed: true });
+      const { data: reviewedRows, error: reviewError } = await admin.rpc("ims_review_device_security_incident", {
+        p_incident_id: incidentId, p_actor_user_id: actorId, p_actor_role: actorRole,
+        p_decision: decision, p_reason: reason,
+      });
+      if (reviewError) throw reviewError;
+      const reviewed = Array.isArray(reviewedRows) ? reviewedRows[0] : reviewedRows;
+      return response({ incidentId, status: reviewed?.status || (decision === "resolve" ? "resolved" : incident.status), reviewed: true });
     }
 
     if (operation === "request_reactivation") {
@@ -528,13 +524,12 @@ Deno.serve(async (req) => {
         return response({ requestId, deviceId: result?.device_id || device.id,
           status: result?.device_status || "approved_active", requestStatus: result?.request_status || "approved" });
       }
-      const { error: updateError } = await admin.from("ims_device_reactivation_requests").update({
-        status: "rejected", reviewed_by: actorId, reviewed_at: new Date().toISOString(), review_reason: reason,
-      }).eq("id", requestId).eq("status", "pending");
-      if (updateError) throw updateError;
-      await writeAudit(admin, device, actorId, actorRole, "device_reactivation_request_rejected", reason,
-        { request_id: requestId, status: "pending" }, { status: "rejected" });
-      return response({ requestId, deviceId: device.id, status: "rejected" });
+      const { data: rejectedRows, error: rejectError } = await admin.rpc("ims_reject_device_reactivation_request", {
+        p_request_id: requestId, p_actor_user_id: actorId, p_actor_role: actorRole, p_reason: reason,
+      });
+      if (rejectError) throw rejectError;
+      const rejected = Array.isArray(rejectedRows) ? rejectedRows[0] : rejectedRows;
+      return response({ requestId, deviceId: rejected?.device_id || device.id, status: rejected?.status || "rejected" });
     }
 
     if (operation === "reactivate_device") {
