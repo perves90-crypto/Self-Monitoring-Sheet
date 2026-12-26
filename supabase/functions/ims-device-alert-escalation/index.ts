@@ -35,7 +35,10 @@ Deno.serve(async(req)=>{
     if(scopeErr)throw scopeErr;
     if(!allowed)continue;
     const {data:device}=await admin.from("ims_device_registry").select("employee_name_snapshot,employee_code_snapshot,role_snapshot,device_model,manufacturer").eq("id",row.device_id).maybeSingle();
-    visible.push({...row,device:device||null});
+    const {data:assignedUser}=row.assigned_to
+      ?await admin.from("user_profiles").select("display_name,employee_code").eq("user_id",row.assigned_to).maybeSingle()
+      :{data:null};
+    visible.push({...row,device:device||null,assignedUser:assignedUser||null});
    }
    return reply({alerts:visible});
   }
