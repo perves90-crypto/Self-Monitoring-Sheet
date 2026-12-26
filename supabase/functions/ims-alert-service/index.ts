@@ -352,25 +352,25 @@ Deno.serve(async(req)=>{
     const parts=dhakaParts(now);
     const reportingDate=parts.hour<9?dateShift(parts.date,-1):parts.date;
     const type=device.role_snapshot==="so"?"so_ims_reminder":device.role_snapshot==="asm"?"asm_pending_so_voice":device.role_snapshot==="rsm"?"rsm_pending_approval_voice":null;
-    if(!type)return response({alerts:[],reportingDate,skipReason:"This device role does not receive IMS voice reminders."});
+    if(!type)return response({alerts:[],reportingDate,offlineSchedule:null,skipReason:"This device role does not receive IMS voice reminders."});
     const {data:calendar,error:calendarError}=await admin.from("sales_work_calendar").select("day_status").eq("work_date",reportingDate).maybeSingle();
     if(calendarError){
       await recordCalendarException(admin,device,reportingDate,type,"Work Calendar could not be read; alerts were safely skipped.");
-      return response({alerts:[],reportingDate,nextPollMinutes:device.role_snapshot==="so"?minutesUntil(parts,20):device.role_snapshot==="asm"?minutesUntil(parts,7):minutesUntil(parts,8),skipReason:"Work Calendar could not be read; no alert was scheduled."});
+      return response({alerts:[],reportingDate,nextPollMinutes:device.role_snapshot==="so"?pollNext(minutesUntil(parts,20)):device.role_snapshot==="asm"?pollNext(minutesUntil(parts,7)):pollNext(minutesUntil(parts,8)),offlineSchedule:device.role_snapshot==="so"?{reportingDate,workingDay:false,submitted:false}:undefined,skipReason:"Work Calendar could not be read; no alert was scheduled."});
     }
     // Per system policy, dates absent from sales_work_calendar are Working Days.
     // Only an explicit weekly_off or holiday suppresses alerts; unknown values fail safe.
     const dayStatus=calendar?.day_status ?? "working_day";
     if(!["working_day","holiday","weekly_off"].includes(dayStatus)){
       await recordCalendarException(admin,device,reportingDate,type,"Work Calendar contains an unknown day status; alerts were safely skipped.");
-      return response({alerts:[],reportingDate,nextPollMinutes:device.role_snapshot==="so"?minutesUntil(parts,20):device.role_snapshot==="asm"?minutesUntil(parts,7):minutesUntil(parts,8),skipReason:"Work Calendar status is unknown; no alert was scheduled."});
+      return response({alerts:[],reportingDate,nextPollMinutes:device.role_snapshot==="so"?pollNext(minutesUntil(parts,20)):device.role_snapshot==="asm"?pollNext(minutesUntil(parts,7)):pollNext(minutesUntil(parts,8)),offlineSchedule:device.role_snapshot==="so"?{reportingDate,workingDay:false,submitted:false}:undefined,skipReason:"Work Calendar status is unknown; no alert was scheduled."});
     }
     if(dayStatus!=="working_day")return response({alerts:[],reportingDate,nextPollMinutes:device.role_snapshot==="so"?pollNext(minutesUntil(parts,20)):device.role_snapshot==="asm"?pollNext(minutesUntil(parts,7)):pollNext(minutesUntil(parts,8)),offlineSchedule:device.role_snapshot==="so"?{reportingDate,workingDay:false,submitted:false}:undefined,skipReason:"The reporting date is not a working day."});
 
     let alerts:Job[]=[];
     if(device.role_snapshot==="so"){
       const scope=ancestors(device.org_unit_id,units);
-      if(!scope.region)return response({alerts:[],reportingDate,nextPollMinutes:pollNext(minutesUntil(parts,20)),skipReason:"SO Region mapping is missing."});
+      if(!scope.region)return response({alerts:[],reportingDate,nextPollMinutes:pollNext(minutesUntil(parts,20)),offlineSchedule:null,skipReason:"SO Region mapping is missing."});
       const {data:policyRows,error:policyError}=await admin.rpc("ims_get_effective_reminder_policy",{p_region_unit_id:scope.region.id});
       if(policyError)throw policyError;
       const policy=Array.isArray(policyRows)?policyRows[0]:policyRows;
