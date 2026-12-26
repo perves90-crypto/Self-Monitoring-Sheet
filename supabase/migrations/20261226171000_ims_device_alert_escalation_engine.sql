@@ -166,7 +166,7 @@ for each row execute function public.ims_create_telemetry_device_alert();
 
 
 -- Supabase-managed pg_cron invokes the escalation worker every minute.
-create extension if not exists pg_cron with schema pg_catalog;
+create extension if not exists pg_cron;
 do $schedule$
 declare v_job_id bigint;
 begin
