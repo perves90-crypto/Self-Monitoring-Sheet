@@ -57,13 +57,32 @@ function isUnder(unitId:string,ancestorId:string,units:Unit[]){
 }
 async function createJob(admin:SupabaseClient,device:Device,reportDate:string,alertType:"so_ims_reminder"|"asm_pending_so_voice"|"rsm_pending_approval_voice",keySuffix:string,message:string,payload:Record<string,unknown>){
   const idempotencyKey=[device.id,reportDate,alertType,keySuffix].join(":");
+  const scheduledFor=new Date().toISOString();
   const {data,error}=await admin.from("ims_reminder_jobs").upsert({
     device_id:device.id,owner_user_id:device.owner_user_id,reporting_date:reportDate,
-    alert_type:alertType,scheduled_for:new Date().toISOString(),idempotency_key:idempotencyKey,
+    alert_type:alertType,scheduled_for:scheduledFor,idempotency_key:idempotencyKey,
     payload:{...payload,message},status:"scheduled",
   },{onConflict:"idempotency_key",ignoreDuplicates:true}).select("id,alert_type,scheduled_for,payload").maybeSingle();
   if(error)throw error;
-  return data as Job|null;
+  if(data)return data as Job|null;
+
+  // A job may have been created just before Android lost power, network, or its
+  // foreground service. Re-queue failed/skipped jobs and stale unacknowledged
+  // scheduled jobs, while never replaying a confirmed delivery.
+  const {data:existing,error:existingError}=await admin.from("ims_reminder_jobs")
+    .select("id,status,updated_at").eq("idempotency_key",idempotencyKey).maybeSingle();
+  if(existingError)throw existingError;
+  if(!existing||existing.status==="delivered")return null;
+  const ageMs=Date.now()-new Date(existing.updated_at).getTime();
+  const retryable=["failed","skipped"].includes(existing.status)
+    ||(existing.status==="scheduled"&&ageMs>=5*60*1000);
+  if(!retryable)return null;
+  const {data:retried,error:retryError}=await admin.from("ims_reminder_jobs")
+    .update({status:"scheduled",scheduled_for:scheduledFor,payload:{...payload,message},updated_at:scheduledFor})
+    .eq("id",existing.id).neq("status","delivered")
+    .select("id,alert_type,scheduled_for,payload").maybeSingle();
+  if(retryError)throw retryError;
+  return retried as Job|null;
 }
 async function recordCalendarException(admin:SupabaseClient,device:Device,reportDate:string,alertType:"so_ims_reminder"|"asm_pending_so_voice"|"rsm_pending_approval_voice",reason:string){
   const idempotencyKey=[device.id,reportDate,"calendar_unknown"].join(":");
@@ -114,10 +133,11 @@ async function buildAsmAlerts(admin:SupabaseClient,device:Device,reportDate:stri
   const submitted=await submittedSoUnits(admin,reportDate,areaId);
   const pending=soUnits.filter(unit=>!submitted.has(unit.id));
   if(!pending.length)return {alerts:[],hasMore:false};
-  const {data:processedJobs,error:processedError}=await admin.from("ims_reminder_jobs").select("payload")
+  const {data:processedJobs,error:processedError}=await admin.from("ims_reminder_jobs").select("payload,status")
     .eq("device_id",device.id).eq("reporting_date",reportDate).eq("alert_type","asm_pending_so_voice");
   if(processedError)throw processedError;
-  const processedIds=new Set((processedJobs||[]).map((job:{payload:Record<string,unknown>})=>String(job.payload?.soUnitId||"")));
+  const processedIds=new Set((processedJobs||[]).filter((job:{status:string})=>job.status==="delivered")
+    .map((job:{payload:Record<string,unknown>})=>String(job.payload?.soUnitId||"")));
   const remaining=pending.filter(unit=>!processedIds.has(unit.id));
   const batch=remaining.slice(0,10);
   const alerts:Job[]=[];
@@ -134,7 +154,9 @@ async function buildAsmAlerts(admin:SupabaseClient,device:Device,reportDate:stri
     const job=await createJob(admin,device,reportDate,"asm_pending_so_voice",so.id,message,{soUnitId:so.id,employeeName:name,employeeCode:code,dbPoint:db?.name||"",areaName:area.name,message_bn:messageBn});
     if(job)alerts.push(job);
   }
-  return {alerts,hasMore:remaining.length>batch.length};
+  // Keep polling while any pending SO alert remains unconfirmed; failed,
+  // skipped, or stale scheduled jobs will be retried by createJob().
+  return {alerts,hasMore:remaining.length>0};
 }
 async function buildRsmAlerts(admin:SupabaseClient,device:Device,reportDate:string){
   const regionId=device.org_unit_id;
