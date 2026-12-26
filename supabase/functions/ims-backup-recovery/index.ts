@@ -395,7 +395,12 @@ Deno.serve(async (req) => {
       }).eq("id", runId);
       if (updateError) throw updateError;
       await audit(admin, runId, actorId, actorType, allOk ? "backup_completed" : "backup_failed", null, { checksum: encrypted.checksum, rowCounts: bundle.rowCounts });
-      if (!allOk) await notifyBackupAdmins(admin, runId, "IMS Backup partially failed", "One or more approved backup destinations failed after automatic retries. Review the Backup & Recovery destination status.", "critical");
+      if (!allOk) {
+        await notifyBackupAdmins(admin, runId, "IMS Backup partially failed", "One or more approved backup destinations failed after automatic retries. Review the Backup & Recovery destination status.", "critical");
+      } else {
+        await admin.from("ims_backup_alerts").update({ status: "resolved", resolved_at: new Date().toISOString() })
+          .in("status", ["new", "acknowledged"]);
+      }
       const pruned = allOk ? await pruneRetention(admin, actorId, actorType) : [];
       return reply({ success: allOk, backupId: runId, status: allOk ? "completed" : "partial", checksum: encrypted.checksum, rowCounts: bundle.rowCounts, destinations, retention: pruned });
     }
