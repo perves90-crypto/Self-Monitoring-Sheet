@@ -51,7 +51,7 @@ jobs:
           distribution: temurin
           java-version: "17"
       - name: Install web dependencies
-        run: npm install
+        run: npm ci
       - name: Run web tests
         run: npm test
       - name: Build web app for Android WebView
