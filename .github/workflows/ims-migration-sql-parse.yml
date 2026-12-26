@@ -36,6 +36,7 @@ on:
       - "supabase/migrations/20261226172900_ims_escalation_policy_audit.sql"
       - "supabase/migrations/20261226173000_ims_escalation_audit_hardening.sql"
       - "supabase/migrations/20261226173100_ims_atomic_escalation_policy_update.sql"
+      - "supabase/migrations/20261226173200_ims_escalation_worker_ambiguity_fix.sql"
       - "supabase/tests/ims-escalation-policy-atomic-update.sql"
       - "supabase/tests/ims-escalation-runtime-regression.sql"
       - "supabase/tests/ims-escalation-audit-hardening.sql"
@@ -255,6 +256,10 @@ jobs:
         env:
           PGPASSWORD: ims_test_password
         run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/tests/ims-escalation-policy-atomic-update.sql
+      - name: Fix escalation worker output-column ambiguity
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226173200_ims_escalation_worker_ambiguity_fix.sql
       - name: Verify approved 30-minute health-check default
         env:
           PGPASSWORD: ims_test_password
