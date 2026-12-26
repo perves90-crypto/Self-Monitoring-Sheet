@@ -72,20 +72,20 @@ export function reconcilePrimaryStatement(input: PrimaryStatementInput): Primary
   }
 
   for (const [index, entry] of input.entries.entries()) {
-    const label = \`Entry \${index + 1}\`;
-    if (!entry.entryId.trim() || ids.has(entry.entryId)) errors.push(\`\${label}: missing or duplicate entry ID.\`);
+    const label = `Entry ${index + 1}`;
+    if (!entry.entryId.trim() || ids.has(entry.entryId)) errors.push(`${label}: missing or duplicate entry ID.`);
     ids.add(entry.entryId);
-    if (!entry.postingKey.trim() || postingKeys.has(entry.postingKey)) errors.push(\`\${label}: missing or duplicate posting key.\`);
+    if (!entry.postingKey.trim() || postingKeys.has(entry.postingKey)) errors.push(`${label}: missing or duplicate posting key.`);
     postingKeys.add(entry.postingKey);
-    if (!entry.sourceId.trim()) errors.push(\`\${label}: source ID is required.\`);
-    if (!ENTRY_TYPES.includes(entry.type)) errors.push(\`\${label}: unsupported ledger entry type.\`);
-    if (!Number.isFinite(Date.parse(entry.effectiveAt))) errors.push(\`\${label}: invalid effective timestamp.\`);
+    if (!entry.sourceId.trim()) errors.push(`${label}: source ID is required.`);
+    if (!ENTRY_TYPES.includes(entry.type)) errors.push(`${label}: unsupported ledger entry type.`);
+    if (!Number.isFinite(Date.parse(entry.effectiveAt))) errors.push(`${label}: invalid effective timestamp.`);
     if (!isPaisa(entry.debitPaisa) || !isPaisa(entry.creditPaisa)) {
-      errors.push(\`\${label}: debit and credit must be non-negative safe integer paisa.\`);
+      errors.push(`${label}: debit and credit must be non-negative safe integer paisa.`);
       continue;
     }
     if ((entry.debitPaisa > 0) === (entry.creditPaisa > 0)) {
-      errors.push(\`\${label}: exactly one of debit or credit must be greater than zero.\`);
+      errors.push(`${label}: exactly one of debit or credit must be greater than zero.`);
       continue;
     }
     const debitType = entry.type === 'invoice_debit'
@@ -95,7 +95,7 @@ export function reconcilePrimaryStatement(input: PrimaryStatementInput): Primary
       || entry.type === 'approved_adjustment_credit'
       || entry.type === 'opening_balance_credit';
     if ((debitType && entry.debitPaisa === 0) || (creditType && entry.creditPaisa === 0)) {
-      errors.push(\`\${label}: amount direction does not match its ledger entry type.\`);
+      errors.push(`${label}: amount direction does not match its ledger entry type.`);
       continue;
     }
     if (!entry.posted) {
@@ -111,7 +111,7 @@ export function reconcilePrimaryStatement(input: PrimaryStatementInput): Primary
     if (entry.type === 'approved_adjustment_debit') totals.adjustmentDebitsPaisa += entry.debitPaisa;
     if (entry.type === 'approved_adjustment_credit') totals.adjustmentCreditsPaisa += entry.creditPaisa;
     if (entry.type === 'opening_balance_debit' || entry.type === 'opening_balance_credit') {
-      errors.push(\`\${label}: opening balance belongs in the statement opening balance, not as an in-period movement.\`);
+      errors.push(`${label}: opening balance belongs in the statement opening balance, not as an in-period movement.`);
     }
   }
 
