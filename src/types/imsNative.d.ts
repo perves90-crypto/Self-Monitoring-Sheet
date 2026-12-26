@@ -9,6 +9,7 @@ declare global {
       markImsSubmittedOffline: (json: string) => string;
       getOfflineSubmissions: () => string;
       confirmImsSubmissionSynced: (json: string) => string;
+      rollbackImsSubmittedOffline: (json: string) => string;
       storeAlertCredential: (json: string) => string;
       schedulePoll: (json: string) => string;
       requestExactAlarmPermission: () => string;
