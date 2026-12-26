@@ -119,6 +119,111 @@ async function retryUpload<T>(label: string, operation: () => Promise<T>, attemp
   }
   throw new Error(`${label} failed after ${attempts} attempts: ${lastError instanceof Error ? lastError.message : "unknown upload error"}`);
 }
+async function googleDriveDelete(fileId: string) {
+  const raw = Deno.env.get("GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON") || "";
+  if (!raw) throw new Error("Google Drive service account is not configured.");
+  const account = JSON.parse(raw);
+  const now = Math.floor(Date.now() / 1000);
+  const b64url = (value: Uint8Array) => btoa(String.fromCharCode(...value)).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  const unsigned = `${b64url(enc.encode(JSON.stringify({ alg: "RS256", typ: "JWT" })))}.${b64url(enc.encode(JSON.stringify({
+    iss: account.client_email, scope: "https://www.googleapis.com/auth/drive",
+    aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600,
+  })))}`;
+  const key = await crypto.subtle.importKey("pkcs8", arrayBuffer(pemBytes(account.private_key)), { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  const signature = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, arrayBuffer(enc.encode(unsigned))));
+  const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: `${unsigned}.${b64url(signature)}` }),
+  });
+  if (!tokenResponse.ok) throw new Error(`Google Drive OAuth token request failed (${tokenResponse.status}).`);
+  const token = (await tokenResponse.json()).access_token as string;
+  const response = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?supportsAllDrives=true`, {
+    method: "DELETE", headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!response.ok && response.status !== 404) throw new Error(`Google Drive delete failed (${response.status}).`);
+}
+async function r2Delete(objectKey: string) {
+  const account = Deno.env.get("CLOUDFLARE_R2_ACCOUNT_ID") || "";
+  const access = Deno.env.get("CLOUDFLARE_R2_ACCESS_KEY_ID") || "";
+  const secret = Deno.env.get("CLOUDFLARE_R2_SECRET_ACCESS_KEY") || "";
+  const bucket = Deno.env.get("CLOUDFLARE_R2_BUCKET") || "";
+  if (!account || !access || !secret || !bucket) throw new Error("Cloudflare R2 credentials are not configured.");
+  const host = `${account}.r2.cloudflarestorage.com`;
+  const region = "auto", service = "s3", now = new Date();
+  const amzDate = now.toISOString().replace(/[:-]|\\.\\d{3}/g, ""), date = amzDate.slice(0, 8);
+  const path = `/${bucket}/${objectKey.split("/").map(encodeURIComponent).join("/")}`;
+  const payloadHash = await sha256(new Uint8Array());
+  const canonicalHeaders = `host:${host}\\nx-amz-content-sha256:${payloadHash}\\nx-amz-date:${amzDate}\\n`;
+  const signedHeaders = "host;x-amz-content-sha256;x-amz-date";
+  const canonicalRequest = `DELETE\\n${path}\\n\\n${canonicalHeaders}\\n${signedHeaders}\\n${payloadHash}`;
+  const scope = `${date}/${region}/${service}/aws4_request`;
+  const toSign = `AWS4-HMAC-SHA256\\n${amzDate}\\n${scope}\\n${await sha256(enc.encode(canonicalRequest))}`;
+  const kDate = await hmac(await importHmac(enc.encode("AWS4" + secret)), date);
+  const kRegion = await hmac(await importHmac(kDate), region);
+  const kService = await hmac(await importHmac(kRegion), service);
+  const kSigning = await hmac(await importHmac(kService), "aws4_request");
+  const signature = hex(await hmac(await importHmac(kSigning), toSign));
+  const response = await fetch(`https://${host}${path}`, {
+    method: "DELETE", headers: {
+      Authorization: `AWS4-HMAC-SHA256 Credential=${access}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
+      "x-amz-date": amzDate, "x-amz-content-sha256": payloadHash,
+    },
+  });
+  if (!response.ok && response.status !== 404) throw new Error(`Cloudflare R2 delete failed (${response.status}).`);
+}
+async function pruneRetention(admin: SupabaseClient, actorId: string | null, actorType: string) {
+  const { data: settings, error: settingsError } = await admin.from("ims_backup_settings")
+    .select("daily_retention_days,monthly_retention_count,yearly_retention_count").eq("id", true).single();
+  if (settingsError) throw settingsError;
+  const { data: runs, error } = await admin.from("ims_backup_runs")
+    .select("id,backup_date,backup_kind,status,destinations")
+    .in("status", ["completed", "partial"]).order("backup_date", { ascending: false }).limit(2000);
+  if (error) throw error;
+  const candidates = runs || [];
+  const keep = new Set<string>();
+  candidates.filter((run: any) => run.backup_kind === "manual").forEach((run: any) => keep.add(run.id));
+  candidates.filter((run: any) => run.backup_kind !== "manual").slice(0, settings.daily_retention_days)
+    .forEach((run: any) => keep.add(run.id));
+  const monthLatest = new Map<string, any>(), yearLatest = new Map<string, any>();
+  for (const run of candidates) {
+    const month = String(run.backup_date).slice(0, 7), year = String(run.backup_date).slice(0, 4);
+    if (!monthLatest.has(month)) monthLatest.set(month, run);
+    if (!yearLatest.has(year)) yearLatest.set(year, run);
+  }
+  [...monthLatest.values()].slice(0, settings.monthly_retention_count).forEach((run: any) => keep.add(run.id));
+  [...yearLatest.values()].slice(0, settings.yearly_retention_count).forEach((run: any) => keep.add(run.id));
+  const results: Array<{ id: string; pruned: boolean; errors: string[] }> = [];
+  for (const run of candidates) {
+    if (keep.has(run.id)) continue;
+    const destinations = { ...(run.destinations || {}) } as Record<string, any>;
+    const errors: string[] = [];
+    const primaryPath = destinations.supabase_private?.path;
+    if (primaryPath) {
+      const removed = await admin.storage.from("ims-backups").remove([primaryPath]);
+      if (removed.error) errors.push("Supabase Private Storage: " + removed.error.message);
+      else destinations.supabase_private = { status: "pruned" };
+    }
+    const driveId = destinations.google_drive?.fileId;
+    if (driveId) {
+      try { await googleDriveDelete(driveId); destinations.google_drive = { status: "pruned" }; }
+      catch (error) { errors.push("Google Drive: " + (error instanceof Error ? error.message : "delete failed")); }
+    }
+    const r2Key = destinations.cloudflare_r2?.objectKey;
+    if (r2Key) {
+      try { await r2Delete(r2Key); destinations.cloudflare_r2 = { status: "pruned" }; }
+      catch (error) { errors.push("Cloudflare R2: " + (error instanceof Error ? error.message : "delete failed")); }
+    }
+    const fullyPruned = errors.length === 0;
+    const { error: updateError } = await admin.from("ims_backup_runs").update({
+      status: fullyPruned ? "pruned" : "partial",
+      destinations, last_error: errors.join("; ").slice(0, 1000) || null, updated_at: new Date().toISOString(),
+    }).eq("id", run.id);
+    if (updateError) errors.push("Metadata: " + updateError.message);
+    await audit(admin, run.id, actorId, actorType, "retention_pruned", null, { fullyPruned, errors });
+    results.push({ id: run.id, pruned: fullyPruned, errors });
+  }
+  return results;
+}
 async function snapshot(admin: SupabaseClient) {
   const tables: Record<string, unknown[]> = {};
   const rowCounts: Record<string, number> = {};
