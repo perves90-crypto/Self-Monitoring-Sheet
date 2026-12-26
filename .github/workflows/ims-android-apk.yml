@@ -77,12 +77,20 @@ jobs:
           gradle-version: "8.7"
       - name: Assemble Android update APK
         run: gradle -p android assembleDebug
-      - name: Verify APK signature and package metadata
+      - name: Verify APK signature, certificate and package metadata
+        shell: bash
         run: |
           APK="android/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
-          jarsigner -verify "$APK"
-          echo "APK built with persistent IMS signing key; applicationId com.tkfood.selfmonitoring.debug; versionCode 2."
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -x "$APKSIGNER"
+          test -x "$AAPT"
+          "$APKSIGNER" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/apk-signature-report.txt"
+          grep -q "Verified" "$RUNNER_TEMP/apk-signature-report.txt"
+          "$AAPT" dump badging "$APK" | tee "$RUNNER_TEMP/apk-manifest-report.txt"
+          grep -q "package: name='com.tkfood.selfmonitoring.debug'" "$RUNNER_TEMP/apk-manifest-report.txt"
+          echo "APK signature verified; package ID matches the configured debug application ID."
       - uses: actions/upload-artifact@v4
         with:
           name: self-monitoring-system-android-debug
