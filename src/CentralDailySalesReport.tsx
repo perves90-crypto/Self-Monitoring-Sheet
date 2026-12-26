@@ -19,6 +19,9 @@ type Report = {
   rollback_reason: string | null; sales_entry_lines: Line[];
 };
 type Quantity = { orderCartons: number; orderPieces: number; imsCartons: number; imsPieces: number };
+type OfflineSubmission = { id:string; ownerUserId:string; soUnitId:string; reportDate:string; lines:Line[]; entryReason:string; createdAt:string };
+const OFFLINE_SUBMISSION_KEY='sms-ims-offline-submissions-v1';
+const readOfflineSubmissions=():OfflineSubmission[]=>{try{const value=JSON.parse(localStorage.getItem(OFFLINE_SUBMISSION_KEY)||'[]');return Array.isArray(value)?value:[]}catch{return []}};
 const number = (value: unknown) => Number(value || 0);
 const money = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: 2 });
 const emptyQuantity = (): Quantity => ({ orderCartons: 0, orderPieces: 0, imsCartons: 0, imsPieces: 0 });
@@ -36,6 +39,8 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [actorRole, setActorRole] = useState<Role>('other');
+  const [actorUserId,setActorUserId]=useState('');
+  const [offlineSubmissions,setOfflineSubmissions]=useState<OfflineSubmission[]>(()=>readOfflineSubmissions());
   const [actorName, setActorName] = useState('');
   const [actorEmployeeCode, setActorEmployeeCode] = useState('');
   const [soUnits, setSoUnits] = useState<OrgUnit[]>([]);
@@ -82,6 +87,8 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
       const { data: userData, error: userError } = await client.auth.getUser();
       if (userError || !userData.user) throw new Error('Please sign in again to access Sales Entry.');
       const userId = userData.user.id;
+      setActorUserId(userId);
+      setOfflineSubmissions(readOfflineSubmissions());
       const [{ data: profile, error: profileError }, { data: assignment, error: assignmentError }, { data: units, error: unitsError }, { data: skuRows, error: skuError }, { data: adminValue, error: adminError }, { data: directoryRows, error: directoryError }] = await Promise.all([
         client.from('user_profiles').select('display_name,employee_code,is_active').eq('user_id', userId).maybeSingle(),
         client.from('user_scope_assignments').select('role,org_unit_id').eq('user_id', userId).eq('is_active', true).eq('is_primary', true).maybeSingle(),
