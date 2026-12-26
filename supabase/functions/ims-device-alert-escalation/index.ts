@@ -95,7 +95,7 @@ Deno.serve(async(req)=>{
   if(scopeError)throw scopeError;
   if(!scope)return reply({error:"You do not have access to this device alert."},403);
   if(op==="acknowledge_alert"){
-   if(alert.status==="resolved")return reply({error:"Resolved alerts cannot be acknowledged."},409);
+   if(alert.status!=="new")return reply({error:"Only New alerts can be acknowledged."},409);
    const {data:ackRows,error}=await admin.rpc("ims_acknowledge_device_alert",{
     p_alert_id:alertId,p_actor_user_id:user.id,p_actor_role:roles[0]||"user",p_reason:str(body.reason,500)
    });
