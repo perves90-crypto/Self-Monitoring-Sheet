@@ -18,6 +18,7 @@ export default function IMSObservability({view}:{view:'voice'|'audit'}) {
     const requestId=++requestIdRef.current;
     if(!supabase){setError('Secure database connection is not configured.');setLoading(false);return;}
     setLoading(true);setError('');
+    setDevices([]);setVoiceRows([]);setAuditRows([]);
     const pageSize=1000;
     const loadedDevices:Device[]=[];
     let deviceError='';
@@ -65,7 +66,7 @@ export default function IMSObservability({view}:{view:'voice'|'audit'}) {
   };
   return <section className="ims-management-page">
     <header className="ims-page-heading"><div><span className="ims-eyebrow">IMS UNIFIED INTELLIGENT MANAGEMENT SYSTEM</span><h2>{view==='voice'?'Voice Alert Delivery History':'Device Audit History'}</h2><p>{view==='voice'?'Read-only record of local notification and Text-to-Speech delivery attempts.':'Append-only record of device registration, approval, health and management changes.'}</p></div>
-      <div className="ims-toolbar ims-no-print"><button type="button" onClick={()=>void load()} disabled={loading}>↻ Refresh</button><button type="button" onClick={exportExcel} disabled={!exportRows.length}>Excel Download</button><button type="button" onClick={()=>window.print()} disabled={!exportRows.length}>PDF / Print</button></div>
+      <div className="ims-toolbar ims-no-print"><button type="button" onClick={()=>void load()} disabled={loading}>↻ Refresh</button><button type="button" onClick={exportExcel} disabled={loading||Boolean(error)||!exportRows.length}>Excel Download</button><button type="button" onClick={()=>window.print()} disabled={loading||Boolean(error)||!exportRows.length}>PDF / Print</button></div>
     </header>
     {error&&<p className="ims-inline-warning" role="alert">{error}</p>}
     <section className="ims-list-panel">
