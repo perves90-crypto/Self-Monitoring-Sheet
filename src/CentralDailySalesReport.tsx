@@ -130,7 +130,70 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
     finally { setLoading(false); }
   }, []);
 
+  const queueOfflineSubmission=useCallback((submission:Omit<OfflineSubmission,'id'|'createdAt'>)=>{
+    const current=readOfflineSubmissions();
+    if(current.some(item=>item.soUnitId===submission.soUnitId&&item.reportDate===submission.reportDate)){
+      throw new Error('An offline submission is already queued for this SO and reporting date.');
+    }
+    const entry:OfflineSubmission={...submission,id:crypto.randomUUID(),createdAt:new Date().toISOString()};
+    const next=[...current,entry];
+    try{
+      localStorage.setItem(OFFLINE_SUBMISSION_KEY,JSON.stringify(next));
+      const verified=readOfflineSubmissions().some(item=>item.id===entry.id);
+      if(!verified)throw new Error('Local offline queue could not be verified.');
+    }catch(error){throw new Error(error instanceof Error?error.message:'Local storage is unavailable; the IMS submission was not queued.');}
+    if(window.ImsNative?.markImsSubmittedOffline){
+      let result:{persisted?:boolean}={};
+      try{result=JSON.parse(window.ImsNative.markImsSubmittedOffline(JSON.stringify({
+        reportDate:entry.reportDate,soUnitId:entry.soUnitId,idempotencyKey:entry.id
+      }))||'{}');}catch{}
+      if(result.persisted!==true){
+        localStorage.setItem(OFFLINE_SUBMISSION_KEY,JSON.stringify(current));
+        throw new Error('Android could not safely persist the local IMS reminder stop flag. Submission remains unsaved.');
+      }
+    }
+    setOfflineSubmissions(next);
+    return entry;
+  },[]);
+
+  const syncOfflineSubmissions=useCallback(async()=>{
+    if(!supabase||!navigator.onLine)return;
+    const queue=readOfflineSubmissions();
+    if(!queue.length)return;
+    const remaining:OfflineSubmission[]=[];
+    let synced=0;
+    for(const item of queue){
+      if(actorUserId&&item.ownerUserId!==actorUserId){remaining.push(item);continue;}
+      const {error:submitError}=await supabase.rpc('sales_entry_submit',{
+        p_so_unit_id:item.soUnitId,p_report_date:item.reportDate,p_lines:item.lines,p_entry_reason:item.entryReason
+      });
+      let committed=!submitError;
+      if(submitError){
+        const {data:existing,error:checkError}=await supabase.from('sales_entry_reports')
+          .select('id,entered_by,status,entry_reason').eq('so_unit_id',item.soUnitId).eq('report_date',item.reportDate).maybeSingle();
+        committed=!checkError&&Boolean(existing&&existing.entered_by===item.ownerUserId
+          &&(existing.entry_reason||'')===item.entryReason&&['pending_approval','approved'].includes(existing.status));
+      }
+      if(!committed){remaining.push(item);setError(submitError?.message||'An offline IMS submission is waiting for a valid synchronization window.');continue;}
+      if(window.ImsNative?.confirmImsSubmissionSynced){
+        let result:{cleared?:boolean}={};
+        try{result=JSON.parse(window.ImsNative.confirmImsSubmissionSynced(JSON.stringify({reportDate:item.reportDate,soUnitId:item.soUnitId}))||'{}');}catch{}
+        if(result.cleared!==true){remaining.push(item);setError('The report synced, but Android could not clear its local reminder flag yet.');continue;}
+      }
+      synced+=1;
+    }
+    localStorage.setItem(OFFLINE_SUBMISSION_KEY,JSON.stringify(remaining));
+    setOfflineSubmissions(remaining);
+    if(synced){setNotice(synced+' offline IMS submission(s) synchronized successfully.');await load();}
+  },[actorUserId,load]);
+
   useEffect(() => { void load(); }, [load]);
+  useEffect(()=>{
+    const onOnline=()=>{void syncOfflineSubmissions();};
+    window.addEventListener('online',onOnline);
+    if(!loading)void syncOfflineSubmissions();
+    return()=>window.removeEventListener('online',onOnline);
+  },[loading,syncOfflineSubmissions]);
 
   // Follow the live 09:00 Asia/Dhaka reporting-day boundary. Freeze the date while correcting a returned report.
   useEffect(() => {
