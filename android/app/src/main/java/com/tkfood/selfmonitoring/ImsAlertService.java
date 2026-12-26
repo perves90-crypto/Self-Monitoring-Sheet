@@ -114,6 +114,17 @@ public class ImsAlertService extends Service {
             prefs.edit().putBoolean("poll_enabled", false).apply();
             return;
         }
+        String localExpiry = prefs.getString("alert_credential_expires_at", "");
+        long expiryMillis = 0L;
+        try { if (!localExpiry.isEmpty()) expiryMillis = java.time.Instant.parse(localExpiry).toEpochMilli(); }
+        catch (Exception ignored) { expiryMillis = 0L; }
+        if (expiryMillis == 0L || expiryMillis <= System.currentTimeMillis() + 30L * 24L * 60L * 60L * 1000L) {
+            JSONObject renewal = post(context, supabaseUrl + "/functions/v1/ims-alert-service", anonKey, credential,
+                new JSONObject().put("operation", "renew_credential"));
+            String renewedExpiry = renewal.optString("expiresAt", "");
+            if (renewedExpiry.isEmpty()) throw new IllegalStateException("The alert credential renewal response was incomplete.");
+            prefs.edit().putString("alert_credential_expires_at", renewedExpiry).apply();
+        }
         JSONObject pollPayload = new JSONObject(new ImsNativeBridge(context).getDeviceInfo());
         pollPayload.put("operation", "poll");
         JSONObject result = post(context, supabaseUrl + "/functions/v1/ims-alert-service", anonKey, credential, pollPayload);
