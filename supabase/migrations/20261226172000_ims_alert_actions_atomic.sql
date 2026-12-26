@@ -30,8 +30,9 @@ create or replace function public.ims_resolve_device_alert(
 ) returns table(alert_id uuid,status text,verified_at timestamptz)
 language plpgsql security definer set search_path=''
 as $ims$
-declare v_alert public.ims_device_alerts%rowtype;
-declare v_telemetry public.ims_device_telemetry%rowtype;
+declare
+  v_alert public.ims_device_alerts%rowtype;
+  v_telemetry public.ims_device_telemetry%rowtype;
 begin
   select * into v_alert from public.ims_device_alerts where id=p_alert_id for update;
   if not found or v_alert.status='resolved' then raise exception 'Alert is missing or already resolved.'; end if;
