@@ -67,7 +67,7 @@ begin
   ) values (
     v_device_id,'81000000-0000-0000-0000-000000000003',
     'ci_escalation_regression','warning','CI escalation regression',
-    now()-interval '70 minutes',0,now()
+    now()-interval '40 minutes',0,now()
   ) returning id into v_alert_id;
 
   -- RSM escalation must be limited to the source device's Region.
