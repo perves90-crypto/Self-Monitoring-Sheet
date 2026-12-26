@@ -1,2 +1,5 @@
 [functions.ims-alert-service]
 verify_jwt = false
+
+[functions.ims-backup-recovery]
+verify_jwt = false
