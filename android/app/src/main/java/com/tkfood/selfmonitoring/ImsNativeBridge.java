@@ -238,7 +238,7 @@ public class ImsNativeBridge {
             String soUnitId = input.optString("soUnitId", "");
             String idempotencyKey = input.optString("idempotencyKey", "");
             if (!reportDate.matches("\\d{4}-\\d{2}-\\d{2}") || soUnitId.isEmpty() || idempotencyKey.isEmpty()) {
-                return "{\\"persisted\\":false,\\"error\\":\\"invalid_offline_submission\\"}";
+                return new JSONObject().put("persisted", false).put("error", "invalid_offline_submission").toString();
             }
             org.json.JSONArray current = new org.json.JSONArray(prefs().getString("offline_ims_submissions", "[]"));
             org.json.JSONArray next = new org.json.JSONArray();
@@ -253,7 +253,7 @@ public class ImsNativeBridge {
             return new JSONObject().put("persisted", saved).toString();
         } catch (Exception e) {
             try { return new JSONObject().put("persisted", false).put("error", "offline_submission_storage_failed").toString(); }
-            catch (Exception ignored) { return "{\\"persisted\\":false}"; }
+            catch (Exception ignored) { return "{}"; }
         }
     }
 
@@ -274,26 +274,7 @@ public class ImsNativeBridge {
             return new JSONObject().put("cleared", saved).toString();
         } catch (Exception e) {
             try { return new JSONObject().put("cleared", false).toString(); }
-            catch (Exception ignored) { return "{\\"cleared\\":false}"; }
-        }
-    }
-
-    @JavascriptInterface
-    public String setVoicePreferences(String json) {
-        try {
-            JSONObject input = new JSONObject(json);
-            String language = input.optString("language", "both");
-            String gender = input.optString("gender", "system");
-            if (!java.util.Arrays.asList("english","bangla","both").contains(language)
-                    || !java.util.Arrays.asList("system","male","female").contains(gender)) {
-                return "{\\"saved\\":false,\\"error\\":\\"invalid_voice_preferences\\"}";
-            }
-            boolean saved = prefs().edit().putString("voice_language", language)
-                .putString("voice_gender", gender).commit();
-            return new JSONObject().put("saved", saved).put("language", language).put("gender", gender).toString();
-        } catch (Exception e) {
-            try { return new JSONObject().put("saved", false).toString(); }
-            catch (Exception ignored) { return "{\\"saved\\":false}"; }
+            catch (Exception ignored) { return "{}"; }
         }
     }
 
