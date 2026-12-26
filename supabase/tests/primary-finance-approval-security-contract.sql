@@ -1,0 +1,102 @@
+-- NON-EXECUTABLE TEST CONTRACT — Primary Finance Approval Audit Security
+-- This file is intentionally comments-only. It is NOT pgTAP, not executable SQL,
+-- and must not be run against any database. Convert to executable tests only after
+-- exact live DDL, permission mapping and disposable PostgreSQL environment exist.
+--
+-- TEST FIXTURE CONTRACT
+-- Create isolated disposable fixtures only:
+--   tenant A and tenant B;
+--   actor with verified existing permission for the exact review action;
+--   actor without that permission; inactive/missing membership actor;
+--   source batch S1; candidate revision C1; immutable source/candidate payloads;
+--   normalized payload hash HN; reconciliation report hash HR; zero exceptions;
+--   canonical Distributor/Location mappings for tenant A and a cross-tenant row.
+-- No real customer, Distributor, payment or production data.
+--
+-- AUTHORIZATION / ACTOR PROVENANCE
+-- AUTH-01: NULL auth.uid() -> reject; no review/event rows.
+-- AUTH-02: authenticated actor without exact existing action permission -> reject.
+-- AUTH-03: generic Admin/Finance label without verified action permission -> reject.
+-- AUTH-04: inactive or missing Company/Concern membership -> reject.
+-- AUTH-05: actor from tenant A attempts candidate belonging to tenant B -> reject.
+-- AUTH-06: caller-supplied actor ID differs from auth.uid(); ignore caller value and
+--          persist only auth.uid(), or reject if API contract does not accept actor ID.
+-- AUTH-07: caller-supplied permission/role/tenant/Distributor/evidence booleans are
+--          ignored or rejected; all values are server-derived.
+-- AUTH-08: permission revoked or membership deactivated before transaction lock/
+--          authorization point -> reject after in-transaction recheck.
+--
+-- EXACT EVIDENCE BINDING
+-- EVID-01: exact source + candidate + normalized + report hashes -> eligible.
+-- EVID-02: source file changes by one byte -> reject.
+-- EVID-03: candidate file changes by one byte -> reject.
+-- EVID-04: normalized row payload changes while original file hash remains -> reject.
+-- EVID-05: reconciliation report hash changes -> reject and require fresh review.
+-- EVID-06: effective date differs from reviewed date -> reject.
+-- EVID-07: source/candidate row count or totals differ from dry-run snapshot -> reject.
+-- EVID-08: exception count is nonzero, report missing, or report status not clean -> reject.
+-- EVID-09: any canonical Distributor/Location/DB Point tenant mapping changes after
+--           review snapshot -> reject and require new review.
+-- EVID-10: malformed/non-hex/non-64-character SHA-256 -> reject.
+-- EVID-11: empty batch ID, missing source reference, invalid date or empty reason ->
+--           reject before inserting any record.
+--
+-- DECISION / DUPLICATE / IDEMPOTENCY
+-- DEC-01: approved decision with valid evidence -> exactly one review + one
+--         review_approved event in the same transaction.
+-- DEC-02: rejected decision -> exactly one review + one review_rejected event.
+-- DEC-03: second terminal decision for same exact candidate revision -> reject.
+-- DEC-04: retry same idempotency key and identical request -> return original result,
+--         create no second review/event.
+-- DEC-05: same idempotency key with changed actor, decision, reason, hash or batch ->
+--         reject as idempotency conflict.
+-- DEC-06: new candidate revision with changed payload requires a new review; previous
+--         review remains unchanged and cannot authorize the new revision.
+-- DEC-07: rejection cannot be changed to approval by UPDATE; new revision/review only.
+-- DEC-08: stale or already invalidated review cannot be reused.
+--
+-- ATOMICITY / CONCURRENCY
+-- TX-01: review insert succeeds but event insert fails -> entire transaction rolls back.
+-- TX-02: two concurrent approvals for same candidate revision -> serialize; at most
+--         one durable terminal review and one initial decision event.
+-- TX-03: approval races with evidence mutation -> row locks/revalidation make one
+--         operation fail; no approval against mixed snapshots.
+-- TX-04: permission revocation races with approval -> authorization rechecked under
+--         documented lock/serialization strategy; stale permission cannot pass.
+-- TX-05: transaction timeout/deadlock/retry -> no partial records; idempotent retry.
+-- TX-06: no account, ledger, payment, balance, import or activation rows are written
+--         by the approval RPC under any path.
+--
+-- RLS / PRIVILEGE / IMMUTABILITY
+-- SEC-01: anon cannot SELECT/INSERT/UPDATE/DELETE review or event records.
+-- SEC-02: authenticated cannot direct INSERT/UPDATE/DELETE either table.
+-- SEC-03: no client-facing broad SELECT policy exposes Finance evidence.
+-- SEC-04: authorized RPC EXECUTE granted only to intended authenticated role;
+--         PUBLIC/anon execution denied.
+-- SEC-05: SECURITY DEFINER function uses fixed safe search_path, least privilege,
+--         explicit schema-qualified objects and no dynamic SQL from caller input.
+-- SEC-06: UPDATE/DELETE of review rows rejected for application roles.
+-- SEC-07: UPDATE/DELETE of event rows rejected for application roles.
+-- SEC-08: invalidation appends a new event; it never mutates/deletes old events.
+-- SEC-09: event actor and timestamp are server-derived and cannot be forged.
+-- SEC-10: evidence JSON excludes bank credentials, payment secrets and unnecessary PII.
+--
+-- SEPARATION / NO SIDE EFFECTS
+-- SEP-01: approval does not call or invoke the opening-balance import RPC.
+-- SEP-02: approval does not create/activate credit accounts.
+-- SEP-03: approval does not post ledger entries or verified payments.
+-- SEP-04: approval does not mutate Supply Chain, Demand, stock, sales, IMS or Distributor
+--         master tables.
+-- SEP-05: an approved review alone cannot submit Primary Orders or authorize credit use.
+--
+-- REQUIRED TEST EVIDENCE
+-- For each case record: test ID, disposable DB version, migration set, role/JWT claims,
+-- auth.uid(), fixture IDs, SQLSTATE/result, before/after row counts, transaction ID,
+-- and assertion outcome. Run concurrency tests with two independent DB sessions.
+-- Any missing test, unknown schema, skipped security case or failed assertion means
+-- NOT READY. No test pass may be claimed without actual execution output.
+--
+-- RELEASE GATE
+-- All tests must run against a disposable database built from the exact candidate
+-- migration set. No Production connection, migration, grant, import, activation or
+-- deployment is authorized by this test contract.
