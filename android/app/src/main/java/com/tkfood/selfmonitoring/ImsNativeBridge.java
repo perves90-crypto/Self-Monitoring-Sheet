@@ -269,11 +269,29 @@ public class ImsNativeBridge {
                 boolean sameSubmission = reportDate.equals(item.optString("reportDate"))
                     && soUnitId.equals(item.optString("soUnitId"));
                 if (sameSubmission) {
-                    // Never replace an unconfirmed queued payload. A repeated call with
-                    // the same key is idempotent; a different key is a conflict.
+                    // A retry is idempotent only when both its key and complete
+                    // decrypted payload match. Never bless a changed payload under
+                    // an old key, and never overwrite the original queued report.
                     if (idempotencyKey.equals(item.optString("idempotencyKey"))) {
-                        return new JSONObject().put("persisted", true)
-                            .put("alreadyQueued", true).toString();
+                        String existingCiphertext = item.optString("ciphertext", "");
+                        String existingIv = item.optString("iv", "");
+                        if (existingCiphertext.isEmpty() || existingIv.isEmpty()) {
+                            return new JSONObject().put("persisted", false)
+                                .put("error", "offline_submission_payload_unreadable").toString();
+                        }
+                        Cipher existingCipher = Cipher.getInstance("AES/GCM/NoPadding");
+                        existingCipher.init(Cipher.DECRYPT_MODE, getOrCreateOfflineQueueKey(),
+                            new GCMParameterSpec(128, Base64.decode(existingIv, Base64.NO_WRAP)));
+                        byte[] existingPlain = existingCipher.doFinal(
+                            Base64.decode(existingCiphertext, Base64.NO_WRAP));
+                        JSONObject existingSubmission = new JSONObject(new String(
+                            existingPlain, java.nio.charset.StandardCharsets.UTF_8));
+                        if (existingSubmission.similar(submission)) {
+                            return new JSONObject().put("persisted", true)
+                                .put("alreadyQueued", true).toString();
+                        }
+                        return new JSONObject().put("persisted", false)
+                            .put("error", "offline_submission_payload_conflict").toString();
                     }
                     return new JSONObject().put("persisted", false)
                         .put("error", "offline_submission_conflict").toString();
