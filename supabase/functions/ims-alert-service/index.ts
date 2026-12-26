@@ -263,15 +263,18 @@ Deno.serve(async(req)=>{
     const type=device.role_snapshot==="so"?"so_ims_reminder":device.role_snapshot==="asm"?"asm_pending_so_voice":device.role_snapshot==="rsm"?"rsm_pending_approval_voice":null;
     if(!type)return response({alerts:[],reportingDate,skipReason:"This device role does not receive IMS voice reminders."});
     const {data:calendar,error:calendarError}=await admin.from("sales_work_calendar").select("day_status").eq("work_date",reportingDate).maybeSingle();
-    if(calendarError||!calendar){
-      await recordCalendarException(admin,device,reportingDate,type,"Work Calendar status is missing or unreadable; alerts were safely skipped.");
-      return response({alerts:[],reportingDate,nextPollMinutes:device.role_snapshot==="so"?minutesUntil(parts,20):device.role_snapshot==="asm"?minutesUntil(parts,7):minutesUntil(parts,8),skipReason:"Work Calendar status is unknown; no alert was scheduled."});
+    if(calendarError){
+      await recordCalendarException(admin,device,reportingDate,type,"Work Calendar could not be read; alerts were safely skipped.");
+      return response({alerts:[],reportingDate,nextPollMinutes:device.role_snapshot==="so"?minutesUntil(parts,20):device.role_snapshot==="asm"?minutesUntil(parts,7):minutesUntil(parts,8),skipReason:"Work Calendar could not be read; no alert was scheduled."});
     }
-    if(!["working_day","holiday","weekly_off"].includes(calendar.day_status)){
+    // Per system policy, dates absent from sales_work_calendar are Working Days.
+    // Only an explicit weekly_off or holiday suppresses alerts; unknown values fail safe.
+    const dayStatus=calendar?.day_status ?? "working_day";
+    if(!["working_day","holiday","weekly_off"].includes(dayStatus)){
       await recordCalendarException(admin,device,reportingDate,type,"Work Calendar contains an unknown day status; alerts were safely skipped.");
       return response({alerts:[],reportingDate,nextPollMinutes:device.role_snapshot==="so"?minutesUntil(parts,20):device.role_snapshot==="asm"?minutesUntil(parts,7):minutesUntil(parts,8),skipReason:"Work Calendar status is unknown; no alert was scheduled."});
     }
-    if(calendar.day_status!=="working_day")return response({alerts:[],reportingDate,nextPollMinutes:device.role_snapshot==="so"?minutesUntil(parts,20):device.role_snapshot==="asm"?minutesUntil(parts,7):minutesUntil(parts,8),skipReason:"The reporting date is not a working day."});
+    if(dayStatus!=="working_day")return response({alerts:[],reportingDate,nextPollMinutes:device.role_snapshot==="so"?minutesUntil(parts,20):device.role_snapshot==="asm"?minutesUntil(parts,7):minutesUntil(parts,8),skipReason:"The reporting date is not a working day."});
 
     let alerts:Job[]=[];
     if(device.role_snapshot==="so"){
