@@ -134,6 +134,10 @@ begin
   ) then
     raise exception 'RSM escalation recipient scope leaked outside the source Region.';
   end if;
+  if (select next_escalation_at from public.ims_device_alerts where id=v_alert_id)
+       <> (select opened_at + interval '60 minutes' from public.ims_device_alerts where id=v_alert_id) then
+    raise exception 'After RSM escalation, the next due time must remain at the approved 60-minute Admin threshold.';
+  end if;
 
   -- Admin escalation is global and creates a voice/notification job for its
   -- approved native Android device.
@@ -143,6 +147,10 @@ begin
   where alert_id=v_alert_id;
   if v_level<>2 or v_role<>'admin' then
     raise exception 'Expected second escalation to global Admin.';
+  end if;
+  if (select next_escalation_at from public.ims_device_alerts where id=v_alert_id)
+       not between now()+interval '4 minutes' and now()+interval '6 minutes' then
+    raise exception 'After Admin escalation, the next due time must use the configured 5-minute repeat interval.';
   end if;
 
   select id into v_job_id from public.ims_reminder_jobs
