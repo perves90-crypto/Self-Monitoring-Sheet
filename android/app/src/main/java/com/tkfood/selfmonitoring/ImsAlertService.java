@@ -231,6 +231,11 @@ public class ImsAlertService extends Service {
             if (!initialized.await(12, java.util.concurrent.TimeUnit.SECONDS)
                     || holder[0] == null || status[0] != TextToSpeech.SUCCESS) return false;
             TextToSpeech engine = holder[0];
+            SharedPreferences voicePrefs = context.getSharedPreferences("ims_native_secure", Context.MODE_PRIVATE);
+            String voiceLanguage = voicePrefs.getString("voice_language", "both");
+            String voiceGender = voicePrefs.getString("voice_gender", "system");
+            boolean speakEnglish = "english".equals(voiceLanguage) || "both".equals(voiceLanguage);
+            boolean speakBangla = "bangla".equals(voiceLanguage) || "both".equals(voiceLanguage);
             java.util.concurrent.ConcurrentHashMap<String,java.util.concurrent.CountDownLatch> waiters = new java.util.concurrent.ConcurrentHashMap<>();
             java.util.concurrent.ConcurrentHashMap<String,Boolean> outcomes = new java.util.concurrent.ConcurrentHashMap<>();
             engine.setOnUtteranceProgressListener(new UtteranceProgressListener() {
@@ -244,7 +249,7 @@ public class ImsAlertService extends Service {
                 @Override public void onError(String id) { finish(id, false); }
             });
             boolean delivered = false;
-            if (engine.setLanguage(Locale.ENGLISH) >= TextToSpeech.LANG_AVAILABLE) {
+            if (speakEnglish && setPreferredLanguage(engine, Locale.ENGLISH, voiceGender) >= TextToSpeech.LANG_AVAILABLE) {
                 String id = prefix + "-offline-en";
                 java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
                 waiters.put(id, done);
@@ -253,7 +258,7 @@ public class ImsAlertService extends Service {
                 waiters.remove(id);
             }
             Locale bn = new Locale("bn", "BD");
-            if (engine.setLanguage(bn) >= TextToSpeech.LANG_AVAILABLE) {
+            if (speakBangla && setPreferredLanguage(engine, bn, voiceGender) >= TextToSpeech.LANG_AVAILABLE) {
                 String id = prefix + "-offline-bn";
                 java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
                 waiters.put(id, done);
