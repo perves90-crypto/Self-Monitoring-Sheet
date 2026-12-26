@@ -6,10 +6,17 @@ language plpgsql
 security definer
 set search_path=''
 as $ims$
+declare v_enabled boolean;
 begin
-  if to_regclass('cron.job') is null or to_regclass('vault.decrypted_secrets') is null then
-    return false;
+  if to_regclass('cron.job') is null then return false; end if;
+  select enabled into v_enabled from public.ims_backup_settings where id=true;
+  if coalesce(v_enabled,false)=false then
+    execute $unschedule_disabled$
+      select cron.unschedule(jobid) from cron.job where jobname='ims-daily-backup-dhaka-midnight'
+    $unschedule_disabled$;
+    return true;
   end if;
+  if to_regclass('vault.decrypted_secrets') is null then return false; end if;
   if (select count(distinct name) from vault.decrypted_secrets
       where name in ('ims_backup_function_url','ims_backup_cron_secret')) < 2 then
     return false;
@@ -47,10 +54,10 @@ grant execute on function public.ims_ensure_backup_cron_schedule() to service_ro
 
 DO $ims$
 BEGIN
-  IF to_regclass('cron.job') IS NOT NULL AND to_regclass('vault.decrypted_secrets') IS NOT NULL THEN
+  IF to_regclass('cron.job') IS NOT NULL THEN
     PERFORM public.ims_ensure_backup_cron_schedule();
   ELSE
-    RAISE NOTICE 'IMS backup cron will be scheduled after Vault and pg_cron are configured.';
+    RAISE NOTICE 'IMS backup cron will be scheduled after pg_cron is configured.';
   END IF;
 END
 $ims$;
