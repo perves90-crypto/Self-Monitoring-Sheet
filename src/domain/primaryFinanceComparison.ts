@@ -109,6 +109,9 @@ function availableCapacity(row: PrimaryFinanceComparisonRow): bigint | null {
     if (used !== 0n) return null;
     return advance + unused + online;
   }
+  // Narrow the parsed value explicitly: TypeScript cannot infer that a
+  // non-null source string necessarily produced a non-null parsed amount.
+  if (limit === null) return null;
   const remaining = limit > used ? limit - used : 0n;
   return advance + (unused < remaining ? unused : remaining);
 }
