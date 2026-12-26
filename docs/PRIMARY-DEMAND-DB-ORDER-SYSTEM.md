@@ -47,6 +47,15 @@ All values are stored/calculated in integer paisa or PostgreSQL NUMERIC(18,2); n
 - Admin/Finance approval cannot bypass this hard financial cap.
 - A submitted order's reservation is released only through a permitted audited cancellation/rejection/expiry path.
 
+## Conditional VAT calculation
+
+- The SKU Master DP Rate remains the base price snapshot for each order/invoice line.
+- VAT is optional by applicability: when no authorized applicable VAT rule applies, VAT is recorded as zero and the payable amount remains the DP-based line amount.
+- When a VAT rule applies, the invoice must snapshot its applicability, rate, and DP price treatment (`inclusive` or `exclusive`) and show VAT separately.
+- Exclusive treatment calculates VAT on the DP-based taxable amount and adds it to the line total. Inclusive treatment extracts VAT from the DP-based amount without adding it again.
+- Amounts use integer paisa and round half-up to the nearest paisa. The helper in `src/domain/primaryVat.ts` is a frontend/domain calculation aid only; the eventual database RPC must independently recalculate using the same rule and must not trust client-supplied VAT.
+- No VAT rate, tax classification, effective date, or DP inclusive/exclusive treatment is assumed. Those must come from an authorized tax configuration before live invoicing.
+
 ## Primary Sales
 - Draft, submitted, pending, returned or rejected invoices do not count as Primary Sales.
 - Only an invoice in `approved` status posts to the Primary Sales register.
