@@ -6,7 +6,7 @@ const cors = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 const TABLES = [
-  "org_units","user_profiles","user_scope_assignments","sku_items","reporting_cycles",
+  "org_units","user_profiles","approval_events","audit_log","user_scope_assignments","sku_items","reporting_cycles",
   "monthly_targets","work_calendar_days","sales_work_calendar","sales_entry_date_unlocks",
   "daily_sales_entries","sales_entry_reports","sales_entry_lines","sales_entry_workflow_events",
   "sku_stock_documents","sku_stock_ledger","ims_device_registry","ims_device_registration_requests",
