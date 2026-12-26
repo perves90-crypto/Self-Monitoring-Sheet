@@ -76,7 +76,7 @@ export interface PrimaryFinanceComparisonResult {
   accountsMayActivate: false;
 }
 
-const MONEY = /^(0|[1-9]\d{0,11})(\\.\d{1,2})?$/;
+const MONEY = /^(0|[1-9]\d{0,11})(\.\d{1,2})?$/;
 const SHA256 = /^[a-fA-F0-9]{64}$/;
 
 function parseMoney(value: string): bigint | null {
