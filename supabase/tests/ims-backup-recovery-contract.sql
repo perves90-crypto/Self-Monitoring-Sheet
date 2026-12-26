@@ -10,6 +10,7 @@ DECLARE
   v_rls boolean;
   v_public boolean;
   v_blocked boolean := false;
+  v_missing_tables text[];
 BEGIN
   SELECT relrowsecurity INTO v_rls FROM pg_class WHERE oid='public.ims_backup_settings'::regclass;
   IF NOT v_rls THEN RAISE EXCEPTION 'Backup settings must have RLS enabled.'; END IF;
@@ -35,17 +36,23 @@ BEGIN
   IF NOT (v_snapshot->'tables' ? 'org_units') THEN
     RAISE EXCEPTION 'Backup snapshot did not include organization units.';
   END IF;
-  IF NOT (v_snapshot->'tables' ?& ARRAY[
-    'user_profiles','user_scope_assignments','sku_items','reporting_cycles',
-    'monthly_targets','work_calendar_days','sales_work_calendar','sales_entry_date_unlocks',
-    'daily_sales_entries','sales_entry_reports','sales_entry_lines','sales_entry_workflow_events',
+  SELECT array_agg(required.table_name ORDER BY required.table_name)
+  INTO v_missing_tables
+  FROM unnest(ARRAY[
+    'org_units','user_profiles','user_scope_assignments','approval_events','audit_log',
+    'sku_items','reporting_cycles','monthly_targets','work_calendar_days','sales_work_calendar',
+    'sales_entry_date_unlocks','daily_sales_entries','sales_entry_reports','sales_entry_lines',
+    'sales_entry_workflow_events','sku_stock_documents','sku_stock_ledger',
     'ims_device_registry','ims_device_role_permissions','ims_device_approval_events',
     'ims_device_telemetry','ims_alert_delivery_events','ims_reminder_jobs','ims_device_audit_events',
     'ims_device_security_incidents','ims_device_reactivation_requests','ims_device_alerts',
     'ims_device_alert_escalation_events','ims_device_alert_escalation_settings',
-    'ims_global_reminder_policy','ims_reminder_policies'
-  ]) THEN
-    RAISE EXCEPTION 'Backup snapshot omitted one or more required IMS, sales, device or reminder tables.';
+    'ims_global_reminder_policy','ims_reminder_policies','ims_regional_reminder_policies'
+  ]) AS required(table_name)
+  WHERE to_regclass('public.' || required.table_name) IS NOT NULL
+    AND NOT (v_snapshot->'tables' ? required.table_name);
+  IF v_missing_tables IS NOT NULL THEN
+    RAISE EXCEPTION 'Backup snapshot omitted existing allowlisted tables: %', array_to_string(v_missing_tables, ', ');
   END IF;
   IF to_regclass('public.ims_regional_reminder_policies') IS NOT NULL
      AND NOT (v_snapshot->'tables' ? 'ims_regional_reminder_policies') THEN
