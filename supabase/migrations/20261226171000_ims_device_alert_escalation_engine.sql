@@ -40,7 +40,7 @@ create table if not exists public.ims_device_alert_escalation_events (
   id uuid primary key default gen_random_uuid(),
   alert_id uuid not null references public.ims_device_alerts(id) on delete restrict,
   escalation_level smallint not null check (escalation_level between 0 and 3),
-  target_role text not null check (target_role in ('asm','rsm','admin')),
+  target_role text not null check (target_role in ('so','asm','rsm','admin')),
   recipient_user_id uuid references auth.users(id) on delete set null,
   delivery_status text not null default 'queued' check (delivery_status in ('queued','delivered','failed','acknowledged')),
   created_at timestamptz not null default now(),
