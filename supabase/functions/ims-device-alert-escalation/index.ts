@@ -19,6 +19,13 @@ Deno.serve(async(req)=>{
   const roles=(assignments||[]).map(x=>x.role);
   const isAdmin=roles.some(x=>["admin","system_admin","national_admin"].includes(x));
   const body=await req.json(),op=str(body.operation,48);
+  const limit=op==="process_due_escalations"?5:op==="update_escalation_settings"?5:op==="list_alerts"?60:30;
+  const {data:rateRows,error:rateError}=await admin.rpc("ims_consume_rate_limit",{
+   p_bucket_key:"ims-device-alert-escalation:"+user.id+":"+op,p_limit:limit,p_window_seconds:60
+  });
+  if(rateError)throw rateError;
+  const rate=Array.isArray(rateRows)?rateRows[0]:rateRows;
+  if(!rate?.allowed)return reply({error:"IMS alert API rate limit exceeded.",retryAfterSeconds:rate?.retry_after_seconds||60},429);
   if(op==="list_alerts"){
    const {data:rows,error}=await admin.from("ims_device_alerts").select("*").order("opened_at",{ascending:false}).limit(100);
    if(error)throw error;
