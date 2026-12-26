@@ -250,9 +250,10 @@ public class ImsAlertService extends Service {
                 .setCategory(Notification.CATEGORY_ALARM)
                 .setDefaults(Notification.DEFAULT_ALL)
                 .build();
-            manager.notify(Math.abs(jobId.hashCode()), notification);
+            manager.notify(jobId.hashCode() & 0x7fffffff, notification);
             deliveredNotifications.add(jobId);
-            deliveryPrefs.edit().putStringSet("notification_delivered_job_ids", deliveredNotifications).apply();
+            boolean persisted = deliveryPrefs.edit().putStringSet("notification_delivered_job_ids", deliveredNotifications).commit();
+            if (!persisted) Log.w(TAG, "Notification was shown but its duplicate-suppression receipt could not be synchronously persisted.");
             return "delivered";
         } catch (SecurityException e) {
             Log.w(TAG, "Android blocked IMS alert notification.", e);
