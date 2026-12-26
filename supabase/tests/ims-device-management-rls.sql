@@ -656,3 +656,49 @@ BEGIN
   IF v_allowed THEN RAISE EXCEPTION 'Third rate-limited request should be rejected.'; END IF;
 END $rate$;
 RESET ROLE;
+
+-- Alert acknowledgement and verified resolution update state and append audit atomically.
+SET ROLE service_role;
+DO $alert_actions$
+DECLARE v_alert uuid; v_device uuid; v_owner uuid; v_status text;
+BEGIN
+  SELECT a.id,d.id,d.owner_user_id INTO v_alert,v_device,v_owner
+  FROM public.ims_device_alerts a
+  JOIN public.ims_device_registry d ON d.id=a.device_id
+  WHERE d.installation_id='a0000000-0000-0000-0000-000000000001'
+    AND a.alert_type='device_offline' AND a.status<>'resolved'
+  ORDER BY a.opened_at DESC LIMIT 1;
+  IF v_alert IS NULL THEN RAISE EXCEPTION 'Expected silent-device alert for atomic action test.'; END IF;
+  SELECT status INTO v_status FROM public.ims_acknowledge_device_alert(v_alert,v_owner,'so','Automated acknowledgement test.');
+  IF v_status<>'acknowledged' THEN RAISE EXCEPTION 'Alert acknowledgement did not update state.'; END IF;
+  PERFORM * FROM public.ims_submit_device_telemetry(
+    v_device,v_owner,90::smallint,false,'wifi',true,true,true,true,false,true,true,
+    'Android 15','1.0.0','healthy',true
+  );
+  SELECT status INTO v_status FROM public.ims_resolve_device_alert(
+    v_alert,v_owner,'so','Automated verified recovery test.',jsonb_build_object('test',true)
+  );
+  IF v_status<>'resolved' THEN RAISE EXCEPTION 'Verified alert resolution did not update state.'; END IF;
+END $alert_actions$;
+RESET ROLE;
+DO $alert_audit$
+DECLARE v_status text; v_ack integer; v_resolve integer;
+BEGIN
+  SELECT status INTO v_status FROM public.ims_device_alerts a
+  JOIN public.ims_device_registry d ON d.id=a.device_id
+  WHERE d.installation_id='a0000000-0000-0000-0000-000000000001'
+    AND a.alert_type='device_offline' ORDER BY a.opened_at DESC LIMIT 1;
+  SELECT count(*) INTO v_ack FROM public.ims_device_audit_events e
+  JOIN public.ims_device_alerts a ON e.device_id=a.device_id
+  JOIN public.ims_device_registry d ON d.id=a.device_id
+  WHERE d.installation_id='a0000000-0000-0000-0000-000000000001'
+    AND e.action='device_alert_acknowledged';
+  SELECT count(*) INTO v_resolve FROM public.ims_device_audit_events e
+  JOIN public.ims_device_alerts a ON e.device_id=a.device_id
+  JOIN public.ims_device_registry d ON d.id=a.device_id
+  WHERE d.installation_id='a0000000-0000-0000-0000-000000000001'
+    AND e.action='device_alert_resolved';
+  IF v_status<>'resolved' OR v_ack<1 OR v_resolve<1 THEN
+    RAISE EXCEPTION 'Atomic alert actions must preserve acknowledgement and resolution audit records.';
+  END IF;
+END $alert_audit$;
