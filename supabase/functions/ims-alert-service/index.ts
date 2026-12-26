@@ -1,3 +1,4 @@
+// CI validation refresh: re-check the current IMS alert-service source on this feature branch.
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
