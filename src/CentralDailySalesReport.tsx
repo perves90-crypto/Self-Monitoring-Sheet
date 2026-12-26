@@ -168,7 +168,10 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
         reportDate:entry.reportDate,soUnitId:entry.soUnitId,idempotencyKey:entry.id,submission:entry
       }))||'{}');}catch{}
       if(result.persisted!==true)throw new Error('Android Keystore could not safely persist the offline IMS data and reminder stop flag. Submission remains unsaved.');
-      const verified=readOfflineSubmissions().some(item=>item.id===entry.id);
+      const verified=readOfflineSubmissions().some(item=>item.id===entry.id
+        &&item.ownerUserId===entry.ownerUserId&&item.soUnitId===entry.soUnitId
+        &&item.reportDate===entry.reportDate&&item.entryReason===entry.entryReason
+        &&offlineLinesMatch(item.lines,entry.lines));
       if(!verified){
         try{window.ImsNative.confirmImsSubmissionSynced(JSON.stringify({reportDate:entry.reportDate,soUnitId:entry.soUnitId,idempotencyKey:entry.id}));}catch{}
         throw new Error('Encrypted Android offline queue could not be verified; the local reminder stop flag was rolled back.');
