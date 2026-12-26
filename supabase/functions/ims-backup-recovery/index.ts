@@ -1,0 +1,258 @@
+import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-ims-backup-cron-secret",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const TABLES = [
+  "org_units","user_profiles","user_scope_assignments","sku_items","reporting_cycles",
+  "monthly_targets","work_calendar_days","sales_work_calendar","sales_entry_date_unlocks",
+  "daily_sales_entries","sales_entry_reports","sales_entry_lines","sales_entry_workflow_events",
+  "sku_stock_documents","sku_stock_ledger","ims_device_registry","ims_device_registration_requests",
+  "ims_device_telemetry","ims_reminder_jobs","ims_device_audit_events","ims_device_alerts",
+  "ims_device_alert_escalation_events","ims_device_alert_escalation_settings",
+  "ims_global_reminder_policy","ims_regional_reminder_policies",
+];
+const PAGE_SIZE = 500;
+const reply = (body: Record<string, unknown>, status = 200) =>
+  Response.json(body, { status, headers: cors });
+const enc = new TextEncoder();
+const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
+const fromB64 = (value: string) => Uint8Array.from(atob(value), c => c.charCodeAt(0));
+const hex = (bytes: Uint8Array) => [...bytes].map(v => v.toString(16).padStart(2, "0")).join("");
+const sha256 = async (bytes: Uint8Array) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
+const jsonBytes = (value: unknown) => enc.encode(JSON.stringify(value));
+const safeEqual = (a: string, b: string) => {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+};
+function pemBytes(pem: string) {
+  return fromB64(pem.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g, ""));
+}
+async function hmac(key: CryptoKey, value: string) {
+  return new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(value)));
+}
+async function importHmac(raw: Uint8Array) {
+  return crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+}
+async function r2Upload(objectKey: string, bytes: Uint8Array) {
+  const account = Deno.env.get("CLOUDFLARE_R2_ACCOUNT_ID") || "";
+  const access = Deno.env.get("CLOUDFLARE_R2_ACCESS_KEY_ID") || "";
+  const secret = Deno.env.get("CLOUDFLARE_R2_SECRET_ACCESS_KEY") || "";
+  const bucket = Deno.env.get("CLOUDFLARE_R2_BUCKET") || "";
+  if (!account || !access || !secret || !bucket) throw new Error("Cloudflare R2 credentials are not configured.");
+  const host = `${account}.r2.cloudflarestorage.com`;
+  const region = "auto", service = "s3", now = new Date();
+  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
+  const date = amzDate.slice(0, 8);
+  const path = `/${bucket}/${objectKey.split("/").map(encodeURIComponent).join("/")}`;
+  const payloadHash = await sha256(bytes);
+  const canonicalHeaders = `host:${host}\nx-amz-content-sha256:${payloadHash}\nx-amz-date:${amzDate}\n`;
+  const signedHeaders = "host;x-amz-content-sha256;x-amz-date";
+  const canonicalRequest = `PUT\n${path}\n\n${canonicalHeaders}\n${signedHeaders}\n${payloadHash}`;
+  const scope = `${date}/${region}/${service}/aws4_request`;
+  const toSign = `AWS4-HMAC-SHA256\n${amzDate}\n${scope}\n${await sha256(enc.encode(canonicalRequest))}`;
+  const kDate = await hmac(await importHmac(enc.encode("AWS4" + secret)), date);
+  const kRegion = await hmac(await importHmac(kDate), region);
+  const kService = await hmac(await importHmac(kRegion), service);
+  const kSigning = await hmac(await importHmac(kService), "aws4_request");
+  const signature = hex(await hmac(await importHmac(kSigning), toSign));
+  const authorization = `AWS4-HMAC-SHA256 Credential=${access}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
+  const response = await fetch(`https://${host}${path}`, {
+    method: "PUT", headers: {
+      Authorization: authorization, "x-amz-date": amzDate,
+      "x-amz-content-sha256": payloadHash, "Content-Type": "application/octet-stream",
+    }, body: bytes,
+  });
+  if (!response.ok) throw new Error(`Cloudflare R2 upload failed (${response.status}).`);
+  return { objectKey, status: "uploaded" };
+}
+async function googleDriveUpload(objectKey: string, bytes: Uint8Array) {
+  const raw = Deno.env.get("GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON") || "";
+  if (!raw) throw new Error("Google Drive service account is not configured.");
+  const account = JSON.parse(raw);
+  if (!account.client_email || !account.private_key) throw new Error("Google Drive service account JSON is incomplete.");
+  const now = Math.floor(Date.now() / 1000);
+  const b64url = (value: Uint8Array) => btoa(String.fromCharCode(...value)).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+  const header = b64url(enc.encode(JSON.stringify({ alg: "RS256", typ: "JWT" })));
+  const claims = b64url(enc.encode(JSON.stringify({
+    iss: account.client_email, scope: "https://www.googleapis.com/auth/drive.file",
+    aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600,
+  })));
+  const unsigned = `${header}.${claims}`;
+  const key = await crypto.subtle.importKey("pkcs8", pemBytes(account.private_key), { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  const signature = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, enc.encode(unsigned)));
+  const assertion = `${unsigned}.${b64url(signature)}`;
+  const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion }),
+  });
+  if (!tokenResponse.ok) throw new Error(`Google OAuth token request failed (${tokenResponse.status}).`);
+  const token = (await tokenResponse.json()).access_token as string;
+  const metadata: Record<string, unknown> = { name: objectKey.split("/").pop(), mimeType: "application/octet-stream" };
+  const folder = Deno.env.get("GOOGLE_DRIVE_FOLDER_ID");
+  if (folder) metadata.parents = [folder];
+  const boundary = "ims_backup_boundary_2026";
+  const prefix = enc.encode(`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n--${boundary}\r\nContent-Type: application/octet-stream\r\n\r\n`);
+  const suffix = enc.encode(`\r\n--${boundary}--`);
+  const body = new Uint8Array(prefix.length + bytes.length + suffix.length);
+  body.set(prefix); body.set(bytes, prefix.length); body.set(suffix, prefix.length + bytes.length);
+  const upload = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name", {
+    method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": `multipart/related; boundary=${boundary}` }, body,
+  });
+  if (!upload.ok) throw new Error(`Google Drive upload failed (${upload.status}).`);
+  const file = await upload.json();
+  return { fileId: file.id, fileName: file.name, status: "uploaded" };
+}
+async function snapshot(admin: SupabaseClient) {
+  const tables: Record<string, unknown[]> = {};
+  const rowCounts: Record<string, number> = {};
+  for (const table of TABLES) {
+    const all: unknown[] = [];
+    for (let offset = 0; ; offset += PAGE_SIZE) {
+      const { data, error } = await admin.from(table).select("*").range(offset, offset + PAGE_SIZE - 1);
+      if (error) {
+        if (error.code === "42P01" || /does not exist|schema cache/i.test(error.message)) break;
+        throw new Error(`Snapshot failed for ${table}: ${error.message}`);
+      }
+      const rows = data || [];
+      all.push(...rows);
+      if (rows.length < PAGE_SIZE) break;
+    }
+    if (all.length) { tables[table] = all; rowCounts[table] = all.length; }
+  }
+  return { schemaVersion: 1, createdAt: new Date().toISOString(), timezone: "Asia/Dhaka", tables, rowCounts };
+}
+async function encryptBundle(value: unknown) {
+  const secret = Deno.env.get("IMS_BACKUP_ENCRYPTION_KEY") || "";
+  if (!secret) throw new Error("IMS_BACKUP_ENCRYPTION_KEY is not configured.");
+  const raw = fromB64(secret);
+  if (raw.length !== 32) throw new Error("IMS_BACKUP_ENCRYPTION_KEY must be a base64-encoded 32-byte key.");
+  const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt"]);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const cipher = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, jsonBytes(value)));
+  const envelope = jsonBytes({ version: 1, algorithm: "AES-256-GCM", iv: b64(iv), ciphertext: b64(cipher) });
+  return { bytes: envelope, checksum: await sha256(envelope) };
+}
+async function adminActor(req: Request, admin: SupabaseClient) {
+  const cronSecret = Deno.env.get("IMS_BACKUP_CRON_SECRET") || "";
+  const supplied = req.headers.get("x-ims-backup-cron-secret") || "";
+  if (cronSecret && supplied && safeEqual(cronSecret, supplied)) return { actorId: null, actorType: "scheduler" as const };
+  const jwt = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!jwt) throw new Error("Authentication required.");
+  const { data: { user }, error } = await admin.auth.getUser(jwt);
+  if (error || !user) throw new Error("Authentication required.");
+  const { data: roles, error: roleError } = await admin.from("user_scope_assignments")
+    .select("role").eq("user_id", user.id).eq("is_active", true).eq("is_primary", true);
+  if (roleError) throw roleError;
+  if (!(roles || []).some((x: { role: string }) => ["admin", "system_admin", "national_admin"].includes(x.role))) {
+    throw new Error("Only Admin can manage IMS backups.");
+  }
+  return { actorId: user.id, actorType: "admin" as const };
+}
+async function audit(admin: SupabaseClient, runId: string | null, actorId: string | null, actorType: string, action: string, destination: string | null, details: Record<string, unknown>, reason = "") {
+  const { error } = await admin.from("ims_backup_audit_events").insert({
+    backup_run_id: runId, actor_user_id: actorId, actor_type: actorType,
+    action, destination, details, reason,
+  });
+  if (error) throw error;
+}
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return reply({ error: "Method not allowed." }, 405);
+  let admin: SupabaseClient | null = null;
+  let runId: string | null = null;
+  let actorId: string | null = null;
+  let actorType = "system";
+  try {
+    const url = Deno.env.get("SUPABASE_URL") || "";
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+    if (!url || !serviceKey) throw new Error("Supabase service credentials are unavailable.");
+    admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+    const actor = await adminActor(req, admin);
+    actorId = actor.actorId; actorType = actor.actorType;
+    const body = await req.json();
+    const operation = typeof body.operation === "string" ? body.operation : "";
+    if (operation === "run_backup") {
+      const { data: settings, error: settingsError } = await admin.from("ims_backup_settings").select("*").eq("id", true).single();
+      if (settingsError) throw settingsError;
+      const missing = ["IMS_BACKUP_ENCRYPTION_KEY","GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON","CLOUDFLARE_R2_ACCOUNT_ID","CLOUDFLARE_R2_ACCESS_KEY_ID","CLOUDFLARE_R2_SECRET_ACCESS_KEY","CLOUDFLARE_R2_BUCKET"]
+        .filter(name => !Deno.env.get(name));
+      if (missing.length) throw new Error(`Backup destinations are not fully configured: ${missing.join(", ")}.`);
+      const date = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(new Date());
+      const { data: run, error: runError } = await admin.from("ims_backup_runs").insert({
+        backup_date: date, status: "running", backup_kind: body.backupKind === "manual" ? "manual" : "daily",
+        started_at: new Date().toISOString(), created_by: actorId,
+      }).select("id").single();
+      if (runError) throw runError;
+      runId = run.id;
+      await audit(admin, runId, actorId, actorType, "backup_started", null, { date });
+      const bundle = await snapshot(admin);
+      const encrypted = await encryptBundle(bundle);
+      const key = `ims-backups/${date}/${runId}.json.enc`;
+      const storage = admin.storage.from("ims-backups");
+      const primary = await storage.upload(key, encrypted.bytes, { contentType: "application/octet-stream", upsert: false });
+      if (primary.error) throw new Error(`Supabase Private Storage upload failed: ${primary.error.message}`);
+      const destinations: Record<string, unknown> = { supabase_private: { status: "uploaded", path: key } };
+      await audit(admin, runId, actorId, actorType, "backup_destination_uploaded", "supabase_private", { path: key });
+      const results = await Promise.allSettled([
+        googleDriveUpload(key, encrypted.bytes),
+        r2Upload(key, encrypted.bytes),
+      ]);
+      const names = ["google_drive", "cloudflare_r2"];
+      for (let i = 0; i < results.length; i++) {
+        const result = results[i];
+        destinations[names[i]] = result.status === "fulfilled" ? result.value : { status: "failed", error: result.reason instanceof Error ? result.reason.message : "Upload failed." };
+        if (result.status === "fulfilled") await audit(admin, runId, actorId, actorType, "backup_destination_uploaded", names[i], result.value as Record<string, unknown>);
+        else await audit(admin, runId, actorId, actorType, "backup_failed", names[i], { error: String(result.reason) });
+      }
+      const allOk = results.every(result => result.status === "fulfilled");
+      const { error: updateError } = await admin.from("ims_backup_runs").update({
+        status: allOk ? "completed" : "partial", checksum_hex: encrypted.checksum,
+        encrypted_size_bytes: encrypted.bytes.length, row_counts: bundle.rowCounts,
+        destinations, completed_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+      }).eq("id", runId);
+      if (updateError) throw updateError;
+      await audit(admin, runId, actorId, actorType, allOk ? "backup_completed" : "backup_failed", null, { checksum: encrypted.checksum, rowCounts: bundle.rowCounts });
+      return reply({ success: allOk, backupId: runId, status: allOk ? "completed" : "partial", checksum: encrypted.checksum, rowCounts: bundle.rowCounts, destinations });
+    }
+    if (operation === "list_backups") {
+      const { data, error } = await admin.from("ims_backup_runs").select("id,backup_date,status,backup_kind,checksum_hex,encrypted_size_bytes,destinations,created_at,completed_at").order("created_at", { ascending: false }).limit(100);
+      if (error) throw error;
+      return reply({ backups: data || [] });
+    }
+    if (operation === "preview_restore") {
+      const backupId = typeof body.backupId === "string" ? body.backupId : "";
+      const { data: run, error } = await admin.from("ims_backup_runs").select("*").eq("id", backupId).single();
+      if (error) throw error;
+      if (!run.checksum_hex || !run.destinations?.supabase_private?.path) throw new Error("Backup does not have a verified primary copy.");
+      const { data: blob, error: downloadError } = await admin.storage.from("ims-backups").download(run.destinations.supabase_private.path);
+      if (downloadError || !blob) throw new Error("Backup file could not be downloaded from private storage.");
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      const checksum = await sha256(bytes);
+      if (!safeEqual(checksum, run.checksum_hex)) throw new Error("Backup SHA-256 checksum verification failed.");
+      const envelope = JSON.parse(new TextDecoder().decode(bytes));
+      const raw = fromB64(Deno.env.get("IMS_BACKUP_ENCRYPTION_KEY") || "");
+      if (raw.length !== 32) throw new Error("Backup encryption key is not configured correctly.");
+      const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]);
+      const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromB64(envelope.iv) }, key, fromB64(envelope.ciphertext));
+      const bundle = JSON.parse(new TextDecoder().decode(plain));
+      await audit(admin, run.id, actorId, actorType, "restore_previewed", "supabase_private", { checksum, rowCounts: bundle.rowCounts });
+      return reply({ previewOnly: true, restoreEnabled: false, backupId: run.id, backupDate: run.backup_date, checksumVerified: true, rowCounts: bundle.rowCounts, message: "Integrity and contents preview passed. Data restore remains disabled until the transactional restore engine and duplicate-submission protections are installed." });
+    }
+    return reply({ error: "Unsupported backup operation." }, 400);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Backup operation failed.";
+    if (admin && runId) {
+      try {
+        await admin.from("ims_backup_runs").update({ status: "failed", last_error: message.slice(0, 1000), updated_at: new Date().toISOString() }).eq("id", runId);
+        await audit(admin, runId, actorId, actorType, "backup_failed", null, { error: message });
+      } catch { /* retain the original operation failure */ }
+    }
+    const status = /Authentication|required|Only Admin/i.test(message) ? 403 : 500;
+    return reply({ error: message }, status);
+  }
+});
