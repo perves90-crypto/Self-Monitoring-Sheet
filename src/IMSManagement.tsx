@@ -176,8 +176,12 @@ export default function IMSManagement({ view = 'dashboard' }: { view?: 'dashboar
         unitRows.push(...rows);
         pending = rows.map(row => row.parent_id).filter((id): id is string => Boolean(id));
       }
+      if (requestId !== dashboardRequestId.current) return;
       setUnits(unitRows);
-    } else setUnits([]);
+    } else {
+      if (requestId !== dashboardRequestId.current) return;
+      setUnits([]);
+    }
     const loadWarnings = [
       telemetryErrorMessage ? 'Device list loaded, but health telemetry could not be read completely: ' + telemetryErrorMessage : '',
       unitErrorMessage ? 'Organization names could not be loaded completely: ' + unitErrorMessage : ''
