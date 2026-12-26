@@ -22,11 +22,20 @@ type Report = {
 type Quantity = { orderCartons: number; orderPieces: number; imsCartons: number; imsPieces: number };
 type OfflineSubmission = { id:string; ownerUserId:string; soUnitId:string; reportDate:string; lines:Line[]; entryReason:string; createdAt:string };
 const OFFLINE_SUBMISSION_KEY='sms-ims-offline-submissions-v1';
-const readOfflineSubmissions=():OfflineSubmission[]=>{try{
-  const native=window.ImsNative?.getOfflineSubmissions?.();
-  if(native){const parsed=JSON.parse(native);if(Array.isArray(parsed.submissions)&&parsed.submissions.length>0)return parsed.submissions as OfflineSubmission[];}
-  const value=JSON.parse(localStorage.getItem(OFFLINE_SUBMISSION_KEY)||'[]');return Array.isArray(value)?value:[];
-}catch{return []}};
+const readNativeOfflineSubmissions=():{available:boolean;submissions:OfflineSubmission[]}=>{
+  if(!window.ImsNative?.getOfflineSubmissions)return {available:false,submissions:[]};
+  try{
+    const native=window.ImsNative.getOfflineSubmissions();
+    const parsed=JSON.parse(native||'{}');
+    if(parsed.error||!Array.isArray(parsed.submissions))return {available:false,submissions:[]};
+    return {available:true,submissions:parsed.submissions as OfflineSubmission[]};
+  }catch{return {available:false,submissions:[]};}
+};
+const readOfflineSubmissions=():OfflineSubmission[]=>{
+  const native=readNativeOfflineSubmissions();
+  if(window.ImsNative?.getOfflineSubmissions)return native.available?native.submissions:[];
+  try{const value=JSON.parse(localStorage.getItem(OFFLINE_SUBMISSION_KEY)||'[]');return Array.isArray(value)?value:[];}catch{return [];}
+};
 const number = (value: unknown) => Number(value || 0);
 const money = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: 2 });
 const emptyQuantity = (): Quantity => ({ orderCartons: 0, orderPieces: 0, imsCartons: 0, imsPieces: 0 });
@@ -172,6 +181,35 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
     if(!supabase||!navigator.onLine||!actorUserId||syncingOfflineRef.current)return;
     syncingOfflineRef.current=true;
     try{
+    // Import legacy browser-queued entries into the encrypted Android queue before syncing.
+    // Remove each legacy copy only after the native queue confirms the exact id and payload.
+    if(window.ImsNative?.getOfflineSubmissions&&window.ImsNative?.markImsSubmittedOffline){
+      const nativeBefore=readNativeOfflineSubmissions();
+      if(!nativeBefore.available){setError('Android offline queue could not be verified. Existing queued submissions were left untouched.');return;}
+      let legacy:OfflineSubmission[]=[];
+      try{const stored=JSON.parse(localStorage.getItem(OFFLINE_SUBMISSION_KEY)||'[]');if(Array.isArray(stored))legacy=stored as OfflineSubmission[];}catch{}
+      for(const item of legacy){
+        if(!item||!item.id||!item.ownerUserId||!item.soUnitId||!item.reportDate||!Array.isArray(item.lines))continue;
+        let persisted=false;
+        try{
+          const result=JSON.parse(window.ImsNative.markImsSubmittedOffline(JSON.stringify({
+            reportDate:item.reportDate,soUnitId:item.soUnitId,idempotencyKey:item.id,submission:item
+          }))||'{}');
+          persisted=result.persisted===true;
+        }catch{}
+        if(!persisted)continue;
+        const nativeAfter=readNativeOfflineSubmissions();
+        const verified=nativeAfter.available&&nativeAfter.submissions.some(saved=>
+          saved.id===item.id&&saved.ownerUserId===item.ownerUserId&&saved.soUnitId===item.soUnitId
+          &&saved.reportDate===item.reportDate&&offlineLinesMatch(saved.lines,item.lines));
+        if(verified){
+          legacy=legacy.filter(saved=>saved.id!==item.id);
+          try{localStorage.setItem(OFFLINE_SUBMISSION_KEY,JSON.stringify(legacy));}catch{
+            setError('An offline entry was secured in Android, but its legacy browser copy could not be cleared. It will be checked safely again.');
+          }
+        }
+      }
+    }
     const queue=readOfflineSubmissions();
     if(!queue.length)return;
     const remaining:OfflineSubmission[]=[];
