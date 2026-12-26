@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { calculateImsHealthScore } from "./health-score.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -397,7 +398,17 @@ Deno.serve(async (req) => {
       });
       if (telemetryError) throw telemetryError;
       const telemetry = Array.isArray(telemetryRows) ? telemetryRows[0] : telemetryRows;
-      return response({ deviceId: device.id, healthState: telemetry?.health_state || healthState, observedAt: telemetry?.observed_at || new Date().toISOString() });
+      const score = calculateImsHealthScore({
+        reminderServiceAvailable: typeof body.reminderServiceAvailable === "boolean" ? body.reminderServiceAvailable : null,
+        exactAlarmAllowed: exactAlarm, internetReachable, notificationPermission: notification,
+        ttsAvailable, batteryPercent: battery, backgroundRestricted,
+      });
+      return response({
+        deviceId: device.id, healthState: telemetry?.health_state || healthState,
+        healthScore: score.score, healthClassification: score.classification,
+        healthScoreComplete: score.complete, healthScoreBreakdown: score.breakdown,
+        observedAt: telemetry?.observed_at || new Date().toISOString(),
+      });
     }
 
     return response({ error: "Unsupported IMS device operation." }, 400);
