@@ -102,6 +102,16 @@ export default function IMSDeviceRegistration() {
     }});
   },[devices,nativeInfo]);
 
+  const currentDevice=devices.find(device=>device.installation_id===installation);
+  const setupSteps=[
+    {name:'Device Registration',detail:'Registration must be approved before background monitoring.',status:currentDevice?.status==='approved_active'?'Ready':currentDevice?'Needs Attention':'Not Started'},
+    {name:'Notification Permission',detail:'Android notifications must be allowed.',status:nativeInfo?.notificationPermission===true?'Ready':nativeInfo?.notificationPermission===false?'Needs Attention':'Not Available'},
+    {name:'Exact Alarm Permission',detail:'Exact alarms are required for schedule-aligned checks.',status:nativeInfo?.exactAlarmAllowed===true?'Ready':nativeInfo?.exactAlarmAllowed===false?'Needs Attention':'Not Available'},
+    {name:'Battery / Background',detail:'Allow the app to run without battery optimization restrictions.',status:nativeInfo?.backgroundRestricted===false?'Ready':nativeInfo?.backgroundRestricted===true?'Needs Attention':'Not Available'},
+    {name:'Voice / Text-to-Speech',detail:'An Android TTS engine and language data must be available.',status:nativeInfo?.ttsAvailable===true?'Ready':nativeInfo?.ttsAvailable===false?'Needs Attention':'Not Available'},
+    {name:'Internet / Sync',detail:'Internet access is needed to synchronize with the central IMS service.',status:nativeInfo?.internetReachable===true?'Ready':nativeInfo?.internetReachable===false?'Needs Attention':'Not Available'},
+    {name:'Background Reminder Service',detail:'Secure device credentials and background polling must be enabled.',status:nativeInfo?.reminderServiceAvailable===true?'Ready':nativeInfo?.reminderServiceAvailable===false?'Needs Attention':'Not Available'}
+  ];
   const register = async () => {
     if (!supabase || !installation) return;
     setSubmitting(true); setError(''); setMessage('');
@@ -166,6 +176,12 @@ export default function IMSDeviceRegistration() {
       </div>
       {message && <p className="ims-success" role="status">{message}</p>}
       {error && <p className="ims-inline-warning" role="alert">{error}</p>}
+    </section>
+    <section className="ims-list-panel">
+      <div className="ims-list-heading"><div><h3>Device Setup Checklist</h3><span>Complete the required Android permissions and background checks before enabling voice reminders.</span></div></div>
+      <div className="ims-table-scroll"><table className="ims-table"><thead><tr><th>Setup Step</th><th>Requirement</th><th>Status</th></tr></thead><tbody>
+        {setupSteps.map(step=><tr key={step.name}><td><b>{step.name}</b></td><td>{step.detail}</td><td><span className={'ims-state ims-state-'+step.status.toLowerCase().replace(/ /g,'-')}>{step.status}</span></td></tr>)}
+      </tbody></table></div>
     </section>
     <section className="ims-list-panel">
       <div className="ims-list-heading"><div><h3>My Registered Devices</h3><span>Only device records belonging to the signed-in user are displayed.</span></div></div>
