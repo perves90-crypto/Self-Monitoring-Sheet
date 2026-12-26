@@ -262,6 +262,14 @@ Deno.serve(async(req)=>{
     }
     const body=await req.json();
     const operation=textValue(body?.operation,32);
+    const rateLimit=operation==="renew_credential"?5:operation==="poll"?30:120;
+    const rateWindow=operation==="renew_credential"?600:60;
+    const {data:rateRows,error:rateError}=await admin.rpc("ims_consume_rate_limit",{
+      p_bucket_key:"ims-alert-service:"+device.id+":"+operation,p_limit:rateLimit,p_window_seconds:rateWindow
+    });
+    if(rateError)throw rateError;
+    const rate=Array.isArray(rateRows)?rateRows[0]:rateRows;
+    if(!rate?.allowed)return response({error:"IMS device API rate limit exceeded.",retryAfterSeconds:rate?.retry_after_seconds||60},429);
     const now=new Date();
     if(operation==="renew_credential"){
       const expiresAt=new Date(Date.now()+90*24*60*60*1000).toISOString();
