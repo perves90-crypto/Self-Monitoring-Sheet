@@ -4,7 +4,8 @@ import './ims-management.css';
 type AlertRow={
  id:string;device_id:string;alert_type:string;severity:string;title:string;description:string;
  status:string;opened_at:string;acknowledged_at:string|null;resolved_at:string|null;
- next_escalation_at:string|null;last_escalated_level:number;
+ next_escalation_at:string|null;last_escalated_level:number;assigned_to:string|null;assigned_at:string|null;
+ assignedUser?:{display_name?:string;employee_code?:string}|null;
  device?:{employee_name_snapshot?:string;employee_code_snapshot?:string;role_snapshot?:string;device_model?:string;manufacturer?:string}|null;
 };
 const when=(value?:string|null)=>value?new Date(value).toLocaleString('en-GB',{timeZone:'Asia/Dhaka'}):'—';
@@ -43,12 +44,13 @@ export default function IMSDeviceAlertCenter(){
   <section className="ims-list-panel">
    <div className="ims-list-heading"><div><h3>Device Alerts</h3><span>{alerts.length} alert record(s) in your authorized scope.</span></div></div>
    {loading?<div className="ims-empty">Loading device alerts…</div>:<div className="ims-table-scroll">
-    <table className="ims-table"><thead><tr><th>Alert</th><th>Employee / Device</th><th>Severity</th><th>Status</th><th>Opened</th><th>Next Escalation</th><th className="ims-no-print">Actions</th></tr></thead>
+    <table className="ims-table"><thead><tr><th>Alert</th><th>Employee / Device</th><th>Severity</th><th>Status</th><th>Assigned To</th><th>Opened</th><th>Next Escalation</th><th className="ims-no-print">Actions</th></tr></thead>
      <tbody>{alerts.map(alert=><tr key={alert.id}>
       <td><b>{alert.title}</b><small>{alert.description||alert.alert_type}</small></td>
       <td>{alert.device?.employee_name_snapshot||'—'}<small>{alert.device?.employee_code_snapshot||alert.device?.role_snapshot||'—'} · {[alert.device?.manufacturer,alert.device?.device_model].filter(Boolean).join(' ')}</small></td>
       <td><span className={'ims-state ims-state-'+alert.severity}>{alert.severity.toUpperCase()}</span></td>
       <td><span className={'ims-state ims-state-'+alert.status}>{alert.status.replace('_',' ').toUpperCase()}</span></td>
+      <td>{alert.assignedUser?.display_name||'Unassigned'}<small>{alert.assignedUser?.employee_code||''}{alert.assigned_at?' · '+when(alert.assigned_at):''}</small></td>
       <td>{when(alert.opened_at)}</td><td>{alert.status==='resolved'?'—':when(alert.next_escalation_at)}</td>
       <td className="ims-no-print"><div className="ims-row-actions">
        {alert.status!=='resolved'&&alert.status==='new'&&<button type="button" disabled={busy===alert.id} onClick={()=>void act(alert,'acknowledge_alert')}>{busy===alert.id?'Working…':'Acknowledge'}</button>}
