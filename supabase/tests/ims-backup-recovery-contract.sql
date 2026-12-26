@@ -15,6 +15,12 @@ BEGIN
   IF to_regprocedure('public.ims_restore_backup_snapshot(jsonb,uuid,boolean)') IS NULL THEN
     RAISE EXCEPTION 'Transactional Admin restore RPC is missing.';
   END IF;
+  IF to_regprocedure('public.ims_ensure_backup_cron_schedule()') IS NULL THEN
+    RAISE EXCEPTION 'Vault-gated midnight backup scheduler RPC is missing.';
+  END IF;
+  IF has_function_privilege('authenticated','public.ims_ensure_backup_cron_schedule()','EXECUTE') THEN
+    RAISE EXCEPTION 'Authenticated users must not execute the privileged backup scheduler RPC directly.';
+  END IF;
   IF has_function_privilege('authenticated','public.ims_restore_backup_snapshot(jsonb,uuid,boolean)','EXECUTE') THEN
     RAISE EXCEPTION 'Authenticated users must not execute the privileged restore RPC directly.';
   END IF;
