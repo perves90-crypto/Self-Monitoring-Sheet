@@ -209,6 +209,7 @@ public class ImsNativeBridge {
                 .putString(CREDENTIAL_IV, Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP))
                 .putString(SUPABASE_URL, url)
                 .putString(ANON_KEY, anonKey)
+                .putString("alert_credential_expires_at", input.optString("expiresAt", ""))
                 .apply();
             return "{\"stored\":true}";
         } catch (Exception e) { return "{\"stored\":false,\"error\":\"secure_storage_failed\"}"; }
