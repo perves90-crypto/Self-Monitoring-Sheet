@@ -55,6 +55,9 @@ grant execute on function public.ims_ensure_backup_cron_schedule() to service_ro
 
 DO $ims$
 BEGIN
+  IF to_regclass('net.http_request_queue') IS NOT NULL THEN
+    EXECUTE 'REVOKE ALL ON TABLE net.http_request_queue FROM PUBLIC, anon, authenticated';
+  END IF;
   IF to_regclass('cron.job') IS NOT NULL THEN
     PERFORM public.ims_ensure_backup_cron_schedule();
   ELSE
