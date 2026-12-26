@@ -103,7 +103,7 @@ export default function IMSBackupRecovery() {
       <div className="ims-list-heading"><div><h3>Backup Schedule &amp; Retention</h3><span>Daily schedule uses Asia/Dhaka time (UTC+6).</span></div></div>
       {!settings ? <div className="ims-empty">Loading settings…</div> : <div className="ims-backup-settings-grid">
         <label className="ims-backup-settings-field"><span>Automatic Daily Backup</span><input type="checkbox" checked={settings.enabled} onChange={e => setSettings({ ...settings, enabled: e.target.checked })} /></label>
-        <label className="ims-backup-settings-field"><span>Backup Time (Bangladesh)</span><input type="time" value={settings.daily_backup_time} onChange={e => setSettings({ ...settings, daily_backup_time: e.target.value })} /></label>
+        <label className="ims-backup-settings-field"><span>Backup Time (Bangladesh)</span><input type="time" value={settings.daily_backup_time} readOnly disabled /></label>
         <label className="ims-backup-settings-field"><span>Daily Copies</span><input type="number" min="1" max="365" value={settings.daily_retention_days} onChange={e => setSettings({ ...settings, daily_retention_days: Number(e.target.value) })} /></label>
         <label className="ims-backup-settings-field"><span>Monthly Copies</span><input type="number" min="1" max="60" value={settings.monthly_retention_count} onChange={e => setSettings({ ...settings, monthly_retention_count: Number(e.target.value) })} /></label>
         <label className="ims-backup-settings-field"><span>Yearly Copies</span><input type="number" min="1" max="20" value={settings.yearly_retention_count} onChange={e => setSettings({ ...settings, yearly_retention_count: Number(e.target.value) })} /></label>
