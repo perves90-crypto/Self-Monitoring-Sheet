@@ -44,6 +44,22 @@ alter table public.ims_backup_runs add constraint ims_backup_runs_status_check
 create index if not exists ims_backup_runs_date_idx on public.ims_backup_runs(backup_date desc,created_at desc);
 create index if not exists ims_backup_runs_status_idx on public.ims_backup_runs(status,created_at desc);
 
+create table if not exists public.ims_backup_alerts (
+  id uuid primary key default gen_random_uuid(),
+  backup_run_id uuid references public.ims_backup_runs(id) on delete restrict,
+  recipient_user_id uuid references auth.users(id) on delete set null,
+  severity text not null default 'high' check (severity in ('warning','high','critical')),
+  title text not null,
+  message text not null,
+  status text not null default 'new' check (status in ('new','acknowledged','resolved')),
+  created_at timestamptz not null default now(),
+  acknowledged_by uuid references auth.users(id) on delete set null,
+  acknowledged_at timestamptz,
+  resolved_by uuid references auth.users(id) on delete set null,
+  resolved_at timestamptz
+);
+create index if not exists ims_backup_alerts_recipient_idx on public.ims_backup_alerts(recipient_user_id,status,created_at desc);
+
 create table if not exists public.ims_backup_audit_events (
   id uuid primary key default gen_random_uuid(),
   backup_run_id uuid references public.ims_backup_runs(id) on delete restrict,
@@ -60,9 +76,11 @@ create index if not exists ims_backup_audit_events_run_idx on public.ims_backup_
 alter table public.ims_backup_settings enable row level security;
 alter table public.ims_backup_runs enable row level security;
 alter table public.ims_backup_audit_events enable row level security;
-revoke all on public.ims_backup_settings,public.ims_backup_runs,public.ims_backup_audit_events from anon,authenticated;
+alter table public.ims_backup_alerts enable row level security;
+revoke all on public.ims_backup_settings,public.ims_backup_runs,public.ims_backup_audit_events,public.ims_backup_alerts from anon,authenticated;
 grant select,insert,update on public.ims_backup_settings,public.ims_backup_runs to service_role;
 grant select,insert on public.ims_backup_audit_events to service_role;
+grant select,insert,update on public.ims_backup_alerts to service_role;
 
 create or replace function public.ims_prevent_backup_audit_mutation()
 returns trigger language plpgsql set search_path=''
