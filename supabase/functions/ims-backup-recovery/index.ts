@@ -18,7 +18,7 @@ const PAGE_SIZE = 500;
 const reply = (body: Record<string, unknown>, status = 200) =>
   Response.json(body, { status, headers: cors });
 const enc = new TextEncoder();
-const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
+const b64 = (bytes: Uint8Array) => { let binary = ""; for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000)); return btoa(binary); };
 const fromB64 = (value: string) => Uint8Array.from(atob(value), c => c.charCodeAt(0));
 const hex = (bytes: Uint8Array) => [...bytes].map(v => v.toString(16).padStart(2, "0")).join("");
 const sha256 = async (bytes: Uint8Array) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
@@ -179,6 +179,7 @@ Deno.serve(async (req) => {
     if (operation === "run_backup") {
       const { data: settings, error: settingsError } = await admin.from("ims_backup_settings").select("*").eq("id", true).single();
       if (settingsError) throw settingsError;
+      if (actorType === "scheduler" && settings.enabled !== true) return reply({ skipped: true, reason: "IMS Backup & Recovery is disabled in Admin Settings." });
       const missing = ["IMS_BACKUP_ENCRYPTION_KEY","GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON","CLOUDFLARE_R2_ACCOUNT_ID","CLOUDFLARE_R2_ACCESS_KEY_ID","CLOUDFLARE_R2_SECRET_ACCESS_KEY","CLOUDFLARE_R2_BUCKET"]
         .filter(name => !Deno.env.get(name));
       if (missing.length) throw new Error(`Backup destinations are not fully configured: ${missing.join(", ")}.`);
