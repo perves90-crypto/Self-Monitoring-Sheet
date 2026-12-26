@@ -66,6 +66,8 @@ BEGIN
   ) VALUES (
     '00000000-0000-0000-0000-000000000001',gen_random_uuid(),'admin','approved_active'
   ) RETURNING id INTO v_device_id;
+  INSERT INTO public.ims_device_alert_credentials(device_id,token_hash)
+  VALUES(v_device_id,'ci-alert-credential-'||v_device_id::text);
   INSERT INTO public.ims_device_alerts(
     device_id,alert_type,title,status,acknowledged_by,acknowledged_at
   ) VALUES (
@@ -114,6 +116,12 @@ BEGIN
   );
   IF NOT EXISTS (SELECT 1 FROM public.org_units WHERE id='f0000000-0000-0000-0000-000000000001' AND code='RESTORE-CI') THEN
     RAISE EXCEPTION 'Transactional restore did not insert the approved snapshot row.';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.ims_device_alert_credentials WHERE device_id=v_device_id AND revoked_at IS NULL) THEN
+    RAISE EXCEPTION 'Restored device alert credential was not revoked.';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.ims_device_registry WHERE id=v_device_id AND status <> 'inactive') THEN
+    RAISE EXCEPTION 'Restored device authorization must remain inactive.';
   END IF;
   RAISE NOTICE 'IMS backup metadata contract passed.';
 END $$;
