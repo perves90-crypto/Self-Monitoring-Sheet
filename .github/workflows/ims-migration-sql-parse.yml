@@ -12,6 +12,21 @@ on:
       - "supabase/migrations/20261226170500_ims_enforce_approved_device_access.sql"
       - "supabase/migrations/20261226170600_ims_android_device_proof.sql"
       - "supabase/migrations/20261226170700_ims_device_registration_secret_atomic.sql"
+      - "supabase/migrations/20261226170800_ims_global_reminder_policy.sql"
+      - "supabase/migrations/20261226170900_ims_device_reactivation_security_gate.sql"
+      - "supabase/migrations/20261226171000_ims_device_alert_escalation_engine.sql"
+      - "supabase/migrations/20261226171100_ims_escalation_delivery_receipts.sql"
+      - "supabase/migrations/20261226171200_ims_escalation_transient_delivery_retry.sql"
+      - "supabase/migrations/20261226171300_ims_cancel_resolved_escalation_deliveries.sql"
+      - "supabase/migrations/20261226171400_ims_reactivation_approval_atomic.sql"
+      - "supabase/migrations/20261226170700_ims_device_registration_secret_atomic.sql"
+      - "supabase/migrations/20261226170800_ims_global_reminder_policy.sql"
+      - "supabase/migrations/20261226170900_ims_device_reactivation_security_gate.sql"
+      - "supabase/migrations/20261226171000_ims_device_alert_escalation_engine.sql"
+      - "supabase/migrations/20261226171100_ims_escalation_delivery_receipts.sql"
+      - "supabase/migrations/20261226171200_ims_escalation_transient_delivery_retry.sql"
+      - "supabase/migrations/20261226171300_ims_cancel_resolved_escalation_deliveries.sql"
+      - "supabase/migrations/20261226171400_ims_reactivation_approval_atomic.sql"
       - "supabase/tests/ims-device-management-*.sql"
       - ".github/workflows/ims-migration-sql-parse.yml"
   pull_request:
@@ -91,6 +106,34 @@ jobs:
         env:
           PGPASSWORD: ims_test_password
         run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226170700_ims_device_registration_secret_atomic.sql
+      - name: Apply IMS global reminder policy
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226170800_ims_global_reminder_policy.sql
+      - name: Apply device reactivation security gate
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226170900_ims_device_reactivation_security_gate.sql
+      - name: Apply device alert escalation engine
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226171000_ims_device_alert_escalation_engine.sql
+      - name: Apply separate escalation delivery receipts
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226171100_ims_escalation_delivery_receipts.sql
+      - name: Apply transient delivery retry policy
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226171200_ims_escalation_transient_delivery_retry.sql
+      - name: Apply resolved-alert delivery cancellation
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226171300_ims_cancel_resolved_escalation_deliveries.sql
+      - name: Apply atomic device reactivation approval
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226171400_ims_reactivation_approval_atomic.sql
       - name: Run device scope and direct-write RLS tests
         env:
           PGPASSWORD: ims_test_password
