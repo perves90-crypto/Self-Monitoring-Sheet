@@ -132,6 +132,7 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
   }, []);
 
   const queueOfflineSubmission=useCallback((submission:Omit<OfflineSubmission,'id'|'createdAt'>)=>{
+    if(!submission.ownerUserId)throw new Error('The signed-in employee identity is unavailable; the offline entry was not saved.');
     const current=readOfflineSubmissions();
     if(current.some(item=>item.soUnitId===submission.soUnitId&&item.reportDate===submission.reportDate)){
       throw new Error('An offline submission is already queued for this SO and reporting date.');
