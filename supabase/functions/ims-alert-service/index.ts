@@ -91,7 +91,25 @@ async function buildAsmAlerts(admin:SupabaseClient,device:Device,reportDate:stri
   if(!areaId)return {alerts:[],hasMore:false};
   const area=units.find(unit=>unit.id===areaId);
   if(!area||area.unit_type!=="asm_area"||!area.is_active)return {alerts:[],hasMore:false};
-  const soUnits=units.filter(unit=>unit.unit_type==="so"&&unit.is_active&&isUnder(unit.id,areaId,units));
+  const candidateSoUnits=units.filter(unit=>unit.unit_type==="so"&&unit.is_active&&isUnder(unit.id,areaId,units));
+  if(!candidateSoUnits.length)return {alerts:[],hasMore:false};
+  const candidateIds=candidateSoUnits.map(unit=>unit.id);
+  const {data:assignments,error:assignmentError}=await admin.from("user_scope_assignments")
+    .select("user_id,org_unit_id").in("role",["so","sales_officer"]).eq("is_active",true).eq("is_primary",true).in("org_unit_id",candidateIds);
+  if(assignmentError)throw assignmentError;
+  const assignmentByUnit=new Map<string,string[]>();
+  for(const assignment of assignments||[]){
+    const ids=assignmentByUnit.get(assignment.org_unit_id)||[];
+    ids.push(assignment.user_id);assignmentByUnit.set(assignment.org_unit_id,ids);
+  }
+  // Only alert for a uniquely assigned, active SO account; vacant or ambiguous
+  // org units must not generate false employee reminders.
+  const assignedSoUnits=candidateSoUnits.filter(unit=>(assignmentByUnit.get(unit.id)||[]).length===1);
+  const userIds=[...new Set([...assignmentByUnit.values()].flat())];
+  const {data:profiles,error:profileError}=userIds.length?await admin.from("user_profiles").select("user_id,display_name,employee_code,is_active").in("user_id",userIds):{data:[],error:null};
+  if(profileError)throw profileError;
+  const profileMap=new Map((profiles||[]).filter((profile:{is_active:boolean})=>profile.is_active===true).map((profile:{user_id:string;display_name:string;employee_code:string;is_active:boolean})=>[profile.user_id,profile]));
+  const soUnits=assignedSoUnits.filter(unit=>profileMap.has((assignmentByUnit.get(unit.id)||[])[0]));
   if(!soUnits.length)return {alerts:[],hasMore:false};
   const submitted=await submittedSoUnits(admin,reportDate,areaId);
   const pending=soUnits.filter(unit=>!submitted.has(unit.id));
@@ -102,26 +120,15 @@ async function buildAsmAlerts(admin:SupabaseClient,device:Device,reportDate:stri
   const processedIds=new Set((processedJobs||[]).map((job:{payload:Record<string,unknown>})=>String(job.payload?.soUnitId||"")));
   const remaining=pending.filter(unit=>!processedIds.has(unit.id));
   const batch=remaining.slice(0,10);
-  const soIds=batch.map(unit=>unit.id);
-  const {data:assignments,error:assignmentError}=await admin.from("user_scope_assignments")
-    .select("user_id,org_unit_id").eq("role","so").eq("is_active",true).eq("is_primary",true).in("org_unit_id",soIds);
-  if(assignmentError)throw assignmentError;
-  const userIds=[...new Set((assignments||[]).map((item:{user_id:string})=>item.user_id))];
-  const {data:profiles,error:profileError}=userIds.length?await admin.from("user_profiles").select("user_id,display_name,employee_code").in("user_id",userIds):{data:[],error:null};
-  if(profileError)throw profileError;
-  const profileMap=new Map((profiles||[]).map((profile:{user_id:string;display_name:string;employee_code:string})=>[profile.user_id,profile]));
-  const assignmentByUnit=new Map<string,string[]>();
-  for(const assignment of assignments||[]){
-    const ids=assignmentByUnit.get(assignment.org_unit_id)||[];
-    ids.push(assignment.user_id);assignmentByUnit.set(assignment.org_unit_id,ids);
-  }
+  const userIdsForBatch=[...new Set(batch.map(unit=>(assignmentByUnit.get(unit.id)||[])[0]))];
   const alerts:Job[]=[];
   const map=new Map(units.map(unit=>[unit.id,unit]));
   for(const so of batch){
     const db=so.parent_id?map.get(so.parent_id):undefined;
-    const owners=assignmentByUnit.get(so.id)||[];
-    const profile=owners.length===1?profileMap.get(owners[0]):undefined;
-    const name=profile?.display_name||so.name;
+    const ownerId=(assignmentByUnit.get(so.id)||[])[0];
+    const profile=profileMap.get(ownerId);
+    if(!profile)continue;
+    const name=profile.display_name||so.name;
     const code=profile?.employee_code||so.code;
     const message="IMS pending for Sales Officer "+name+(code?" ("+code+")":"")+". DB Point "+(db?.name||"not assigned")+".";
     const messageBn="ASM সতর্কতা। "+name+" ("+code+")। "+area.name+" এলাকার "+(db?.name||"") +" ডিবি পয়েন্টের Sales Officer এখনো IMS জমা দেননি.";
