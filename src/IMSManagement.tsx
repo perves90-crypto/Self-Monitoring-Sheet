@@ -40,6 +40,7 @@ type Telemetry = {
   exact_alarm_allowed: boolean | null;
   background_restricted: boolean | null;
   tts_available: boolean | null;
+  reminder_service_available: boolean | null;
   health_state: string;
 };
 type OrgUnit = { id: string; parent_id: string | null; unit_type: string; code: string; name: string };
@@ -67,6 +68,17 @@ const networkLabel = (item?: Telemetry) => !item ? 'Unknown' : (item.network_typ
 const TELEMETRY_FRESHNESS_MS = 15 * 60 * 1000;
 const telemetryIsFresh = (item?: Telemetry) => Boolean(item && Date.now() - new Date(item.observed_at).getTime() <= TELEMETRY_FRESHNESS_MS && Date.now() >= new Date(item.observed_at).getTime());
 const effectiveHealth = (item?: Telemetry) => item ? (telemetryIsFresh(item) ? item.health_state : 'stale') : 'unknown';
+const healthScore = (item?: Telemetry) => {
+  if (!item || !telemetryIsFresh(item) || item.reminder_service_available === null
+    || item.exact_alarm_allowed === null || item.internet_reachable === null
+    || item.notification_permission === null || item.tts_available === null
+    || item.battery_percent === null || item.background_restricted === null) return null;
+  const score = (item.reminder_service_available && item.exact_alarm_allowed ? 30 : 0)
+    + (item.internet_reachable ? 20 : 0) + (item.notification_permission ? 15 : 0)
+    + (item.tts_available ? 15 : 0)
+    + (item.battery_percent >= 20 && !item.background_restricted ? 20 : 0);
+  return {score,classification:score>=90?'Excellent':score>=75?'Good':score>=50?'Warning':'Critical'};
+};
 const dhakaDate = (value: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(value));
 
 function downloadExcel(rows: Record<string, unknown>[], filename: string, sheetName: string) {
@@ -143,7 +155,7 @@ export default function IMSManagement({ view = 'dashboard' }: { view?: 'dashboar
     const telemetryPageSize = 1000;
     for (let offset = 0; ; offset += telemetryPageSize) {
       const { data, error: pageError } = await supabase.from('ims_device_telemetry')
-        .select('id,device_id,observed_at,battery_percent,is_charging,network_type,network_connected,internet_reachable,notification_permission,exact_alarm_allowed,background_restricted,tts_available,health_state')
+        .select('id,device_id,observed_at,battery_percent,is_charging,network_type,network_connected,internet_reachable,notification_permission,exact_alarm_allowed,background_restricted,tts_available,reminder_service_available,health_state')
         .order('observed_at', { ascending: false }).order('id', { ascending: true })
         .range(offset, offset + telemetryPageSize - 1);
       if (pageError) {
@@ -338,6 +350,7 @@ export default function IMSManagement({ view = 'dashboard' }: { view?: 'dashboar
         Network: telemetryIsFresh(health) ? networkLabel(health) : 'Stale / unknown',
         Status: STATUS_LABEL[device.status] || device.status,
         Health: HEALTH_LABEL[effectiveHealth(health)] || 'Unknown',
+        'Health Score': healthScore(health) ? healthScore(health)!.score + ' / 100 (' + healthScore(health)!.classification + ')' : 'Unknown / incomplete',
         'Last Sync': dateTime(device.last_sync_at),
         Designation: device.device_designation,
         Platform: device.installation_type,
@@ -366,6 +379,7 @@ export default function IMSManagement({ view = 'dashboard' }: { view?: 'dashboar
       { Section: 'Registration', Field: 'Status', Value: STATUS_LABEL[detailDevice.status] || detailDevice.status },
       { Section: 'Registration', Field: 'Designation', Value: detailDevice.device_designation },
       { Section: 'Health', Field: 'Health State', Value: HEALTH_LABEL[effectiveHealth(health)] || 'Unknown' },
+      { Section: 'Health', Field: 'Health Score', Value: healthScore(health) ? healthScore(health)!.score + ' / 100 (' + healthScore(health)!.classification + ')' : 'Unknown / incomplete' },
       { Section: 'Health', Field: 'Battery', Value: !telemetryIsFresh(health) || health?.battery_percent == null ? 'Stale / unknown' : health.battery_percent + '%' },
       { Section: 'Health', Field: 'Network', Value: telemetryIsFresh(health) ? networkLabel(health) : 'Stale / unknown' },
       { Section: 'Health', Field: 'Observed At', Value: dateTime(health?.observed_at || detailDevice.last_telemetry_at) },
@@ -424,7 +438,7 @@ export default function IMSManagement({ view = 'dashboard' }: { view?: 'dashboar
         </div>
         {loading ? <div className="ims-empty">Loading authorized device records…</div> : error && !devices.length ? <div className="ims-error" role="alert">{error}</div> : <div className="ims-table-scroll ims-print-area">
           <div className="ims-print-title"><strong>IMS Unified Intelligent Management System</strong><span>Device Database · Generated {dateTime(new Date().toISOString())}</span></div>
-          <table className="ims-table"><thead><tr><th>Employee Code</th><th>Employee Name</th><th>Role</th><th>Region</th><th>Area</th><th>DB Point</th><th>Device / Model</th><th>Platform</th><th>Battery</th><th>Network</th><th>Health</th><th>Status</th><th>Last Sync</th><th>Type</th></tr></thead>
+          <table className="ims-table"><thead><tr><th>Employee Code</th><th>Employee Name</th><th>Role</th><th>Region</th><th>Area</th><th>DB Point</th><th>Device / Model</th><th>Platform</th><th>Battery</th><th>Network</th><th>Health</th><th>Health Score</th><th>Status</th><th>Last Sync</th><th>Type</th></tr></thead>
             <tbody>{visibleDevices.map(device => {
               const path = unitPath(device);
               const latest = latestTelemetry.get(device.id);
@@ -434,7 +448,7 @@ export default function IMSManagement({ view = 'dashboard' }: { view?: 'dashboar
                 <td>{device.role_snapshot.toUpperCase()}</td><td>{path.region}</td><td>{path.area}</td><td>{path.dbPoint}</td>
                 <td>{[device.manufacturer, device.device_model].filter(Boolean).join(' ') || '—'}</td><td>{device.installation_type}</td>
                 <td>{!telemetryIsFresh(latest) || latest?.battery_percent == null ? 'Stale / unknown' : latest.battery_percent + '%'}</td>
-                <td>{telemetryIsFresh(latest) ? networkLabel(latest) : 'Stale / unknown'}</td><td>{HEALTH_LABEL[effectiveHealth(latest)] || 'Unknown'}</td>
+                <td>{telemetryIsFresh(latest) ? networkLabel(latest) : 'Stale / unknown'}</td><td>{HEALTH_LABEL[effectiveHealth(latest)] || 'Unknown'}</td><td>{healthScore(latest) ? healthScore(latest)!.score + ' / 100' : 'Unknown'}</td>
                 <td><span className={'ims-state ims-state-' + device.status}>{STATUS_LABEL[device.status] || device.status}</span></td>
                 <td>{dateTime(device.last_sync_at)}</td><td>{device.device_designation}</td>
               </tr>;
@@ -458,7 +472,7 @@ export default function IMSManagement({ view = 'dashboard' }: { view?: 'dashboar
         <section className="ims-detail-card"><h3>Registration and Approval</h3><dl><div><dt>Status</dt><dd>{STATUS_LABEL[detailDevice.status] || detailDevice.status}</dd></div><div><dt>Requested</dt><dd>{dateTime(detailDevice.registration_requested_at)}</dd></div><div><dt>Reviewed</dt><dd>{dateTime(detailDevice.reviewed_at)}</dd></div><div><dt>Activated</dt><dd>{dateTime(detailDevice.activated_at)}</dd></div><div><dt>Revoked</dt><dd>{dateTime(detailDevice.revoked_at)}</dd></div></dl>
           <HistoryTable title="Approval History" rows={approvalEvents.map(event => ({ date: dateTime(event.created_at), action: event.stage + ' · ' + event.action, actor: event.actor_role, reason: event.reason }))} />
         </section>
-        <section className="ims-detail-card"><h3>Current / Last-known Health</h3><p className="ims-observation">Observation time: {dateTime(health?.observed_at || detailDevice.last_telemetry_at)} · {telemetryIsFresh(health) ? 'Recent observation; not a live connection.' : 'Stale / last-known observation; not current device status.'}</p><dl><div><dt>Health</dt><dd>{HEALTH_LABEL[effectiveHealth(health)] || 'Unknown'}</dd></div><div><dt>Battery</dt><dd>{!healthFresh || health?.battery_percent == null ? 'Stale / unknown' : health.battery_percent + '%'}</dd></div><div><dt>Charging</dt><dd>{!healthFresh || health?.is_charging == null ? 'Stale / unknown' : health.is_charging ? 'Yes' : 'No'}</dd></div><div><dt>Network</dt><dd>{telemetryIsFresh(health) ? networkLabel(health) : 'Stale / unknown'}</dd></div><div><dt>Last Sync</dt><dd>{dateTime(detailDevice.last_sync_at)}</dd></div><div><dt>Internet Reachable</dt><dd>{!healthFresh || health?.internet_reachable == null ? 'Stale / unknown' : health.internet_reachable ? 'Yes' : 'No'}</dd></div><div><dt>Notifications</dt><dd>{!healthFresh || health?.notification_permission == null ? 'Stale / unknown' : health.notification_permission ? 'Allowed' : 'Blocked'}</dd></div><div><dt>Exact Alarm</dt><dd>{!healthFresh || health?.exact_alarm_allowed == null ? 'Stale / unknown' : health.exact_alarm_allowed ? 'Allowed' : 'Not Allowed'}</dd></div><div><dt>Background Restricted</dt><dd>{!healthFresh || health?.background_restricted == null ? 'Stale / unknown' : health.background_restricted ? 'Yes' : 'No'}</dd></div><div><dt>Text-to-Speech</dt><dd>{!healthFresh || health?.tts_available == null ? 'Stale / unknown' : health.tts_available ? 'Available' : 'Unavailable'}</dd></div></dl>
+        <section className="ims-detail-card"><h3>Current / Last-known Health</h3><p className="ims-observation">Observation time: {dateTime(health?.observed_at || detailDevice.last_telemetry_at)} · {telemetryIsFresh(health) ? 'Recent observation; not a live connection.' : 'Stale / last-known observation; not current device status.'}</p><dl><div><dt>Health</dt><dd>{HEALTH_LABEL[effectiveHealth(health)] || 'Unknown'}</dd></div><div><dt>Health Score</dt><dd>{healthScore(health) ? healthScore(health)!.score + ' / 100 · ' + healthScore(health)!.classification : 'Unknown / incomplete'}</dd></div><div><dt>Battery</dt><dd>{!healthFresh || health?.battery_percent == null ? 'Stale / unknown' : health.battery_percent + '%'}</dd></div><div><dt>Charging</dt><dd>{!healthFresh || health?.is_charging == null ? 'Stale / unknown' : health.is_charging ? 'Yes' : 'No'}</dd></div><div><dt>Network</dt><dd>{telemetryIsFresh(health) ? networkLabel(health) : 'Stale / unknown'}</dd></div><div><dt>Last Sync</dt><dd>{dateTime(detailDevice.last_sync_at)}</dd></div><div><dt>Internet Reachable</dt><dd>{!healthFresh || health?.internet_reachable == null ? 'Stale / unknown' : health.internet_reachable ? 'Yes' : 'No'}</dd></div><div><dt>Notifications</dt><dd>{!healthFresh || health?.notification_permission == null ? 'Stale / unknown' : health.notification_permission ? 'Allowed' : 'Blocked'}</dd></div><div><dt>Exact Alarm</dt><dd>{!healthFresh || health?.exact_alarm_allowed == null ? 'Stale / unknown' : health.exact_alarm_allowed ? 'Allowed' : 'Not Allowed'}</dd></div><div><dt>Background Restricted</dt><dd>{!healthFresh || health?.background_restricted == null ? 'Stale / unknown' : health.background_restricted ? 'Yes' : 'No'}</dd></div><div><dt>Text-to-Speech</dt><dd>{!healthFresh || health?.tts_available == null ? 'Stale / unknown' : health.tts_available ? 'Available' : 'Unavailable'}</dd></div></dl>
         </section>
         <section className="ims-detail-card"><h3>IMS Reminder / Voice Alert Delivery History</h3><HistoryTable title="Delivery History" rows={alertEvents.map(event => ({ date: dateTime(event.attempted_at), action: event.delivery_channel + ' · ' + event.result, actor: 'System', reason: event.reason }))} /></section>
         <section className="ims-detail-card"><h3>Audit History</h3><HistoryTable title="Audit History" rows={auditEvents.map(event => ({ date: dateTime(event.created_at), action: event.action, actor: event.actor_role, reason: event.reason }))} /></section>
