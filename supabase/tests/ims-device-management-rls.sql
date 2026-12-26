@@ -35,7 +35,7 @@ INSERT INTO public.ims_reminder_policies(region_unit_id,reminder_interval_minute
 -- Global Override temporarily supersedes the regional policy; disabling it restores the latest region setting.
 SET ROLE service_role;
 SELECT * FROM public.ims_upsert_global_reminder_policy(
-  '00000000-0000-0000-0000-000000000006','admin',15,true,false
+  '00000000-0000-0000-0000-000000000006'::uuid,'admin'::text,15::smallint,true,false
 );
 DO $policy$
 DECLARE v_source text; v_interval smallint; v_enabled boolean;
@@ -47,7 +47,7 @@ BEGIN
   END IF;
 END $policy$;
 SELECT * FROM public.ims_upsert_global_reminder_policy(
-  '00000000-0000-0000-0000-000000000006','admin',20,false,true
+  '00000000-0000-0000-0000-000000000006'::uuid,'admin'::text,20::smallint,false,true
 );
 DO $policy$
 DECLARE v_source text; v_interval smallint; v_enabled boolean;
@@ -59,7 +59,7 @@ BEGIN
   END IF;
 END $policy$;
 SELECT * FROM public.ims_upsert_global_reminder_policy(
-  '00000000-0000-0000-0000-000000000006','admin',20,true,false
+  '00000000-0000-0000-0000-000000000006'::uuid,'admin'::text,20::smallint,true,false
 );
 DO $policy$
 DECLARE v_source text; v_interval smallint; v_enabled boolean;
