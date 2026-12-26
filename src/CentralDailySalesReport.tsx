@@ -21,7 +21,11 @@ type Report = {
 type Quantity = { orderCartons: number; orderPieces: number; imsCartons: number; imsPieces: number };
 type OfflineSubmission = { id:string; ownerUserId:string; soUnitId:string; reportDate:string; lines:Line[]; entryReason:string; createdAt:string };
 const OFFLINE_SUBMISSION_KEY='sms-ims-offline-submissions-v1';
-const readOfflineSubmissions=():OfflineSubmission[]=>{try{const value=JSON.parse(localStorage.getItem(OFFLINE_SUBMISSION_KEY)||'[]');return Array.isArray(value)?value:[]}catch{return []}};
+const readOfflineSubmissions=():OfflineSubmission[]=>{try{
+  const native=window.ImsNative?.getOfflineSubmissions?.();
+  if(native){const parsed=JSON.parse(native);if(Array.isArray(parsed.submissions))return parsed.submissions as OfflineSubmission[];}
+  const value=JSON.parse(localStorage.getItem(OFFLINE_SUBMISSION_KEY)||'[]');return Array.isArray(value)?value:[];
+}catch{return []}};
 const number = (value: unknown) => Number(value || 0);
 const money = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: 2 });
 const emptyQuantity = (): Quantity => ({ orderCartons: 0, orderPieces: 0, imsCartons: 0, imsPieces: 0 });
@@ -139,23 +143,22 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
       throw new Error('An offline submission is already queued for this SO and reporting date.');
     }
     const entry:OfflineSubmission={...submission,id:crypto.randomUUID(),createdAt:new Date().toISOString()};
-    const next=[...current,entry];
-    try{
-      localStorage.setItem(OFFLINE_SUBMISSION_KEY,JSON.stringify(next));
-      const verified=readOfflineSubmissions().some(item=>item.id===entry.id);
-      if(!verified)throw new Error('Local offline queue could not be verified.');
-    }catch(error){throw new Error(error instanceof Error?error.message:'Local storage is unavailable; the IMS submission was not queued.');}
     if(window.ImsNative?.markImsSubmittedOffline){
       let result:{persisted?:boolean}={};
       try{result=JSON.parse(window.ImsNative.markImsSubmittedOffline(JSON.stringify({
-        reportDate:entry.reportDate,soUnitId:entry.soUnitId,idempotencyKey:entry.id
+        reportDate:entry.reportDate,soUnitId:entry.soUnitId,idempotencyKey:entry.id,submission:entry
       }))||'{}');}catch{}
-      if(result.persisted!==true){
-        localStorage.setItem(OFFLINE_SUBMISSION_KEY,JSON.stringify(current));
-        throw new Error('Android could not safely persist the local IMS reminder stop flag. Submission remains unsaved.');
-      }
+      if(result.persisted!==true)throw new Error('Android Keystore could not safely persist the offline IMS data and reminder stop flag. Submission remains unsaved.');
+      const verified=readOfflineSubmissions().some(item=>item.id===entry.id);
+      if(!verified)throw new Error('Encrypted Android offline queue could not be verified.');
+    }else{
+      const next=[...current,entry];
+      try{
+        localStorage.setItem(OFFLINE_SUBMISSION_KEY,JSON.stringify(next));
+        if(!readOfflineSubmissions().some(item=>item.id===entry.id))throw new Error('Local offline queue could not be verified.');
+      }catch(error){throw new Error(error instanceof Error?error.message:'Local storage is unavailable; the IMS submission was not queued.');}
     }
-    setOfflineSubmissions(next);
+    setOfflineSubmissions(readOfflineSubmissions());
     return entry;
   },[]);
 
@@ -187,8 +190,10 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
       }
       synced+=1;
     }
-    localStorage.setItem(OFFLINE_SUBMISSION_KEY,JSON.stringify(remaining));
-    setOfflineSubmissions(remaining);
+    if(!window.ImsNative?.getOfflineSubmissions){
+      localStorage.setItem(OFFLINE_SUBMISSION_KEY,JSON.stringify(remaining));
+      setOfflineSubmissions(remaining);
+    }else setOfflineSubmissions(readOfflineSubmissions());
     if(synced){setNotice(synced+' offline IMS submission(s) synchronized successfully.');await load();}
     }finally{syncingOfflineRef.current=false;}
   },[actorUserId,load]);
