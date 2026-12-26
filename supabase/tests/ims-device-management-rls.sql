@@ -642,3 +642,17 @@ BEGIN
     RAISE EXCEPTION 'Silent SO device detection must create an offline alert and notify SO plus responsible ASM.';
   END IF;
 END $test$;
+
+-- Atomic rate-limit windows permit the configured count and reject the next request.
+SET ROLE service_role;
+DO $rate$
+DECLARE v_allowed boolean;
+BEGIN
+  SELECT allowed INTO v_allowed FROM public.ims_consume_rate_limit('ims-test:rate-limit-bucket',2,60);
+  IF NOT v_allowed THEN RAISE EXCEPTION 'First rate-limited request should be allowed.'; END IF;
+  SELECT allowed INTO v_allowed FROM public.ims_consume_rate_limit('ims-test:rate-limit-bucket',2,60);
+  IF NOT v_allowed THEN RAISE EXCEPTION 'Second rate-limited request should be allowed.'; END IF;
+  SELECT allowed INTO v_allowed FROM public.ims_consume_rate_limit('ims-test:rate-limit-bucket',2,60);
+  IF v_allowed THEN RAISE EXCEPTION 'Third rate-limited request should be rejected.'; END IF;
+END $rate$;
+RESET ROLE;
