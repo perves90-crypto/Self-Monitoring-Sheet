@@ -12,7 +12,7 @@ INSERT INTO public.org_units(id,parent_id,unit_type,code,name) VALUES
 
 -- Division Manager approval actor must exist in the minimal auth.users fixture.
 INSERT INTO auth.users(id)
-VALUES ('00000000-0000-0000-0000-000000000007');
+VALUES ('00000000-0000-0000-0000-000000000007'),('00000000-0000-0000-0000-000000000008');
 
 INSERT INTO public.user_scope_assignments(user_id,role,org_unit_id) VALUES
 ('00000000-0000-0000-0000-000000000001','so','50000000-0000-0000-0000-000000000001'),
@@ -20,7 +20,8 @@ INSERT INTO public.user_scope_assignments(user_id,role,org_unit_id) VALUES
 ('00000000-0000-0000-0000-000000000003','rsm','20000000-0000-0000-0000-000000000001'),
 ('00000000-0000-0000-0000-000000000004','so','50000000-0000-0000-0000-000000000002'),
 ('00000000-0000-0000-0000-000000000005','head_of_sales',NULL),
-('00000000-0000-0000-0000-000000000006','admin',NULL);
+('00000000-0000-0000-0000-000000000006','admin',NULL),
+('00000000-0000-0000-0000-000000000008','region_manager','20000000-0000-0000-0000-000000000001');
 
 INSERT INTO public.ims_device_registry(owner_user_id,installation_id,org_unit_id,role_snapshot,employee_code_snapshot,employee_name_snapshot,device_designation,status)
 VALUES
@@ -202,6 +203,19 @@ BEGIN
   SELECT count(*) INTO n FROM public.ims_device_registry;
   IF n <> 4 THEN RAISE EXCEPTION 'RSM scope expected 4 devices, got %', n; END IF;
 END $$;
+RESET ROLE;
+
+-- Legacy region_manager role alias must receive the same RSM-scoped read access.
+SET ROLE authenticated;
+SET request.jwt.claim.sub = '00000000-0000-0000-0000-000000000008';
+DO $
+DECLARE n integer;
+BEGIN
+  SELECT count(*) INTO n FROM public.ims_device_registry;
+  IF n <> 4 THEN RAISE EXCEPTION 'region_manager alias expected 4 regional devices, got %', n; END IF;
+  SELECT count(*) INTO n FROM public.ims_reminder_policies;
+  IF n <> 1 THEN RAISE EXCEPTION 'region_manager alias expected assigned Region reminder policy, got %', n; END IF;
+END $;
 RESET ROLE;
 
 -- SO sees only own device.
