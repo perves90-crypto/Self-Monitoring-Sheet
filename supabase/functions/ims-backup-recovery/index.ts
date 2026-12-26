@@ -61,28 +61,39 @@ async function r2Upload(objectKey: string, bytes: Uint8Array) {
   if (!response.ok) throw new Error(`Cloudflare R2 upload failed (${response.status}).`);
   return { objectKey, status: "uploaded" };
 }
-async function googleDriveUpload(objectKey: string, bytes: Uint8Array) {
-  const raw = Deno.env.get("GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON") || "";
-  if (!raw) throw new Error("Google Drive service account is not configured.");
-  const account = JSON.parse(raw);
-  if (!account.client_email || !account.private_key) throw new Error("Google Drive service account JSON is incomplete.");
-  const now = Math.floor(Date.now() / 1000);
-  const b64url = (value: Uint8Array) => btoa(String.fromCharCode(...value)).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
-  const header = b64url(enc.encode(JSON.stringify({ alg: "RS256", typ: "JWT" })));
-  const claims = b64url(enc.encode(JSON.stringify({
-    iss: account.client_email, scope: "https://www.googleapis.com/auth/drive.file",
-    aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600,
-  })));
-  const unsigned = `${header}.${claims}`;
-  const key = await crypto.subtle.importKey("pkcs8", arrayBuffer(pemBytes(account.private_key)), { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
-  const signature = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, arrayBuffer(enc.encode(unsigned))));
-  const assertion = `${unsigned}.${b64url(signature)}`;
-  const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+async function googleDriveAccessToken(): Promise<string> {
+  const serviceAccountJson = Deno.env.get("GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON") || "";
+  if (serviceAccountJson) {
+    const account = JSON.parse(serviceAccountJson);
+    if (!account.client_email || !account.private_key) throw new Error("Google Drive service account JSON is incomplete.");
+    const now = Math.floor(Date.now() / 1000);
+    const b64url = (value: Uint8Array) => btoa(String.fromCharCode(...value)).replace(/=/g, "").replaceAll("+", "-").replaceAll("/", "_");
+    const unsigned = `${b64url(enc.encode(JSON.stringify({ alg: "RS256", typ: "JWT" })))}.${b64url(enc.encode(JSON.stringify({
+      iss: account.client_email, scope: "https://www.googleapis.com/auth/drive.file",
+      aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600,
+    })))}`;
+    const key = await crypto.subtle.importKey("pkcs8", arrayBuffer(pemBytes(account.private_key)), { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+    const signature = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, arrayBuffer(enc.encode(unsigned))));
+    const response = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: `${unsigned}.${b64url(signature)}` }),
+    });
+    if (!response.ok) throw new Error(`Google Drive service-account token request failed (${response.status}).`);
+    return (await response.json()).access_token as string;
+  }
+  const clientId = Deno.env.get("GOOGLE_DRIVE_CLIENT_ID") || "";
+  const clientSecret = Deno.env.get("GOOGLE_DRIVE_CLIENT_SECRET") || "";
+  const refreshToken = Deno.env.get("GOOGLE_DRIVE_REFRESH_TOKEN") || "";
+  if (!clientId || !clientSecret || !refreshToken) throw new Error("Google Drive OAuth refresh credentials are not configured.");
+  const response = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion }),
+    body: new URLSearchParams({ grant_type: "refresh_token", client_id: clientId, client_secret: clientSecret, refresh_token: refreshToken }),
   });
-  if (!tokenResponse.ok) throw new Error(`Google OAuth token request failed (${tokenResponse.status}).`);
-  const token = (await tokenResponse.json()).access_token as string;
+  if (!response.ok) throw new Error(`Google Drive OAuth refresh failed (${response.status}).`);
+  return (await response.json()).access_token as string;
+}
+async function googleDriveUpload(objectKey: string, bytes: Uint8Array) {
+  const token = await googleDriveAccessToken();
   const metadata: Record<string, unknown> = { name: objectKey.split("/").pop(), mimeType: "application/octet-stream" };
   const folder = Deno.env.get("GOOGLE_DRIVE_FOLDER_ID");
   if (folder) metadata.parents = [folder];
@@ -91,42 +102,15 @@ async function googleDriveUpload(objectKey: string, bytes: Uint8Array) {
   const suffix = enc.encode(`\r\n--${boundary}--`);
   const body = new Uint8Array(prefix.length + bytes.length + suffix.length);
   body.set(prefix); body.set(bytes, prefix.length); body.set(suffix, prefix.length + bytes.length);
-  const upload = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id,name", {
+  const response = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id,name", {
     method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": `multipart/related; boundary=${boundary}` }, body: arrayBuffer(body),
   });
-  if (!upload.ok) throw new Error(`Google Drive upload failed (${upload.status}).`);
-  const file = await upload.json();
+  if (!response.ok) throw new Error(`Google Drive upload failed (${response.status}).`);
+  const file = await response.json();
   return { fileId: file.id, fileName: file.name, status: "uploaded" };
 }
-async function retryUpload<T>(label: string, operation: () => Promise<T>, attempts = 3): Promise<T> {
-  let lastError: unknown = null;
-  for (let attempt = 0; attempt < attempts; attempt++) {
-    try { return await operation(); }
-    catch (error) {
-      lastError = error;
-      if (attempt + 1 < attempts) await new Promise(resolve => setTimeout(resolve, 500 * (2 ** attempt)));
-    }
-  }
-  throw new Error(`${label} failed after ${attempts} attempts: ${lastError instanceof Error ? lastError.message : "unknown upload error"}`);
-}
 async function googleDriveDelete(fileId: string) {
-  const raw = Deno.env.get("GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON") || "";
-  if (!raw) throw new Error("Google Drive service account is not configured.");
-  const account = JSON.parse(raw);
-  const now = Math.floor(Date.now() / 1000);
-  const b64url = (value: Uint8Array) => btoa(String.fromCharCode(...value)).replace(/=/g, "").replaceAll("+", "-").replaceAll("/", "_");
-  const unsigned = `${b64url(enc.encode(JSON.stringify({ alg: "RS256", typ: "JWT" })))}.${b64url(enc.encode(JSON.stringify({
-    iss: account.client_email, scope: "https://www.googleapis.com/auth/drive.file",
-    aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600,
-  })))}`;
-  const key = await crypto.subtle.importKey("pkcs8", arrayBuffer(pemBytes(account.private_key)), { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
-  const signature = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, arrayBuffer(enc.encode(unsigned))));
-  const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: `${unsigned}.${b64url(signature)}` }),
-  });
-  if (!tokenResponse.ok) throw new Error(`Google Drive OAuth token request failed (${tokenResponse.status}).`);
-  const token = (await tokenResponse.json()).access_token as string;
+  const token = await googleDriveAccessToken();
   const response = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?supportsAllDrives=true`, {
     method: "DELETE", headers: { Authorization: `Bearer ${token}` },
   });
@@ -162,23 +146,7 @@ async function r2Delete(objectKey: string) {
   if (!response.ok && response.status !== 404) throw new Error(`Cloudflare R2 delete failed (${response.status}).`);
 }
 async function googleDriveDownload(fileId: string): Promise<Uint8Array> {
-  const raw = Deno.env.get("GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON") || "";
-  if (!raw) throw new Error("Google Drive service account is not configured.");
-  const account = JSON.parse(raw);
-  const now = Math.floor(Date.now() / 1000);
-  const b64url = (value: Uint8Array) => btoa(String.fromCharCode(...value)).replace(/=/g, "").replaceAll("+", "-").replaceAll("/", "_");
-  const unsigned = `${b64url(enc.encode(JSON.stringify({ alg: "RS256", typ: "JWT" })))}.${b64url(enc.encode(JSON.stringify({
-    iss: account.client_email, scope: "https://www.googleapis.com/auth/drive.file",
-    aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600,
-  })))}`;
-  const key = await crypto.subtle.importKey("pkcs8", arrayBuffer(pemBytes(account.private_key)), { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
-  const signature = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, arrayBuffer(enc.encode(unsigned))));
-  const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: `${unsigned}.${b64url(signature)}` }),
-  });
-  if (!tokenResponse.ok) throw new Error(`Google Drive OAuth token request failed (${tokenResponse.status}).`);
-  const token = (await tokenResponse.json()).access_token as string;
+  const token = await googleDriveAccessToken();
   const response = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media&supportsAllDrives=true`, {
     headers: { Authorization: `Bearer ${token}` },
   });
