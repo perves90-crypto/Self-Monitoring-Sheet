@@ -51,26 +51,13 @@ Deno.serve(async(req)=>{
       ||!Number.isInteger(offlineAfter)||offlineAfter<5||offlineAfter>1440
       ||(!Number.isInteger(healthCheck)||healthCheck<1||healthCheck>1440))
     return reply({error:"Invalid escalation or health monitoring settings."},400);
-   const {error}=await admin.from("ims_device_alert_escalation_settings").upsert({
-    id:true,rsm_after_minutes:rsm,admin_after_minutes:adminAfter,repeat_admin_every_minutes:repeat,
-    offline_after_minutes:offlineAfter,health_check_interval_minutes:healthCheck,
-    updated_by:user.id,updated_at:new Date().toISOString()
-   },{onConflict:"id"});
+   const {data:policyResult,error}=await admin.rpc("ims_update_device_alert_escalation_policy",{
+    p_actor_user_id:user.id,p_rsm_after_minutes:rsm,p_admin_after_minutes:adminAfter,
+    p_repeat_admin_every_minutes:repeat,p_offline_after_minutes:offlineAfter,
+    p_health_check_interval_minutes:healthCheck
+   });
    if(error)throw error;
-   const {data:openAlerts,error:openAlertsError}=await admin.from("ims_device_alerts")
-    .select("id,opened_at,last_escalated_level").neq("status","resolved");
-   if(openAlertsError)throw openAlertsError;
-   for(const alert of openAlerts||[]){
-    const nextAt=alert.last_escalated_level===0
-      ?new Date(new Date(alert.opened_at).getTime()+rsm*60*1000)
-      :alert.last_escalated_level===1
-        ?new Date(new Date(alert.opened_at).getTime()+adminAfter*60*1000)
-        :new Date(Date.now()+repeat*60*1000);
-    const {error:rescheduleError}=await admin.from("ims_device_alerts")
-      .update({next_escalation_at:nextAt.toISOString(),updated_at:new Date().toISOString()}).eq("id",alert.id);
-    if(rescheduleError)throw rescheduleError;
-   }
-   return reply({saved:true,rsmAfterMinutes:rsm,adminAfterMinutes:adminAfter,repeatAdminEveryMinutes:repeat,offlineAfterMinutes:offlineAfter,healthCheckIntervalMinutes:healthCheck});
+   return reply({saved:true,...policyResult});
   }
   if(op==="get_escalation_settings"){
    if(!isAdmin)return reply({error:"Only Admin can view global escalation settings."},403);
