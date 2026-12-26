@@ -173,7 +173,16 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
         &&item.reportDate===entry.reportDate&&item.entryReason===entry.entryReason
         &&offlineLinesMatch(item.lines,entry.lines));
       if(!verified){
-        throw new Error('Encrypted Android offline queue could not be verified; the local reminder stop flag was rolled back.');
+        let rolledBack=false;
+        try{
+          const rollback=JSON.parse(window.ImsNative.rollbackImsSubmittedOffline(JSON.stringify({
+            reportDate:entry.reportDate,soUnitId:entry.soUnitId,idempotencyKey:entry.id
+          }))||'{}');
+          rolledBack=rollback.cleared===true;
+        }catch{}
+        throw new Error(rolledBack
+          ?'Encrypted Android offline queue verification failed. The unverified entry was safely rolled back and reminders remain active.'
+          :'Encrypted Android offline queue verification failed. The entry was preserved because safe rollback could not be confirmed; reminder status needs recovery.');
       }
     }else{
       const next=[...current,entry];
