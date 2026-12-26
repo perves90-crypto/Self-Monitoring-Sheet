@@ -13,16 +13,17 @@ public class ImsBootReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         if (intent == null) return;
         String action = intent.getAction();
-        if (!Intent.ACTION_BOOT_COMPLETED.equals(action)
-                && !Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
-            return;
-        }
+        boolean restoreAfterRestart = Intent.ACTION_BOOT_COMPLETED.equals(action)
+                || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action);
+        boolean exactAlarmPermissionGranted = android.app.AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED.equals(action);
+        if (!restoreAfterRestart && !exactAlarmPermissionGranted) return;
 
         SharedPreferences prefs = context.getSharedPreferences("ims_native_secure", Context.MODE_PRIVATE);
         if (!prefs.getBoolean("poll_enabled", false)) return;
 
-        // Android clears AlarmManager alarms on reboot. Restore a near-term check;
-        // the server response will choose the next policy-aligned polling interval.
+        // Android clears alarms on reboot and may cancel exact alarms when access
+        // is revoked. Re-arm after reboot/app replacement or when exact-alarm access
+        // is granted; the server chooses the next policy-aligned polling interval.
         ImsAlertReceiver.schedule(context, 1);
         Log.i(TAG, "IMS background alert polling restored after " + action);
     }
