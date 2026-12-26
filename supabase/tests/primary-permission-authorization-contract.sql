@@ -1,0 +1,55 @@
+-- NON-EXECUTABLE SECURITY TEST PLAN — Primary Permission Authorization
+-- This file is a test contract, not a runnable SQL test suite.
+-- Convert to pgTAP/SQL assertions only after exact deployed DDL and disposable DB setup.
+-- Never run against Production. No test fixtures or data mutations are included.
+
+-- REQUIRED ALLOW CASES (each must be tested with auth.uid() set to the actor):
+-- ALLOW-01: active Distributor user, exact user_id link, active Distributor + Location,
+--           exact active tenant membership, assigned Depot valid, own Distributor only,
+--           explicit primary.order.submit grant -> submit allowed.
+-- ALLOW-02: active SO assignment, verified deployed role alias, active membership,
+--           target Distributor DB Point within the SO's authorized DB Point scope,
+--           explicit grant -> submit allowed.
+-- ALLOW-03: active ASM assignment, verified Area scope and hierarchy ancestry,
+--           active membership and explicit grant -> submit allowed.
+-- ALLOW-04: active RSM assignment, verified Region scope and hierarchy ancestry,
+--           active membership and explicit grant -> submit allowed.
+
+-- REQUIRED DENY CASES:
+-- DENY-01: auth.uid() is NULL.
+-- DENY-02: client supplies another actor ID; it must be ignored.
+-- DENY-03: client supplies role='rsm' without a matching active server assignment.
+-- DENY-04: Distributor user attempts to submit for a different Distributor.
+-- DENY-05: Distributor has no active Company/Concern membership.
+-- DENY-06: employee has no active Company/Concern membership.
+-- DENY-07: Distributor's linked Location is missing, inactive, wrong type or cross-tenant.
+-- DENY-08: Distributor DB Point differs from canonical Location org_unit_id.
+-- DENY-09: assigned Depot is missing, inactive or belongs to another tenant.
+-- DENY-10: SO targets a DB Point outside assigned scope.
+-- DENY-11: ASM targets a DB Point outside assigned Area.
+-- DENY-12: RSM targets a DB Point outside assigned Region.
+-- DENY-13: operational role alias is unknown or ambiguous.
+-- DENY-14: multiple conflicting active primary assignments exist.
+-- DENY-15: assignment or membership was deactivated before transaction authorization.
+-- DENY-16: permission grant is absent, inactive, expired, revoked or wrong tenant.
+-- DENY-17: grant scope does not contain target Distributor DB Point.
+-- DENY-18: attempted approval/return/reject/cancel without separately approved grant.
+-- DENY-19: attempted invoice, delivery, collection, payment verification, ledger or credit
+--          mutation without its own explicit grant.
+-- DENY-20: generic Admin/Finance label without exact verified Primary action grant.
+-- DENY-21: cross-tenant order, invoice, payment, delivery, ledger or reservation reference.
+-- DENY-22: direct INSERT/UPDATE/DELETE against permission registry tables as authenticated.
+-- DENY-23: client-supplied Company, Concern, DB Point, Depot, price, amount or status
+--          conflicts with canonical server-derived values.
+-- DENY-24: missing/unapplied prerequisite tenant migration or missing membership mapping.
+
+-- CONCURRENCY / AUDIT CASES:
+-- CONC-01: permission revoked concurrently; authorization must recheck within transaction.
+-- CONC-02: scope assignment deactivated concurrently; mutation must not use stale UI scope.
+-- AUDIT-01: every grant create/activate/revoke writes one immutable event atomically.
+-- AUDIT-02: failed authorization creates no business mutation.
+-- AUDIT-03: actor and timestamp are server-derived; client cannot forge either.
+--
+-- Required evidence for each case: fixture IDs, auth.uid(), expected allow/deny,
+-- actual SQLSTATE/result, transaction boundary, and database version/migration set.
+-- Test suite must run only in a disposable database and include RLS as authenticated role.
