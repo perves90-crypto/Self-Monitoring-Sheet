@@ -211,7 +211,8 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
         const nativeAfter=readNativeOfflineSubmissions();
         const verified=nativeAfter.available&&nativeAfter.submissions.some(saved=>
           saved.id===item.id&&saved.ownerUserId===item.ownerUserId&&saved.soUnitId===item.soUnitId
-          &&saved.reportDate===item.reportDate&&offlineLinesMatch(saved.lines,item.lines));
+          &&saved.reportDate===item.reportDate&&saved.entryReason===item.entryReason
+          &&offlineLinesMatch(saved.lines,item.lines));
         if(verified){
           legacy=legacy.filter(saved=>saved.id!==item.id);
           try{localStorage.setItem(OFFLINE_SUBMISSION_KEY,JSON.stringify(legacy));}catch{
