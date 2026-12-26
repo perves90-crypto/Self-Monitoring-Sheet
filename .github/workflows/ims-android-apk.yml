@@ -89,12 +89,22 @@ jobs:
           keytool -list -keystore "$RUNNER_TEMP/ims-persistent-signing.jks" -storepass "$IMS_ANDROID_KEYSTORE_PASSWORD" -alias "$IMS_ANDROID_KEY_ALIAS" >/dev/null
           echo "IMS_ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/ims-persistent-signing.jks" >> "$GITHUB_ENV"
           echo "Persistent keystore file and configured alias validated."
-      - name: Assemble Android debug APK for packaging verification
+      - name: Assemble signed release APK for update verification
+        if: ${{ env.IMS_ANDROID_KEYSTORE_BASE64 != '' && env.IMS_ANDROID_KEYSTORE_PASSWORD != '' && env.IMS_ANDROID_KEY_ALIAS != '' && env.IMS_ANDROID_KEY_PASSWORD != '' }}
+        run: gradle -p android assembleRelease
+      - name: Assemble temporary debug APK for packaging smoke test
+        if: ${{ env.IMS_ANDROID_KEYSTORE_BASE64 == '' && env.IMS_ANDROID_KEYSTORE_PASSWORD == '' && env.IMS_ANDROID_KEY_ALIAS == '' && env.IMS_ANDROID_KEY_PASSWORD == '' }}
         run: gradle -p android assembleDebug
-      - name: Verify APK signature and package metadata
+      - name: Verify APK signature, package ID and persistent certificate
         shell: bash
         run: |
-          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          if [[ -n "$IMS_ANDROID_KEYSTORE_PATH" ]]; then
+            APK="android/app/build/outputs/apk/release/app-release.apk"
+            EXPECTED_PACKAGE="com.tkfood.selfmonitoring"
+          else
+            APK="android/app/build/outputs/apk/debug/app-debug.apk"
+            EXPECTED_PACKAGE="com.tkfood.selfmonitoring.debug"
+          fi
           test -s "$APK"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
@@ -102,21 +112,21 @@ jobs:
           test -x "$AAPT"
           "$APKSIGNER" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/apk-signature-report.txt"
           "$AAPT" dump badging "$APK" | tee "$RUNNER_TEMP/apk-manifest-report.txt"
-          grep -q "package: name='com.tkfood.selfmonitoring.debug'" "$RUNNER_TEMP/apk-manifest-report.txt"
+          grep -Fq "package: name='$EXPECTED_PACKAGE'" "$RUNNER_TEMP/apk-manifest-report.txt"
           if [[ -n "$IMS_ANDROID_KEYSTORE_PATH" ]]; then
             EXPECTED_CERT="$(keytool -list -v -keystore "$IMS_ANDROID_KEYSTORE_PATH" -storepass "$IMS_ANDROID_KEYSTORE_PASSWORD" -alias "$IMS_ANDROID_KEY_ALIAS" | awk '/SHA256:/{print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
             ACTUAL_CERT="$(awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print $2; exit}' "$RUNNER_TEMP/apk-signature-report.txt" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')"
             test -n "$EXPECTED_CERT" && test -n "$ACTUAL_CERT"
             test "$EXPECTED_CERT" = "$ACTUAL_CERT"
-            echo "APK signer SHA-256 matches the configured persistent keystore certificate."
+            echo "Release APK package ID and signer SHA-256 match the configured persistent identity."
           else
-            echo "::notice::APK is validly signed with the temporary CI debug key only. It is NOT update-compatible or distributable."
+            echo "::notice::Temporary debug APK packaging check only. It is NOT update-compatible or distributable."
           fi
-          echo "APK signature and debug package metadata verification passed."
+          echo "APK signature and package metadata verification passed."
       - uses: actions/upload-artifact@v4
         if: ${{ env.IMS_ANDROID_KEYSTORE_BASE64 != '' && env.IMS_ANDROID_KEYSTORE_PASSWORD != '' && env.IMS_ANDROID_KEY_ALIAS != '' && env.IMS_ANDROID_KEY_PASSWORD != '' }}
         with:
           name: self-monitoring-system-android-debug
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
