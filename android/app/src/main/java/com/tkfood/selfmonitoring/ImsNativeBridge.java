@@ -354,6 +354,37 @@ public class ImsNativeBridge {
     }
 
     @JavascriptInterface
+    public String rollbackImsSubmittedOffline(String json) {
+        try {
+            JSONObject input = new JSONObject(json);
+            String reportDate = input.optString("reportDate", "");
+            String soUnitId = input.optString("soUnitId", "");
+            String idempotencyKey = input.optString("idempotencyKey", "");
+            if (!reportDate.matches("\\d{4}-\\d{2}-\\d{2}") || soUnitId.isEmpty() || idempotencyKey.isEmpty()) {
+                return new JSONObject().put("cleared", false).put("error", "invalid_rollback_identity").toString();
+            }
+            org.json.JSONArray current = new org.json.JSONArray(prefs().getString("offline_ims_submissions", "[]"));
+            org.json.JSONArray next = new org.json.JSONArray();
+            boolean matched = false;
+            for (int i = 0; i < current.length(); i++) {
+                JSONObject item = current.optJSONObject(i);
+                if (item == null) continue;
+                boolean exactSubmission = reportDate.equals(item.optString("reportDate", ""))
+                    && soUnitId.equals(item.optString("soUnitId", ""))
+                    && idempotencyKey.equals(item.optString("idempotencyKey", ""));
+                if (exactSubmission) matched = true;
+                else next.put(item);
+            }
+            if (!matched) return new JSONObject().put("cleared", false).put("error", "queued_submission_not_found").toString();
+            boolean saved = prefs().edit().putString("offline_ims_submissions", next.toString()).commit();
+            return new JSONObject().put("cleared", saved).put("matched", matched).toString();
+        } catch (Exception e) {
+            try { return new JSONObject().put("cleared", false).put("error", "offline_queue_rollback_failed").toString(); }
+            catch (Exception ignored) { return "{}"; }
+        }
+    }
+
+    @JavascriptInterface
     public String testVoiceAlert() {
         try {
             Intent intent = new Intent(context, ImsAlertService.class);
