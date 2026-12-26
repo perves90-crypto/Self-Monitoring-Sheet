@@ -68,6 +68,7 @@ export default function PrimaryDemandEntry({
 }: PrimaryDemandEntryProps) {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [partyId, setPartyId] = useState('');
+  const [hierarchy, setHierarchy] = useState({ national: '', zone: '', division: '', region: '', area: '' });
   const [bankAccountId, setBankAccountId] = useState('');
   const [payingBank, setPayingBank] = useState('');
   const [payingBranch, setPayingBranch] = useState('');
@@ -79,6 +80,22 @@ export default function PrimaryDemandEntry({
   const [message, setMessage] = useState('');
 
   const party = parties.find((item) => item.id === partyId) ?? null;
+  const filteredParties = parties.filter((item) =>
+    (!hierarchy.national || item.national === hierarchy.national) &&
+    (!hierarchy.zone || item.zone === hierarchy.zone) &&
+    (!hierarchy.division || item.division === hierarchy.division) &&
+    (!hierarchy.region || item.region === hierarchy.region) &&
+    (!hierarchy.area || item.area === hierarchy.area)
+  );
+  const hierarchyLevels = ['national', 'zone', 'division', 'region', 'area'] as const;
+  const updateHierarchy = (level: typeof hierarchyLevels[number], value: string) => {
+    const index = hierarchyLevels.indexOf(level);
+    const next = { ...hierarchy };
+    hierarchyLevels.slice(index).forEach((key) => { next[key] = ''; });
+    next[level] = value;
+    setHierarchy(next);
+    setPartyId('');
+  };
   const selectedBankAccount = bankAccounts.find((item) => item.id === bankAccountId) ?? null;
   const orderTotal = useMemo(() => skus.reduce((sum, sku) => sum + (quantities[sku.id] || 0) * (sku.dpRate ?? 0), 0), [quantities, skus]);
 
@@ -162,20 +179,24 @@ export default function PrimaryDemandEntry({
         <section className="pd-panel">
           <h2>Party Selection</h2>
           <div className="pd-hierarchy">
-            {(['national', 'zone', 'division', 'region', 'area'] as const).map((level) => {
-              const values = [...new Set(parties.map((item) => item[level]).filter(Boolean))] as string[];
+            {hierarchyLevels.map((level, index) => {
+              const parentFiltered = parties.filter((item) =>
+                hierarchyLevels.slice(0, index).every((parent) => !hierarchy[parent] || item[parent] === hierarchy[parent])
+              );
+              const values = [...new Set(parentFiltered.map((item) => item[level]).filter(Boolean))] as string[];
+              const previousSelected = index === 0 || hierarchyLevels.slice(0, index).every((parent) => Boolean(hierarchy[parent]));
               return <label key={level}>{level.charAt(0).toUpperCase() + level.slice(1)}
-                <select disabled={values.length === 0} defaultValue="">
-                  <option value="">All / Select {level}</option>
-                  {values.map((value) => <option key={value}>{value}</option>)}
+                <select value={hierarchy[level]} disabled={!previousSelected || values.length === 0} onChange={(event) => updateHierarchy(level, event.target.value)}>
+                  <option value="">Select {level}</option>
+                  {values.map((value) => <option key={value} value={value}>{value}</option>)}
                 </select>
               </label>;
             })}
           </div>
           <label className="pd-field">DB / Distributor
-            <select value={partyId} onChange={(event) => setPartyId(event.target.value)}>
+            <select value={partyId} disabled={!hierarchy.area} onChange={(event) => setPartyId(event.target.value)}>
               <option value="">Select Party</option>
-              {parties.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+              {filteredParties.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
           </label>
           {party && <p className="pd-balance"><span>Available Balance</span><strong>{money(party.availableBalance)}</strong></p>}
