@@ -6,7 +6,7 @@ type NativeInfo = {
   installationId:string; manufacturer?:string; deviceModel?:string; osVersion?:string; appVersion?:string;
   batteryPercent?:number|null; isCharging?:boolean; networkType?:string; networkConnected?:boolean;
   internetReachable?:boolean; notificationPermission?:boolean; exactAlarmAllowed?:boolean;
-  backgroundRestricted?:boolean; ttsAvailable?:boolean; reminderServiceAvailable?:boolean;
+  backgroundRestricted?:boolean; ttsAvailable?:boolean; reminderServiceAvailable?:boolean; voiceLanguage?:'english'|'bangla'|'both'; voiceGender?:'system'|'male'|'female';
 };
 type OwnDevice = {
   id: string;
@@ -58,11 +58,13 @@ export default function IMSDeviceRegistration() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [voiceLanguage,setVoiceLanguage]=useState<'english'|'bangla'|'both'>('both');
+  const [voiceGender,setVoiceGender]=useState<'system'|'male'|'female'>('system');
 
   const load = useCallback(async () => {
     try {
       const raw=window.ImsNative?.getDeviceInfo();
-      if(raw){const refreshed=JSON.parse(raw) as NativeInfo;if(refreshed.installationId){setNativeInfo(refreshed);setInstallation(refreshed.installationId);}}
+      if(raw){const refreshed=JSON.parse(raw) as NativeInfo;if(refreshed.installationId){setNativeInfo(refreshed);setInstallation(refreshed.installationId);setVoiceLanguage(refreshed.voiceLanguage||'both');setVoiceGender(refreshed.voiceGender||'system');}}
     } catch { /* Keep the last known device diagnostics visible if native refresh fails. */ }
     if (!supabase) { setError('Secure database connection is not configured.'); setLoading(false); return; }
     setLoading(true);
@@ -86,6 +88,8 @@ export default function IMSDeviceRegistration() {
     } catch { info=null; }
     setNativeInfo(info);
     setInstallation(info?.installationId||installationId());
+    setVoiceLanguage(info?.voiceLanguage||'both');
+    setVoiceGender(info?.voiceGender||'system');
     void load();
   }, [load]);
 
@@ -105,6 +109,18 @@ export default function IMSDeviceRegistration() {
       osVersion:nativeInfo.osVersion,appVersion:nativeInfo.appVersion
     }});
   },[devices,nativeInfo]);
+
+  const saveVoicePreferences=()=>{
+    if(!window.ImsNative?.setVoicePreferences){setError('Voice preferences can only be saved in the Android app.');return;}
+    try{
+      const result=JSON.parse(window.ImsNative.setVoicePreferences(JSON.stringify({language:voiceLanguage,gender:voiceGender}))||'{}');
+      if(result.saved!==true)throw new Error('Android could not save the voice preferences.');
+      setMessage('IMS voice preferences saved on this device. Actual voice availability depends on the installed Android TTS engine and language packs.');
+      setError('');
+      const raw=window.ImsNative.getDeviceInfo();
+      if(raw)setNativeInfo(JSON.parse(raw) as NativeInfo);
+    }catch(e){setError(e instanceof Error?e.message:'Voice preferences could not be saved.');}
+  };
 
   const currentDevice=devices.find(device=>device.installation_id===installation);
   const setupSteps=[
@@ -183,6 +199,12 @@ export default function IMSDeviceRegistration() {
     </section>
     <section className="ims-list-panel">
       <div className="ims-list-heading"><div><h3>Device Setup Checklist</h3><span>Complete the required Android permissions and background checks before enabling voice reminders.</span></div></div>
+      <div className="ims-policy-controls">
+        <label>Voice Language<select value={voiceLanguage} onChange={e=>setVoiceLanguage(e.target.value as 'english'|'bangla'|'both')}><option value="bangla">Bangla</option><option value="english">English</option><option value="both">Bangla + English</option></select></label>
+        <label>Voice Type<select value={voiceGender} onChange={e=>setVoiceGender(e.target.value as 'system'|'male'|'female')}><option value="system">System Default</option><option value="male">Male (if installed)</option><option value="female">Female (if installed)</option></select></label>
+        <button type="button" onClick={saveVoicePreferences} disabled={!window.ImsNative}>Save Voice Preferences</button>
+      </div>
+      <p className="ims-policy-notes">Male / female selection is a preference request. Android uses the matching voice only when the installed TTS engine exposes it; otherwise it falls back to the engine default.</p>
       <div className="ims-table-scroll"><table className="ims-table"><thead><tr><th>Setup Step</th><th>Requirement</th><th>Status</th></tr></thead><tbody>
         {setupSteps.map(step=><tr key={step.name}><td><b>{step.name}</b></td><td>{step.detail}</td><td><span className={'ims-state ims-state-'+step.status.toLowerCase().replace(/ /g,'-')}>{step.status}</span></td></tr>)}
       </tbody></table></div>
