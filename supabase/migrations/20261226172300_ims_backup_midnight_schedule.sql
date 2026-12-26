@@ -18,7 +18,7 @@ begin
   end if;
   if to_regclass('vault.decrypted_secrets') is null then return false; end if;
   if (select count(distinct name) from vault.decrypted_secrets
-      where name in ('ims_backup_function_url','ims_backup_cron_secret')) < 2 then
+      where name in ('ims_backup_function_url','ims_backup_cron_secret','ims_backup_publishable_key')) < 3 then
     return false;
   end if;
 
@@ -38,6 +38,7 @@ begin
                  || '/functions/v1/ims-backup-recovery',
           headers := jsonb_build_object(
             'Content-Type','application/json',
+            'apikey',(select decrypted_secret from vault.decrypted_secrets where name='ims_backup_publishable_key'),
             'x-ims-backup-cron-secret',
             (select decrypted_secret from vault.decrypted_secrets where name='ims_backup_cron_secret')
           ),
