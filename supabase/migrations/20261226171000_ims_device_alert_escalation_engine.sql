@@ -180,3 +180,84 @@ begin
    'select * from public.ims_escalate_due_device_alerts();');
 end;
 $schedule$;
+
+
+-- Bridge immutable escalation events into the existing Android IMS alert-job queue.
+alter table public.ims_reminder_jobs drop constraint if exists ims_reminder_jobs_alert_type_check;
+alter table public.ims_reminder_jobs add constraint ims_reminder_jobs_alert_type_check
+ check (alert_type in ('so_ims_reminder','asm_pending_so_voice','rsm_pending_approval_voice','device_escalation_voice'));
+
+create or replace function public.ims_queue_device_alert_escalation_delivery()
+returns trigger language plpgsql security definer set search_path=''
+as $ims$
+declare v_alert public.ims_device_alerts%rowtype; v_device public.ims_device_registry%rowtype;
+ v_message text; v_message_bn text; v_date date;
+begin
+ select * into v_alert from public.ims_device_alerts where id=new.alert_id;
+ if not found or new.recipient_user_id is null then return new; end if;
+ v_date:=(now() at time zone 'Asia/Dhaka')::date;
+ v_message:=case new.escalation_level
+   when 0 then 'IMS device alert: '||v_alert.title||'. Please check this device alert.'
+   when 1 then 'Escalation: unresolved IMS device alert requires Regional Manager attention. '||v_alert.title
+   when 2 then 'Urgent escalation: unresolved IMS device alert requires Admin attention. '||v_alert.title
+   else 'Repeated escalation: IMS device alert remains unresolved. '||v_alert.title end;
+ v_message_bn:=case new.escalation_level
+   when 0 then 'আইএমএস ডিভাইস সতর্কতা: '||v_alert.title||'। অনুগ্রহ করে ডিভাইসটি পরীক্ষা করুন।'
+   when 1 then 'এস্কেলেশন: আইএমএস ডিভাইসের অমীমাংসিত সমস্যার জন্য আঞ্চলিক ব্যবস্থাপকের দৃষ্টি প্রয়োজন। '||v_alert.title
+   when 2 then 'জরুরি এস্কেলেশন: আইএমএস ডিভাইসের অমীমাংসিত সমস্যার জন্য অ্যাডমিনের পদক্ষেপ প্রয়োজন। '||v_alert.title
+   else 'পুনরায় এস্কেলেশন: আইএমএস ডিভাইসের সমস্যা এখনো সমাধান হয়নি। '||v_alert.title end;
+ for v_device in
+   select * from public.ims_device_registry
+   where owner_user_id=new.recipient_user_id and status='approved_active'
+     and installation_type='native_android' and device_designation='primary'
+ loop
+   insert into public.ims_reminder_jobs(device_id,owner_user_id,reporting_date,alert_type,scheduled_for,idempotency_key,payload,status)
+   values(v_device.id,v_device.owner_user_id,v_date,'device_escalation_voice',now(),
+     'device_escalation:'||new.id::text||':'||v_device.id::text,
+     jsonb_build_object('message',v_message,'message_bn',v_message_bn,'deviceAlertId',v_alert.id,
+       'escalationEventId',new.id,'escalationLevel',new.escalation_level,'targetRole',new.target_role,
+       'title',v_alert.title,'severity',v_alert.severity), 'scheduled')
+   on conflict(idempotency_key) do nothing;
+ end loop;
+ return new;
+end;
+$ims$;
+drop trigger if exists ims_device_alert_escalation_delivery_trigger on public.ims_device_alert_escalation_events;
+create trigger ims_device_alert_escalation_delivery_trigger
+after insert on public.ims_device_alert_escalation_events
+for each row execute function public.ims_queue_device_alert_escalation_delivery();
+
+-- Retry a failed local delivery after a short cool-down; successful delivery is never replayed.
+create or replace function public.ims_escalate_due_device_alerts()
+returns table(alert_id uuid,device_id uuid,org_unit_id uuid,escalation_level smallint,target_role text)
+language plpgsql security definer set search_path=''
+as $ims$
+declare v_settings public.ims_device_alert_escalation_settings%rowtype; v_alert public.ims_device_alerts%rowtype; v_level smallint; v_role text;
+begin
+ update public.ims_reminder_jobs set status='scheduled',scheduled_for=now(),updated_at=now()
+ where alert_type='device_escalation_voice' and status='failed' and updated_at<=now()-interval '5 minutes';
+ select * into v_settings from public.ims_device_alert_escalation_settings where id=true;
+ for v_alert in select * from public.ims_device_alerts
+   where status <> 'resolved' and next_escalation_at is not null and next_escalation_at <= now()
+   order by next_escalation_at for update skip locked
+ loop
+   if v_alert.last_escalated_level=0 then v_level:=1;v_role:='rsm';
+   elsif v_alert.last_escalated_level=1 then v_level:=2;v_role:='admin';
+   else v_level:=3;v_role:='admin'; end if;
+   insert into public.ims_device_alert_escalation_events(alert_id,escalation_level,target_role,recipient_user_id)
+   select v_alert.id,v_level,v_role,a.user_id
+   from public.user_scope_assignments a
+   where a.is_active and a.is_primary
+     and ((v_role='rsm' and a.role in ('rsm','region_manager')
+           and public.org_unit_is_descendant(v_alert.org_unit_id,a.org_unit_id))
+       or (v_role='admin' and a.role in ('admin','system_admin','national_admin')))
+   on conflict(alert_id,escalation_level,recipient_user_id) do nothing;
+   update public.ims_device_alerts set last_escalated_level=v_level,
+     next_escalation_at=case when v_level=1 then v_alert.opened_at+make_interval(mins=>v_settings.admin_after_minutes)
+       else now()+make_interval(mins=>v_settings.repeat_admin_every_minutes) end,
+     updated_at=now()
+   where id=v_alert.id;
+   return query select v_alert.id,v_alert.device_id,v_alert.org_unit_id,v_level,v_role;
+ end loop;
+end;
+$ims$;
