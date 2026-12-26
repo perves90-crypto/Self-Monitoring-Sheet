@@ -41,6 +41,7 @@ public class ImsNativeBridge {
     private static final String SUPABASE_URL = "supabase_url";
     private static final String ANON_KEY = "supabase_anon_key";
     private static final String KEY_ALIAS = "ims_alert_credential_key";
+    private static final String OFFLINE_QUEUE_KEY_ALIAS = "ims_offline_submission_key";
     private static final String DEVICE_SECRET = "device_proof_secret";
     private static final String DEVICE_SECRET_IV = "device_proof_secret_iv";
     private final Context context;
@@ -194,6 +195,21 @@ public class ImsNativeBridge {
         return generator.generateKey();
     }
 
+    private SecretKey getOrCreateOfflineQueueKey() throws Exception {
+        KeyStore keyStore = KeyStore.getInstance("AndroidKeyStore");
+        keyStore.load(null);
+        if (keyStore.containsAlias(OFFLINE_QUEUE_KEY_ALIAS)) {
+            return ((KeyStore.SecretKeyEntry) keyStore.getEntry(OFFLINE_QUEUE_KEY_ALIAS, null)).getSecretKey();
+        }
+        KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+        generator.init(new KeyGenParameterSpec.Builder(OFFLINE_QUEUE_KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true)
+            .build());
+        return generator.generateKey();
+    }
+
     @JavascriptInterface
     public String storeAlertCredential(String json) {
         try {
@@ -237,9 +253,14 @@ public class ImsNativeBridge {
             String reportDate = input.optString("reportDate", "");
             String soUnitId = input.optString("soUnitId", "");
             String idempotencyKey = input.optString("idempotencyKey", "");
-            if (!reportDate.matches("\\d{4}-\\d{2}-\\d{2}") || soUnitId.isEmpty() || idempotencyKey.isEmpty()) {
+            JSONObject submission = input.optJSONObject("submission");
+            if (!reportDate.matches("\\d{4}-\\d{2}-\\d{2}") || soUnitId.isEmpty()
+                    || idempotencyKey.isEmpty() || submission == null) {
                 return new JSONObject().put("persisted", false).put("error", "invalid_offline_submission").toString();
             }
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateOfflineQueueKey());
+            byte[] encrypted = cipher.doFinal(submission.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
             org.json.JSONArray current = new org.json.JSONArray(prefs().getString("offline_ims_submissions", "[]"));
             org.json.JSONArray next = new org.json.JSONArray();
             for (int i = 0; i < current.length(); i++) {
@@ -248,11 +269,37 @@ public class ImsNativeBridge {
                 if (!reportDate.equals(item.optString("reportDate")) || !soUnitId.equals(item.optString("soUnitId"))) next.put(item);
             }
             next.put(new JSONObject().put("reportDate", reportDate).put("soUnitId", soUnitId)
-                .put("idempotencyKey", idempotencyKey).put("savedAt", System.currentTimeMillis()));
+                .put("idempotencyKey", idempotencyKey).put("savedAt", System.currentTimeMillis())
+                .put("ciphertext", Base64.encodeToString(encrypted, Base64.NO_WRAP))
+                .put("iv", Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP)));
             boolean saved = prefs().edit().putString("offline_ims_submissions", next.toString()).commit();
             return new JSONObject().put("persisted", saved).toString();
         } catch (Exception e) {
             try { return new JSONObject().put("persisted", false).put("error", "offline_submission_storage_failed").toString(); }
+            catch (Exception ignored) { return "{}"; }
+        }
+    }
+
+    @JavascriptInterface
+    public String getOfflineSubmissions() {
+        try {
+            org.json.JSONArray stored = new org.json.JSONArray(prefs().getString("offline_ims_submissions", "[]"));
+            org.json.JSONArray submissions = new org.json.JSONArray();
+            for (int i = 0; i < stored.length(); i++) {
+                JSONObject item = stored.optJSONObject(i);
+                if (item == null) continue;
+                String ciphertext = item.optString("ciphertext", "");
+                String iv = item.optString("iv", "");
+                if (ciphertext.isEmpty() || iv.isEmpty()) continue;
+                Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+                cipher.init(Cipher.DECRYPT_MODE, getOrCreateOfflineQueueKey(),
+                    new GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)));
+                byte[] plain = cipher.doFinal(Base64.decode(ciphertext, Base64.NO_WRAP));
+                submissions.put(new JSONObject(new String(plain, java.nio.charset.StandardCharsets.UTF_8)));
+            }
+            return new JSONObject().put("submissions", submissions).toString();
+        } catch (Exception e) {
+            try { return new JSONObject().put("submissions", new org.json.JSONArray()).put("error", "offline_queue_decryption_failed").toString(); }
             catch (Exception ignored) { return "{}"; }
         }
     }
