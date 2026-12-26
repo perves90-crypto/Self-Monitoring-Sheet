@@ -315,8 +315,19 @@ function validateBackupBundle(value: any) {
     if (!Array.isArray(rows)) throw new Error("Backup snapshot contains an invalid table payload: " + table);
     verifiedCounts[table] = rows.length;
   }
-  if (value.rowCounts && JSON.stringify(value.rowCounts) !== JSON.stringify(verifiedCounts)) {
-    throw new Error("Backup snapshot row counts do not match its table contents.");
+  if (value.rowCounts !== undefined && value.rowCounts !== null) {
+    if (typeof value.rowCounts !== "object" || Array.isArray(value.rowCounts)) {
+      throw new Error("Backup snapshot row-count metadata is invalid.");
+    }
+    const suppliedCounts = value.rowCounts as Record<string, unknown>;
+    const suppliedKeys = Object.keys(suppliedCounts).sort();
+    const verifiedKeys = Object.keys(verifiedCounts).sort();
+    if (suppliedKeys.length !== verifiedKeys.length
+      || suppliedKeys.some((key, index) => key !== verifiedKeys[index])
+      || verifiedKeys.some(key => !Number.isSafeInteger(suppliedCounts[key])
+        || suppliedCounts[key] !== verifiedCounts[key])) {
+      throw new Error("Backup snapshot row counts do not match its table contents.");
+    }
   }
   return { ...value, rowCounts: verifiedCounts };
 }
