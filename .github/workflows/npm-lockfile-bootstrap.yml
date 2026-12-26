@@ -26,11 +26,10 @@ jobs:
         with:
           ref: feature/ims-reminder-voice-alert
 
-      - name: Set up Node.js 24 and npm cache
+      - name: Set up Node.js 24
         uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
 
       - name: Generate npm lockfile without running package scripts
         run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
