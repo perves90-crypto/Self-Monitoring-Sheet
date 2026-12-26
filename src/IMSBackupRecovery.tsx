@@ -62,7 +62,7 @@ export default function IMSBackupRecovery() {
         setMessage(result.status === "completed" ? "Backup completed on all three destinations." : "Backup is partial. Admin alert records have been created.");
       } else if (operation === "update_settings") {
         setSettings(result.settings as BackupSettings);
-        setMessage(result.scheduleConfigured ? "Backup settings saved and the daily schedule is configured." : result.settings?.enabled ? "Settings saved, but the daily schedule is not configured yet. Add the two required Vault secrets and save again." : "Backup automation disabled; the scheduled job was removed.");
+        setMessage(result.scheduleConfigured ? "Backup settings saved and the daily schedule is configured." : result.settings?.enabled ? "Settings saved, but the daily schedule is not configured yet. Add the three required Vault entries and save again." : "Backup automation disabled; the scheduled job was removed.");
       } else if (operation === "acknowledge_backup_alert") {
         setMessage("Backup alert acknowledged.");
       }
