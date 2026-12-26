@@ -34,6 +34,8 @@ on:
       - "supabase/migrations/20261226172700_ims_enforce_alert_lifecycle_order.sql"
       - "supabase/migrations/20261226172800_ims_revoke_device_alert_credentials.sql"
       - "supabase/migrations/20261226172900_ims_escalation_policy_audit.sql"
+      - "supabase/migrations/20261226173000_ims_escalation_audit_hardening.sql"
+      - "supabase/tests/ims-escalation-audit-hardening.sql"
       - "supabase/tests/ims-escalation-policy-audit.sql"
       - "supabase/tests/ims-health-check-default.sql"
       - "supabase/tests/ims-backup-recovery-contract.sql"
@@ -234,6 +236,14 @@ jobs:
         env:
           PGPASSWORD: ims_test_password
         run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/tests/ims-escalation-policy-audit.sql
+      - name: Harden escalation audit actor retention and append-only grants
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226173000_ims_escalation_audit_hardening.sql
+      - name: Verify escalation audit hardening
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/tests/ims-escalation-audit-hardening.sql
       - name: Verify approved 30-minute health-check default
         env:
           PGPASSWORD: ims_test_password
