@@ -24,9 +24,10 @@ public class MainActivity extends Activity {
 
         webView = new WebView(this);
         webView.getSettings().setJavaScriptEnabled(true);
-        // The page switches zoom according to its responsive Mobile/Desktop view.
-        webView.getSettings().setSupportZoom(true);
-        webView.getSettings().setBuiltInZoomControls(true);
+        // Android app viewport is fixed: disable pinch and built-in zoom from first paint.
+        // Normal WebView scrolling and touch interactions remain enabled.
+        webView.getSettings().setSupportZoom(false);
+        webView.getSettings().setBuiltInZoomControls(false);
         webView.getSettings().setDisplayZoomControls(false);
         webView.getSettings().setTextZoom(100);
         webView.getSettings().setDomStorageEnabled(true);
