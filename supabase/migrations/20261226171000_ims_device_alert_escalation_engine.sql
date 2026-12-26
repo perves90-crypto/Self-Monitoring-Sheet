@@ -163,3 +163,16 @@ $ims$;
 drop trigger if exists ims_device_telemetry_alert_trigger on public.ims_device_telemetry;
 create trigger ims_device_telemetry_alert_trigger after insert on public.ims_device_telemetry
 for each row execute function public.ims_create_telemetry_device_alert();
+
+
+-- Supabase-managed pg_cron invokes the escalation worker every minute.
+create extension if not exists pg_cron with schema pg_catalog;
+do $schedule$
+declare v_job_id bigint;
+begin
+ select jobid into v_job_id from cron.job where jobname='ims-device-alert-escalation-every-minute' limit 1;
+ if v_job_id is not null then perform cron.unschedule(v_job_id); end if;
+ perform cron.schedule('ims-device-alert-escalation-every-minute','* * * * *',
+   'select * from public.ims_escalate_due_device_alerts();');
+end;
+$schedule$;
