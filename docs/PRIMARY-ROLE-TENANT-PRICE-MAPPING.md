@@ -33,6 +33,16 @@ Distributor tenant context is available through:
 
 Employee tenant eligibility must be established through active `user_concern_memberships` for the same Company and Concern. Before creating Primary RPCs, verify the exact membership schema, helper functions, and current admin permission checks. Every Primary record must carry immutable company/concern ownership and be checked against the linked Distributor tenant inside the database transaction.
 
+
+## Verified tenant membership structure
+
+The current `user_concern_memberships` table contains `user_id`, `company_id`, `concern_id`, `role_key`, `is_primary`, and `is_active`. Its `role_key` is limited to platform/company/concern membership labels (`platform_super_admin`, `company_admin`, `concern_admin`, `member`); it is not the RSM/ASM/SO job-role source. The Primary authorization design must therefore combine:
+- active `user_scope_assignments` for operational role and org-unit scope;
+- active `user_concern_memberships` for tenant membership;
+- linked distributor location for the selected DB's Company/Concern.
+
+The membership table enforces the Concern-to-Company pair with a composite foreign key. The Primary database should preserve the same Company/Concern pair integrity for its own records.
+
 ## Price policy — unresolved
 
 The SKU master exposes `dp_rate` and `tp_rate`; migration 0023 does not establish:
