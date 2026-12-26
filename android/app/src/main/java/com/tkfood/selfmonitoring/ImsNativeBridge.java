@@ -413,7 +413,11 @@ public class ImsNativeBridge {
             for (int i = 0; i < entries.length(); i++) {
                 JSONObject item = entries.optJSONObject(i);
                 String date = item == null ? "" : item.optString("reportDate", "");
-                if (!date.isEmpty() && seen.add(date)) dates.put(date);
+                String soUnitId = item == null ? "" : item.optString("soUnitId", "");
+                String key = date + ":" + soUnitId;
+                if (!date.isEmpty() && !soUnitId.isEmpty() && seen.add(key)) {
+                    dates.put(new JSONObject().put("reportDate", date).put("soUnitId", soUnitId));
+                }
             }
         } catch (Exception ignored) { }
         return dates;
