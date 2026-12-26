@@ -65,7 +65,7 @@ const HEALTH_LABEL: Record<string, string> = {
 const dateTime = (value?: string | null) => value ? new Date(value).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' }) : '—';
 const safeName = (value: string) => (value || 'IMS_Device_Report').replace(/[^a-z0-9-_]+/gi, '_');
 const networkLabel = (item?: Telemetry) => !item ? 'Unknown' : (item.network_type || 'Unknown') + (item.network_connected == null ? '' : item.network_connected ? ' · Connected' : ' · Disconnected');
-const TELEMETRY_FRESHNESS_MS = 15 * 60 * 1000;
+const TELEMETRY_FRESHNESS_MS = 30 * 60 * 1000;
 const telemetryIsFresh = (item?: Telemetry) => Boolean(item && Date.now() - new Date(item.observed_at).getTime() <= TELEMETRY_FRESHNESS_MS && Date.now() >= new Date(item.observed_at).getTime());
 const effectiveHealth = (item?: Telemetry) => item ? (telemetryIsFresh(item) ? item.health_state : 'stale') : 'unknown';
 const healthScore = (item?: Telemetry) => {
