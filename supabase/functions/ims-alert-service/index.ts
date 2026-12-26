@@ -365,31 +365,41 @@ Deno.serve(async(req)=>{
       await recordCalendarException(admin,device,reportingDate,type,"Work Calendar contains an unknown day status; alerts were safely skipped.");
       return response({alerts:[],reportingDate,nextPollMinutes:device.role_snapshot==="so"?minutesUntil(parts,20):device.role_snapshot==="asm"?minutesUntil(parts,7):minutesUntil(parts,8),skipReason:"Work Calendar status is unknown; no alert was scheduled."});
     }
-    if(dayStatus!=="working_day")return response({alerts:[],reportingDate,nextPollMinutes:device.role_snapshot==="so"?minutesUntil(parts,20):device.role_snapshot==="asm"?minutesUntil(parts,7):minutesUntil(parts,8),skipReason:"The reporting date is not a working day."});
+    if(dayStatus!=="working_day")return response({alerts:[],reportingDate,nextPollMinutes:device.role_snapshot==="so"?pollNext(minutesUntil(parts,20)):device.role_snapshot==="asm"?pollNext(minutesUntil(parts,7)):pollNext(minutesUntil(parts,8)),offlineSchedule:device.role_snapshot==="so"?{reportingDate,workingDay:false,submitted:false}:undefined,skipReason:"The reporting date is not a working day."});
 
     let alerts:Job[]=[];
     if(device.role_snapshot==="so"){
-      if(!isWithinSoReminderWindow(parts.hour,parts.minute))return response({alerts:[],reportingDate,nextPollMinutes:pollNext(minutesUntil(parts,20)),skipReason:"Outside the SO reminder window."});
       const scope=ancestors(device.org_unit_id,units);
       if(!scope.region)return response({alerts:[],reportingDate,nextPollMinutes:pollNext(minutesUntil(parts,20)),skipReason:"SO Region mapping is missing."});
       const {data:policyRows,error:policyError}=await admin.rpc("ims_get_effective_reminder_policy",{p_region_unit_id:scope.region.id});
       if(policyError)throw policyError;
       const policy=Array.isArray(policyRows)?policyRows[0]:policyRows;
       const interval=policy?.reminder_interval_minutes||10;
-      if(policy?.is_enabled===false)return response({alerts:[],reportingDate,nextPollMinutes:pollNext(minutesUntil(parts,20)),policySource:policy?.source||"unknown",skipReason:"SO reminders are disabled by the effective Global / Regional policy."});
+      const {data:profile}=await admin.from("user_profiles").select("display_name,employee_code").eq("user_id",device.owner_user_id).maybeSingle();
+      const name=profile?.display_name||"Sales Officer";
+      const offlineSchedule={reportingDate,workingDay:true,intervalMinutes:interval,policyVersion:policy?.policy_version||1,
+        policySource:policy?.source||"unknown",submitted:false,employeeName:name};
+      if(policy?.is_enabled===false)return response({alerts:[],reportingDate,nextPollMinutes:pollNext(minutesUntil(parts,20)),offlineSchedule:{...offlineSchedule,workingDay:false},policySource:policy?.source||"unknown",skipReason:"SO reminders are disabled by the effective Global / Regional policy."});
+      const locallySubmitted=Array.isArray(body?.offlineSubmittedReportDates)&&body.offlineSubmittedReportDates.includes(reportingDate);
+      if(locallySubmitted){
+        const {error:cancelError}=await admin.from("ims_reminder_jobs").update({status:"cancelled",updated_at:now.toISOString()})
+          .eq("device_id",device.id).eq("reporting_date",reportingDate).eq("alert_type","so_ims_reminder")
+          .in("status",["scheduled","failed","skipped"]);
+        if(cancelError)throw cancelError;
+        return response({alerts:[],reportingDate,nextPollMinutes:pollNext(minutesUntil(parts,20)),offlineSchedule:{...offlineSchedule,submitted:true},skipReason:"A locally persisted offline IMS submission is waiting for central synchronization."});
+      }
       const {data:submitted,error:reportError}=await admin.from("sales_entry_reports").select("id")
         .eq("so_unit_id",device.org_unit_id).eq("report_date",reportingDate).in("status",["pending_approval","approved"]).limit(1);
       if(reportError)throw reportError;
-      if(submitted?.length)return response({alerts:[],reportingDate,nextPollMinutes:pollNext(minutesUntil(parts,20)),skipReason:"IMS submission is already recorded."});
+      if(submitted?.length)return response({alerts:[],reportingDate,nextPollMinutes:pollNext(minutesUntil(parts,20)),offlineSchedule:{...offlineSchedule,submitted:true},skipReason:"IMS submission is already recorded."});
+      if(!isWithinSoReminderWindow(parts.hour,parts.minute))return response({alerts:[],reportingDate,nextPollMinutes:pollNext(minutesUntil(parts,20)),offlineSchedule,skipReason:"Outside the SO reminder window."});
       const elapsed=parts.hour>=20?parts.hour*60+parts.minute-1200:soReminderElapsedMinutes(parts.hour,parts.minute);
       const slot=Math.floor(elapsed/interval);
-      const {data:profile}=await admin.from("user_profiles").select("display_name,employee_code").eq("user_id",device.owner_user_id).maybeSingle();
-      const name=profile?.display_name||"Sales Officer";
       const message="Reminder. "+name+", your IMS entry for "+reportingDate+" has not been submitted. Please complete your IMS entry now.";
       const messageBn="প্রিয় "+name+", "+reportingDate+" তারিখের IMS এখনো জমা হয়নি। অনুগ্রহ করে IMS এন্ট্রি সম্পন্ন করুন.";
       const job=await createJob(admin,device,reportingDate,"so_ims_reminder",String(slot),message,{employeeName:name,reportDate:reportingDate,intervalMinutes:interval,slot,message_bn:messageBn});
       if(job)alerts=[job];
-      return response({alerts,reportingDate,timezone:"Asia/Dhaka",observedAt:now.toISOString(),nextPollMinutes:pollNext(interval),policySource:policy?.source||"unknown",policyVersion:policy?.policy_version||1,telemetryWarning:telemetryWarning||undefined,skipReason:alerts.length?undefined:"This reminder slot was already processed."});
+      return response({alerts,reportingDate,timezone:"Asia/Dhaka",observedAt:now.toISOString(),nextPollMinutes:pollNext(interval),offlineSchedule,policySource:policy?.source||"unknown",policyVersion:policy?.policy_version||1,telemetryWarning:telemetryWarning||undefined,skipReason:alerts.length?undefined:"This reminder slot was already processed."});
     }else if(device.role_snapshot==="asm"){
       if(parts.hour<7||parts.hour>=8)return response({alerts:[],reportingDate,nextPollMinutes:pollNext(minutesUntil(parts,7)),skipReason:"ASM pending-SO voice alerts run from 7:00 AM to 8:00 AM."});
       const asmBatch=await buildAsmAlerts(admin,device,reportingDate,units);
