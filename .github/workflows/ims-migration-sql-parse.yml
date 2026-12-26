@@ -266,3 +266,8 @@ jobs:
         env:
           PGPASSWORD: ims_test_password
         run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/tests/ims-backup-recovery-contract.sql
+
+      - name: Run IMS escalation runtime regression tests
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/tests/ims-escalation-runtime-regression.sql
