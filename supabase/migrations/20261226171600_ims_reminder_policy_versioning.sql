@@ -19,7 +19,7 @@ begin
   if not exists(select 1 from public.org_units where id=p_region_unit_id and unit_type='region' and is_active) then
     raise exception 'An active Region organizational unit is required.';
   end if;
-  select * into v_before from public.ims_reminder_policies where region_unit_id=p_region_unit_id for update;
+  select policy.* into v_before from public.ims_reminder_policies as policy where policy.region_unit_id=p_region_unit_id for update;
   insert into public.ims_reminder_policies(region_unit_id,reminder_interval_minutes,is_enabled,updated_by,updated_at,policy_version)
   values(p_region_unit_id,p_interval_minutes,p_is_enabled,p_actor_user_id,now(),1)
   on conflict on constraint ims_reminder_policies_region_unit_id_key do update set
