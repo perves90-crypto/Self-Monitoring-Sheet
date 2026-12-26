@@ -305,6 +305,35 @@ Deno.serve(async (req) => {
     actorId = actor.actorId; actorType = actor.actorType;
     const body = await req.json();
     const operation = typeof body.operation === "string" ? body.operation : "";
+    if (operation === "get_settings") {
+      const { data, error } = await admin.from("ims_backup_settings").select("*").eq("id", true).single();
+      if (error) throw error;
+      return reply({ settings: { ...data, daily_backup_time: String(data.daily_backup_time).slice(0, 5) } });
+    }
+    if (operation === "update_settings") {
+      const enabled = body.enabled === true;
+      const time = typeof body.dailyBackupTime === "string" ? body.dailyBackupTime : "00:00";
+      const daily = Number(body.dailyRetentionDays), monthly = Number(body.monthlyRetentionCount);
+      const yearly = Number(body.yearlyRetentionCount), retries = Number(body.retryLimit);
+      if (!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(time)
+        || !Number.isInteger(daily) || daily < 1 || daily > 365
+        || !Number.isInteger(monthly) || monthly < 1 || monthly > 60
+        || !Number.isInteger(yearly) || yearly < 1 || yearly > 20
+        || !Number.isInteger(retries) || retries < 1 || retries > 20) {
+        return reply({ error: "Invalid backup schedule or retention settings." }, 400);
+      }
+      const { data, error } = await admin.from("ims_backup_settings").update({
+        enabled, daily_backup_time: time, daily_retention_days: daily,
+        monthly_retention_count: monthly, yearly_retention_count: yearly,
+        retry_limit: retries, updated_by: actorId, updated_at: new Date().toISOString(),
+      }).eq("id", true).select("*").single();
+      if (error) throw error;
+      await audit(admin, null, actorId, actorType, "settings_changed", null, {
+        enabled, dailyBackupTime: time, dailyRetentionDays: daily,
+        monthlyRetentionCount: monthly, yearlyRetentionCount: yearly, retryLimit: retries,
+      });
+      return reply({ settings: { ...data, daily_backup_time: String(data.daily_backup_time).slice(0, 5) } });
+    }
     if (operation === "run_backup") {
       const { data: settings, error: settingsError } = await admin.from("ims_backup_settings").select("*").eq("id", true).single();
       if (settingsError) throw settingsError;
