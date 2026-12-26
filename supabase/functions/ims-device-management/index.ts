@@ -295,6 +295,14 @@ Deno.serve(async (req) => {
       }
       const globalRole = ["admin", "system_admin", "national_admin", "mis", "it"].includes(role);
       if (!globalRole && !ownAssignment.org_unit_id) return response({ error: "An active organization scope is required." }, 403);
+      let additionalActiveSoDevice = false;
+      if (role === "so") {
+        const { data: activeDevices, error: activeDeviceError } = await admin.from("ims_device_registry")
+          .select("id").eq("owner_user_id",actorId).eq("role_snapshot","so")
+          .eq("status","approved_active").neq("installation_id",installationId).limit(1);
+        if (activeDeviceError) throw activeDeviceError;
+        additionalActiveSoDevice = Boolean(activeDevices?.length);
+      }
       const ancestors = await getAncestors(admin, ownAssignment.org_unit_id);
       let status = "pending_admin_exception";
       let assignedApprover: string | null = null;
@@ -316,7 +324,11 @@ Deno.serve(async (req) => {
           status = "pending_division_manager"; assignedApprover = approver.userId; approvalStage = "division_manager_decision";
         }
       }
-      if (globalRole) status = "pending_admin_exception";
+      if (globalRole || additionalActiveSoDevice) {
+        status = "pending_admin_exception";
+        assignedApprover = null;
+        approvalStage = "admin_exception_decision";
+      }
       const { data: createdRows, error: createError } = await admin.rpc("ims_create_device_registration_secure", {
         p_owner_user_id: actorId,
         p_actor_user_id: actorId,
@@ -334,7 +346,7 @@ Deno.serve(async (req) => {
         p_status: status,
         p_approval_stage: approvalStage,
         p_actor_role: role,
-        p_reason: assignedApprover ? "Registration request submitted for assigned approver." : "No unique active approver was found; routed to Admin exception queue.",
+        p_reason: additionalActiveSoDevice ? "Additional active SO device requires explicit Admin approval." : assignedApprover ? "Registration request submitted for assigned approver." : "No unique active approver was found; routed to Admin exception queue.",
         p_secret_hex: installationType === "native_android" ? deviceSecretHex : null,
       });
       if (createError) throw createError;
