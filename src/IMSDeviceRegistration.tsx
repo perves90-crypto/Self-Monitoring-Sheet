@@ -105,22 +105,40 @@ export default function IMSDeviceRegistration() {
     if (!supabase || !installation) return;
     setSubmitting(true); setError(''); setMessage('');
     try {
-      const deviceSecretHex = nativeInfo ? window.ImsNative?.getRegistrationSecret() : '';
-      if(nativeInfo && (!deviceSecretHex || !/^[0-9a-f]{64}$/i.test(deviceSecretHex))) throw new Error('Android Keystore could not create a device proof key.');
-      const { data, error: invokeError } = await supabase.functions.invoke('ims-device-management', {
-        body: {
-          operation: 'request_registration',
-          installationId: installation,
-          installationType: nativeInfo ? 'native_android' : 'web_browser',
-          deviceSecretHex,
-          manufacturer: nativeInfo?.manufacturer || 'Browser',
-          deviceModel: nativeInfo?.deviceModel || 'Web App Installation',
-          osVersion: nativeInfo?.osVersion || navigator.userAgent.slice(0, 120),
-          appVersion: nativeInfo?.appVersion || 'Web',
+      let data: any;
+      if (nativeInfo) {
+        const sessionResult = await supabase.auth.getSession();
+        const accessToken = sessionResult.data.session?.access_token;
+        if (sessionResult.error || !accessToken) throw new Error('Your secure sign-in session has expired. Please sign in again.');
+        const native = window.ImsNative as typeof window.ImsNative & { registerDevice?: (json: string) => string };
+        if (typeof native?.registerDevice !== 'function') throw new Error('Secure native device registration is unavailable. Please update the Android app.');
+        const raw = native.registerDevice(JSON.stringify({
+          supabaseUrl: supabase.supabaseUrl,
+          anonKey: supabase.supabaseKey,
+          accessToken,
+          manufacturer: nativeInfo.manufacturer || 'Android',
+          deviceModel: nativeInfo.deviceModel || 'Android device',
+          osVersion: nativeInfo.osVersion || '',
+          appVersion: nativeInfo.appVersion || '',
           designation
-        }
-      });
-      if (invokeError) throw invokeError;
+        }));
+        data = JSON.parse(raw || '{}');
+      } else {
+        const result = await supabase.functions.invoke('ims-device-management', {
+          body: {
+            operation: 'request_registration',
+            installationId: installation,
+            installationType: 'web_browser',
+            manufacturer: 'Browser',
+            deviceModel: 'Web App Installation',
+            osVersion: navigator.userAgent.slice(0, 120),
+            appVersion: 'Web',
+            designation
+          }
+        });
+        if (result.error) throw result.error;
+        data = result.data;
+      }
       if (data?.error) throw new Error(data.error);
       setMessage(data?.alreadyRegistered ? 'This installation already has a registration record.' : 'Device registration request submitted successfully.');
       await load();
