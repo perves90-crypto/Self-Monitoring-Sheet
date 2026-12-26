@@ -11,6 +11,7 @@ on:
       - "supabase/migrations/20261226170400_ims_alert_delivery_atomic.sql"
       - "supabase/migrations/20261226170500_ims_enforce_approved_device_access.sql"
       - "supabase/migrations/20261226170600_ims_android_device_proof.sql"
+      - "supabase/migrations/20261226170700_ims_device_registration_secret_atomic.sql"
       - "supabase/tests/ims-device-management-*.sql"
       - ".github/workflows/ims-migration-sql-parse.yml"
   pull_request:
@@ -86,6 +87,10 @@ jobs:
         env:
           PGPASSWORD: ims_test_password
         run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226170600_ims_android_device_proof.sql
+      - name: Apply atomic device registration and secret enrollment
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226170700_ims_device_registration_secret_atomic.sql
       - name: Run device scope and direct-write RLS tests
         env:
           PGPASSWORD: ims_test_password
