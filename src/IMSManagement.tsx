@@ -109,18 +109,31 @@ export default function IMSManagement({ view = 'dashboard' }: { view?: 'dashboar
     }
     setLoading(true);
     setError('');
-    const deviceResult = await supabase.from('ims_device_registry')
-      .select('id,owner_user_id,installation_id,installation_type,org_unit_id,role_snapshot,employee_code_snapshot,employee_name_snapshot,manufacturer,device_model,os_version,app_version,status,device_designation,registration_requested_at,reviewed_at,activated_at,revoked_at,last_seen_at,last_sync_at,last_telemetry_at,health_state')
-      .order('registration_requested_at', { ascending: false });
-    if (deviceResult.error) {
-      setError(deviceResult.error.message);
-      setDevices([]);
+    const loadedDevices: Device[] = [];
+    let deviceErrorMessage = '';
+    const devicePageSize = 1000;
+    for (let offset = 0; ; offset += devicePageSize) {
+      const { data, error: pageError } = await supabase.from('ims_device_registry')
+        .select('id,owner_user_id,installation_id,installation_type,org_unit_id,role_snapshot,employee_code_snapshot,employee_name_snapshot,manufacturer,device_model,os_version,app_version,status,device_designation,registration_requested_at,reviewed_at,activated_at,revoked_at,last_seen_at,last_sync_at,last_telemetry_at,health_state')
+        .order('registration_requested_at', { ascending: false })
+        .order('id', { ascending: true })
+        .range(offset, offset + devicePageSize - 1);
+      if (pageError) {
+        deviceErrorMessage = pageError.message;
+        break;
+      }
+      const page = (data || []) as Device[];
+      loadedDevices.push(...page);
+      if (page.length < devicePageSize) break;
+    }
+    if (deviceErrorMessage) {
+      setError(deviceErrorMessage);
+      setDevices(loadedDevices);
       setTelemetry([]);
       setUnits([]);
       setLoading(false);
       return;
     }
-    const loadedDevices = (deviceResult.data || []) as Device[];
     const loadedTelemetry: Telemetry[] = [];
     let telemetryErrorMessage = '';
     const telemetryPageSize = 1000;
@@ -239,17 +252,45 @@ export default function IMSManagement({ view = 'dashboard' }: { view?: 'dashboar
     setDetailDevice(device);
     setDetailLoading(true);
     setDetailError('');
-    const [approval, audit, alerts] = await Promise.all([
-      supabase.from('ims_device_approval_events').select('id,stage,action,actor_role,reason,created_at').eq('device_id', device.id).order('created_at', { ascending: false }).limit(100),
-      supabase.from('ims_device_audit_events').select('id,action,actor_role,reason,created_at').eq('device_id', device.id).order('created_at', { ascending: false }).limit(100),
-      supabase.from('ims_alert_delivery_events').select('id,delivery_channel,result,reason,attempted_at').eq('device_id', device.id).order('attempted_at', { ascending: false }).limit(100)
-    ]);
-    if (approval.error || audit.error || alerts.error) {
-      setDetailError([approval.error?.message, audit.error?.message, alerts.error?.message].filter(Boolean).join(' · '));
+    const approvalRows: ApprovalEvent[] = [];
+    const auditRows: AuditEvent[] = [];
+    const alertRows: AlertEvent[] = [];
+    const historyErrors: string[] = [];
+    const historyPageSize = 1000;
+    for (let offset = 0; ; offset += historyPageSize) {
+      const { data, error } = await supabase.from('ims_device_approval_events')
+        .select('id,stage,action,actor_role,reason,created_at').eq('device_id', device.id)
+        .order('created_at', { ascending: false }).order('id', { ascending: true })
+        .range(offset, offset + historyPageSize - 1);
+      if (error) { historyErrors.push('Approval history: ' + error.message); break; }
+      const page = (data || []) as ApprovalEvent[];
+      approvalRows.push(...page);
+      if (page.length < historyPageSize) break;
     }
-    setApprovalEvents((approval.data || []) as ApprovalEvent[]);
-    setAuditEvents((audit.data || []) as AuditEvent[]);
-    setAlertEvents((alerts.data || []) as AlertEvent[]);
+    for (let offset = 0; ; offset += historyPageSize) {
+      const { data, error } = await supabase.from('ims_device_audit_events')
+        .select('id,action,actor_role,reason,created_at').eq('device_id', device.id)
+        .order('created_at', { ascending: false }).order('id', { ascending: true })
+        .range(offset, offset + historyPageSize - 1);
+      if (error) { historyErrors.push('Audit history: ' + error.message); break; }
+      const page = (data || []) as AuditEvent[];
+      auditRows.push(...page);
+      if (page.length < historyPageSize) break;
+    }
+    for (let offset = 0; ; offset += historyPageSize) {
+      const { data, error } = await supabase.from('ims_alert_delivery_events')
+        .select('id,delivery_channel,result,reason,attempted_at').eq('device_id', device.id)
+        .order('attempted_at', { ascending: false }).order('id', { ascending: true })
+        .range(offset, offset + historyPageSize - 1);
+      if (error) { historyErrors.push('Alert history: ' + error.message); break; }
+      const page = (data || []) as AlertEvent[];
+      alertRows.push(...page);
+      if (page.length < historyPageSize) break;
+    }
+    if (historyErrors.length) setDetailError(historyErrors.join(' · '));
+    setApprovalEvents(approvalRows);
+    setAuditEvents(auditRows);
+    setAlertEvents(alertRows);
     setDetailLoading(false);
   };
   const closeDetails = () => {
