@@ -66,6 +66,7 @@ jobs:
       - name: Compile Android Java and resources before signing-key validation
         run: gradle -p android :app:compileDebugJavaWithJavac
       - name: Validate and decode persistent Android signing key
+        if: ${{ env.IMS_ANDROID_KEYSTORE_BASE64 != '' && env.IMS_ANDROID_KEYSTORE_PASSWORD != '' && env.IMS_ANDROID_KEY_ALIAS != '' && env.IMS_ANDROID_KEY_PASSWORD != '' }}
         shell: bash
         run: |
           missing=()
@@ -84,8 +85,10 @@ jobs:
           echo "IMS_ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/ims-persistent-signing.jks" >> "$GITHUB_ENV"
           echo "Persistent keystore file and configured alias validated."
       - name: Assemble Android update APK
+        if: ${{ env.IMS_ANDROID_KEYSTORE_BASE64 != '' && env.IMS_ANDROID_KEYSTORE_PASSWORD != '' && env.IMS_ANDROID_KEY_ALIAS != '' && env.IMS_ANDROID_KEY_PASSWORD != '' }}
         run: gradle -p android assembleDebug
       - name: Verify APK signature, certificate and package metadata
+        if: ${{ env.IMS_ANDROID_KEYSTORE_BASE64 != '' && env.IMS_ANDROID_KEYSTORE_PASSWORD != '' && env.IMS_ANDROID_KEY_ALIAS != '' && env.IMS_ANDROID_KEY_PASSWORD != '' }}
         shell: bash
         run: |
           APK="android/app/build/outputs/apk/debug/app-debug.apk"
@@ -98,7 +101,11 @@ jobs:
           "$AAPT" dump badging "$APK" | tee "$RUNNER_TEMP/apk-manifest-report.txt"
           grep -q "package: name='com.tkfood.selfmonitoring.debug'" "$RUNNER_TEMP/apk-manifest-report.txt"
           echo "APK signature verification passed; package ID matches the configured debug application ID."
+      - name: APK signing intentionally skipped (out of current scope)
+        if: ${{ env.IMS_ANDROID_KEYSTORE_BASE64 == '' || env.IMS_ANDROID_KEYSTORE_PASSWORD == '' || env.IMS_ANDROID_KEY_ALIAS == '' || env.IMS_ANDROID_KEY_PASSWORD == '' }}
+        run: echo "::notice::Android Java/resources compile completed. APK signing and artifact generation are intentionally excluded until the user has a computer and explicitly resumes signing."
       - uses: actions/upload-artifact@v4
+        if: ${{ env.IMS_ANDROID_KEYSTORE_BASE64 != '' && env.IMS_ANDROID_KEYSTORE_PASSWORD != '' && env.IMS_ANDROID_KEY_ALIAS != '' && env.IMS_ANDROID_KEY_PASSWORD != '' }}
         with:
           name: self-monitoring-system-android-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
