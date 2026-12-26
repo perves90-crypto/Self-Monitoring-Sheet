@@ -60,3 +60,11 @@ export const isValidLegacyOfflineSubmission = (value: unknown): value is LegacyO
     && typeof item.reportDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.reportDate)
     && Array.isArray(item.lines);
 };
+
+/** Remove only the exact legacy record proven present in native storage; preserve same-ID records owned by another scope. */
+export const removeVerifiedLegacySubmission = <T extends { id: string; ownerUserId: string; soUnitId: string; reportDate: string }>(
+  entries: T[], verified: Pick<T, 'id' | 'ownerUserId' | 'soUnitId' | 'reportDate'>,
+): T[] => entries.filter(item => !(item.id === verified.id
+  && item.ownerUserId === verified.ownerUserId
+  && item.soUnitId === verified.soUnitId
+  && item.reportDate === verified.reportDate));
