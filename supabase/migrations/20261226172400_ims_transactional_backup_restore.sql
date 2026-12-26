@@ -41,8 +41,9 @@ begin
     where user_id=p_actor_user_id and is_active and is_primary
       and role in ('admin','system_admin','national_admin')
   ) then raise exception 'Only an active Admin can restore IMS backups.'; end if;
-  if jsonb_typeof(p_snapshot) <> 'object' or jsonb_typeof(p_snapshot->'tables') <> 'object'
-     or (p_snapshot->>'schemaVersion')::integer <> 1 then
+  if p_snapshot is null or jsonb_typeof(p_snapshot) is distinct from 'object'
+     or jsonb_typeof(p_snapshot->'tables') is distinct from 'object'
+     or coalesce((p_snapshot->>'schemaVersion')::integer,0) <> 1 then
     raise exception 'Backup snapshot schema is invalid or unsupported.';
   end if;
 
@@ -59,7 +60,8 @@ begin
   foreach v_table in array v_order loop
     if to_regclass('public.'||v_table) is null then continue; end if;
     v_rows := p_snapshot->'tables'->v_table;
-    if jsonb_typeof(v_rows) <> 'array' or jsonb_array_length(v_rows)=0 then continue; end if;
+    if v_rows is null or jsonb_typeof(v_rows) <> 'array' then continue; end if;
+    if jsonb_array_length(v_rows)=0 then continue; end if;
 
     if v_table='ims_device_registry' then
       select coalesce(jsonb_agg(
