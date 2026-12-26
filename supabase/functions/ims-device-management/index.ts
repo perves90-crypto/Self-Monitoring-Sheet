@@ -101,8 +101,10 @@ async function getCurrentApprovedDevice(admin:SupabaseClient,actorId:string,req:
   return verified?data:null;
 }
 async function actorRoleForScope(admin: SupabaseClient, actorId: string, role: string, scopeId: string) {
+  const roles = role === "rsm" ? ["rsm", "region_manager"] : [role];
   const { data, error } = await admin.from("user_scope_assignments").select("role")
-    .eq("user_id", actorId).eq("role", role).eq("org_unit_id", scopeId).eq("is_active", true).eq("is_primary", true).limit(2);
+    .eq("user_id", actorId).in("role", roles).eq("org_unit_id", scopeId)
+    .eq("is_active", true).eq("is_primary", true).limit(2);
   if (error) throw error;
   return (data || []).length === 1;
 }
@@ -245,7 +247,10 @@ Deno.serve(async (req) => {
       if (!device) return response({ error: "Device record not found." }, 404);
       if (["so","asm","rsm"].includes(device.role_snapshot)) {
         const ownerAssignments = await activeAssignments(admin, device.owner_user_id);
-        const stillAssigned = ownerAssignments.some(item => item.role === device.role_snapshot && item.org_unit_id === device.org_unit_id);
+        const expectedOwnerRoles = device.role_snapshot === "so" ? ["so", "sales_officer"]
+          : device.role_snapshot === "rsm" ? ["rsm", "region_manager"] : [device.role_snapshot];
+        const stillAssigned = ownerAssignments.some(item => expectedOwnerRoles.includes(item.role)
+          && item.org_unit_id === device.org_unit_id && item.is_primary);
         if (!stillAssigned) return response({ error: "The employee's active role or scope no longer matches this registration. Route this record to Admin review." }, 409);
       }
       const reason = textValue(body.reason, 1000);
