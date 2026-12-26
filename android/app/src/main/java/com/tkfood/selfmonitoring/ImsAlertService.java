@@ -198,6 +198,57 @@ public class ImsAlertService extends Service {
         }
     }
 
+    private String postAlertNotification(Context context, JSONObject job) {
+        String jobId = job.optString("id", "");
+        JSONObject payload = job.optJSONObject("payload");
+        String title = payload == null ? "IMS Device Alert" : payload.optString("title", "IMS Device Alert");
+        String message = payload == null ? "An IMS device alert requires your attention." : payload.optString("message", "An IMS device alert requires your attention.");
+        if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            return "permission_blocked";
+        }
+        try {
+            final String alertChannel = "ims_critical_alerts";
+            NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (manager == null) return "failed";
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                NotificationChannel channel = new NotificationChannel(
+                    alertChannel, "IMS Device Alerts", NotificationManager.IMPORTANCE_HIGH
+                );
+                channel.setDescription("Urgent IMS device health and escalation alerts.");
+                channel.enableVibration(true);
+                channel.setVibrationPattern(new long[] {0, 500, 250, 500, 250, 700});
+                manager.createNotificationChannel(channel);
+            }
+            Intent openApp = new Intent(context, MainActivity.class);
+            openApp.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            PendingIntent content = PendingIntent.getActivity(context,
+                Math.abs(jobId.hashCode()), openApp,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? new Notification.Builder(context, alertChannel)
+                : new Notification.Builder(context).setPriority(Notification.PRIORITY_HIGH);
+            Notification notification = builder
+                .setSmallIcon(android.R.drawable.ic_dialog_alert)
+                .setContentTitle(title)
+                .setContentText(message)
+                .setStyle(new Notification.BigTextStyle().bigText(message))
+                .setContentIntent(content)
+                .setAutoCancel(true)
+                .setCategory(Notification.CATEGORY_ALARM)
+                .setDefaults(Notification.DEFAULT_ALL)
+                .build();
+            manager.notify(Math.abs(jobId.hashCode()), notification);
+            return "delivered";
+        } catch (SecurityException e) {
+            Log.w(TAG, "Android blocked IMS alert notification.", e);
+            return "permission_blocked";
+        } catch (Exception e) {
+            Log.w(TAG, "Could not post IMS alert notification.", e);
+            return "failed";
+        }
+    }
+
     private void speakAlerts(Context context, String url, String anonKey, String credential, JSONArray alerts) throws Exception {
         java.util.ArrayList<JSONObject> validJobs = new java.util.ArrayList<>();
         for (int i = 0; i < alerts.length(); i++) {
@@ -241,6 +292,8 @@ public class ImsAlertService extends Service {
             JSONObject payload = job.optJSONObject("payload");
             String message = payload == null ? "" : payload.optString("message", "");
             String messageBn = payload == null ? "" : payload.optString("message_bn", "");
+            String notificationResult = postAlertNotification(context, job);
+            record(context, url, anonKey, credential, jobId, "local_notification", notificationResult, "IMS escalation notification delivery result.");
             boolean englishDelivered = false;
             boolean banglaDelivered = false;
 
@@ -294,22 +347,22 @@ public class ImsAlertService extends Service {
                         : banglaDelivered
                             ? "Bangla local TTS completed; English TTS did not complete."
                             : "Neither English nor Bangla local TTS completed successfully.";
-            record(context, url, anonKey, credential, jobId, result, reason);
+            record(context, url, anonKey, credential, jobId, "local_tts", result, reason);
         }
         main.post(engine::shutdown);
     }
     private void recordAll(Context context, String url, String anonKey, String credential, JSONArray alerts, String result, String reason) {
         for (int i = 0; i < alerts.length(); i++) {
             JSONObject job = alerts.optJSONObject(i);
-            if (job != null) record(context, url, anonKey, credential, job.optString("id", ""), result, reason);
+            if (job != null) record(context, url, anonKey, credential, job.optString("id", ""), "local_tts", result, reason);
         }
     }
-    private void record(Context context, String url, String anonKey, String credential, String jobId, String result, String reason) {
+    private void record(Context context, String url, String anonKey, String credential, String jobId, String channel, String result, String reason) {
         if (jobId == null || jobId.isEmpty()) return;
         try {
             post(context, url + "/functions/v1/ims-alert-service", anonKey, credential,
                 new JSONObject().put("operation", "record_delivery").put("jobId", jobId)
-                    .put("channel", "local_tts").put("result", result).put("reason", reason));
+                    .put("channel", channel).put("result", result).put("reason", reason));
         } catch (Exception e) { Log.w(TAG, "Could not record local TTS delivery.", e); }
     }
 }
