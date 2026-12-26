@@ -71,6 +71,9 @@ create table if not exists public.ims_backup_audit_events (
   details jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now()
 );
+alter table public.ims_backup_audit_events drop constraint if exists ims_backup_audit_events_action_check;
+alter table public.ims_backup_audit_events add constraint ims_backup_audit_events_action_check
+  check (action in ('backup_started','backup_destination_uploaded','backup_failed','backup_completed','backup_downloaded','restore_previewed','restore_started','restore_completed','restore_failed','retention_pruned','settings_changed','backup_alert_acknowledged'));
 create index if not exists ims_backup_audit_events_run_idx on public.ims_backup_audit_events(backup_run_id,created_at);
 
 alter table public.ims_backup_settings enable row level security;
