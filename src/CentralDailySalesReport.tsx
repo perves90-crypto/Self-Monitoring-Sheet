@@ -3,7 +3,7 @@ import { Check, ClipboardList, RefreshCw, RotateCcw, Save, Send, Trash2 } from '
 import { supabase } from './lib/supabase';
 import { getCentralSkuMaster, sortCentralSkusByCompanyMasterOrder } from './domain/skuMaster';
 import { getPreviousReportingDate, getReportingDate } from './domain/reportingDate';
-import { offlineLinesMatch, parseLegacyOfflineQueue } from './domain/imsOfflineSubmission';
+import { offlineLinesMatch, parseLegacyOfflineQueue, isValidLegacyOfflineSubmission } from './domain/imsOfflineSubmission';
 import { useDisplayUnit, unitLabel } from './domain/displayUnit';
 import ExportScopeFilters from './ExportScopeFilters';
 import ReportExportActions from './ReportExportActions';
@@ -208,7 +208,7 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
       let legacy:OfflineSubmission[]=legacyParse.entries;
       let migrationBlocked=!legacyParse.valid;
       for(const item of legacy){
-        if(!item||!item.id||!item.ownerUserId||!item.soUnitId||!item.reportDate||!Array.isArray(item.lines)){migrationBlocked=true;continue;}
+        if(!isValidLegacyOfflineSubmission(item)){migrationBlocked=true;continue;}
         let persisted=false;
         try{
           const result=JSON.parse(window.ImsNative.markImsSubmittedOffline(JSON.stringify({
