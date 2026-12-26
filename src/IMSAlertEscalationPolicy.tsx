@@ -32,13 +32,13 @@ export default function IMSAlertEscalationPolicy(){
   <header className="ims-page-heading"><div><span className="ims-eyebrow">IMS UNIFIED INTELLIGENT MANAGEMENT SYSTEM</span><h2>Alert Escalation Policy</h2><p>Unresolved device alerts automatically move to higher management according to these timings.</p></div></header>
   {loading?<div className="ims-empty">Loading escalation policy…</div>:<section className="ims-detail-card">
    <h3>Escalation Schedule</h3>
-   <dl><div><dt>Immediately</dt><dd>Sales Officer + responsible ASM</dd></div><div><dt>After configured RSM interval</dt><dd>Responsible RSM</dd></div><div><dt>After configured Admin interval</dt><dd>Admin</dd></div><div><dt>Still unresolved</dt><dd>Repeat Admin escalation</dd></div></dl>
+   <dl><div><dt>Immediately</dt><dd>Sales Officer + responsible ASM</dd></div><div><dt>After {rsm} minutes</dt><dd>Responsible RSM</dd></div><div><dt>After {admin} minutes from alert opening</dt><dd>Admin</dd></div><div><dt>Still unresolved</dt><dd>Repeat Admin escalation</dd></div></dl>
    <div className="ims-policy-controls">
     <label>RSM Escalation (minutes)<input type="number" min="1" max="1440" value={rsm} onChange={e=>setRsm(Number(e.target.value))}/></label>
     <label>Admin Escalation (minutes from alert opening)<input type="number" min={rsm+1} max="2880" value={admin} onChange={e=>setAdmin(Number(e.target.value))}/></label>
     <label>Repeat Admin Escalation (minutes)<input type="number" min="5" max="1440" value={repeat} onChange={e=>setRepeat(e.target.value===''?'':Number(e.target.value))}/></label>
    </div>
-   <p className="ims-policy-notes">RSM escalation: 30 minutes. Admin escalation: 60 minutes. Repeat escalation is disabled until Admin configures an interval (5–1440 minutes). Resolved alerts are excluded from future escalation.</p>
+   <p className="ims-policy-notes">RSM escalation: {rsm} minutes. Admin escalation: {admin} minutes from alert opening. Repeat escalation is disabled until Admin configures an interval (5–1440 minutes). Resolved alerts are excluded from future escalation.</p>
    <div className="ims-toolbar ims-no-print"><button type="button" disabled={saving||admin<=rsm||repeat===''||repeat<5||repeat>1440} onClick={()=>void save()}>{saving?'Working…':'Save Escalation Policy'}</button><button type="button" disabled={saving} onClick={()=>void process()}>Process Due Escalations</button></div>
    {message&&<p className="ims-success" role="status">{message}</p>}{error&&<p className="ims-inline-warning" role="alert">{error}</p>}
   </section>}
