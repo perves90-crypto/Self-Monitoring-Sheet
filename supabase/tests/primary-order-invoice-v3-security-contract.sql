@@ -1,0 +1,3 @@
+-- NON-EXECUTABLE TEST CONTRACT. No SQL statements are executed here.
+-- Full checklist is documented in docs/PRIMARY-ORDER-INVOICE-V3-STATIC-SECURITY-REVIEW.md
+-- Execution status: NOT RUN.
