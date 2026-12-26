@@ -16,7 +16,7 @@ declare
     'ims_device_telemetry','ims_alert_delivery_events','ims_reminder_jobs','ims_device_audit_events',
     'ims_device_security_incidents','ims_device_reactivation_requests','ims_device_alerts',
     'ims_device_alert_escalation_events','ims_device_alert_escalation_settings',
-    'ims_global_reminder_policy','ims_reminder_policies'
+    'ims_global_reminder_policy','ims_reminder_policies','ims_regional_reminder_policies'
   ];
   v_pairs text := '';
   v_sql text;
