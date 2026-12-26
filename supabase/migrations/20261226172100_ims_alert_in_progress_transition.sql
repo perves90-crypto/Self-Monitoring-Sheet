@@ -15,13 +15,13 @@ begin
   if v_alert.status not in ('acknowledged','in_progress') then
     raise exception 'Alert must be acknowledged before work can start.';
   end if;
-  update public.ims_device_alerts
+  update public.ims_device_alerts a
     set status='in_progress',
-        assigned_to=coalesce(assigned_to,p_actor_user_id),
-        assigned_at=coalesce(assigned_at,now()),
+        assigned_to=coalesce(a.assigned_to,p_actor_user_id),
+        assigned_at=coalesce(a.assigned_at,now()),
         updated_at=now()
-    where id=p_alert_id
-    returning * into v_alert;
+    where a.id=p_alert_id
+    returning a.* into v_alert;
   insert into public.ims_device_audit_events(
     device_id,actor_user_id,actor_role,action,reason,before_data,after_data
   ) values (
