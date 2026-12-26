@@ -63,7 +63,7 @@ public class ImsAlertService extends Service {
         PowerManager power = (PowerManager) getSystemService(Context.POWER_SERVICE);
         if (wakeLock == null && power != null) {
             wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SelfMonitoring:IMSAlertService");
-            wakeLock.acquire(150_000L);
+            wakeLock.acquire(30L * 60L * 1000L);
         }
         Context app = getApplicationContext();
         EXECUTOR.execute(() -> {
