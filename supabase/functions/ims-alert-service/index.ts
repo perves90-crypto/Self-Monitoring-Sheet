@@ -295,7 +295,7 @@ Deno.serve(async(req)=>{
       const reminderServiceAvailable=typeof body?.reminderServiceAvailable==="boolean"?body.reminderServiceAvailable:null;
       const healthState=networkConnected===false||internetReachable===false?"offline"
         :notificationPermission===false||exactAlarmAllowed===false||ttsAvailable===false?"permission_blocked"
-        :battery!==null&&battery<15||backgroundRestricted===true||reminderServiceAvailable===false?"warning"
+        :battery!==null&&battery<20||backgroundRestricted===true||reminderServiceAvailable===false?"warning"
         :battery===null||networkConnected===null||internetReachable===null||notificationPermission===null||exactAlarmAllowed===null||ttsAvailable===null||reminderServiceAvailable===null?"unknown":"healthy";
       const {error:telemetryError}=await admin.rpc("ims_submit_device_telemetry",{
         p_device_id:device.id,p_owner_user_id:device.owner_user_id,p_battery_percent:battery,
