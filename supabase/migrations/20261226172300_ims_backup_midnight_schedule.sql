@@ -7,12 +7,8 @@ BEGIN
     RETURN;
   END IF;
 
-  IF NOT EXISTS (
-    SELECT 1 FROM vault.decrypted_secrets
-    WHERE name IN ('ims_backup_function_url','ims_backup_cron_secret')
-    GROUP BY 1
-    HAVING count(*)=1
-  ) THEN
+  IF (SELECT count(DISTINCT name) FROM vault.decrypted_secrets
+      WHERE name IN ('ims_backup_function_url','ims_backup_cron_secret')) < 2 THEN
     RAISE NOTICE 'IMS backup cron not scheduled: add Vault secrets ims_backup_function_url and ims_backup_cron_secret first.';
     RETURN;
   END IF;
