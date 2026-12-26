@@ -11,7 +11,7 @@ begin
   begin
     perform public.ims_update_device_alert_escalation_policy(
       '00000000-0000-0000-0000-000000000006',
-      35,70,null,30,30
+      35::smallint,70::smallint,null::smallint,30::smallint,30::smallint
     );
   exception when others then
     v_null_rejected := sqlerrm = 'Invalid IMS escalation policy values.';
@@ -45,7 +45,7 @@ begin
 
   v_result:=public.ims_update_device_alert_escalation_policy(
     '00000000-0000-0000-0000-000000000006',
-    35,70,25,30,30
+    35::smallint,70::smallint,25::smallint,30::smallint,30::smallint
   );
 
   select next_escalation_at into v_actual
