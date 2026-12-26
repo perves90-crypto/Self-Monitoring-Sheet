@@ -185,7 +185,7 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
   },[]);
 
   const syncOfflineSubmissions=useCallback(async()=>{
-    if(!supabase||!navigator.onLine||!actorUserId||syncingOfflineRef.current)return;
+    if(!supabase||!actorUserId||syncingOfflineRef.current)return;
     syncingOfflineRef.current=true;
     try{
     // Import legacy browser-queued entries into the encrypted Android queue before syncing.
@@ -195,8 +195,9 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
       if(!nativeBefore.available){setError('Android offline queue could not be verified. Existing queued submissions were left untouched.');return;}
       let legacy:OfflineSubmission[]=[];
       try{const stored=JSON.parse(localStorage.getItem(OFFLINE_SUBMISSION_KEY)||'[]');if(Array.isArray(stored))legacy=stored as OfflineSubmission[];}catch{}
+      let migrationBlocked=false;
       for(const item of legacy){
-        if(!item||!item.id||!item.ownerUserId||!item.soUnitId||!item.reportDate||!Array.isArray(item.lines))continue;
+        if(!item||!item.id||!item.ownerUserId||!item.soUnitId||!item.reportDate||!Array.isArray(item.lines)){migrationBlocked=true;continue;}
         let persisted=false;
         try{
           const result=JSON.parse(window.ImsNative.markImsSubmittedOffline(JSON.stringify({
@@ -204,7 +205,7 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
           }))||'{}');
           persisted=result.persisted===true;
         }catch{}
-        if(!persisted)continue;
+        if(!persisted){migrationBlocked=true;continue;}
         const nativeAfter=readNativeOfflineSubmissions();
         const verified=nativeAfter.available&&nativeAfter.submissions.some(saved=>
           saved.id===item.id&&saved.ownerUserId===item.ownerUserId&&saved.soUnitId===item.soUnitId
@@ -212,11 +213,14 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
         if(verified){
           legacy=legacy.filter(saved=>saved.id!==item.id);
           try{localStorage.setItem(OFFLINE_SUBMISSION_KEY,JSON.stringify(legacy));}catch{
+            migrationBlocked=true;
             setError('An offline entry was secured in Android, but its legacy browser copy could not be cleared. It will be checked safely again.');
           }
-        }
+        }else migrationBlocked=true;
       }
+      if(migrationBlocked)setError('Some older offline IMS entries could not yet be verified in encrypted Android storage. They remain preserved and will not be discarded.');
     }
+    if(!navigator.onLine){setOfflineSubmissions(readOfflineSubmissions());return;}
     const queue=readOfflineSubmissions();
     if(!queue.length)return;
     const remaining:OfflineSubmission[]=[];
