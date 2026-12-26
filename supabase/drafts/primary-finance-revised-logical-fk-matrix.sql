@@ -1,0 +1,66 @@
+-- NON-EXECUTABLE REVISED LOGICAL FK MATRIX — DO NOT EXECUTE
+-- See docs/PRIMARY-FINANCE-REVISED-LOGICAL-SCHEMA-AND-FK-MATRIX.md
+-- Parent tenant key: UNIQUE(company_id, concern_id, id)
+-- All evidence FKs: ON DELETE RESTRICT / NO ACTION; ON UPDATE RESTRICT / NO ACTION.
+-- No ON DELETE CASCADE.
+--
+-- Logical lineage keys:
+-- candidate_batches:
+--   UNIQUE(company_id, concern_id, source_batch_id, id)
+--   UNIQUE(company_id, concern_id, source_batch_id, revision_number)
+-- mapping snapshots:
+--   UNIQUE(company_id, concern_id, candidate_batch_id, distributor_id)
+--   UNIQUE(company_id, concern_id, candidate_batch_id, distributor_id, id)
+-- candidate Distributor rows:
+--   UNIQUE(company_id, concern_id, candidate_batch_id, distributor_id)
+--   UNIQUE(company_id, concern_id, candidate_batch_id, distributor_id, id)
+-- reconciliation runs:
+--   UNIQUE(company_id, concern_id, source_batch_id, candidate_batch_id, id)
+-- approval reviews:
+--   UNIQUE(company_id, concern_id, candidate_batch_id, reconciliation_run_id)
+--
+-- FK matrix:
+-- 01 source_records -> source_batches:
+--    (company_id, concern_id, source_batch_id)
+-- 02 candidate_batches -> source_batches:
+--    (company_id, concern_id, source_batch_id)
+-- 03 candidate_batches supersedes -> candidate_batches:
+--    (company_id, concern_id, source_batch_id, supersedes_candidate_batch_id)
+-- 04 mapping_snapshots -> candidate_batches:
+--    (company_id, concern_id, candidate_batch_id)
+-- 05 candidate_distributor_rows -> candidate_batches:
+--    (company_id, concern_id, candidate_batch_id)
+-- 06 candidate_distributor_rows -> mapping_snapshots:
+--    (company_id, concern_id, candidate_batch_id, distributor_id, mapping_snapshot_id)
+-- 07 candidate_distributor_rows -> source_records:
+--    (company_id, concern_id, source_batch_id, source_record_id)
+-- 08 payment_evidence_events -> payment_evidence:
+--    (company_id, concern_id, payment_evidence_id)
+-- 09 payment_allocations -> payment_evidence:
+--    (company_id, concern_id, payment_evidence_id)
+-- 10 payment_allocations -> candidate_batches:
+--    (company_id, concern_id, candidate_batch_id)
+-- 11 payment_allocations -> candidate_distributor_rows:
+--    (company_id, concern_id, candidate_batch_id, distributor_id, candidate_distributor_row_id)
+-- 12 reconciliation_runs -> candidate_batches (exact source lineage):
+--    (company_id, concern_id, source_batch_id, candidate_batch_id)
+-- 13 reconciliation_exceptions -> reconciliation_runs:
+--    (company_id, concern_id, reconciliation_run_id)
+-- 14 reconciliation_exception_events -> reconciliation_exceptions:
+--    (company_id, concern_id, exception_id)
+-- 15 finance_approval_reviews -> reconciliation_runs:
+--    (company_id, concern_id, source_batch_id, candidate_batch_id, reconciliation_run_id)
+-- 16 finance_approval_events -> finance_approval_reviews:
+--    (company_id, concern_id, review_id)
+-- 17 finance_approval_idempotency -> finance_approval_reviews:
+--    (company_id, concern_id, review_id)
+-- 18 candidate_batch_events -> candidate_batches:
+--    (company_id, concern_id, candidate_batch_id)
+--
+-- Every FK requires a supporting child index beginning with exact FK columns.
+-- Canonical Company/Concern/Distributor/Location/org_units FKs intentionally
+-- unspecified until live unique keys are verified.
+-- Cross-row allocation totals, mapping completeness, finalization and permission
+-- checks require trusted atomic transactions; no CHECK-only shortcut.
+-- All relations and key signatures are logical proposals only.
+-- This file contains no executable SQL and creates no database objects.
