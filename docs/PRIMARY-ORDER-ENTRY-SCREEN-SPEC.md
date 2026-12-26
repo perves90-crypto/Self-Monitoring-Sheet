@@ -74,7 +74,20 @@ The exact Available Stock arithmetic must be finalized only after the authoritat
 - Do not treat the existing stock movement ledger as a reservation ledger without verifying its authoritative source and semantics.
 - This specification does not authorize a production migration, RPC deployment, stock mutation, or release.
 
-## 7. Acceptance checks for the screen
+
+## 8. Global minimum-SKU-value balance gate
+
+- Keep the Distributor's authoritative Available Balance visible in the page header, alongside the current DO total and remaining balance.
+- Determine the minimum eligible SKU order value from the lowest valid minimum order quantity/pack multiple multiplied by that SKU's server-authoritative DP Rate (plus VAT only when an authorized applicable tax rule requires it).
+- Recalculate the remaining balance as DO quantities change.
+- While remaining Available Balance is sufficient to cover at least the minimum valid order value of one eligible SKU, quantity inputs may remain enabled, subject to each SKU's own stock and financial validation.
+- As soon as remaining Available Balance falls below that minimum eligible SKU order value, disable **all** DO Quantity inputs across the entire page, not merely the SKU that caused the threshold to be crossed.
+- Show a prominent, clear message such as **“BALANCE TOO LOW — NO FURTHER ORDERS ALLOWED”** and explain that the remaining balance cannot cover the minimum eligible SKU order.
+- Re-enable all quantity inputs only when a fresh authoritative balance calculation shows sufficient balance again.
+- The client may preview this state, but the server must independently validate the same threshold at submission. Never trust a client-supplied balance, DP Rate, VAT, or minimum quantity.
+- If minimum order quantity/pack multiple is missing or ambiguous for an eligible SKU, do not invent a value; resolve the SKU's valid order-unit rule before enabling this global gate.
+
+## 9. Acceptance checks for the screen
 
 - The authorized Depot name is visible at the top and remains identifiable while scrolling.
 - Every eligible SKU is available on the same page in Category/Sub Category order.
