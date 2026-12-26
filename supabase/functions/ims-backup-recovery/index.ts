@@ -509,6 +509,7 @@ Deno.serve(async (req) => {
       const verified = await downloadVerifiedBackup(admin, run);
       const bytes = verified.bytes;
       const checksum = verified.checksum;
+      await audit(admin, run.id, actorId, actorType, "backup_downloaded", verified.source, { checksum, bytes: bytes.length });
       const envelope = JSON.parse(new TextDecoder().decode(bytes));
       const raw = fromB64(Deno.env.get("IMS_BACKUP_ENCRYPTION_KEY") || "");
       if (raw.length !== 32) throw new Error("Backup encryption key is not configured correctly.");
@@ -538,6 +539,7 @@ Deno.serve(async (req) => {
       const verified = await downloadVerifiedBackup(admin, run);
       const bytes = verified.bytes;
       const checksum = verified.checksum;
+      await audit(admin, run.id, actorId, actorType, "backup_downloaded", verified.source, { checksum, bytes: bytes.length });
       const envelope = JSON.parse(new TextDecoder().decode(bytes));
       const raw = fromB64(Deno.env.get("IMS_BACKUP_ENCRYPTION_KEY") || "");
       if (raw.length !== 32) throw new Error("Backup encryption key is not configured correctly.");
