@@ -26,3 +26,18 @@ export const offlineLinesMatch = (existing: unknown, queued: OfflineSalesLine[])
     && Math.abs(line.ims_qty - right[index].ims_qty) < 1e-8
     && Math.abs(line.ims_value - right[index].ims_value) < 1e-6);
 };
+
+export type LegacyQueueParseResult<T> = { valid: true; entries: T[] } | { valid: false; entries: [] };
+
+/** Parse a legacy browser queue without ever converting malformed or unexpected data into an empty queue. */
+export const parseLegacyOfflineQueue = <T>(raw: string | null): LegacyQueueParseResult<T> => {
+  if (raw === null || raw.trim() === '') return { valid: true, entries: [] };
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? { valid: true, entries: parsed as T[] }
+      : { valid: false, entries: [] };
+  } catch {
+    return { valid: false, entries: [] };
+  }
+};
