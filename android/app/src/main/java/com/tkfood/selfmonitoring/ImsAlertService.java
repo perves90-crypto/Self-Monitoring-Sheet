@@ -159,31 +159,43 @@ public class ImsAlertService extends Service {
 
     private JSONObject post(Context context, String url, String anonKey, String credential, JSONObject body) throws Exception {
         HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
-        connection.setRequestMethod("POST");
-        connection.setConnectTimeout(15000);
-        connection.setReadTimeout(20000);
-        connection.setDoOutput(true);
-        connection.setRequestProperty("Content-Type", "application/json");
-        connection.setRequestProperty("apikey", anonKey);
-        connection.setRequestProperty("x-ims-device-credential", credential);
-        JSONObject proof = new JSONObject(new ImsNativeBridge(context).signDeviceRequest());
-        connection.setRequestProperty("x-client-info", "ims-device-proof="
-            + proof.optString("installationId", "") + "."
-            + proof.optString("timestamp", "") + "."
-            + proof.optString("signature", ""));
-        try (OutputStream out = connection.getOutputStream()) { out.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
-        int code = connection.getResponseCode();
-        InputStream stream = code >= 200 && code < 300 ? connection.getInputStream() : connection.getErrorStream();
-        StringBuilder text = new StringBuilder();
-        if(stream==null)throw new IllegalStateException("Alert API returned HTTP "+code+" without a response body.");
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
-            String line; while ((line = reader.readLine()) != null) text.append(line);
+        try {
+            connection.setRequestMethod("POST");
+            connection.setConnectTimeout(15000);
+            connection.setReadTimeout(20000);
+            connection.setDoOutput(true);
+            connection.setRequestProperty("Content-Type", "application/json");
+            connection.setRequestProperty("apikey", anonKey);
+            connection.setRequestProperty("x-ims-device-credential", credential);
+            JSONObject proof = new JSONObject(new ImsNativeBridge(context).signDeviceRequest());
+            connection.setRequestProperty("x-client-info", "ims-device-proof="
+                + proof.optString("installationId", "") + "."
+                + proof.optString("timestamp", "") + "."
+                + proof.optString("signature", ""));
+            try (OutputStream out = connection.getOutputStream()) {
+                out.write(body.toString().getBytes(StandardCharsets.UTF_8));
+            }
+            int code = connection.getResponseCode();
+            InputStream stream = code >= 200 && code < 300
+                ? connection.getInputStream() : connection.getErrorStream();
+            StringBuilder text = new StringBuilder();
+            if (stream == null) {
+                throw new IllegalStateException("Alert API returned HTTP " + code + " without a response body.");
+            }
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) text.append(line);
+            }
+            if (code == 401 || code == 403) {
+                throw new IllegalStateException("ALERT_AUTH_REVOKED: " + code);
+            }
+            if (code < 200 || code >= 300) {
+                throw new IllegalStateException("Alert API returned " + code + ": " + text);
+            }
+            return new JSONObject(text.toString());
+        } finally {
+            connection.disconnect();
         }
-        connection.disconnect();
-        if (code == 401 || code == 403) throw new IllegalStateException("ALERT_AUTH_REVOKED: " + code);
-        if (code == 401) throw new IllegalStateException("ALERT_AUTH_REVOKED: " + text);
-        if (code < 200 || code >= 300) throw new IllegalStateException("Alert API returned " + code + ": " + text);
-        return new JSONObject(text.toString());
     }
 
     private void speakAlerts(Context context, String url, String anonKey, String credential, JSONArray alerts) throws Exception {
