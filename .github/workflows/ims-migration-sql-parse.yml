@@ -19,6 +19,8 @@ on:
       - "supabase/migrations/20261226171200_ims_escalation_transient_delivery_retry.sql"
       - "supabase/migrations/20261226171300_ims_cancel_resolved_escalation_deliveries.sql"
       - "supabase/migrations/20261226171400_ims_reactivation_approval_atomic.sql"
+      - "supabase/migrations/20261226171500_ims_health_score_telemetry.sql"
+      - "supabase/migrations/20261226171500_ims_health_score_telemetry.sql"
       - "supabase/migrations/20261226170700_ims_device_registration_secret_atomic.sql"
       - "supabase/migrations/20261226170800_ims_global_reminder_policy.sql"
       - "supabase/migrations/20261226170900_ims_device_reactivation_security_gate.sql"
@@ -134,6 +136,10 @@ jobs:
         env:
           PGPASSWORD: ims_test_password
         run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226171400_ims_reactivation_approval_atomic.sql
+      - name: Apply persisted IMS health score telemetry
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226171500_ims_health_score_telemetry.sql
       - name: Run device scope and direct-write RLS tests
         env:
           PGPASSWORD: ims_test_password
