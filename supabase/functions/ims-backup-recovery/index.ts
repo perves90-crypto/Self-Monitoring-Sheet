@@ -338,7 +338,12 @@ Deno.serve(async (req) => {
       }).eq("id", runId);
       if (updateError) throw updateError;
       await audit(admin, runId, actorId, actorType, allOk ? "backup_completed" : "backup_failed", null, { checksum: encrypted.checksum, rowCounts: bundle.rowCounts });
-      return reply({ success: allOk, backupId: runId, status: allOk ? "completed" : "partial", checksum: encrypted.checksum, rowCounts: bundle.rowCounts, destinations });
+      const pruned = allOk ? await pruneRetention(admin, actorId, actorType) : [];
+      return reply({ success: allOk, backupId: runId, status: allOk ? "completed" : "partial", checksum: encrypted.checksum, rowCounts: bundle.rowCounts, destinations, retention: pruned });
+    }
+    if (operation === "prune_retention") {
+      const results = await pruneRetention(admin, actorId, actorType);
+      return reply({ success: results.every(item => item.pruned), retention: results });
     }
     if (operation === "list_backups") {
       const { data, error } = await admin.from("ims_backup_runs").select("id,backup_date,status,backup_kind,checksum_hex,encrypted_size_bytes,destinations,created_at,completed_at").order("created_at", { ascending: false }).limit(100);
