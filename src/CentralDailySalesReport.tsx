@@ -41,6 +41,7 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
   const [actorRole, setActorRole] = useState<Role>('other');
   const [actorUserId,setActorUserId]=useState('');
   const [offlineSubmissions,setOfflineSubmissions]=useState<OfflineSubmission[]>(()=>readOfflineSubmissions());
+  const syncingOfflineRef=useRef(false);
   const [actorName, setActorName] = useState('');
   const [actorEmployeeCode, setActorEmployeeCode] = useState('');
   const [soUnits, setSoUnits] = useState<OrgUnit[]>([]);
@@ -159,7 +160,9 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
   },[]);
 
   const syncOfflineSubmissions=useCallback(async()=>{
-    if(!supabase||!navigator.onLine||!actorUserId)return;
+    if(!supabase||!navigator.onLine||!actorUserId||syncingOfflineRef.current)return;
+    syncingOfflineRef.current=true;
+    try{
     const queue=readOfflineSubmissions();
     if(!queue.length)return;
     const remaining:OfflineSubmission[]=[];
@@ -187,6 +190,7 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
     localStorage.setItem(OFFLINE_SUBMISSION_KEY,JSON.stringify(remaining));
     setOfflineSubmissions(remaining);
     if(synced){setNotice(synced+' offline IMS submission(s) synchronized successfully.');await load();}
+    }finally{syncingOfflineRef.current=false;}
   },[actorUserId,load]);
 
   useEffect(() => { void load(); }, [load]);
@@ -194,8 +198,9 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
     const onOnline=()=>{void syncOfflineSubmissions();};
     window.addEventListener('online',onOnline);
     window.addEventListener('focus',onOnline);
+    const retryTimer=window.setInterval(onOnline,60000);
     if(!loading)void syncOfflineSubmissions();
-    return()=>{window.removeEventListener('online',onOnline);window.removeEventListener('focus',onOnline);};
+    return()=>{window.clearInterval(retryTimer);window.removeEventListener('online',onOnline);window.removeEventListener('focus',onOnline);};
   },[loading,syncOfflineSubmissions]);
 
   // Follow the live 09:00 Asia/Dhaka reporting-day boundary. Freeze the date while correcting a returned report.
