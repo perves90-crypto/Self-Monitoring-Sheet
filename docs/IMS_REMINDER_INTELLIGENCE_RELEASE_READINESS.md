@@ -18,7 +18,7 @@ Updated: 2026-12-26
 - Atomic per-user/per-device API rate limits with daily cleanup.
 - Device setup readiness checklist and scoped Alert Center assignment display.
 
-## Approved Backup & Recovery policy — implementation still pending
+## Approved Backup & Recovery policy — foundation added; full workflow pending
 
 - Backup format: encrypted JSON bundle.
 - Primary storage: Supabase Private Storage.
@@ -30,6 +30,9 @@ Updated: 2026-12-26
 - Restore: Admin only; integrity verification → preview → explicit Admin confirmation → restore.
 - Audit: record every backup, failure, download, and restore.
 - Recovery safeguards: prevent duplicate IMS submissions; never transfer old-device authorization automatically to a replacement device.
+- Implemented on branch: backup settings/run/audit metadata, private `ims-backups` bucket definition, append-only backup audit trigger, AES-256-GCM encrypted JSON bundle generation, SHA-256 checksum, multi-destination upload attempts to Supabase Private Storage, Google Drive and Cloudflare R2, backup listing, and integrity-checked restore preview.
+- Not yet implemented/verified: scheduled midnight invocation, retry worker/Admin failure notification, daily/monthly/yearly retention pruning across all destinations, transactional data restore with duplicate IMS submission and device authorization safeguards, provider connectivity tests, and real restore test.
+- Required Edge Function secrets (set securely in Supabase; never commit/share): `IMS_BACKUP_ENCRYPTION_KEY` (base64 32-byte key), `GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON` (service account with write access to the target Shared Drive/folder), optional `GOOGLE_DRIVE_FOLDER_ID`, `CLOUDFLARE_R2_ACCOUNT_ID`, `CLOUDFLARE_R2_ACCESS_KEY_ID`, `CLOUDFLARE_R2_SECRET_ACCESS_KEY`, `CLOUDFLARE_R2_BUCKET`, and `IMS_BACKUP_CRON_SECRET`.
 - External backup must not be reported operational until Google Drive and Cloudflare R2 are connected and real restore-tested copies are verified.
 
 ## Automated verification recorded
@@ -43,7 +46,7 @@ These checks validate branch code and isolated CI database behavior only. No pro
 
 ## Remaining items — not marked complete
 
-1. **Backup & Recovery implementation:** approved policy must be implemented and tested across Supabase Private Storage, Google Drive, and Cloudflare R2. Google Drive and Cloudflare R2 are selected; service credentials must be configured securely as Supabase Edge Function secrets (never shared in chat), then upload, integrity verification, retention, failure retry, and restore tests must pass before secondary backup is operational.
+1. **Backup & Recovery completion:** complete and validate the scheduler, retry/Admin alert, cross-provider retention pruning, transactional restore engine, duplicate-submission safeguards, device authorization non-transfer, and live provider/restore tests. Then configure the approved service secrets securely.
 2. **Admin-configured escalation repeat interval:** must be set by Admin; do not invent a default.
 3. **On-device validation:** runtime testing on Samsung Galaxy A05s (Android 15) and the wider OEM matrix remains pending. Android compilation is not proof of real-device background, Doze, reboot, permission, or TTS behavior.
 4. **Production release:** merge, production migrations, Edge Function deployment, and production configuration changes require the user's explicit approval.
