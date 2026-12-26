@@ -66,9 +66,9 @@ begin
  select * into v_device from public.ims_device_registry where id=p_device_id;
  if not found then raise exception 'Device not found.'; end if;
  if p_alert_type='' or p_title='' then raise exception 'Alert type and title are required.'; end if;
- select repeat_admin_every_minutes into v_interval from public.ims_device_alert_escalation_settings where id=true;
+ select rsm_after_minutes into v_interval from public.ims_device_alert_escalation_settings where id=true;
  insert into public.ims_device_alerts(device_id,org_unit_id,alert_type,severity,title,description,created_by,next_escalation_at)
- values(p_device_id,v_device.org_unit_id,p_alert_type,p_severity,p_title,coalesce(p_description,''),p_actor_user_id,now()+make_interval(mins=>30))
+ values(p_device_id,v_device.org_unit_id,p_alert_type,p_severity,p_title,coalesce(p_description,''),p_actor_user_id,now()+make_interval(mins=>coalesce(v_interval,30)))
  returning id into v_id;
  insert into public.ims_device_alert_escalation_events(alert_id,escalation_level,target_role,recipient_user_id)
  values(v_id,0,'so',v_device.owner_user_id) on conflict do nothing;
@@ -97,8 +97,13 @@ begin
    if v_alert.last_escalated_level=0 then v_level:=1;v_role:='rsm';
    elsif v_alert.last_escalated_level=1 then v_level:=2;v_role:='admin';
    else v_level:=3;v_role:='admin'; end if;
-   insert into public.ims_device_alert_escalation_events(alert_id,escalation_level,target_role)
-   values(v_alert.id,v_level,v_role)
+   insert into public.ims_device_alert_escalation_events(alert_id,escalation_level,target_role,recipient_user_id)
+   select v_alert.id,v_level,v_role,a.user_id
+   from public.user_scope_assignments a
+   where a.is_active and a.is_primary
+     and ((v_role='rsm' and a.role in ('rsm','region_manager')
+           and public.org_unit_is_descendant(v_alert.org_unit_id,a.org_unit_id))
+       or (v_role='admin' and a.role in ('admin','system_admin','national_admin')))
    on conflict(alert_id,escalation_level,recipient_user_id) do nothing;
    update public.ims_device_alerts set last_escalated_level=v_level,
      next_escalation_at=case when v_level=1 then v_alert.opened_at+make_interval(mins=>v_settings.rsm_after_minutes)
