@@ -505,7 +505,7 @@ Deno.serve(async (req) => {
       const backupId = typeof body.backupId === "string" ? body.backupId : "";
       const { data: run, error: runError } = await admin.from("ims_backup_runs").select("*").eq("id", backupId).single();
       if (runError) throw runError;
-      if (!["completed", "restored"].includes(run.status) || !run.checksum_hex || !run.destinations) {
+      if (!["completed", "partial", "restored"].includes(run.status) || !run.checksum_hex || !run.destinations) {
         throw new Error("Selected backup is not eligible for restore.");
       }
       restoreRunId = run.id;
