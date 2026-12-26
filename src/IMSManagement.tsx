@@ -145,7 +145,7 @@ export default function IMSManagement({ view = 'dashboard' }: { view?: 'dashboar
       const unitRows: OrgUnit[] = [];
       let pending = ids;
       const seen = new Set<string>();
-      for (let depth = 0; depth < 5 && pending.length; depth += 1) {
+      for (let depth = 0; depth < 6 && pending.length; depth += 1) {
         const fresh = pending.filter(id => !seen.has(id));
         if (!fresh.length) break;
         fresh.forEach(id => seen.add(id));
