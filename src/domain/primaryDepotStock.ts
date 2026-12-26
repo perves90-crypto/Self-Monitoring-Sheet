@@ -83,6 +83,7 @@ export function calculatePrimaryDepotAvailability(
     totals.set(batch.skuId, current);
   }
 
+  const primaryReservedByBatch = new Map<string, number>();
   for (const reservation of reservations) {
     if (reservation.state !== 'unapproved_demand' && reservation.state !== 'approved_undelivered') continue;
     const batch = batchById.get(reservation.batchId);
@@ -91,6 +92,12 @@ export function calculatePrimaryDepotAvailability(
     }
     if (batch.state !== 'available' || batch.expiryDate < asOfDate) continue;
     const qty = toMilliCartons(reservation.remainingCartons, 'remainingCartons');
+    const batchReserved = addSafe(primaryReservedByBatch.get(reservation.batchId) ?? 0, qty, 'Primary batch reservations');
+    const batchFreeAfterSource = toMilliCartons(batch.quantityOnHandCartons, 'quantityOnHandCartons') - toMilliCartons(batch.sourceReservedCartons, 'sourceReservedCartons');
+    if (batchReserved > batchFreeAfterSource) {
+      throw new Error(`Primary reservations exceed batch ${reservation.batchId} stock after source reservations`);
+    }
+    primaryReservedByBatch.set(reservation.batchId, batchReserved);
     const current = totals.get(reservation.skuId) ?? { depot: 0, source: 0, unapproved: 0, approved: 0 };
     if (reservation.state === 'unapproved_demand') {
       current.unapproved = addSafe(current.unapproved, qty, 'Unapproved Demand');
