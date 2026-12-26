@@ -94,22 +94,26 @@ Deno.serve(async(req)=>{
   if(!scope)return reply({error:"You do not have access to this device alert."},403);
   if(op==="acknowledge_alert"){
    if(alert.status==="resolved")return reply({error:"Resolved alerts cannot be acknowledged."},409);
-   const {error}=await admin.from("ims_device_alerts").update({status:"acknowledged",acknowledged_by:user.id,acknowledged_at:new Date().toISOString(),assigned_to:user.id,updated_at:new Date().toISOString()}).eq("id",alertId).neq("status","resolved");
+   const {data:ackRows,error}=await admin.rpc("ims_acknowledge_device_alert",{
+    p_alert_id:alertId,p_actor_user_id:user.id,p_actor_role:roles[0]||"user",p_reason:str(body.reason,500)
+   });
    if(error)throw error;
-   await admin.from("ims_device_audit_events").insert({device_id:alert.device_id,actor_user_id:user.id,actor_role:roles[0]||"user",action:"device_alert_acknowledged",reason:str(body.reason,500),after_data:{alert_id:alertId,status:"acknowledged"}});
-   return reply({alertId,status:"acknowledged"});
+   const acknowledged=Array.isArray(ackRows)?ackRows[0]:ackRows;
+   return reply({alertId,status:acknowledged?.status||"acknowledged"});
   }
   if(op==="resolve_alert"){
    if(body.recoveryVerified!==true)return reply({error:"Verified recovery is required before resolving an alert."},400);
    const evidence=body.evidence&&typeof body.evidence==="object"?body.evidence:{};
-   const {data:telemetry,error:telemetryError}=await admin.from("ims_device_telemetry").select("health_state,observed_at").eq("device_id",alert.device_id).order("observed_at",{ascending:false}).limit(1).maybeSingle();
-   if(telemetryError)throw telemetryError;
-   if(!telemetry||telemetry.health_state!=="healthy"||Date.now()-new Date(telemetry.observed_at).getTime()>10*60*1000)
-    return reply({error:"Latest device telemetry does not verify recovery. A recent healthy health check is required."},409);
-   const {error}=await admin.from("ims_device_alerts").update({status:"resolved",resolved_by:user.id,resolved_at:new Date().toISOString(),resolution_evidence:{...evidence,verified_health_state:telemetry.health_state,verified_at:telemetry.observed_at},updated_at:new Date().toISOString()}).eq("id",alertId).neq("status","resolved");
-   if(error)throw error;
-   await admin.from("ims_device_audit_events").insert({device_id:alert.device_id,actor_user_id:user.id,actor_role:roles[0]||"user",action:"device_alert_resolved",reason:str(body.reason,500),after_data:{alert_id:alertId,verified_at:telemetry.observed_at}});
-   return reply({alertId,status:"resolved",recoveryVerified:true});
+   const {data:resolvedRows,error}=await admin.rpc("ims_resolve_device_alert",{
+    p_alert_id:alertId,p_actor_user_id:user.id,p_actor_role:roles[0]||"user",
+    p_reason:str(body.reason,500),p_evidence:evidence
+   });
+   if(error){
+    if(/does not verify recovery|already resolved|missing/i.test(error.message))return reply({error:error.message},409);
+    throw error;
+   }
+   const resolved=Array.isArray(resolvedRows)?resolvedRows[0]:resolvedRows;
+   return reply({alertId,status:resolved?.status||"resolved",recoveryVerified:true,verifiedAt:resolved?.verified_at});
   }
   return reply({error:"Unsupported operation."},400);
  }catch(error){console.error("IMS alert escalation error",error);return reply({error:error instanceof Error?error.message:"Unexpected server error."},500);}
