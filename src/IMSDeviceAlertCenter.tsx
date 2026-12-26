@@ -20,11 +20,11 @@ export default function IMSDeviceAlertCenter(){
   setLoading(false);
  },[]);
  useEffect(()=>{void load();},[load]);
- const act=async(alert:AlertRow,operation:'acknowledge_alert'|'resolve_alert')=>{
+ const act=async(alert:AlertRow,operation:'acknowledge_alert'|'start_work'|'resolve_alert')=>{
   if(!supabase)return;
   let reason='';
-  if(operation==='resolve_alert'){
-   reason=window.prompt('Enter the recovery verification note (required):')||'';
+  if(operation==='resolve_alert'||operation==='start_work'){
+   reason=window.prompt(operation==='start_work'?'Enter a brief work-start note:':'Enter the recovery verification note (required):')||'';
    if(reason.trim().length<3)return;
   }
   setBusy(alert.id);setError('');setMessage('');
@@ -33,7 +33,7 @@ export default function IMSDeviceAlertCenter(){
    ...(operation==='resolve_alert'?{recoveryVerified:true,evidence:{operatorNote:reason.trim()}}:{})
   }});
   if(e||data?.error)setError(data?.error||e?.message||'Alert action failed.');
-  else{setMessage(operation==='acknowledge_alert'?'Alert acknowledged.':'Alert resolved after backend recovery verification.');await load();}
+  else{setMessage(operation==='acknowledge_alert'?'Alert acknowledged.':operation==='start_work'?'Alert moved to In Progress.':'Alert resolved after backend recovery verification.');await load();}
   setBusy('');
  };
  return <section className="ims-management-page">
@@ -53,7 +53,8 @@ export default function IMSDeviceAlertCenter(){
       <td>{alert.assignedUser?.display_name||'Unassigned'}<small>{alert.assignedUser?.employee_code||''}{alert.assigned_at?' · '+when(alert.assigned_at):''}</small></td>
       <td>{when(alert.opened_at)}</td><td>{alert.status==='resolved'?'—':when(alert.next_escalation_at)}</td>
       <td className="ims-no-print"><div className="ims-row-actions">
-       {alert.status!=='resolved'&&alert.status==='new'&&<button type="button" disabled={busy===alert.id} onClick={()=>void act(alert,'acknowledge_alert')}>{busy===alert.id?'Working…':'Acknowledge'}</button>}
+       {alert.status==='new'&&<button type="button" disabled={busy===alert.id} onClick={()=>void act(alert,'acknowledge_alert')}>{busy===alert.id?'Working…':'Acknowledge'}</button>}
+       {alert.status==='acknowledged'&&<button type="button" disabled={busy===alert.id} onClick={()=>void act(alert,'start_work')}>{busy===alert.id?'Working…':'Start Work'}</button>}
        {alert.status!=='resolved'&&<button type="button" disabled={busy===alert.id} onClick={()=>void act(alert,'resolve_alert')}>{busy===alert.id?'Working…':'Verify & Resolve'}</button>}
       </div></td>
      </tr>)}</tbody>
