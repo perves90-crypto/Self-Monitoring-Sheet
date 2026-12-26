@@ -44,17 +44,20 @@ export default function SupplyChainManagement({ role, companyId, concernId, canM
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('all');
+  const allowedSections = ['Master Data Import', 'Depot Inventory Overview', 'Batch-wise Stock'];
   const [section, setSection] = useState(() => {
-    try { return localStorage.getItem('sms-active-submenu-name') || 'Demand Status & Tracking'; }
-    catch { return 'Demand Status & Tracking'; }
+    try {
+      const saved = localStorage.getItem('sms-active-submenu-name') || '';
+      return allowedSections.includes(saved) ? saved : 'Depot Inventory Overview';
+    } catch { return 'Depot Inventory Overview'; }
   });
 
   useEffect(() => {
     const saved = (() => { try { return localStorage.getItem('sms-active-submenu-name'); } catch { return null; } })();
-    if (saved) setSection(saved);
+    if (saved && allowedSections.includes(saved)) setSection(saved);
     const syncSection = (event: Event) => {
       const nextSection = (event as CustomEvent<string>).detail;
-      if (typeof nextSection === 'string' && nextSection) setSection(nextSection);
+      if (typeof nextSection === 'string' && allowedSections.includes(nextSection)) setSection(nextSection);
     };
     window.addEventListener('sms-active-submenu-updated', syncSection);
     return () => window.removeEventListener('sms-active-submenu-updated', syncSection);
