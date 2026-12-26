@@ -60,6 +60,11 @@ jobs:
         run: |
           mkdir -p android/app/src/main/assets/public
           cp -R dist/. android/app/src/main/assets/public/
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+      - name: Compile Android Java and resources before signing-key validation
+        run: gradle -p android :app:compileDebugJavaWithJavac
       - name: Validate and decode persistent Android signing key
         shell: bash
         run: |
@@ -78,9 +83,6 @@ jobs:
           keytool -list -keystore "$RUNNER_TEMP/ims-persistent-signing.jks" -storepass "$IMS_ANDROID_KEYSTORE_PASSWORD" -alias "$IMS_ANDROID_KEY_ALIAS" >/dev/null
           echo "IMS_ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/ims-persistent-signing.jks" >> "$GITHUB_ENV"
           echo "Persistent keystore file and configured alias validated."
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.7"
       - name: Assemble Android update APK
         run: gradle -p android assembleDebug
       - name: Verify APK signature, certificate and package metadata
