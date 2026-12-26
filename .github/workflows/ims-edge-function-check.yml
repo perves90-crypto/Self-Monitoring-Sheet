@@ -6,6 +6,7 @@ on:
     paths:
       - "supabase/functions/ims-device-management/**"
       - "supabase/functions/ims-alert-service/**"
+      - "supabase/functions/ims-device-alert-escalation/**"
       - ".github/workflows/ims-edge-function-check.yml"
   pull_request:
     branches: [main]
@@ -28,6 +29,8 @@ jobs:
           deno-version: v2.x
       - name: Type-check IMS device management
         run: deno check supabase/functions/ims-device-management/index.ts
+      - name: Type-check IMS device alert escalation service
+        run: deno check supabase/functions/ims-device-alert-escalation/index.ts
       - name: Type-check logged-out device alert service
         run: deno check supabase/functions/ims-alert-service/index.ts
       - name: Test IMS reminder window boundaries
