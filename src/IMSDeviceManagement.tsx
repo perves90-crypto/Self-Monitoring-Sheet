@@ -101,7 +101,19 @@ export default function IMSDeviceManagement({ view = 'management' }: { view?: 'm
         if(!stored?.stored)throw new Error('Android Keystore could not store the alert credential.');
         const scheduled=JSON.parse(window.ImsNative.schedulePoll(JSON.stringify({intervalMinutes:1})));
         if(!scheduled?.scheduled)throw new Error('Android could not schedule background polling.');
-        setMessage('Background voice alerts enabled. The device will now follow the server-defined IMS reminder schedule.');
+        const refreshedInfo=JSON.parse(window.ImsNative.getDeviceInfo());
+        const {error:telemetryError}=await supabase.functions.invoke('ims-device-management',{body:{
+          operation:'submit_telemetry',deviceId:row.id,
+          batteryPercent:typeof refreshedInfo.batteryPercent==='number'?refreshedInfo.batteryPercent:undefined,
+          isCharging:refreshedInfo.isCharging,networkType:refreshedInfo.networkType,
+          networkConnected:refreshedInfo.networkConnected,internetReachable:refreshedInfo.internetReachable,
+          notificationPermission:refreshedInfo.notificationPermission,exactAlarmAllowed:refreshedInfo.exactAlarmAllowed,
+          backgroundRestricted:refreshedInfo.backgroundRestricted,ttsAvailable:refreshedInfo.ttsAvailable,
+          reminderServiceAvailable:refreshedInfo.reminderServiceAvailable,
+          osVersion:refreshedInfo.osVersion,appVersion:refreshedInfo.appVersion
+        }});
+        if(telemetryError)throw telemetryError;
+        setMessage('Background voice alerts enabled. Device health telemetry has been refreshed.');
         return;
       }
       const { data, error: invokeError } = await supabase.functions.invoke('ims-device-management',{
