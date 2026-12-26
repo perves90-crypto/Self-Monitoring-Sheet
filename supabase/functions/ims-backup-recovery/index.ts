@@ -315,7 +315,10 @@ Deno.serve(async (req) => {
       const time = typeof body.dailyBackupTime === "string" ? body.dailyBackupTime : "00:00";
       const daily = Number(body.dailyRetentionDays), monthly = Number(body.monthlyRetentionCount);
       const yearly = Number(body.yearlyRetentionCount), retries = Number(body.retryLimit);
-      if (!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(time)
+      const timeParts = time.split(":");
+      const hour = Number(timeParts[0]), minute = Number(timeParts[1]);
+      if (timeParts.length !== 2 || !Number.isInteger(hour) || hour < 0 || hour > 23
+        || !Number.isInteger(minute) || minute < 0 || minute > 59
         || !Number.isInteger(daily) || daily < 1 || daily > 365
         || !Number.isInteger(monthly) || monthly < 1 || monthly > 60
         || !Number.isInteger(yearly) || yearly < 1 || yearly > 20
