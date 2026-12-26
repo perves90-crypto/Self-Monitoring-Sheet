@@ -75,17 +75,16 @@ The exact Available Stock arithmetic must be finalized only after the authoritat
 - This specification does not authorize a production migration, RPC deployment, stock mutation, or release.
 
 
-## 8. Global minimum-SKU-value balance gate
+## 8. Balance visibility, SKU editing and submit validation
 
-- Keep the Distributor's authoritative Available Balance visible in the page header, alongside the current DO total and remaining balance.
-- Determine the minimum eligible SKU order value from the lowest valid minimum order quantity/pack multiple multiplied by that SKU's server-authoritative DP Rate (plus VAT only when an authorized applicable tax rule requires it).
-- Recalculate the remaining balance as DO quantities change.
-- While remaining Available Balance is sufficient to cover at least the minimum valid order value of one eligible SKU, quantity inputs may remain enabled, subject to each SKU's own stock and financial validation.
-- As soon as remaining Available Balance falls below that minimum eligible SKU order value, disable **all** DO Quantity inputs across the entire page, not merely the SKU that caused the threshold to be crossed.
-- Show a prominent, clear message such as **“BALANCE TOO LOW — NO FURTHER ORDERS ALLOWED”** and explain that the remaining balance cannot cover the minimum eligible SKU order.
-- Re-enable all quantity inputs only when a fresh authoritative balance calculation shows sufficient balance again.
-- The client may preview this state, but the server must independently validate the same threshold at submission. Never trust a client-supplied balance, DP Rate, VAT, or minimum quantity.
-- If minimum order quantity/pack multiple is missing or ambiguous for an eligible SKU, do not invent a value; resolve the SKU's valid order-unit rule before enabling this global gate.
+- Keep the Distributor's authoritative Available Balance visible in the page header, alongside Current DO Amount and Remaining Balance.
+- Recalculate Current DO Amount and Remaining Balance whenever any SKU quantity is changed, cleared, or replaced.
+- **Never disable all SKU quantity inputs solely because the remaining balance is below the minimum eligible SKU order value.**
+- Users must be able to change SKU selections/quantities, clear an existing SKU quantity, and enter or adjust quantities on other SKU rows. The full SKU list remains editable while the order is a draft.
+- Show a clear live warning when the current DO total exceeds the available balance or the remaining balance is insufficient. The warning must not prevent SKU correction or quantity editing.
+- On Submit, the server must independently calculate the total using authoritative DP Rate and applicable tax rules, validate the account's available balance, and reject the submission if the total exceeds the hard financial limit by any amount.
+- Server-side stock validation and reservation must also pass atomically before the order is accepted. Client-supplied balance, DP Rate, VAT, stock, or minimum quantity is never trusted.
+- This editing rule does not waive the hard financial cap: an over-limit draft may be edited and corrected, but cannot be submitted until it is within the authorized balance.
 
 ## 9. Acceptance checks for the screen
 
@@ -95,6 +94,8 @@ The exact Available Stock arithmetic must be finalized only after the authoritat
 - Stock columns distinguish Depot Stock, Unapproved Demand, Approved Undelivered and Available Stock.
 - DO Quantity is entered inline per SKU.
 - The page can be vertically scrolled through the full SKU list.
+- Low/negative remaining balance displays a warning without disabling SKU quantity edits or SKU changes.
+- An order exceeding Available Balance is rejected by server validation at submission.
 - Over-available quantity is blocked in the UI and independently rejected by the server.
 - Submit immediately reserves stock; approval transfers the reservation status without double deduction; rejection/cancellation releases it; dispatch reduces physical and approved-undelivered quantities consistently.
 - Existing Supply Chain and other Demand workflows remain unchanged.
