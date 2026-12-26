@@ -254,6 +254,9 @@ export default function IMSManagement({ view = 'dashboard' }: { view?: 'dashboar
     setDetailDevice(device);
     setDetailLoading(true);
     setDetailError('');
+    setApprovalEvents([]);
+    setAuditEvents([]);
+    setAlertEvents([]);
     const approvalRows: ApprovalEvent[] = [];
     const auditRows: AuditEvent[] = [];
     const alertRows: AlertEvent[] = [];
@@ -432,7 +435,7 @@ export default function IMSManagement({ view = 'dashboard' }: { view?: 'dashboar
       </section>
     </> : <section className="ims-details-page">
       <header className="ims-page-heading ims-no-print"><div><span className="ims-eyebrow">IMS DEVICE RECORD</span><h2>Device Details</h2><p>{detailDevice?.employee_name_snapshot} · {detailDevice?.employee_code_snapshot}</p></div>
-        <div className="ims-toolbar"><button type="button" onClick={closeDetails}>← Back to Dashboard</button><button type="button" onClick={() => detailDevice && void openDetails(detailDevice)}>↻ Refresh</button><button type="button" onClick={exportDetails} disabled={!detailDevice}>Excel Download</button><button type="button" onClick={printPdf} disabled={!detailDevice}>PDF / Print</button></div>
+        <div className="ims-toolbar"><button type="button" onClick={closeDetails}>← Back to Dashboard</button><button type="button" onClick={() => detailDevice && void openDetails(detailDevice)}>↻ Refresh</button><button type="button" onClick={exportDetails} disabled={!detailDevice || detailLoading}>Excel Download</button><button type="button" onClick={printPdf} disabled={!detailDevice || detailLoading}>PDF / Print</button></div>
       </header>
       {detailLoading && <div className="ims-empty">Loading device details and history…</div>}
       {detailError && <div className="ims-inline-warning" role="alert">{detailError}</div>}
