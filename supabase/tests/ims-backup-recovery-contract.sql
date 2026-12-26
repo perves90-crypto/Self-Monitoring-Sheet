@@ -85,6 +85,22 @@ BEGIN
     '00000000-0000-0000-0000-000000000001',now()
   ) RETURNING id INTO v_invalid_alert_id;
   BEGIN
+    PERFORM * FROM public.ims_acknowledge_device_alert(
+      v_invalid_alert_id,'00000000-0000-0000-0000-000000000001','admin','CI duplicate acknowledgement'
+    );
+    RAISE EXCEPTION 'An acknowledged alert was acknowledged twice.';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM NOT LIKE '%Only New alerts%' THEN RAISE; END IF;
+  END;
+  BEGIN
+    PERFORM * FROM public.ims_start_device_alert_work(
+      v_alert_id,'00000000-0000-0000-0000-000000000001','admin','CI duplicate start'
+    );
+    RAISE EXCEPTION 'An In Progress alert was started twice.';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM NOT LIKE '%Only Acknowledged alerts%' THEN RAISE; END IF;
+  END;
+  BEGIN
     PERFORM * FROM public.ims_resolve_device_alert(
       v_invalid_alert_id,'00000000-0000-0000-0000-000000000001','admin','CI invalid resolve','{}'::jsonb
     );
