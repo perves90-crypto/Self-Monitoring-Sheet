@@ -46,6 +46,10 @@ public class ImsNativeBridge {
     private final Context context;
     private final WebView webView;
 
+    public ImsNativeBridge(Context context) {
+        this(context, null);
+    }
+
     public ImsNativeBridge(Context context, WebView webView) {
         this.context = context.getApplicationContext();
         this.webView = webView;
