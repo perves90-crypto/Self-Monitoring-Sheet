@@ -38,11 +38,11 @@ SELECT * FROM public.ims_upsert_global_reminder_policy(
   '00000000-0000-0000-0000-000000000006'::uuid,'admin'::text,15::smallint,true,false
 );
 DO $policy$
-DECLARE v_source text; v_interval smallint; v_enabled boolean;
+DECLARE v_source text; v_interval smallint; v_enabled boolean; v_version bigint;
 BEGIN
-  SELECT source,reminder_interval_minutes,is_enabled INTO v_source,v_interval,v_enabled
+  SELECT source,reminder_interval_minutes,is_enabled,policy_version INTO v_source,v_interval,v_enabled,v_version
   FROM public.ims_get_effective_reminder_policy('20000000-0000-0000-0000-000000000001');
-  IF v_source<>'regional' OR v_interval<>10 OR NOT v_enabled THEN
+  IF v_source<>'regional' OR v_interval<>10 OR NOT v_enabled OR v_version<>1 THEN
     RAISE EXCEPTION 'Regional policy must take precedence while Global Override is disabled.';
   END IF;
 END $policy$;
@@ -50,11 +50,11 @@ SELECT * FROM public.ims_upsert_global_reminder_policy(
   '00000000-0000-0000-0000-000000000006'::uuid,'admin'::text,20::smallint,false,true
 );
 DO $policy$
-DECLARE v_source text; v_interval smallint; v_enabled boolean;
+DECLARE v_source text; v_interval smallint; v_enabled boolean; v_version bigint;
 BEGIN
-  SELECT source,reminder_interval_minutes,is_enabled INTO v_source,v_interval,v_enabled
+  SELECT source,reminder_interval_minutes,is_enabled,policy_version INTO v_source,v_interval,v_enabled,v_version
   FROM public.ims_get_effective_reminder_policy('20000000-0000-0000-0000-000000000001');
-  IF v_source<>'global_override' OR v_interval<>20 OR v_enabled THEN
+  IF v_source<>'global_override' OR v_interval<>20 OR v_enabled OR v_version<>3 THEN
     RAISE EXCEPTION 'Global Override must supersede regional settings.';
   END IF;
 END $policy$;
@@ -62,11 +62,11 @@ SELECT * FROM public.ims_upsert_global_reminder_policy(
   '00000000-0000-0000-0000-000000000006'::uuid,'admin'::text,20::smallint,true,false
 );
 DO $policy$
-DECLARE v_source text; v_interval smallint; v_enabled boolean;
+DECLARE v_source text; v_interval smallint; v_enabled boolean; v_version bigint;
 BEGIN
-  SELECT source,reminder_interval_minutes,is_enabled INTO v_source,v_interval,v_enabled
+  SELECT source,reminder_interval_minutes,is_enabled,policy_version INTO v_source,v_interval,v_enabled,v_version
   FROM public.ims_get_effective_reminder_policy('20000000-0000-0000-0000-000000000001');
-  IF v_source<>'regional' OR v_interval<>10 OR NOT v_enabled THEN
+  IF v_source<>'regional' OR v_interval<>10 OR NOT v_enabled OR v_version<>1 THEN
     RAISE EXCEPTION 'Disabling Global Override must restore the saved regional policy.';
   END IF;
 END $policy$;
