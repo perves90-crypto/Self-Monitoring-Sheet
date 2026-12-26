@@ -671,6 +671,8 @@ BEGIN
   IF v_alert IS NULL THEN RAISE EXCEPTION 'Expected silent-device alert for atomic action test.'; END IF;
   SELECT status INTO v_status FROM public.ims_acknowledge_device_alert(v_alert,v_owner,'so','Automated acknowledgement test.');
   IF v_status<>'acknowledged' THEN RAISE EXCEPTION 'Alert acknowledgement did not update state.'; END IF;
+  SELECT status INTO v_status FROM public.ims_start_device_alert_work(v_alert,v_owner,'so','Automated start-work test.');
+  IF v_status<>'in_progress' THEN RAISE EXCEPTION 'Alert did not enter In Progress state.'; END IF;
   PERFORM * FROM public.ims_submit_device_telemetry(
     v_device,v_owner,90::smallint,false,'wifi',true,true,true,true,false,true,true,
     'Android 15','1.0.0','healthy',true
