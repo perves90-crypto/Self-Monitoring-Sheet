@@ -56,6 +56,26 @@ export default function IMSDeviceManagement({ view = 'management' }: { view?: 'm
 
   const perform = async (row: DeviceRow, operation: string, decision?: string, designation?: string) => {
     if (!supabase) return;
+    if(operation==='report_security_incident'){
+      const incidentType=window.prompt('Incident type (e.g. lost device, suspected compromise, unauthorized access):')||'';
+      if(incidentType.trim().length<3)return;
+      const description=window.prompt('Describe the security incident (at least 5 characters):')||'';
+      if(description.trim().length<5)return;
+      const severityInput=window.prompt('Severity: low, medium, high, or critical','medium')||'';
+      const severity=['low','medium','high','critical'].includes(severityInput.trim().toLowerCase())?severityInput.trim().toLowerCase():'medium';
+      setBusyId(row.id);setError('');setMessage('');
+      try{
+        const {data,error:invokeError}=await supabase.functions.invoke('ims-device-management',{body:{
+          operation,deviceId:row.id,incidentType:incidentType.trim(),description:description.trim(),severity
+        }});
+        if(invokeError)throw invokeError;
+        if(data?.error)throw new Error(data.error);
+        setMessage('Security incident reported and recorded.');
+        await load();
+      }catch(err){setError(err instanceof Error?err.message:'Security incident could not be reported.');}
+      finally{setBusyId('');}
+      return;
+    }
     let reason = '';
     if (operation === 'enable_background') { reason = ''; }
     else if (operation !== 'set_designation' || !designation) {
@@ -154,6 +174,9 @@ export default function IMSDeviceManagement({ view = 'management' }: { view?: 'm
     }
     if (['admin','system_admin','national_admin','rsm','region_manager','asm'].includes(actorRole) && ['revoked','inactive'].includes(row.status)) {
       actions.push({label:'Reactivate Device',operation:'reactivate_device'});
+    }
+    if (row.owner_user_id === actorId || canManageGlobal || ['rsm','region_manager','asm'].includes(actorRole)) {
+      actions.push({label:'Report Security Incident',operation:'report_security_incident',kind:'danger'});
     }
     if (row.owner_user_id === actorId || canManageGlobal) {
       if (row.status !== 'revoked') actions.push({label:'Revoke',operation:'revoke_device',kind:'danger'});
