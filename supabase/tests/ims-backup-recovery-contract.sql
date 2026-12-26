@@ -1,6 +1,7 @@
 -- Contract tests for IMS backup metadata, private bucket and immutable audit history.
 DO $$
 DECLARE
+  v_snapshot jsonb;
   v_rls boolean;
   v_public boolean;
   v_blocked boolean := false;
@@ -12,6 +13,16 @@ BEGIN
   END IF;
   SELECT public INTO v_public FROM storage.buckets WHERE id='ims-backups';
   IF v_public IS DISTINCT FROM false THEN RAISE EXCEPTION 'IMS backup bucket must remain private.'; END IF;
+  IF to_regprocedure('public.ims_build_backup_snapshot()') IS NULL THEN
+    RAISE EXCEPTION 'Transaction-consistent backup snapshot RPC is missing.';
+  END IF;
+  IF has_function_privilege('authenticated','public.ims_build_backup_snapshot()','EXECUTE') THEN
+    RAISE EXCEPTION 'Authenticated users must not execute the privileged backup snapshot RPC directly.';
+  END IF;
+  SELECT public.ims_build_backup_snapshot() INTO v_snapshot;
+  IF NOT (v_snapshot->'tables' ? 'org_units') THEN
+    RAISE EXCEPTION 'Backup snapshot did not include organization units.';
+  END IF;
   IF to_regprocedure('public.ims_restore_backup_snapshot(jsonb,uuid,boolean)') IS NULL THEN
     RAISE EXCEPTION 'Transactional Admin restore RPC is missing.';
   END IF;
