@@ -151,8 +151,15 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
   const queueOfflineSubmission=useCallback((submission:Omit<OfflineSubmission,'id'|'createdAt'>)=>{
     if(!submission.ownerUserId)throw new Error('The signed-in employee identity is unavailable; the offline entry was not saved.');
     const current=readOfflineSubmissions();
-    if(current.some(item=>item.soUnitId===submission.soUnitId&&item.reportDate===submission.reportDate)){
-      throw new Error('An offline submission is already queued for this SO and reporting date.');
+    let legacyConflict=false;
+    if(window.ImsNative?.getOfflineSubmissions){
+      try{
+        const legacy=JSON.parse(localStorage.getItem(OFFLINE_SUBMISSION_KEY)||'[]');
+        legacyConflict=Array.isArray(legacy)&&legacy.some((item:OfflineSubmission)=>item.soUnitId===submission.soUnitId&&item.reportDate===submission.reportDate);
+      }catch{legacyConflict=true;}
+    }
+    if(legacyConflict||current.some(item=>item.soUnitId===submission.soUnitId&&item.reportDate===submission.reportDate)){
+      throw new Error('An offline submission is already queued for this SO and reporting date. Synchronize or recover the existing entry before creating another.');
     }
     const entry:OfflineSubmission={...submission,id:crypto.randomUUID(),createdAt:new Date().toISOString()};
     if(window.ImsNative?.markImsSubmittedOffline){
