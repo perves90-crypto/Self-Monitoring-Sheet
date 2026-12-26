@@ -192,8 +192,9 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
   useEffect(()=>{
     const onOnline=()=>{void syncOfflineSubmissions();};
     window.addEventListener('online',onOnline);
+    window.addEventListener('focus',onOnline);
     if(!loading)void syncOfflineSubmissions();
-    return()=>window.removeEventListener('online',onOnline);
+    return()=>{window.removeEventListener('online',onOnline);window.removeEventListener('focus',onOnline);};
   },[loading,syncOfflineSubmissions]);
 
   // Follow the live 09:00 Asia/Dhaka reporting-day boundary. Freeze the date while correcting a returned report.
