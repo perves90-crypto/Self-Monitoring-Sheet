@@ -644,12 +644,19 @@ Deno.serve(async (req) => {
       catch { /* retain the original restore failure */ }
     }
     if (admin && runId) {
+      // Keep daily runs retryable after any interrupted stage. Marking a
+      // run "failed" would exclude it from the daily retry lookup while the
+      // unique (backup_date, backup_kind) key still prevents a replacement.
       try {
-        // Keep daily runs retryable after any interrupted stage. Marking a
-        // run "failed" would exclude it from the daily retry lookup while the
-        // unique (backup_date, backup_kind) key still prevents a replacement.
-        await admin.from("ims_backup_runs").update({ status: "partial", last_error: message.slice(0, 1000), updated_at: new Date().toISOString() }).eq("id", runId);
+        const { error: retryStateError } = await admin.from("ims_backup_runs")
+          .update({ status: "partial", last_error: message.slice(0, 1000), updated_at: new Date().toISOString() })
+          .eq("id", runId);
+        if (retryStateError) throw retryStateError;
+      } catch { /* preserve the original failure; continue independent alerting */ }
+      try {
         await audit(admin, runId, actorId, actorType, "backup_failed", null, { error: message });
+      } catch { /* alert delivery must not depend on audit availability */ }
+      try {
         await notifyBackupAdmins(admin, runId, "IMS Backup failed", message.slice(0, 900), "critical");
       } catch { /* retain the original operation failure */ }
     }
