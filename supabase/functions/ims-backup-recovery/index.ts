@@ -252,6 +252,7 @@ async function encryptBundle(value: unknown) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const cipher = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: arrayBuffer(iv) }, key, arrayBuffer(jsonBytes(value))));
   const envelope = jsonBytes({ version: 1, algorithm: "AES-256-GCM", iv: b64(iv), ciphertext: b64(cipher) });
+  if (envelope.length > 500 * 1024 * 1024) throw new Error("Encrypted backup exceeds the configured 500 MB private bucket limit.");
   return { bytes: envelope, checksum: await sha256(envelope) };
 }
 async function adminActor(req: Request, admin: SupabaseClient) {
@@ -327,12 +328,12 @@ Deno.serve(async (req) => {
         const primary = await storage.upload(key, encrypted.bytes, { contentType: "application/octet-stream", upsert: false });
         if (primary.error) throw new Error(primary.error.message);
         return primary.data;
-      });
+      }, Number(settings.retry_limit) || 5);
       const destinations: Record<string, unknown> = { supabase_private: { status: "uploaded", path: key } };
       await audit(admin, runId, actorId, actorType, "backup_destination_uploaded", "supabase_private", { path: key });
       const results = await Promise.allSettled([
-        retryUpload("Google Drive", () => googleDriveUpload(key, encrypted.bytes)),
-        retryUpload("Cloudflare R2", () => r2Upload(key, encrypted.bytes)),
+        retryUpload("Google Drive", () => googleDriveUpload(key, encrypted.bytes), Number(settings.retry_limit) || 5),
+        retryUpload("Cloudflare R2", () => r2Upload(key, encrypted.bytes), Number(settings.retry_limit) || 5),
       ]);
       const names = ["google_drive", "cloudflare_r2"];
       for (let i = 0; i < results.length; i++) {
