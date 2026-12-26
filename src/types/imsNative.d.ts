@@ -5,6 +5,7 @@ declare global {
     ImsNative?: {
       getDeviceInfo: () => string;
       setVoicePreferences: (json: string) => string;
+      testVoiceAlert: () => string;
       markImsSubmittedOffline: (json: string) => string;
       getOfflineSubmissions: () => string;
       confirmImsSubmissionSynced: (json: string) => string;
