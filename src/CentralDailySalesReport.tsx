@@ -23,7 +23,7 @@ type OfflineSubmission = { id:string; ownerUserId:string; soUnitId:string; repor
 const OFFLINE_SUBMISSION_KEY='sms-ims-offline-submissions-v1';
 const readOfflineSubmissions=():OfflineSubmission[]=>{try{
   const native=window.ImsNative?.getOfflineSubmissions?.();
-  if(native){const parsed=JSON.parse(native);if(Array.isArray(parsed.submissions))return parsed.submissions as OfflineSubmission[];}
+  if(native){const parsed=JSON.parse(native);if(Array.isArray(parsed.submissions)&&parsed.submissions.length>0)return parsed.submissions as OfflineSubmission[];}
   const value=JSON.parse(localStorage.getItem(OFFLINE_SUBMISSION_KEY)||'[]');return Array.isArray(value)?value:[];
 }catch{return []}};
 const number = (value: unknown) => Number(value || 0);
@@ -150,7 +150,10 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
       }))||'{}');}catch{}
       if(result.persisted!==true)throw new Error('Android Keystore could not safely persist the offline IMS data and reminder stop flag. Submission remains unsaved.');
       const verified=readOfflineSubmissions().some(item=>item.id===entry.id);
-      if(!verified)throw new Error('Encrypted Android offline queue could not be verified.');
+      if(!verified){
+        try{window.ImsNative.confirmImsSubmissionSynced(JSON.stringify({reportDate:entry.reportDate,soUnitId:entry.soUnitId}));}catch{}
+        throw new Error('Encrypted Android offline queue could not be verified; the local reminder stop flag was rolled back.');
+      }
     }else{
       const next=[...current,entry];
       try{
