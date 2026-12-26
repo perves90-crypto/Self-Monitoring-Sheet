@@ -6,8 +6,13 @@
 
 begin;
 
--- The reservation FK needs a composite line identity so an order line cannot
--- be attached to a different order or SKU.
+-- Composite identities prevent an allocation from pairing a valid batch ID with
+-- a forged Depot or SKU, and prevent an order line from crossing order/SKU.
+-- This prerequisite is intentionally in the draft; it is not applied to any DB.
+alter table public.supply_chain_depot_inventory_batches
+  add constraint supply_chain_depot_batch_id_depot_sku_uq
+  unique (id, depot_location_id, sku_id);
+
 alter table public.primary_order_lines
   add constraint primary_order_lines_id_order_sku_uq unique (id, order_id, sku_id);
 
@@ -20,7 +25,7 @@ create table public.primary_depot_stock_reservations (
   order_line_id uuid not null,
   depot_location_id uuid not null,
   sku_id uuid not null,
-  depot_batch_id uuid not null references public.supply_chain_depot_inventory_batches(id) on delete restrict,
+  depot_batch_id uuid not null,
   reserved_cartons numeric(18,3) not null check (reserved_cartons > 0),
   remaining_cartons numeric(18,3) not null check (
     remaining_cartons >= 0 and remaining_cartons <= reserved_cartons
@@ -45,6 +50,10 @@ create table public.primary_depot_stock_reservations (
   constraint primary_depot_reservation_depot_fk
     foreign key (company_id, concern_id, depot_location_id)
     references public.supply_chain_locations(company_id, concern_id, id) on delete restrict,
+  constraint primary_depot_reservation_batch_identity_fk
+    foreign key (depot_batch_id, depot_location_id, sku_id)
+    references public.supply_chain_depot_inventory_batches(id, depot_location_id, sku_id)
+    on delete restrict,
   constraint primary_depot_reservation_allocation_uq
     unique (order_line_id, depot_batch_id),
   constraint primary_depot_reservation_allocation_key_uq
