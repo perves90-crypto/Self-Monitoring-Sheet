@@ -5,7 +5,7 @@ import DepotInventory from './DepotInventory';
 
 const retainedSections = ['Master Data Import', 'Depot Inventory Overview', 'Batch-wise Stock'];
 
-export default function SupplyChainManagement({ role, canManageMasterData = false, isSystemOwner = false }: {
+export default function SupplyChainManagement({ role, companyId, concernId, canManageMasterData = false, isSystemOwner = false }: {
   role: string | null;
   companyId: string | null;
   concernId: string | null;
@@ -40,7 +40,7 @@ export default function SupplyChainManagement({ role, canManageMasterData = fals
     </section>
     {section === 'Master Data Import'
       ? (isSystemOwner || role === 'admin_department' || role === 'distribution_manager')
-        ? <><CompanySetupWizard /><SupplyChainMasterDataImport companyId={null} concernId={null} role={role} /></>
+        ? <><CompanySetupWizard /><SupplyChainMasterDataImport companyId={companyId} concernId={concernId} role={role} /></>
         : <section className="supply-chain-register"><h3>Access Restricted</h3><p>Only an assigned Admin Department or Distribution Manager, or the Founder / System Owner, can validate or import Supply Chain master data.</p></section>
       : <DepotInventory role={role} canManageMasterData={canManageMasterData} />}
   </main>;
