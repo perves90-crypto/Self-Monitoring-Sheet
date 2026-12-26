@@ -109,7 +109,7 @@ Deno.serve(async(req)=>{
     p_alert_id:alertId,p_actor_user_id:user.id,p_actor_role:roles[0]||"user",p_reason:str(body.reason,500)
    });
    if(error){
-    if(/must be acknowledged|resolved|not found/i.test(error.message))return reply({error:error.message},409);
+    if(/must be acknowledged|only acknowledged|resolved|not found/i.test(error.message))return reply({error:error.message},409);
     throw error;
    }
    const working=Array.isArray(workRows)?workRows[0]:workRows;
