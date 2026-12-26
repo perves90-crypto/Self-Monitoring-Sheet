@@ -60,6 +60,10 @@ export default function IMSDeviceRegistration() {
   const [message, setMessage] = useState('');
 
   const load = useCallback(async () => {
+    try {
+      const raw=window.ImsNative?.getDeviceInfo();
+      if(raw){const refreshed=JSON.parse(raw) as NativeInfo;if(refreshed.installationId){setNativeInfo(refreshed);setInstallation(refreshed.installationId);}}
+    } catch { /* Keep the last known device diagnostics visible if native refresh fails. */ }
     if (!supabase) { setError('Secure database connection is not configured.'); setLoading(false); return; }
     setLoading(true);
     const { data: userData, error: userError } = await supabase.auth.getUser();
