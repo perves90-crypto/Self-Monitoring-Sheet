@@ -212,7 +212,7 @@ DO $
 DECLARE n integer;
 BEGIN
   SELECT count(*) INTO n FROM public.ims_device_registry;
-  IF n <> 4 THEN RAISE EXCEPTION 'region_manager alias expected 4 regional devices, got %', n; END IF;
+  IF n <> 3 THEN RAISE EXCEPTION 'region_manager alias expected 3 scoped SO/ASM devices, got %', n; END IF;
   SELECT count(*) INTO n FROM public.ims_reminder_policies;
   IF n <> 1 THEN RAISE EXCEPTION 'region_manager alias expected assigned Region reminder policy, got %', n; END IF;
 END $;
