@@ -106,10 +106,69 @@ public class ImsNativeBridge {
         return out.toString();
     }
     @JavascriptInterface
-    public String getRegistrationSecret(){
-        try{return hex(getDeviceSecretBytes());}
-        catch(Exception e){return "";}
+    public String registerDevice(String json) {
+        java.net.HttpURLConnection connection = null;
+        try {
+            JSONObject input = new JSONObject(json);
+            String baseUrl = input.getString("supabaseUrl");
+            String anonKey = input.getString("anonKey");
+            String accessToken = input.getString("accessToken");
+            java.net.URL endpoint = new java.net.URL(baseUrl.replaceAll("/+$", "") + "/functions/v1/ims-device-management");
+            if (!"https".equalsIgnoreCase(endpoint.getProtocol()) ||
+                !"ezfgtfkdjcfhkblnmsxl.supabase.co".equalsIgnoreCase(endpoint.getHost())) {
+                throw new IllegalArgumentException("Untrusted registration endpoint.");
+            }
+            String installationId = getInstallationIdValue();
+            String timestamp = String.valueOf(System.currentTimeMillis());
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(getDeviceSecretBytes(), "HmacSHA256"));
+            String signature = hex(mac.doFinal((installationId + ":" + timestamp).getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            JSONObject body = new JSONObject();
+            body.put("operation", "request_registration");
+            body.put("installationId", installationId);
+            body.put("installationType", "native_android");
+            body.put("deviceSecretHex", hex(getDeviceSecretBytes()));
+            body.put("manufacturer", input.optString("manufacturer", Build.MANUFACTURER));
+            body.put("deviceModel", input.optString("deviceModel", Build.MODEL));
+            body.put("osVersion", input.optString("osVersion", Build.VERSION.RELEASE));
+            body.put("appVersion", input.optString("appVersion", ""));
+            body.put("designation", input.optString("designation", "secondary"));
+            connection = (java.net.HttpURLConnection) endpoint.openConnection();
+            connection.setRequestMethod("POST");
+            connection.setConnectTimeout(15000);
+            connection.setReadTimeout(20000);
+            connection.setDoOutput(true);
+            connection.setRequestProperty("Content-Type", "application/json");
+            connection.setRequestProperty("apikey", anonKey);
+            connection.setRequestProperty("Authorization", "Bearer " + accessToken);
+            connection.setRequestProperty("Origin", "https://appassets.androidplatform.net");
+            connection.setRequestProperty("x-client-info", "self-monitoring-system; ims-device-proof=" + installationId + "." + timestamp + "." + signature);
+            byte[] payload = body.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            try (java.io.OutputStream output = connection.getOutputStream()) { output.write(payload); }
+            int status = connection.getResponseCode();
+            java.io.InputStream stream = status >= 200 && status < 400 ? connection.getInputStream() : connection.getErrorStream();
+            java.io.ByteArrayOutputStream responseBytes = new java.io.ByteArrayOutputStream();
+            if (stream != null) {
+                try (java.io.InputStream source = stream) {
+                    byte[] buffer = new byte[4096];
+                    int count;
+                    while ((count = source.read(buffer)) != -1) responseBytes.write(buffer, 0, count);
+                }
+            }
+            String response = responseBytes.toString("UTF-8");
+            if (status < 200 || status >= 300) {
+                try { return new JSONObject().put("error", new JSONObject(response).optString("error", "Device registration failed (" + status + ").")).toString(); }
+                catch (Exception ignored) { return new JSONObject().put("error", "Device registration failed (" + status + ").").toString(); }
+            }
+            return response;
+        } catch (Exception e) {
+            try { return new JSONObject().put("error", e.getMessage() == null ? "Native device registration failed." : e.getMessage()).toString(); }
+            catch (Exception ignored) { return "{\"error\":\"Native device registration failed.\"}"; }
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
     }
+
     @JavascriptInterface
     public String signDeviceRequest(){
         try{
