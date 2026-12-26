@@ -30,6 +30,7 @@ on:
       - "supabase/migrations/20261226172300_ims_backup_midnight_schedule.sql"
       - "supabase/migrations/20261226172400_ims_transactional_backup_restore.sql"
       - "supabase/migrations/20261226172500_ims_consistent_backup_snapshot.sql"
+      - "supabase/migrations/20261226172600_ims_health_check_default_30m.sql"
       - "supabase/tests/ims-backup-recovery-contract.sql"
       - "supabase/tests/ims-device-management-*.sql"
       - ".github/workflows/ims-migration-sql-parse.yml"
@@ -62,6 +63,7 @@ on:
       - "supabase/migrations/20261226172300_ims_backup_midnight_schedule.sql"
       - "supabase/migrations/20261226172400_ims_transactional_backup_restore.sql"
       - "supabase/migrations/20261226172500_ims_consistent_backup_snapshot.sql"
+      - "supabase/migrations/20261226172600_ims_health_check_default_30m.sql"
       - "supabase/tests/ims-backup-recovery-contract.sql"
       - "supabase/tests/ims-device-management-*.sql"
       - ".github/workflows/ims-migration-sql-parse.yml"
@@ -202,6 +204,10 @@ jobs:
         env:
           PGPASSWORD: ims_test_password
         run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226172500_ims_consistent_backup_snapshot.sql
+      - name: Apply approved 30-minute health-check default
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226172600_ims_health_check_default_30m.sql
       - name: Run device scope and direct-write RLS tests
         env:
           PGPASSWORD: ims_test_password
