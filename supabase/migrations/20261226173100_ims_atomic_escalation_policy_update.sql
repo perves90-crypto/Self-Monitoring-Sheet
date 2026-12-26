@@ -16,6 +16,11 @@ declare
   v_rescheduled integer := 0;
 begin
   if p_actor_user_id is null
+    or p_rsm_after_minutes is null
+    or p_admin_after_minutes is null
+    or p_repeat_admin_every_minutes is null
+    or p_offline_after_minutes is null
+    or p_health_check_interval_minutes is null
     or p_rsm_after_minutes not between 1 and 1440
     or p_admin_after_minutes <= p_rsm_after_minutes
     or p_admin_after_minutes > 2880
