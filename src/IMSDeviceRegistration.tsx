@@ -97,6 +97,7 @@ export default function IMSDeviceRegistration() {
       networkConnected:nativeInfo.networkConnected,internetReachable:nativeInfo.internetReachable,
       notificationPermission:nativeInfo.notificationPermission,exactAlarmAllowed:nativeInfo.exactAlarmAllowed,
       backgroundRestricted:nativeInfo.backgroundRestricted,ttsAvailable:nativeInfo.ttsAvailable,
+      reminderServiceAvailable:nativeInfo.reminderServiceAvailable,
       osVersion:nativeInfo.osVersion,appVersion:nativeInfo.appVersion
     }});
   },[devices,nativeInfo]);
