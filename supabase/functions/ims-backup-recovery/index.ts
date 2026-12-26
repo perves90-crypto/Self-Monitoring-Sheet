@@ -345,7 +345,7 @@ Deno.serve(async (req) => {
         settings: { ...data, daily_backup_time: String(data.daily_backup_time).slice(0, 5) },
         integrations: {
           encryptionKeyConfigured: Boolean(Deno.env.get("IMS_BACKUP_ENCRYPTION_KEY")),
-          googleDriveConfigured: Boolean(Deno.env.get("GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON")),
+          googleDriveConfigured: Boolean(Deno.env.get("GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON") || (Deno.env.get("GOOGLE_DRIVE_CLIENT_ID") && Deno.env.get("GOOGLE_DRIVE_CLIENT_SECRET") && Deno.env.get("GOOGLE_DRIVE_REFRESH_TOKEN"))),
           cloudflareR2Configured: Boolean(Deno.env.get("CLOUDFLARE_R2_ACCOUNT_ID") && Deno.env.get("CLOUDFLARE_R2_ACCESS_KEY_ID") && Deno.env.get("CLOUDFLARE_R2_SECRET_ACCESS_KEY") && Deno.env.get("CLOUDFLARE_R2_BUCKET")),
           cronSecretConfigured: Boolean(Deno.env.get("IMS_BACKUP_CRON_SECRET")),
         },
@@ -384,8 +384,10 @@ Deno.serve(async (req) => {
       const { data: settings, error: settingsError } = await admin.from("ims_backup_settings").select("*").eq("id", true).single();
       if (settingsError) throw settingsError;
       if (actorType === "scheduler" && settings.enabled !== true) return reply({ skipped: true, reason: "IMS Backup & Recovery is disabled in Admin Settings." });
-      const missing = ["IMS_BACKUP_ENCRYPTION_KEY","GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON","CLOUDFLARE_R2_ACCOUNT_ID","CLOUDFLARE_R2_ACCESS_KEY_ID","CLOUDFLARE_R2_SECRET_ACCESS_KEY","CLOUDFLARE_R2_BUCKET"]
+      const missing = ["IMS_BACKUP_ENCRYPTION_KEY","CLOUDFLARE_R2_ACCOUNT_ID","CLOUDFLARE_R2_ACCESS_KEY_ID","CLOUDFLARE_R2_SECRET_ACCESS_KEY","CLOUDFLARE_R2_BUCKET"]
         .filter(name => !Deno.env.get(name));
+      const googleDriveConfigured = Boolean(Deno.env.get("GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON") || (Deno.env.get("GOOGLE_DRIVE_CLIENT_ID") && Deno.env.get("GOOGLE_DRIVE_CLIENT_SECRET") && Deno.env.get("GOOGLE_DRIVE_REFRESH_TOKEN")));
+      if (!googleDriveConfigured) missing.push("Google Drive service-account JSON or OAuth client ID/secret/refresh token");
       if (missing.length) throw new Error(`Backup destinations are not fully configured: ${missing.join(", ")}.`);
       const date = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(new Date());
       const backupKind = body.backupKind === "manual" ? "manual" : "daily";
