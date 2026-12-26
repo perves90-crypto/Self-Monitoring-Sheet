@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "./lib/supabase";
 import "./ims-management.css";
+import "./ims-backup-recovery.css";
 
 type BackupSettings = {
   enabled: boolean; daily_backup_time: string; daily_retention_days: number;
@@ -100,14 +101,14 @@ export default function IMSBackupRecovery() {
 
     <section className="ims-list-panel">
       <div className="ims-list-heading"><div><h3>Backup Schedule &amp; Retention</h3><span>Daily schedule uses Asia/Dhaka time (UTC+6).</span></div></div>
-      {!settings ? <div className="ims-empty">Loading settings…</div> : <div className="ims-form-grid">
-        <label className="ims-form-field"><span>Automatic Daily Backup</span><input type="checkbox" checked={settings.enabled} onChange={e => setSettings({ ...settings, enabled: e.target.checked })} /></label>
+      {!settings ? <div className="ims-empty">Loading settings…</div> : <div className="ims-backup-settings-grid">
+        <label className="ims-backup-settings-field"><span>Automatic Daily Backup</span><input type="checkbox" checked={settings.enabled} onChange={e => setSettings({ ...settings, enabled: e.target.checked })} /></label>
         <label className="ims-form-field"><span>Backup Time (Bangladesh)</span><input type="time" value={settings.daily_backup_time} onChange={e => setSettings({ ...settings, daily_backup_time: e.target.value })} /></label>
         <label className="ims-form-field"><span>Daily Copies</span><input type="number" min="1" max="365" value={settings.daily_retention_days} onChange={e => setSettings({ ...settings, daily_retention_days: Number(e.target.value) })} /></label>
         <label className="ims-form-field"><span>Monthly Copies</span><input type="number" min="1" max="60" value={settings.monthly_retention_count} onChange={e => setSettings({ ...settings, monthly_retention_count: Number(e.target.value) })} /></label>
         <label className="ims-form-field"><span>Yearly Copies</span><input type="number" min="1" max="20" value={settings.yearly_retention_count} onChange={e => setSettings({ ...settings, yearly_retention_count: Number(e.target.value) })} /></label>
         <label className="ims-form-field"><span>Automatic Retry Attempts</span><input type="number" min="1" max="20" value={settings.retry_limit} onChange={e => setSettings({ ...settings, retry_limit: Number(e.target.value) })} /></label>
-        <div className="ims-form-actions"><button type="button" onClick={saveSettings} disabled={!!busy || !settings}>{busy === "settings" ? "Saving…" : "Save Backup Settings"}</button></div>
+        <div className="ims-backup-settings-actions"><button type="button" onClick={saveSettings} disabled={!!busy || !settings}>{busy === "settings" ? "Saving…" : "Save Backup Settings"}</button></div>
       </div>}
       <p className="ims-observation">Approved policy defaults: 12:00 AM, 30 daily copies, 12 monthly copies and 3 yearly copies. Secondary destinations are fixed to Google Drive and Cloudflare R2.</p>
     </section>
@@ -134,13 +135,13 @@ export default function IMSBackupRecovery() {
         {Object.entries(preview.rowCounts).map(([table, count]) => <tr key={table}><td>{table}</td><td>{count.toLocaleString()}</td></tr>)}
       </tbody></table></div>
       <p className="ims-inline-warning">Restore deactivates all registered devices and revokes old device proof credentials. Restored devices must complete registration again. Existing IMS submissions are not duplicated.</p>
-      <button type="button" disabled={!!busy || !preview.checksumVerified} onClick={restore}>{busy === preview.backupId ? "Restoring…" : "Confirm & Restore Backup"}</button>
-      <button type="button" onClick={() => setPreview(null)} disabled={!!busy}>Cancel</button>
+      <div className="ims-backup-preview-actions"><button type="button" disabled={!!busy || !preview.checksumVerified} onClick={restore}>{busy === preview.backupId ? "Restoring…" : "Confirm & Restore Backup"}</button>
+      <button type="button" onClick={() => setPreview(null)} disabled={!!busy}>Cancel</button></div>
     </section>}
 
     <section className="ims-list-panel">
       <div className="ims-list-heading"><div><h3>Backup Failure Alerts</h3><span>{alerts.filter(x => x.status === "new").length} unacknowledged alert(s).</span></div></div>
-      {alerts.map(alert => <article key={alert.id} className="ims-alert-row">
+      {alerts.map(alert => <article key={alert.id} className="ims-backup-alert">
         <div><b>{alert.title}</b><p>{alert.message}</p><small>{new Date(alert.created_at).toLocaleString("en-GB", { timeZone: "Asia/Dhaka" })} · {alert.severity} · {alert.status}</small></div>
         {alert.status === "new" && <button type="button" disabled={!!busy} onClick={() => void act(alert.id, "acknowledge_backup_alert", { alertId: alert.id })}>Acknowledge</button>}
       </article>)}
