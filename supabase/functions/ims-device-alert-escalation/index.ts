@@ -19,6 +19,19 @@ Deno.serve(async(req)=>{
   const roles=(assignments||[]).map(x=>x.role);
   const isAdmin=roles.some(x=>["admin","system_admin","national_admin"].includes(x));
   const body=await req.json(),op=str(body.operation,48);
+  if(op==="list_alerts"){
+   const {data:rows,error}=await admin.from("ims_device_alerts").select("*").order("opened_at",{ascending:false}).limit(100);
+   if(error)throw error;
+   const visible=[];
+   for(const row of rows||[]){
+    const {data:allowed,error:scopeErr}=await admin.rpc("ims_device_alert_scope_check",{p_actor_user_id:user.id,p_device_id:row.device_id});
+    if(scopeErr)throw scopeErr;
+    if(!allowed)continue;
+    const {data:device}=await admin.from("ims_device_registry").select("employee_name_snapshot,employee_code_snapshot,role_snapshot,device_model,manufacturer").eq("id",row.device_id).maybeSingle();
+    visible.push({...row,device:device||null});
+   }
+   return reply({alerts:visible});
+  }
   if(op==="update_escalation_settings"){
    if(!isAdmin)return reply({error:"Only Admin can change escalation timings."},403);
    const rsm=Number(body.rsmAfterMinutes),adminAfter=Number(body.adminAfterMinutes),repeat=Number(body.repeatAdminEveryMinutes);
