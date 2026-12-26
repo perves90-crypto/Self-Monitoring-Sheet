@@ -214,8 +214,11 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
           &&saved.reportDate===item.reportDate&&saved.entryReason===item.entryReason
           &&offlineLinesMatch(saved.lines,item.lines));
         if(verified){
-          legacy=legacy.filter(saved=>saved.id!==item.id);
-          try{localStorage.setItem(OFFLINE_SUBMISSION_KEY,JSON.stringify(legacy));}catch{
+          const remainingLegacy=legacy.filter(saved=>saved.id!==item.id);
+          try{
+            localStorage.setItem(OFFLINE_SUBMISSION_KEY,JSON.stringify(remainingLegacy));
+            legacy=remainingLegacy;
+          }catch{
             migrationBlocked=true;
             setError('An offline entry was secured in Android, but its legacy browser copy could not be cleared. It will be checked safely again.');
           }
