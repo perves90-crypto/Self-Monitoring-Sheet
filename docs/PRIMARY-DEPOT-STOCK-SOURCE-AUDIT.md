@@ -99,3 +99,12 @@ Migration: `supabase/migrations/0031_distributor_auto_code_common_password.sql`
 ## Conclusion
 
 **Depot Stock source is not yet verified.** Primary Demand stock implementation must remain blocked at the data-source/RPC layer until the authoritative Depot inventory source and quantity semantics are identified. The UI specification may continue to show the required stock columns, but it must not display fabricated or DB-derived Depot figures.
+
+## Follow-up build finding
+
+During the same read-only review, GitHub Actions exposed malformed escaped template-literal delimiters in:
+
+- `src/domain/primaryCollectionPosting.ts`
+- `src/domain/primaryStatementReconciliation.ts`
+
+The literal escape characters before template delimiters and interpolation markers were removed in follow-up commits so TypeScript can parse these helpers. A new Web Build run is required against the branch head after both fixes; the earlier failed run predates the second fix and is not evidence of the final result.
