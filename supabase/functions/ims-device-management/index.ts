@@ -365,6 +365,90 @@ Deno.serve(async (req) => {
       return response({ deviceId: device.id, status: applied?.status || nextStatus });
     }
 
+    if (operation === "request_reactivation") {
+      const deviceId = textValue(body.deviceId, 64);
+      const reason = textValue(body.reason, 1000);
+      if (!uuidPattern.test(deviceId) || reason.length < 3) return response({ error: "A valid device and request reason of at least 3 characters are required." }, 400);
+      const device = await getDevice(admin, deviceId);
+      if (!device || device.owner_user_id !== actorId || device.status !== "revoked" && device.status !== "inactive") {
+        return response({ error: "You can request reactivation only for your own revoked or inactive device." }, 403);
+      }
+      const { data: existing, error: existingError } = await admin.from("ims_device_reactivation_requests")
+        .select("id").eq("device_id", device.id).eq("status", "pending").limit(1);
+      if (existingError) throw existingError;
+      if (existing?.length) return response({ error: "A reactivation request is already pending for this device." }, 409);
+      const { data: request, error: requestError } = await admin.from("ims_device_reactivation_requests")
+        .insert({ device_id: device.id, requested_by: actorId, request_reason: reason })
+        .select("id,status").single();
+      if (requestError) throw requestError;
+      await writeAudit(admin, device, actorId, actorRole, "device_reactivation_requested", reason,
+        { status: device.status }, { request_id: request.id, status: request.status });
+      return response({ deviceId: device.id, requestId: request.id, status: request.status });
+    }
+
+    if (operation === "review_reactivation_request") {
+      const requestId = textValue(body.requestId, 64);
+      const decision = textValue(body.decision, 16);
+      const reason = textValue(body.reason, 1000);
+      if (!uuidPattern.test(requestId) || !["approve","reject"].includes(decision) || reason.length < 3) {
+        return response({ error: "A valid request, decision and review reason are required." }, 400);
+      }
+      const { data: request, error: requestError } = await admin.from("ims_device_reactivation_requests")
+        .select("id,device_id,requested_by,request_reason,status").eq("id", requestId).maybeSingle();
+      if (requestError) throw requestError;
+      if (!request || request.status !== "pending") return response({ error: "This reactivation request is no longer pending." }, 409);
+      const device = await getDevice(admin, request.device_id);
+      if (!device) return response({ error: "Device record not found." }, 404);
+      const ancestors = await getAncestors(admin, device.org_unit_id);
+      const globalAdmin = ["admin","system_admin","national_admin"].includes(actorRole);
+      const inArea = Boolean(ancestors.asm_area && await actorRoleForScope(admin, actorId, "asm", ancestors.asm_area.id));
+      const inRegion = Boolean(ancestors.region && await actorRoleForScope(admin, actorId, "rsm", ancestors.region.id));
+      if (!globalAdmin && !inRegion && !inArea) return response({ error: "Only Admin, the responsible RSM, or the responsible ASM can review this request." }, 403);
+      if (decision === "approve") {
+        const { data: rows, error } = await admin.rpc("ims_reactivate_device", {
+          p_device_id: device.id, p_actor_user_id: actorId, p_actor_role: actorRole,
+          p_reason: reason, p_expected_status: device.status,
+        });
+        if (error) throw error;
+        const result = Array.isArray(rows) ? rows[0] : rows;
+        const { error: updateError } = await admin.from("ims_device_reactivation_requests").update({
+          status: "approved", reviewed_by: actorId, reviewed_at: new Date().toISOString(), review_reason: reason,
+        }).eq("id", requestId).eq("status", "pending");
+        if (updateError) throw updateError;
+        return response({ requestId, deviceId: device.id, status: result?.status || "approved_active" });
+      }
+      const { error: updateError } = await admin.from("ims_device_reactivation_requests").update({
+        status: "rejected", reviewed_by: actorId, reviewed_at: new Date().toISOString(), review_reason: reason,
+      }).eq("id", requestId).eq("status", "pending");
+      if (updateError) throw updateError;
+      await writeAudit(admin, device, actorId, actorRole, "device_reactivation_request_rejected", reason,
+        { request_id: requestId, status: "pending" }, { status: "rejected" });
+      return response({ requestId, deviceId: device.id, status: "rejected" });
+    }
+
+    if (operation === "reactivate_device") {
+      const deviceId = textValue(body.deviceId, 64);
+      const reason = textValue(body.reason, 1000);
+      if (!uuidPattern.test(deviceId) || reason.length < 3) return response({ error: "A valid device and reactivation reason are required." }, 400);
+      const device = await getDevice(admin, deviceId);
+      if (!device) return response({ error: "Device record not found." }, 404);
+      const ancestors = await getAncestors(admin, device.org_unit_id);
+      const globalAdmin = ["admin","system_admin","national_admin"].includes(actorRole);
+      const inArea = Boolean(ancestors.asm_area && await actorRoleForScope(admin, actorId, "asm", ancestors.asm_area.id));
+      const inRegion = Boolean(ancestors.region && await actorRoleForScope(admin, actorId, "rsm", ancestors.region.id));
+      if (!globalAdmin && !inRegion && !inArea) return response({ error: "Only Admin, the responsible RSM, or the responsible ASM can reactivate this device." }, 403);
+      const { data: rows, error } = await admin.rpc("ims_reactivate_device", {
+        p_device_id: device.id, p_actor_user_id: actorId, p_actor_role: actorRole,
+        p_reason: reason, p_expected_status: device.status,
+      });
+      if (error) {
+        if (/security incident review/i.test(error.message)) return response({ error: error.message }, 409);
+        throw error;
+      }
+      const result = Array.isArray(rows) ? rows[0] : rows;
+      return response({ deviceId: device.id, status: result?.status || "approved_active" });
+    }
+
     if (operation === "revoke_device" || operation === "set_designation") {
       const deviceId = textValue(body.deviceId, 64);
       if (!uuidPattern.test(deviceId)) return response({ error: "Valid device ID is required." }, 400);
