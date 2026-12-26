@@ -254,6 +254,17 @@ async function pruneRetention(admin: SupabaseClient, actorId: string | null, act
     if (keep.has(run.id)) continue;
     const destinations = { ...(run.destinations || {}) } as Record<string, any>;
     const errors: string[] = [];
+    // Persist the retry marker before deleting any remote object. If the
+    // final metadata write fails, the next retention pass can safely resume.
+    destinations._retention = { pending: true, lastAttemptAt: new Date().toISOString() };
+    const { error: claimError } = await admin.from("ims_backup_runs").update({
+      status: "partial", destinations, updated_at: new Date().toISOString(),
+    }).eq("id", run.id);
+    if (claimError) {
+      errors.push("Could not persist retention retry marker: " + claimError.message);
+      results.push({ id: run.id, pruned: false, errors });
+      continue;
+    }
     const primaryPath = destinations.supabase_private?.path;
     if (primaryPath) {
       const removed = await admin.storage.from("ims-backups").remove([primaryPath]);
