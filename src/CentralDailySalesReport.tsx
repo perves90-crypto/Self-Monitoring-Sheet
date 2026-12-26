@@ -158,7 +158,7 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
   },[]);
 
   const syncOfflineSubmissions=useCallback(async()=>{
-    if(!supabase||!navigator.onLine)return;
+    if(!supabase||!navigator.onLine||!actorUserId)return;
     const queue=readOfflineSubmissions();
     if(!queue.length)return;
     const remaining:OfflineSubmission[]=[];
