@@ -1,4 +1,4 @@
-name: IMS Android Debug APK
+name: IMS Android APK Build & Verification
 
 on:
   push:
@@ -31,7 +31,7 @@ permissions:
 
 jobs:
   build-debug-apk:
-    name: Build update-compatible Android debug APK
+    name: Build and verify Android APK
     runs-on: ubuntu-latest
     env:
       ANDROID_BUILD: 'true'
