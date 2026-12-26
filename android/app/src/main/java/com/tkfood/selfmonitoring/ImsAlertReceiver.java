@@ -141,11 +141,15 @@ public class ImsAlertReceiver extends BroadcastReceiver {
         java.util.concurrent.CountDownLatch initialized = new java.util.concurrent.CountDownLatch(1);
         java.util.concurrent.CountDownLatch completed = new java.util.concurrent.CountDownLatch(validJobs.size() * 2);
         java.util.concurrent.ConcurrentHashMap<String,String> outcomes = new java.util.concurrent.ConcurrentHashMap<>();
-        java.util.concurrent.ConcurrentHashMap<String,String> details = new java.util.concurrent.ConcurrentHashMap<>();
         final TextToSpeech[] holder = new TextToSpeech[1];
+        final int[] initializationStatus = new int[] { TextToSpeech.ERROR };
         android.os.Handler main = new android.os.Handler(context.getMainLooper());
-        main.post(() -> holder[0] = new TextToSpeech(context, status -> initialized.countDown()));
-        if (!initialized.await(12, java.util.concurrent.TimeUnit.SECONDS) || holder[0] == null) {
+        main.post(() -> holder[0] = new TextToSpeech(context, status -> {
+            initializationStatus[0] = status;
+            initialized.countDown();
+        }));
+        if (!initialized.await(12, java.util.concurrent.TimeUnit.SECONDS)
+                || holder[0] == null || initializationStatus[0] != TextToSpeech.SUCCESS) {
             recordAll(context, url, anonKey, credential, alerts, "failed", "Android Text-to-Speech engine could not initialize.");
             if (holder[0] != null) main.post(holder[0]::shutdown);
             return;
@@ -158,7 +162,7 @@ public class ImsAlertReceiver extends BroadcastReceiver {
         engine.setOnUtteranceProgressListener(new UtteranceProgressListener() {
             @Override public void onStart(String id) { }
             @Override public void onDone(String id) {
-                String jobId = id.endsWith("-bn") ? id.substring(0, id.length() - 3) : id.substring(0, id.length() - 3);
+                String jobId = id.substring(0, id.length() - 3);
                 String language = id.endsWith("-bn") ? "bn" : "en";
                 outcomes.put(jobId + ":" + language, "delivered");
                 completed.countDown();
