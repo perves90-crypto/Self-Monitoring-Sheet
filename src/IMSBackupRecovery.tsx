@@ -111,7 +111,7 @@ export default function IMSBackupRecovery() {
         <label className="ims-backup-settings-field"><span>Automatic Retry Attempts</span><input type="number" min="1" max="20" value={settings.retry_limit} onChange={e => setSettings({ ...settings, retry_limit: Number(e.target.value) })} /></label>
         <div className="ims-backup-settings-actions"><button type="button" onClick={saveSettings} disabled={!!busy || !settings}>{busy === "settings" ? "Saving…" : "Save Backup Settings"}</button></div>
       </div>}
-      {settings.integrations && <div className="ims-backup-readiness">
+      {settings?.integrations && <div className="ims-backup-readiness">
         <b>Secure Integration Readiness</b>
         <span>Encryption key: {settings.integrations.encryptionKeyConfigured ? "Configured" : "Missing"}</span>
         <span>Google Drive: {settings.integrations.googleDriveConfigured ? "Configured" : "Missing"}</span>
