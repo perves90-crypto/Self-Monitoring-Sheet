@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { offlineLinesMatch, parseLegacyOfflineQueue, isValidLegacyOfflineSubmission, type OfflineSalesLine } from './imsOfflineSubmission';
+import { offlineLinesMatch, parseLegacyOfflineQueue, isValidLegacyOfflineSubmission, removeVerifiedLegacySubmission, type OfflineSalesLine } from './imsOfflineSubmission';
 
 const queued: OfflineSalesLine[] = [
   { sku_id: 'sku-b', order_qty: 2, order_value: 120, ims_qty: 1, ims_value: 60 },
@@ -64,5 +64,18 @@ describe('legacy offline submission validation', () => {
     expect(isValidLegacyOfflineSubmission({ ...valid, reportDate: '26-12-2026' })).toBe(false);
     expect(isValidLegacyOfflineSubmission({ ...valid, lines: {} })).toBe(false);
     expect(isValidLegacyOfflineSubmission(null)).toBe(false);
+  });
+});
+
+
+describe('verified legacy queue cleanup', () => {
+  const verified = { id: 'same-id', ownerUserId: 'user-a', soUnitId: 'so-a', reportDate: '2026-12-26' };
+  it('removes only the exact verified record', () => {
+    const entries = [verified, { ...verified, ownerUserId: 'user-b' }, { ...verified, soUnitId: 'so-b' }, { ...verified, reportDate: '2026-12-25' }];
+    expect(removeVerifiedLegacySubmission(entries, verified)).toEqual(entries.slice(1));
+  });
+  it('keeps records with a different identity', () => {
+    const entries = [{ ...verified, ownerUserId: 'user-b' }];
+    expect(removeVerifiedLegacySubmission(entries, verified)).toEqual(entries);
   });
 });
