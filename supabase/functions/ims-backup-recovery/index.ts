@@ -270,6 +270,17 @@ async function adminActor(req: Request, admin: SupabaseClient) {
   }
   return { actorId: user.id, actorType: "admin" as const };
 }
+async function notifyBackupAdmins(admin: SupabaseClient, runId: string | null, title: string, message: string, severity = "high") {
+  const { data, error } = await admin.from("user_scope_assignments").select("user_id")
+    .in("role", ["admin", "system_admin", "national_admin"]).eq("is_active", true).eq("is_primary", true);
+  if (error) throw error;
+  const recipients = [...new Set((data || []).map((row: { user_id: string }) => row.user_id))];
+  const rows = (recipients.length ? recipients : [null]).map(recipient_user_id => ({
+    backup_run_id: runId, recipient_user_id, severity, title, message,
+  }));
+  const { error: insertError } = await admin.from("ims_backup_alerts").insert(rows);
+  if (insertError) throw insertError;
+}
 async function audit(admin: SupabaseClient, runId: string | null, actorId: string | null, actorType: string, action: string, destination: string | null, details: Record<string, unknown>, reason = "") {
   const { error } = await admin.from("ims_backup_audit_events").insert({
     backup_run_id: runId, actor_user_id: actorId, actor_type: actorType,
@@ -338,12 +349,18 @@ Deno.serve(async (req) => {
       }).eq("id", runId);
       if (updateError) throw updateError;
       await audit(admin, runId, actorId, actorType, allOk ? "backup_completed" : "backup_failed", null, { checksum: encrypted.checksum, rowCounts: bundle.rowCounts });
+      if (!allOk) await notifyBackupAdmins(admin, runId, "IMS Backup partially failed", "One or more approved backup destinations failed after automatic retries. Review the Backup & Recovery destination status.", "critical");
       const pruned = allOk ? await pruneRetention(admin, actorId, actorType) : [];
       return reply({ success: allOk, backupId: runId, status: allOk ? "completed" : "partial", checksum: encrypted.checksum, rowCounts: bundle.rowCounts, destinations, retention: pruned });
     }
     if (operation === "prune_retention") {
       const results = await pruneRetention(admin, actorId, actorType);
       return reply({ success: results.every(item => item.pruned), retention: results });
+    }
+    if (operation === "list_backup_alerts") {
+      const { data, error } = await admin.from("ims_backup_alerts").select("*").order("created_at", { ascending: false }).limit(100);
+      if (error) throw error;
+      return reply({ alerts: data || [] });
     }
     if (operation === "list_backups") {
       const { data, error } = await admin.from("ims_backup_runs").select("id,backup_date,status,backup_kind,checksum_hex,encrypted_size_bytes,destinations,created_at,completed_at").order("created_at", { ascending: false }).limit(100);
@@ -376,6 +393,7 @@ Deno.serve(async (req) => {
       try {
         await admin.from("ims_backup_runs").update({ status: "failed", last_error: message.slice(0, 1000), updated_at: new Date().toISOString() }).eq("id", runId);
         await audit(admin, runId, actorId, actorType, "backup_failed", null, { error: message });
+        await notifyBackupAdmins(admin, runId, "IMS Backup failed", message.slice(0, 900), "critical");
       } catch { /* retain the original operation failure */ }
     }
     const status = /Authentication|required|Only Admin/i.test(message) ? 403 : 500;
