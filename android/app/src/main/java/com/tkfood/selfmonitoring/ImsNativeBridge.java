@@ -231,6 +231,54 @@ public class ImsNativeBridge {
     }
 
     @JavascriptInterface
+    public String markImsSubmittedOffline(String json) {
+        try {
+            JSONObject input = new JSONObject(json);
+            String reportDate = input.optString("reportDate", "");
+            String soUnitId = input.optString("soUnitId", "");
+            String idempotencyKey = input.optString("idempotencyKey", "");
+            if (!reportDate.matches("\\d{4}-\\d{2}-\\d{2}") || soUnitId.isEmpty() || idempotencyKey.isEmpty()) {
+                return "{\\"persisted\\":false,\\"error\\":\\"invalid_offline_submission\\"}";
+            }
+            org.json.JSONArray current = new org.json.JSONArray(prefs().getString("offline_ims_submissions", "[]"));
+            org.json.JSONArray next = new org.json.JSONArray();
+            for (int i = 0; i < current.length(); i++) {
+                JSONObject item = current.optJSONObject(i);
+                if (item == null) continue;
+                if (!reportDate.equals(item.optString("reportDate")) || !soUnitId.equals(item.optString("soUnitId"))) next.put(item);
+            }
+            next.put(new JSONObject().put("reportDate", reportDate).put("soUnitId", soUnitId)
+                .put("idempotencyKey", idempotencyKey).put("savedAt", System.currentTimeMillis()));
+            boolean saved = prefs().edit().putString("offline_ims_submissions", next.toString()).commit();
+            return new JSONObject().put("persisted", saved).toString();
+        } catch (Exception e) {
+            try { return new JSONObject().put("persisted", false).put("error", "offline_submission_storage_failed").toString(); }
+            catch (Exception ignored) { return "{\\"persisted\\":false}"; }
+        }
+    }
+
+    @JavascriptInterface
+    public String confirmImsSubmissionSynced(String json) {
+        try {
+            JSONObject input = new JSONObject(json);
+            String reportDate = input.optString("reportDate", "");
+            String soUnitId = input.optString("soUnitId", "");
+            org.json.JSONArray current = new org.json.JSONArray(prefs().getString("offline_ims_submissions", "[]"));
+            org.json.JSONArray next = new org.json.JSONArray();
+            for (int i = 0; i < current.length(); i++) {
+                JSONObject item = current.optJSONObject(i);
+                if (item == null) continue;
+                if (!reportDate.equals(item.optString("reportDate")) || !soUnitId.equals(item.optString("soUnitId"))) next.put(item);
+            }
+            boolean saved = prefs().edit().putString("offline_ims_submissions", next.toString()).commit();
+            return new JSONObject().put("cleared", saved).toString();
+        } catch (Exception e) {
+            try { return new JSONObject().put("cleared", false).toString(); }
+            catch (Exception ignored) { return "{\\"cleared\\":false}"; }
+        }
+    }
+
+    @JavascriptInterface
     public String schedulePoll(String json) {
         try {
             JSONObject input = new JSONObject(json);
@@ -331,8 +379,23 @@ public class ImsNativeBridge {
             SharedPreferences alertPrefs = context.getSharedPreferences("ims_native_secure", Context.MODE_PRIVATE);
             result.put("reminderServiceAvailable", alertPrefs.getBoolean("poll_enabled", false)
                 && readCredential(context) != null);
+            result.put("offlineSubmittedReportDates", getOfflineSubmittedReportDates());
             return result.toString();
         } catch (Exception e) { return "{\"error\":\"device_info_unavailable\"}"; }
+    }
+
+    private org.json.JSONArray getOfflineSubmittedReportDates() {
+        org.json.JSONArray dates = new org.json.JSONArray();
+        try {
+            org.json.JSONArray entries = new org.json.JSONArray(prefs().getString("offline_ims_submissions", "[]"));
+            java.util.HashSet<String> seen = new java.util.HashSet<>();
+            for (int i = 0; i < entries.length(); i++) {
+                JSONObject item = entries.optJSONObject(i);
+                String date = item == null ? "" : item.optString("reportDate", "");
+                if (!date.isEmpty() && seen.add(date)) dates.put(date);
+            }
+        } catch (Exception ignored) { }
+        return dates;
     }
 
     private boolean isCharging() {
