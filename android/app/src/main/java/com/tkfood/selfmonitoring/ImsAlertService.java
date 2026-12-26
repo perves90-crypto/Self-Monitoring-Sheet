@@ -88,7 +88,10 @@ public class ImsAlertService extends Service {
                 } else {
                     try {
                         JSONObject deviceInfo = new JSONObject(new ImsNativeBridge(app).getDeviceInfo());
-                        if (!deviceInfo.optBoolean("internetReachable", true)) speakOfflineReminderIfDue(app);
+                        if (!deviceInfo.optBoolean("internetReachable", true)) {
+                            notifyConnectivityState(app, false);
+                            speakOfflineReminderIfDue(app);
+                        }
                     } catch (Exception offlineError) {
                         Log.w(TAG, "Offline IMS reminder fallback could not run.", offlineError);
                     }
@@ -156,6 +159,7 @@ public class ImsAlertService extends Service {
         JSONObject pollPayload = new JSONObject(new ImsNativeBridge(context).getDeviceInfo());
         pollPayload.put("operation", "poll");
         JSONObject result = post(context, supabaseUrl + "/functions/v1/ims-alert-service", anonKey, credential, pollPayload);
+        notifyConnectivityState(context, true);
         if (result.has("offlineSchedule")) {
             JSONObject offlineSchedule = result.optJSONObject("offlineSchedule");
             if (offlineSchedule != null) prefs.edit().putString("offline_reminder_schedule", offlineSchedule.toString()).apply();
@@ -166,6 +170,33 @@ public class ImsAlertService extends Service {
         int next = result.optInt("nextPollMinutes", prefs.getInt("poll_interval_minutes", 10));
         if (next > 0) ImsAlertReceiver.schedule(context, Math.max(1, Math.min(1440, next)));
         else ImsAlertReceiver.cancel(context);
+    }
+
+    private void notifyConnectivityState(Context context, boolean connected) {
+        SharedPreferences prefs = context.getSharedPreferences("ims_native_secure", Context.MODE_PRIVATE);
+        String episode = prefs.getString("network_offline_episode_id", "");
+        if (!connected) {
+            if (!episode.isEmpty()) return;
+            episode = java.util.UUID.randomUUID().toString();
+            prefs.edit().putString("network_offline_episode_id", episode).commit();
+            String english = "Internet connection lost. IMS reminders will continue locally. Synchronization will resume when internet returns.";
+            String bangla = "ইন্টারনেট সংযোগ বিচ্ছিন্ন হয়েছে। IMS রিমাইন্ডার স্থানীয়ভাবে চলবে। সংযোগ ফিরে এলে সিঙ্ক্রোনাইজেশন পুনরায় শুরু হবে।";
+            try {
+                JSONObject payload = new JSONObject().put("title", "IMS Internet Disconnected").put("message", english);
+                postAlertNotification(context, new JSONObject().put("id", "network-offline-" + episode).put("payload", payload));
+                speakOfflineMessages(context, english, bangla, "network-offline-" + episode);
+            } catch (Exception e) { Log.w(TAG, "Could not show local network-disconnect alert.", e); }
+            return;
+        }
+        if (episode.isEmpty()) return;
+        String english = "Internet connection restored. IMS device synchronization can resume.";
+        String bangla = "ইন্টারনেট সংযোগ ফিরে এসেছে। IMS ডিভাইস সিঙ্ক্রোনাইজেশন পুনরায় শুরু করা যাবে।";
+        try {
+            JSONObject payload = new JSONObject().put("title", "IMS Internet Restored").put("message", english);
+            postAlertNotification(context, new JSONObject().put("id", "network-restored-" + episode).put("payload", payload));
+            speakOfflineMessages(context, english, bangla, "network-restored-" + episode);
+        } catch (Exception e) { Log.w(TAG, "Could not show local network-restored alert.", e); }
+        prefs.edit().remove("network_offline_episode_id").commit();
     }
 
     private void speakOfflineReminderIfDue(Context context) {
