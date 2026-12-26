@@ -109,10 +109,9 @@ export default function IMSManagement({ view = 'dashboard' }: { view?: 'dashboar
     }
     setLoading(true);
     setError('');
-    const [deviceResult, telemetryResult] = await Promise.all([
-      supabase.from('ims_device_registry').select('id,owner_user_id,installation_id,installation_type,org_unit_id,role_snapshot,employee_code_snapshot,employee_name_snapshot,manufacturer,device_model,os_version,app_version,status,device_designation,registration_requested_at,reviewed_at,activated_at,revoked_at,last_seen_at,last_sync_at,last_telemetry_at,health_state').order('registration_requested_at', { ascending: false }),
-      supabase.from('ims_device_telemetry').select('id,device_id,observed_at,battery_percent,is_charging,network_type,network_connected,internet_reachable,notification_permission,exact_alarm_allowed,background_restricted,tts_available,health_state').order('observed_at', { ascending: false }).limit(2000)
-    ]);
+    const deviceResult = await supabase.from('ims_device_registry')
+      .select('id,owner_user_id,installation_id,installation_type,org_unit_id,role_snapshot,employee_code_snapshot,employee_name_snapshot,manufacturer,device_model,os_version,app_version,status,device_designation,registration_requested_at,reviewed_at,activated_at,revoked_at,last_seen_at,last_sync_at,last_telemetry_at,health_state')
+      .order('registration_requested_at', { ascending: false });
     if (deviceResult.error) {
       setError(deviceResult.error.message);
       setDevices([]);
@@ -122,10 +121,26 @@ export default function IMSManagement({ view = 'dashboard' }: { view?: 'dashboar
       return;
     }
     const loadedDevices = (deviceResult.data || []) as Device[];
-    const loadedTelemetry = (telemetryResult.data || []) as Telemetry[];
+    const loadedTelemetry: Telemetry[] = [];
+    let telemetryErrorMessage = '';
+    const telemetryPageSize = 1000;
+    for (let offset = 0; ; offset += telemetryPageSize) {
+      const { data, error: pageError } = await supabase.from('ims_device_telemetry')
+        .select('id,device_id,observed_at,battery_percent,is_charging,network_type,network_connected,internet_reachable,notification_permission,exact_alarm_allowed,background_restricted,tts_available,health_state')
+        .order('observed_at', { ascending: false })
+        .range(offset, offset + telemetryPageSize - 1);
+      if (pageError) {
+        telemetryErrorMessage = pageError.message;
+        break;
+      }
+      const page = (data || []) as Telemetry[];
+      loadedTelemetry.push(...page);
+      if (page.length < telemetryPageSize) break;
+    }
     setDevices(loadedDevices);
     setTelemetry(loadedTelemetry);
     const ids = [...new Set(loadedDevices.map(device => device.org_unit_id).filter((id): id is string => Boolean(id)))];
+    let unitErrorMessage = '';
     if (ids.length) {
       const unitRows: OrgUnit[] = [];
       let pending = ids;
@@ -134,14 +149,22 @@ export default function IMSManagement({ view = 'dashboard' }: { view?: 'dashboar
         const fresh = pending.filter(id => !seen.has(id));
         if (!fresh.length) break;
         fresh.forEach(id => seen.add(id));
-        const { data } = await supabase.from('org_units').select('id,parent_id,unit_type,code,name').in('id', fresh);
+        const { data, error: unitError } = await supabase.from('org_units').select('id,parent_id,unit_type,code,name').in('id', fresh);
+        if (unitError) {
+          unitErrorMessage = unitError.message;
+          break;
+        }
         const rows = (data || []) as OrgUnit[];
         unitRows.push(...rows);
         pending = rows.map(row => row.parent_id).filter((id): id is string => Boolean(id));
       }
       setUnits(unitRows);
     } else setUnits([]);
-    if (telemetryResult.error) setError('Device list loaded, but health telemetry could not be read: ' + telemetryResult.error.message);
+    const loadWarnings = [
+      telemetryErrorMessage ? 'Device list loaded, but health telemetry could not be read completely: ' + telemetryErrorMessage : '',
+      unitErrorMessage ? 'Organization names could not be loaded completely: ' + unitErrorMessage : ''
+    ].filter(Boolean);
+    if (loadWarnings.length) setError(loadWarnings.join(' '));
     setLoading(false);
   }, []);
 
