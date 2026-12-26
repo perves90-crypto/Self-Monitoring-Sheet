@@ -2,6 +2,9 @@
 DO $$
 DECLARE
   v_snapshot jsonb;
+  v_device_id uuid;
+  v_alert_id uuid;
+  v_work_result record;
   v_rls boolean;
   v_public boolean;
   v_blocked boolean := false;
@@ -49,8 +52,31 @@ BEGIN
     v_blocked := position('append-only' in lower(SQLERRM)) > 0;
   END;
   IF NOT v_blocked THEN RAISE EXCEPTION 'Backup audit history accepted an update.'; END IF;
+  IF to_regprocedure('public.ims_start_device_alert_work(uuid,uuid,text,text)') IS NULL THEN
+    RAISE EXCEPTION 'Audited alert In Progress transition RPC is missing.';
+  END IF;
+  IF has_function_privilege('authenticated','public.ims_start_device_alert_work(uuid,uuid,text,text)','EXECUTE') THEN
+    RAISE EXCEPTION 'Authenticated users must not execute the privileged alert transition RPC directly.';
+  END IF;
   INSERT INTO public.user_scope_assignments(user_id,role,org_unit_id,is_active,is_primary)
   VALUES('00000000-0000-0000-0000-000000000001','admin',null,true,true);
+  INSERT INTO public.ims_device_registry(
+    owner_user_id,installation_id,role_snapshot,status
+  ) VALUES (
+    '00000000-0000-0000-0000-000000000001',gen_random_uuid(),'admin','approved_active'
+  ) RETURNING id INTO v_device_id;
+  INSERT INTO public.ims_device_alerts(
+    device_id,alert_type,title,status,acknowledged_by,acknowledged_at
+  ) VALUES (
+    v_device_id,'ci_lifecycle','CI alert lifecycle','acknowledged',
+    '00000000-0000-0000-0000-000000000001',now()
+  ) RETURNING id INTO v_alert_id;
+  SELECT * INTO v_work_result FROM public.ims_start_device_alert_work(
+    v_alert_id,'00000000-0000-0000-0000-000000000001','admin','CI transition'
+  );
+  IF v_work_result.status <> 'in_progress' OR v_work_result.assigned_to <> '00000000-0000-0000-0000-000000000001' THEN
+    RAISE EXCEPTION 'Alert did not transition to In Progress with an assigned owner.';
+  END IF;
   PERFORM public.ims_restore_backup_snapshot(
     '{"schemaVersion":1,"tables":{"org_units":[{"id":"f0000000-0000-0000-0000-000000000001","parent_id":null,"unit_type":"zone","code":"RESTORE-CI","name":"Restore CI","is_active":true}]}}'::jsonb,
     '00000000-0000-0000-0000-000000000001',true
