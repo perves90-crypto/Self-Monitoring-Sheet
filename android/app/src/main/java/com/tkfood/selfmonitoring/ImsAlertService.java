@@ -174,6 +174,7 @@ public class ImsAlertService extends Service {
             JSONObject schedule = new JSONObject(prefs.getString("offline_reminder_schedule", "{}"));
             if (!schedule.optBoolean("workingDay", false) || schedule.optBoolean("submitted", true)) return;
             String reportDate = schedule.optString("reportingDate", "");
+            String soUnitId = schedule.optString("soUnitId", "");
             int interval = Math.max(5, Math.min(60, schedule.optInt("intervalMinutes", 10)));
             String employeeName = schedule.optString("employeeName", "Sales Officer");
             if (reportDate.isEmpty()) return;
@@ -182,7 +183,9 @@ public class ImsAlertService extends Service {
             JSONArray locallySubmitted = deviceInfo.optJSONArray("offlineSubmittedReportDates");
             if (locallySubmitted != null) {
                 for (int i = 0; i < locallySubmitted.length(); i++) {
-                    if (reportDate.equals(locallySubmitted.optString(i))) return;
+                    JSONObject item = locallySubmitted.optJSONObject(i);
+                    if (item != null && reportDate.equals(item.optString("reportDate"))
+                            && soUnitId.equals(item.optString("soUnitId"))) return;
                 }
             }
 
