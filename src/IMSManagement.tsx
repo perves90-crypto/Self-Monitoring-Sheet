@@ -251,7 +251,7 @@ export default function IMSManagement({ view = 'dashboard' }: { view?: 'dashboar
         Area: path.area,
         'DB Point': path.dbPoint,
         Device: [device.manufacturer, device.device_model].filter(Boolean).join(' '),
-        Battery: !telemetryIsFresh(health) || health?.battery_percent == null ? 'Stale / unknown' : health.battery_percent + '%,',
+        Battery: !telemetryIsFresh(health) || health?.battery_percent == null ? 'Stale / unknown' : health.battery_percent + '%',
         Network: telemetryIsFresh(health) ? networkLabel(health) : 'Stale / unknown',
         Status: STATUS_LABEL[device.status] || device.status,
         Health: HEALTH_LABEL[effectiveHealth(health, device.health_state)] || 'Unknown',
