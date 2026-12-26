@@ -1,0 +1,52 @@
+name: Bootstrap npm Lockfile
+
+on:
+  push:
+    branches:
+      - feature/ims-reminder-voice-alert
+    paths:
+      - package.json
+      - .github/workflows/npm-lockfile-bootstrap.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: npm-lockfile-bootstrap-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  generate-lockfile:
+    if: github.ref == 'refs/heads/feature/ims-reminder-voice-alert'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout feature branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/ims-reminder-voice-alert
+
+      - name: Set up Node.js 24 and npm cache
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Generate npm lockfile without running package scripts
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
+      - name: Commit lockfile if it changed
+        run: |
+          if [ ! -s package-lock.json ]; then
+            echo "::error::npm did not generate a non-empty package-lock.json"
+            exit 1
+          fi
+          git add package-lock.json
+          if git diff --cached --quiet; then
+            echo "package-lock.json is already current."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "build: add reproducible npm lockfile"
+          git push origin HEAD:feature/ims-reminder-voice-alert
