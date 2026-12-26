@@ -94,8 +94,17 @@ async function googleDriveAccessToken(): Promise<string> {
 }
 async function googleDriveUpload(objectKey: string, bytes: Uint8Array) {
   const token = await googleDriveAccessToken();
-  const metadata: Record<string, unknown> = { name: objectKey.split("/").pop(), mimeType: "application/octet-stream" };
+  const fileName = objectKey.split("/").pop() || objectKey;
   const folder = Deno.env.get("GOOGLE_DRIVE_FOLDER_ID");
+  const escapedName = fileName.replaceAll("\\", "\\\\").replaceAll("'", "\\'");
+  const query = `name = '${escapedName}' and trashed = false${folder ? ` and '${folder}' in parents` : ""}`;
+  const existingResponse = await fetch(`https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(query)}&pageSize=1&supportsAllDrives=true&includeItemsFromAllDrives=true&fields=files(id,name)`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!existingResponse.ok) throw new Error(`Google Drive idempotency lookup failed (${existingResponse.status}).`);
+  const existingFiles = (await existingResponse.json()).files || [];
+  if (existingFiles.length) return { fileId: existingFiles[0].id, fileName: existingFiles[0].name, status: "already_uploaded" };
+  const metadata: Record<string, unknown> = { name: fileName, mimeType: "application/octet-stream" };
   if (folder) metadata.parents = [folder];
   const boundary = "ims_backup_boundary_2026";
   const prefix = enc.encode(`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n--${boundary}\r\nContent-Type: application/octet-stream\r\n\r\n`);
@@ -418,7 +427,7 @@ Deno.serve(async (req) => {
       const key = `ims-backups/${date}/${runId}.json.enc`;
       const storage = admin.storage.from("ims-backups");
       await retryUpload("Supabase Private Storage", async () => {
-        const primary = await storage.upload(key, encrypted.bytes, { contentType: "application/octet-stream", upsert: false });
+        const primary = await storage.upload(key, encrypted.bytes, { contentType: "application/octet-stream", upsert: true });
         if (primary.error) throw new Error(primary.error.message);
         return primary.data;
       }, Number(settings.retry_limit) || 5);
