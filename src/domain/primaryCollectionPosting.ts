@@ -58,7 +58,7 @@ export function evaluatePrimaryCollectionPosting(
   }
   if (!requestedPostingKey.trim()) blockingReasons.push('posting_key_missing');
   if (existingPostingKeys.includes(requestedPostingKey)) blockingReasons.push('duplicate_posting_key');
-  if (existingPostingKeys.includes(\`primary-collection:\${collection.collectionId}\`)) {
+  if (existingPostingKeys.includes(`primary-collection:${collection.collectionId}`)) {
     blockingReasons.push('collection_already_posted');
   }
 
