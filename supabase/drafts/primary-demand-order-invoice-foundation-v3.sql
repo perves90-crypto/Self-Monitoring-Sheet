@@ -256,6 +256,7 @@ create table public.primary_invoice_lines (
   company_id uuid not null,
   concern_id uuid not null,
   distributor_id uuid not null,
+  distributor_location_id uuid not null,
   sku_id uuid not null references public.sku_items(id) on delete restrict,
   source_order_line_id uuid not null,
   sku_code_snapshot text not null,
@@ -416,6 +417,26 @@ create trigger trg_primary_invoice_lines_immutable
 before update or delete on public.primary_invoice_lines
 for each row execute function public.primary_document_line_immutable();
 
+-- Approval status transitions are disabled until the user approves the
+-- workflow and a permission-checking atomic state machine is implemented.
+create function public.primary_invoice_status_freeze()
+returns trigger
+language plpgsql
+set search_path = pg_catalog
+as $
+begin
+  if new.approval_status is distinct from old.approval_status
+     or new.approved_by is distinct from old.approved_by
+     or new.approved_at is distinct from old.approved_at then
+    raise exception 'Invoice approval workflow is not enabled in this draft';
+  end if;
+  return new;
+end;
+$;
+create trigger trg_primary_invoice_status_freeze
+before update on public.primary_invoices
+for each row execute function public.primary_invoice_status_freeze();
+
 -- ---------------------------------------------------------------------------
 -- 8A. Immutable idempotency identity and one-way completion binding.
 
@@ -470,6 +491,7 @@ revoke all on public.primary_orders, public.primary_order_idempotency,
 
 revoke all on function public.primary_document_event_immutable() from public, anon, authenticated;
 revoke all on function public.primary_order_idempotency_guard() from public, anon, authenticated;
+revoke all on function public.primary_invoice_status_freeze() from public, anon, authenticated;
 revoke all on function public.primary_order_snapshot_guard() from public, anon, authenticated;
 revoke all on function public.primary_invoice_snapshot_guard() from public, anon, authenticated;
 revoke all on function public.primary_document_line_immutable() from public, anon, authenticated;
