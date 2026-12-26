@@ -35,6 +35,18 @@ BEGIN
   IF NOT (v_snapshot->'tables' ? 'org_units') THEN
     RAISE EXCEPTION 'Backup snapshot did not include organization units.';
   END IF;
+  IF NOT (v_snapshot->'tables' ?& ARRAY[
+    'user_profiles','user_scope_assignments','sku_items','reporting_cycles',
+    'monthly_targets','work_calendar_days','sales_work_calendar','sales_entry_date_unlocks',
+    'daily_sales_entries','sales_entry_reports','sales_entry_lines','sales_entry_workflow_events',
+    'ims_device_registry','ims_device_role_permissions','ims_device_approval_events',
+    'ims_device_telemetry','ims_alert_delivery_events','ims_reminder_jobs','ims_device_audit_events',
+    'ims_device_security_incidents','ims_device_reactivation_requests','ims_device_alerts',
+    'ims_device_alert_escalation_events','ims_device_alert_escalation_settings',
+    'ims_global_reminder_policy','ims_reminder_policies'
+  ]) THEN
+    RAISE EXCEPTION 'Backup snapshot omitted one or more required IMS, sales, device or reminder tables.';
+  END IF;
   IF to_regclass('public.ims_regional_reminder_policies') IS NOT NULL
      AND NOT (v_snapshot->'tables' ? 'ims_regional_reminder_policies') THEN
     RAISE EXCEPTION 'Backup snapshot omitted regional reminder policies.';
@@ -129,6 +141,34 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM public.org_units WHERE id='f0000000-0000-0000-0000-000000000001' AND code='RESTORE-CI') THEN
     RAISE EXCEPTION 'Transactional restore did not insert the approved snapshot row.';
   END IF;
+  PERFORM public.ims_restore_backup_snapshot(
+    '{"schemaVersion":1,"tables":{"org_units":[{"id":"f0000000-0000-0000-0000-000000000001","parent_id":null,"unit_type":"zone","code":"RESTORE-CI-CHANGED","name":"Restore CI Changed","is_active":true}]}}'::jsonb,
+    '00000000-0000-0000-0000-000000000001',true
+  );
+  IF (SELECT count(*) FROM public.org_units WHERE id='f0000000-0000-0000-0000-000000000001') <> 1
+     OR NOT EXISTS (SELECT 1 FROM public.org_units WHERE id='f00000000-0000-0000-0000-000000000001' AND code='RESTORE-CI') THEN
+    RAISE EXCEPTION 'Repeated restore duplicated or overwrote an existing organization record.';
+  END IF;
+  v_blocked := false;
+  BEGIN
+    PERFORM public.ims_restore_backup_snapshot(
+      '{"schemaVersion":1,"tables":{}}'::jsonb,
+      '00000000-0000-0000-0000-000000000002',true
+    );
+  EXCEPTION WHEN OTHERS THEN
+    v_blocked := position('Only an active Admin' in SQLERRM) > 0;
+  END;
+  IF NOT v_blocked THEN RAISE EXCEPTION 'Restore accepted a non-Admin actor.'; END IF;
+  v_blocked := false;
+  BEGIN
+    PERFORM public.ims_restore_backup_snapshot(
+      '{"schemaVersion":1,"tables":{}}'::jsonb,
+      '00000000-0000-0000-0000-000000000001',false
+    );
+  EXCEPTION WHEN OTHERS THEN
+    v_blocked := position('Explicit Admin restore confirmation' in SQLERRM) > 0;
+  END;
+  IF NOT v_blocked THEN RAISE EXCEPTION 'Restore accepted a missing explicit confirmation.'; END IF;
   IF EXISTS (SELECT 1 FROM public.ims_device_alert_credentials WHERE device_id=v_device_id AND revoked_at IS NULL) THEN
     RAISE EXCEPTION 'Restored device alert credential was not revoked.';
   END IF;
