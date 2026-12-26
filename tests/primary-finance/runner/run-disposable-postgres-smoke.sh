@@ -8,7 +8,7 @@ set -euo pipefail
 command -v docker >/dev/null 2>&1 || { echo "BLOCKED: Docker CLI is unavailable." >&2; exit 2; }
 docker info >/dev/null 2>&1 || { echo "BLOCKED: Docker daemon is unavailable." >&2; exit 2; }
 
-container="primary-finance-disposable-${GITHUB_RUN_ID:-local}-$-$RANDOM"
+container="primary-finance-disposable-${GITHUB_RUN_ID:-local}-${BASHPID}-${RANDOM}"
 cleanup() {
   docker rm --force "$container" >/dev/null 2>&1 || true
 }
