@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { supabase } from './lib/supabase';
 import './ims-management.css';
@@ -100,6 +100,7 @@ export default function IMSManagement({ view = 'dashboard' }: { view?: 'dashboar
   const [alertEvents, setAlertEvents] = useState<AlertEvent[]>([]);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState('');
+  const detailRequestId = useRef(0);
 
   const loadDashboard = useCallback(async () => {
     if (!supabase) {
@@ -248,6 +249,7 @@ export default function IMSManagement({ view = 'dashboard' }: { view?: 'dashboar
 
   const openDetails = async (device: Device) => {
     if (!supabase) return;
+    const requestId = ++detailRequestId.current;
     setSelectedId(device.id);
     setDetailDevice(device);
     setDetailLoading(true);
@@ -287,6 +289,7 @@ export default function IMSManagement({ view = 'dashboard' }: { view?: 'dashboar
       alertRows.push(...page);
       if (page.length < historyPageSize) break;
     }
+    if (requestId !== detailRequestId.current) return;
     if (historyErrors.length) setDetailError(historyErrors.join(' · '));
     setApprovalEvents(approvalRows);
     setAuditEvents(auditRows);
@@ -294,6 +297,7 @@ export default function IMSManagement({ view = 'dashboard' }: { view?: 'dashboar
     setDetailLoading(false);
   };
   const closeDetails = () => {
+    detailRequestId.current += 1;
     setSelectedId(null);
     setDetailDevice(null);
     setApprovalEvents([]);
