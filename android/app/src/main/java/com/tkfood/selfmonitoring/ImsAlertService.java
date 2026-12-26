@@ -216,19 +216,26 @@ public class ImsAlertService extends Service {
             boolean englishDelivered = false;
             boolean banglaDelivered = false;
 
+            boolean timedOut = false;
             int englishLanguage = engine.setLanguage(Locale.ENGLISH);
             if (englishLanguage >= TextToSpeech.LANG_AVAILABLE) {
                 String utteranceId = jobId + "-en";
                 java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
                 waiters.put(utteranceId, done);
                 if (engine.speak(message, TextToSpeech.QUEUE_FLUSH, null, utteranceId) != TextToSpeech.ERROR) {
-                    done.await(60, java.util.concurrent.TimeUnit.SECONDS);
+                    boolean completed = done.await(60, java.util.concurrent.TimeUnit.SECONDS);
                     englishDelivered = "delivered".equals(outcomes.get(utteranceId));
+                    if (!completed) {
+                        timedOut = true;
+                        engine.stop();
+                    }
                 }
                 waiters.remove(utteranceId);
             }
 
-            if (!messageBn.isEmpty()) {
+            // Do not queue the second language if the first utterance timed out:
+            // stop() cancels the stuck utterance and prevents overlapping speech on retry.
+            if (!timedOut && !messageBn.isEmpty()) {
                 Locale bangla = new Locale("bn", "BD");
                 int banglaLanguage = engine.setLanguage(bangla);
                 if (banglaLanguage >= TextToSpeech.LANG_AVAILABLE) {
@@ -236,21 +243,29 @@ public class ImsAlertService extends Service {
                     java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
                     waiters.put(utteranceId, done);
                     if (engine.speak(messageBn, TextToSpeech.QUEUE_FLUSH, null, utteranceId) != TextToSpeech.ERROR) {
-                        done.await(60, java.util.concurrent.TimeUnit.SECONDS);
+                        boolean completed = done.await(60, java.util.concurrent.TimeUnit.SECONDS);
                         banglaDelivered = "delivered".equals(outcomes.get(utteranceId));
+                        if (!completed) {
+                            timedOut = true;
+                            engine.stop();
+                        }
                     }
                     waiters.remove(utteranceId);
                 }
             }
 
             String result = englishDelivered || banglaDelivered ? "delivered" : "failed";
-            String reason = englishDelivered && banglaDelivered
-                ? "English and Bangla local TTS completed."
-                : englishDelivered
-                    ? "English local TTS completed; Bangla TTS is unavailable or did not complete on this device."
-                    : banglaDelivered
-                        ? "Bangla local TTS completed; English TTS did not complete."
-                        : "Neither English nor Bangla local TTS completed successfully.";
+            String reason = timedOut
+                ? (englishDelivered || banglaDelivered
+                    ? "TTS timed out after one language completed; remaining speech was cancelled."
+                    : "TTS timed out; the active utterance was cancelled to prevent overlapping retry speech.")
+                : englishDelivered && banglaDelivered
+                    ? "English and Bangla local TTS completed."
+                    : englishDelivered
+                        ? "English local TTS completed; Bangla TTS is unavailable or did not complete on this device."
+                        : banglaDelivered
+                            ? "Bangla local TTS completed; English TTS did not complete."
+                            : "Neither English nor Bangla local TTS completed successfully.";
             record(context, url, anonKey, credential, jobId, result, reason);
         }
         main.post(engine::shutdown);
