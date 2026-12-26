@@ -1,6 +1,6 @@
 // CI validation refresh: re-check the current IMS alert-service source on this feature branch.
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { isWithinSoReminderWindow, soReminderElapsedMinutes } from "./schedule.ts";
+import { getSoReminderStage, isWithinSoReminderWindow, soReminderElapsedMinutes } from "./schedule.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -402,10 +402,24 @@ Deno.serve(async(req)=>{
       if(submitted?.length)return response({alerts:[],reportingDate,nextPollMinutes:pollNext(minutesUntil(parts,20)),offlineSchedule:{...offlineSchedule,submitted:true},skipReason:"IMS submission is already recorded."});
       if(!isWithinSoReminderWindow(parts.hour,parts.minute))return response({alerts:[],reportingDate,nextPollMinutes:pollNext(minutesUntil(parts,20)),offlineSchedule,skipReason:"Outside the SO reminder window."});
       const elapsed=parts.hour>=20?parts.hour*60+parts.minute-1200:soReminderElapsedMinutes(parts.hour,parts.minute);
-      const slot=Math.floor(elapsed/interval);
-      const message="Reminder. "+name+", your IMS entry for "+reportingDate+" has not been submitted. Please complete your IMS entry now.";
-      const messageBn="প্রিয় "+name+", "+reportingDate+" তারিখের IMS এখনো জমা হয়নি। অনুগ্রহ করে IMS এন্ট্রি সম্পন্ন করুন.";
-      const job=await createJob(admin,device,reportingDate,"so_ims_reminder",String(slot),message,{employeeName:name,reportDate:reportingDate,intervalMinutes:interval,slot,message_bn:messageBn});
+      const stageInfo=getSoReminderStage(elapsed);
+      const slot=Math.floor(stageInfo.stageElapsedMinutes/interval);
+      const stageLabel=stageInfo.stage==="normal"?"Reminder":stageInfo.stage==="urgent"?"Urgent reminder":"Final warning";
+      const stageLabelBn=stageInfo.stage==="normal"?"স্মরণবার্তা":stageInfo.stage==="urgent"?"জরুরি সতর্কবার্তা":"চূড়ান্ত সতর্কবার্তা";
+      const message=stageInfo.stage==="normal"
+        ?"Reminder. "+name+", your IMS entry for "+reportingDate+" has not been submitted. Please complete your IMS entry now."
+        :stageInfo.stage==="urgent"
+          ?"Urgent reminder. "+name+", your IMS entry is still pending after 30 minutes. Submit it immediately."
+          :"Final warning. "+name+", your IMS entry is still not submitted after 60 minutes. Submit it now and contact your ASM if you need help.";
+      const messageBn=stageInfo.stage==="normal"
+        ?"প্রিয় "+name+", "+reportingDate+" তারিখের IMS এখনো জমা হয়নি। অনুগ্রহ করে IMS এন্ট্রি সম্পন্ন করুন."
+        :stageInfo.stage==="urgent"
+          ?"জরুরি সতর্কবার্তা, "+name+", ৩০ মিনিট পার হলেও IMS জমা হয়নি। অনুগ্রহ করে এখনই জমা দিন."
+          :"চূড়ান্ত সতর্কবার্তা, "+name+", ৬০ মিনিট পার হলেও IMS জমা হয়নি। এখনই জমা দিন এবং সহায়তা প্রয়োজন হলে ASM-কে জানান.";
+      const job=await createJob(admin,device,reportingDate,"so_ims_reminder",stageInfo.stage+":"+String(slot),message,{
+        employeeName:name,reportDate:reportingDate,intervalMinutes:interval,slot,stage:stageInfo.stage,
+        stageLabel,stageLabelBn,elapsedMinutes:elapsed,message_bn:messageBn,
+      });
       if(job)alerts=[job];
       return response({alerts,reportingDate,timezone:"Asia/Dhaka",observedAt:now.toISOString(),nextPollMinutes:pollNext(interval),offlineSchedule,policySource:policy?.source||"unknown",policyVersion:policy?.policy_version||1,telemetryWarning:telemetryWarning||undefined,skipReason:alerts.length?undefined:"This reminder slot was already processed."});
     }else if(device.role_snapshot==="asm"){
