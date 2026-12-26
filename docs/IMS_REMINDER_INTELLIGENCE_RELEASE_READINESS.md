@@ -46,7 +46,7 @@ These checks validate branch code and isolated CI database behavior only. No pro
 
 ## Remaining items — not marked complete
 
-1. **Backup & Recovery completion:** complete and validate the scheduler, retry/Admin alert, cross-provider retention pruning, transactional restore engine, duplicate-submission safeguards, device authorization non-transfer, and live provider/restore tests. Then configure the approved service secrets securely.
+1. **Backup & Recovery live validation:** configure the approved Edge Function secrets and Vault entries; enable the midnight scheduler; verify live Supabase/Google Drive/Cloudflare R2 upload, download, retention deletion and checksum fallback; then perform an actual staging restore. Branch implementation and isolated CI contract tests are complete, but external provider connectivity and staging restore are not yet verified.
 2. **Admin-configured escalation repeat interval:** must be set by Admin; do not invent a default.
 3. **On-device validation:** runtime testing on Samsung Galaxy A05s (Android 15) and the wider OEM matrix remains pending. Android compilation is not proof of real-device background, Doze, reboot, permission, or TTS behavior.
 4. **Production release:** merge, production migrations, Edge Function deployment, and production configuration changes require the user's explicit approval.
@@ -54,4 +54,4 @@ These checks validate branch code and isolated CI database behavior only. No pro
 
 ## Release gate
 
-Do not label the entire non-signing scope successful until approved backup/recovery behavior is implemented and tested, external storage is verified, remaining required Admin configuration and permitted real-device validation are complete. Keep APK Signing separate.
+Do not label the entire non-signing scope successful until live backup/recovery and external storage are verified, the Admin escalation repeat interval is configured, and permitted real-device validation is complete. Keep APK Signing separate.
