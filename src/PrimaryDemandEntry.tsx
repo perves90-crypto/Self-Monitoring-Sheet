@@ -1,0 +1,251 @@
+import { useMemo, useState } from 'react';
+import { AlertCircle, ArrowLeft, ArrowRight, Paperclip, CheckCircle2 } from 'lucide-react';
+import './primary-demand-entry.css';
+
+export type PrimaryDemandParty = {
+  id: string;
+  name: string;
+  availableBalance: number | null;
+  national?: string;
+  zone?: string;
+  division?: string;
+  region?: string;
+  area?: string;
+};
+
+export type PrimaryDemandBankAccount = {
+  id: string;
+  label: string;
+  accountNumber: string;
+};
+
+export type PrimaryDemandSku = {
+  id: string;
+  code: string;
+  name: string;
+  category: string;
+  subCategory: string;
+  depotStock: number | null;
+  unapprovedDemand: number | null;
+  depotApprovedUndelivered: number | null;
+  availableStock: number | null;
+  partyApprovedUndelivered: number;
+  dpRate: number | null;
+  piecesPerCarton?: number | null;
+};
+
+export type PrimaryDemandEntryProps = {
+  parties: PrimaryDemandParty[];
+  bankAccounts: PrimaryDemandBankAccount[];
+  skus: PrimaryDemandSku[];
+  depotName: string | null;
+  loading?: boolean;
+  onPaymentEvidenceSubmit: (input: {
+    partyId: string;
+    companyBankAccountId: string;
+    payingBank: string;
+    payingBranch: string;
+    paymentDate: string;
+    amount: number;
+    slip: File;
+  }) => Promise<void>;
+  onOrderDraftChange?: (input: { partyId: string; quantities: Record<string, number> }) => void;
+  onOrderSubmit?: (input: { partyId: string; quantities: Record<string, number> }) => Promise<void>;
+};
+
+const money = (amount: number | null) =>
+  amount === null ? 'যাচাই হয়নি' : `৳ ${amount.toLocaleString('en-BD', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+export default function PrimaryDemandEntry({
+  parties,
+  bankAccounts,
+  skus,
+  depotName,
+  loading = false,
+  onPaymentEvidenceSubmit,
+  onOrderDraftChange,
+  onOrderSubmit,
+}: PrimaryDemandEntryProps) {
+  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [partyId, setPartyId] = useState('');
+  const [bankAccountId, setBankAccountId] = useState('');
+  const [payingBank, setPayingBank] = useState('');
+  const [payingBranch, setPayingBranch] = useState('');
+  const [paymentDate, setPaymentDate] = useState('');
+  const [amount, setAmount] = useState('');
+  const [slip, setSlip] = useState<File | null>(null);
+  const [quantities, setQuantities] = useState<Record<string, number>>({});
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+
+  const party = parties.find((item) => item.id === partyId) ?? null;
+  const selectedBankAccount = bankAccounts.find((item) => item.id === bankAccountId) ?? null;
+  const orderTotal = useMemo(() => skus.reduce((sum, sku) => sum + (quantities[sku.id] || 0) * (sku.dpRate ?? 0), 0), [quantities, skus]);
+
+  const setQuantity = (skuId: string, raw: string) => {
+    const next = { ...quantities };
+    if (raw === '') delete next[skuId];
+    else next[skuId] = Number(raw);
+    setQuantities(next);
+    if (partyId) onOrderDraftChange?.({ partyId, quantities: next });
+  };
+
+  const submitPaymentEvidence = async () => {
+    if (!party || !selectedBankAccount || !payingBank.trim() || !payingBranch.trim() || !paymentDate || !(Number(amount) > 0) || !slip) {
+      setMessage('সব ব্যাংক তথ্য ও ব্যাংক স্লিপ সংযুক্ত করুন।');
+      return;
+    }
+    setBusy(true);
+    setMessage('');
+    try {
+      await onPaymentEvidenceSubmit({
+        partyId: party.id,
+        companyBankAccountId: selectedBankAccount.id,
+        payingBank: payingBank.trim(),
+        payingBranch: payingBranch.trim(),
+        paymentDate,
+        amount: Number(amount),
+        slip,
+      });
+      setStep(3);
+    } catch {
+      setMessage('পেমেন্ট তথ্য জমা হয়নি। আবার চেষ্টা করুন।');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitOrder = async () => {
+    if (!party || !onOrderSubmit || !Object.values(quantities).some((qty) => qty > 0)) {
+      setMessage('কমপক্ষে একটি SKU-এর DO Quantity লিখুন।');
+      return;
+    }
+    setBusy(true);
+    setMessage('');
+    try {
+      await onOrderSubmit({ partyId: party.id, quantities });
+      setMessage('DO জমা দেওয়ার অনুরোধ পাঠানো হয়েছে।');
+    } catch {
+      setMessage('DO জমা হয়নি। Stock ও Balance যাচাই করে আবার চেষ্টা করুন।');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const groupedSkus = useMemo(() => {
+    const groups = new Map<string, Map<string, PrimaryDemandSku[]>>();
+    skus.forEach((sku) => {
+      if (!groups.has(sku.category)) groups.set(sku.category, new Map());
+      const subs = groups.get(sku.category)!;
+      if (!subs.has(sku.subCategory)) subs.set(sku.subCategory, []);
+      subs.get(sku.subCategory)!.push(sku);
+    });
+    return groups;
+  }, [skus]);
+
+  return (
+    <main className="primary-demand">
+      <header className="pd-heading">
+        <div>
+          <p className="pd-eyebrow">PRIMARY MENU</p>
+          <h1>Primary Demand / DB Order</h1>
+          <p className="pd-step-label">Step {step} of 3 · {step === 1 ? 'Party Selection' : step === 2 ? 'Bank Information' : 'SKU Order Entry'}</p>
+        </div>
+        <div className="pd-progress" aria-label={`Step ${step} of 3`}>
+          {[1, 2, 3].map((item) => <span key={item} className={item <= step ? 'active' : ''} />)}
+        </div>
+      </header>
+
+      {loading ? <p className="pd-empty">তথ্য লোড হচ্ছে...</p> : null}
+
+      {step === 1 && (
+        <section className="pd-panel">
+          <h2>Party Selection</h2>
+          <div className="pd-hierarchy">
+            {(['national', 'zone', 'division', 'region', 'area'] as const).map((level) => {
+              const values = [...new Set(parties.map((item) => item[level]).filter(Boolean))] as string[];
+              return <label key={level}>{level.charAt(0).toUpperCase() + level.slice(1)}
+                <select disabled={values.length === 0} defaultValue="">
+                  <option value="">All / Select {level}</option>
+                  {values.map((value) => <option key={value}>{value}</option>)}
+                </select>
+              </label>;
+            })}
+          </div>
+          <label className="pd-field">DB / Distributor
+            <select value={partyId} onChange={(event) => setPartyId(event.target.value)}>
+              <option value="">Select Party</option>
+              {parties.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+          </label>
+          {party && <p className="pd-balance"><span>Available Balance</span><strong>{money(party.availableBalance)}</strong></p>}
+          <div className="pd-actions"><button type="button" disabled={!party} onClick={() => setStep(2)}>NEXT <ArrowRight size={16}/></button></div>
+        </section>
+      )}
+
+      {step === 2 && (
+        <section className="pd-panel">
+          <div className="pd-panel-top"><button className="pd-back" type="button" onClick={() => setStep(1)}><ArrowLeft size={16}/> Back</button><h2>Bank Information</h2></div>
+          <label className="pd-field">Company Selective Account
+            <select value={bankAccountId} onChange={(event) => setBankAccountId(event.target.value)}>
+              <option value="">Select Company Account</option>
+              {bankAccounts.map((account) => <option key={account.id} value={account.id}>{account.label}</option>)}
+            </select>
+          </label>
+          <label className="pd-field">Account Number<input readOnly value={selectedBankAccount?.accountNumber ?? ''} placeholder="Auto-filled from selected account"/></label>
+          <div className="pd-two-col">
+            <label className="pd-field">Paying Bank<input value={payingBank} onChange={(event) => setPayingBank(event.target.value)} /></label>
+            <label className="pd-field">Paying Branch<input value={payingBranch} onChange={(event) => setPayingBranch(event.target.value)} /></label>
+            <label className="pd-field">Payment Date<input type="date" value={paymentDate} onChange={(event) => setPaymentDate(event.target.value)} /></label>
+            <label className="pd-field">Deposit Amount<input type="number" min="0.01" step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} /></label>
+          </div>
+          <label className="pd-upload"><Paperclip size={18}/><span>{slip ? slip.name : 'Attach Bank Slip'}</span><input type="file" accept="image/*,.pdf" onChange={(event) => setSlip(event.target.files?.[0] ?? null)}/></label>
+          <p className="pd-note">জমার তথ্য Finance যাচাই না করা পর্যন্ত Verified Balance হিসেবে গণ্য হবে না।</p>
+          {message && <p className="pd-message" role="alert">{message}</p>}
+          <div className="pd-actions"><button type="button" disabled={busy} onClick={submitPaymentEvidence}>{busy ? 'Submitting...' : 'SUBMIT'} <ArrowRight size={16}/></button></div>
+        </section>
+      )}
+
+      {step === 3 && (
+        <section className="pd-order">
+          <div className="pd-order-head">
+            <div><button className="pd-back" type="button" onClick={() => setStep(2)}><ArrowLeft size={16}/> Back</button><h2>SKU Order Entry</h2><p>{depotName ? `Depot: ${depotName}` : 'Depot assignment will be confirmed by server'}</p></div>
+            {party && <div className="pd-balance compact"><span>Available Balance</span><strong>{money(party.availableBalance)}</strong></div>}
+          </div>
+          {[...groupedSkus.entries()].map(([category, subCategories]) => (
+            <section className="pd-category" key={category}>
+              <h3>{category}</h3>
+              {[...subCategories.entries()].map(([subCategory, rows]) => (
+                <div key={subCategory} className="pd-subcategory">
+                  <h4>{subCategory}</h4>
+                  {rows.map((sku) => (
+                    <article className="pd-sku-row" key={sku.id}>
+                      <div className="pd-sku-title">
+                        <strong>{sku.name}</strong><small>{sku.code}</small>
+                        {sku.partyApprovedUndelivered > 0 && <span className="pd-party-pending"><AlertCircle size={14}/>{sku.partyApprovedUndelivered.toLocaleString('en-BD')} CTN</span>}
+                      </div>
+                      <div className="pd-stock-line">
+                        <span>Depot <b>{sku.depotStock ?? '—'}</b></span>
+                        <span>Unapproved <b>{sku.unapprovedDemand ?? '—'}</b></span>
+                        <span>Approved UD <b>{sku.depotApprovedUndelivered ?? '—'}</b></span>
+                        <span>Available <b>{sku.availableStock ?? '—'}</b></span>
+                      </div>
+                      <label className="pd-qty">DO Quantity (CTN)
+                        <input aria-label={`DO quantity for ${sku.name}`} type="number" min="0" step="0.001" value={quantities[sku.id] ?? ''} onChange={(event) => setQuantity(sku.id, event.target.value)} />
+                      </label>
+                    </article>
+                  ))}
+                </div>
+              ))}
+            </section>
+          ))}
+          <footer className="pd-order-footer">
+            <div><span>Current DO Amount (DP Rate estimate)</span><strong>{money(orderTotal)}</strong></div>
+            {message && <p className="pd-message" role="alert">{message}</p>}
+            <button type="button" disabled={busy || !onOrderSubmit} onClick={submitOrder}>{busy ? 'Submitting...' : 'SUBMIT DO'} <CheckCircle2 size={16}/></button>
+          </footer>
+        </section>
+      )}
+    </main>
+  );
+}
