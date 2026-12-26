@@ -462,17 +462,18 @@ Deno.serve(async (req) => {
       const inRegion = Boolean(ancestors.region && await actorRoleForScope(admin, actorId, "rsm", ancestors.region.id));
       if (!globalAdmin && !inRegion && !inArea) return response({ error: "Only Admin, the responsible RSM, or the responsible ASM can review this request." }, 403);
       if (decision === "approve") {
-        const { data: rows, error } = await admin.rpc("ims_reactivate_device", {
-          p_device_id: device.id, p_actor_user_id: actorId, p_actor_role: actorRole,
-          p_reason: reason, p_expected_status: device.status,
+        const { data: rows, error } = await admin.rpc("ims_approve_device_reactivation_request", {
+          p_request_id: requestId, p_actor_user_id: actorId, p_actor_role: actorRole, p_reason: reason,
         });
-        if (error) throw error;
+        if (error) {
+          if (/security incident review|no longer pending|no longer eligible/i.test(error.message)) {
+            return response({ error: error.message }, 409);
+          }
+          throw error;
+        }
         const result = Array.isArray(rows) ? rows[0] : rows;
-        const { error: updateError } = await admin.from("ims_device_reactivation_requests").update({
-          status: "approved", reviewed_by: actorId, reviewed_at: new Date().toISOString(), review_reason: reason,
-        }).eq("id", requestId).eq("status", "pending");
-        if (updateError) throw updateError;
-        return response({ requestId, deviceId: device.id, status: result?.status || "approved_active" });
+        return response({ requestId, deviceId: result?.device_id || device.id,
+          status: result?.device_status || "approved_active", requestStatus: result?.request_status || "approved" });
       }
       const { error: updateError } = await admin.from("ims_device_reactivation_requests").update({
         status: "rejected", reviewed_by: actorId, reviewed_at: new Date().toISOString(), review_reason: reason,
