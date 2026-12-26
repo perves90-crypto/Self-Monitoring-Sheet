@@ -18,10 +18,11 @@ const PAGE_SIZE = 500;
 const reply = (body: Record<string, unknown>, status = 200) =>
   Response.json(body, { status, headers: cors });
 const enc = new TextEncoder();
+const arrayBuffer = (bytes: Uint8Array): ArrayBuffer => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
 const b64 = (bytes: Uint8Array) => { let binary = ""; for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000)); return btoa(binary); };
 const fromB64 = (value: string) => Uint8Array.from(atob(value), c => c.charCodeAt(0));
 const hex = (bytes: Uint8Array) => [...bytes].map(v => v.toString(16).padStart(2, "0")).join("");
-const sha256 = async (bytes: Uint8Array) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
+const sha256 = async (bytes: Uint8Array) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", arrayBuffer(bytes))));
 const jsonBytes = (value: unknown) => enc.encode(JSON.stringify(value));
 const safeEqual = (a: string, b: string) => {
   if (a.length !== b.length) return false;
@@ -36,7 +37,7 @@ async function hmac(key: CryptoKey, value: string) {
   return new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(value)));
 }
 async function importHmac(raw: Uint8Array) {
-  return crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return crypto.subtle.importKey("raw", arrayBuffer(raw), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
 }
 async function r2Upload(objectKey: string, bytes: Uint8Array) {
   const account = Deno.env.get("CLOUDFLARE_R2_ACCOUNT_ID") || "";
@@ -65,7 +66,7 @@ async function r2Upload(objectKey: string, bytes: Uint8Array) {
     method: "PUT", headers: {
       Authorization: authorization, "x-amz-date": amzDate,
       "x-amz-content-sha256": payloadHash, "Content-Type": "application/octet-stream",
-    }, body: bytes,
+    }, body: arrayBuffer(bytes),
   });
   if (!response.ok) throw new Error(`Cloudflare R2 upload failed (${response.status}).`);
   return { objectKey, status: "uploaded" };
@@ -83,8 +84,8 @@ async function googleDriveUpload(objectKey: string, bytes: Uint8Array) {
     aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600,
   })));
   const unsigned = `${header}.${claims}`;
-  const key = await crypto.subtle.importKey("pkcs8", pemBytes(account.private_key), { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
-  const signature = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, enc.encode(unsigned)));
+  const key = await crypto.subtle.importKey("pkcs8", arrayBuffer(pemBytes(account.private_key)), { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  const signature = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, arrayBuffer(enc.encode(unsigned))));
   const assertion = `${unsigned}.${b64url(signature)}`;
   const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -131,9 +132,9 @@ async function encryptBundle(value: unknown) {
   if (!secret) throw new Error("IMS_BACKUP_ENCRYPTION_KEY is not configured.");
   const raw = fromB64(secret);
   if (raw.length !== 32) throw new Error("IMS_BACKUP_ENCRYPTION_KEY must be a base64-encoded 32-byte key.");
-  const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt"]);
+  const key = await crypto.subtle.importKey("raw", arrayBuffer(raw), "AES-GCM", false, ["encrypt"]);
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const cipher = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, jsonBytes(value)));
+  const cipher = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: arrayBuffer(iv) }, key, arrayBuffer(jsonBytes(value))));
   const envelope = jsonBytes({ version: 1, algorithm: "AES-256-GCM", iv: b64(iv), ciphertext: b64(cipher) });
   return { bytes: envelope, checksum: await sha256(envelope) };
 }
@@ -238,8 +239,8 @@ Deno.serve(async (req) => {
       const envelope = JSON.parse(new TextDecoder().decode(bytes));
       const raw = fromB64(Deno.env.get("IMS_BACKUP_ENCRYPTION_KEY") || "");
       if (raw.length !== 32) throw new Error("Backup encryption key is not configured correctly.");
-      const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]);
-      const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromB64(envelope.iv) }, key, fromB64(envelope.ciphertext));
+      const key = await crypto.subtle.importKey("raw", arrayBuffer(raw), "AES-GCM", false, ["decrypt"]);
+      const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: arrayBuffer(fromB64(envelope.iv)) }, key, arrayBuffer(fromB64(envelope.ciphertext)));
       const bundle = JSON.parse(new TextDecoder().decode(plain));
       await audit(admin, run.id, actorId, actorType, "restore_previewed", "supabase_private", { checksum, rowCounts: bundle.rowCounts });
       return reply({ previewOnly: true, restoreEnabled: false, backupId: run.id, backupDate: run.backup_date, checksumVerified: true, rowCounts: bundle.rowCounts, message: "Integrity and contents preview passed. Data restore remains disabled until the transactional restore engine and duplicate-submission protections are installed." });
