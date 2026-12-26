@@ -31,6 +31,46 @@ VALUES
 ('00000000-0000-0000-0000-000000000003','a0000000-0000-0000-0000-000000000004','20000000-0000-0000-0000-000000000001','rsm','RSM1','RSM One','secondary','pending_asm_review');
 
 INSERT INTO public.ims_reminder_policies(region_unit_id,reminder_interval_minutes,is_enabled) VALUES ('20000000-0000-0000-0000-000000000001',10,true);
+ 
+-- Global Override temporarily supersedes the regional policy; disabling it restores the latest region setting.
+SET ROLE service_role;
+SELECT * FROM public.ims_upsert_global_reminder_policy(
+  '00000000-0000-0000-0000-000000000006','admin',15,true,false
+);
+DO $policy$
+DECLARE v_source text; v_interval smallint; v_enabled boolean;
+BEGIN
+  SELECT source,reminder_interval_minutes,is_enabled INTO v_source,v_interval,v_enabled
+  FROM public.ims_get_effective_reminder_policy('20000000-0000-0000-0000-000000000001');
+  IF v_source<>'regional' OR v_interval<>10 OR NOT v_enabled THEN
+    RAISE EXCEPTION 'Regional policy must take precedence while Global Override is disabled.';
+  END IF;
+END $policy$;
+SELECT * FROM public.ims_upsert_global_reminder_policy(
+  '00000000-0000-0000-0000-000000000006','admin',20,false,true
+);
+DO $policy$
+DECLARE v_source text; v_interval smallint; v_enabled boolean;
+BEGIN
+  SELECT source,reminder_interval_minutes,is_enabled INTO v_source,v_interval,v_enabled
+  FROM public.ims_get_effective_reminder_policy('20000000-0000-0000-0000-000000000001');
+  IF v_source<>'global_override' OR v_interval<>20 OR v_enabled THEN
+    RAISE EXCEPTION 'Global Override must supersede regional settings.';
+  END IF;
+END $policy$;
+SELECT * FROM public.ims_upsert_global_reminder_policy(
+  '00000000-0000-0000-0000-000000000006','admin',20,true,false
+);
+DO $policy$
+DECLARE v_source text; v_interval smallint; v_enabled boolean;
+BEGIN
+  SELECT source,reminder_interval_minutes,is_enabled INTO v_source,v_interval,v_enabled
+  FROM public.ims_get_effective_reminder_policy('20000000-0000-0000-0000-000000000001');
+  IF v_source<>'regional' OR v_interval<>10 OR NOT v_enabled THEN
+    RAISE EXCEPTION 'Disabling Global Override must restore the saved regional policy.';
+  END IF;
+END $policy$;
+RESET ROLE;
 
 SET ROLE service_role;
 SELECT public.ims_store_device_secret((select id from public.ims_device_registry where installation_id='a0000000-0000-0000-0000-000000000001'),'00000000-0000-0000-0000-000000000001',repeat('a',64));
