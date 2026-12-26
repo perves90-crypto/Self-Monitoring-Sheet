@@ -4,6 +4,7 @@ DECLARE
   v_snapshot jsonb;
   v_device_id uuid;
   v_alert_id uuid;
+  v_invalid_alert_id uuid;
   v_work_result record;
   v_rls boolean;
   v_public boolean;
@@ -77,6 +78,20 @@ BEGIN
   IF v_work_result.status <> 'in_progress' OR v_work_result.assigned_to <> '00000000-0000-0000-0000-000000000001' THEN
     RAISE EXCEPTION 'Alert did not transition to In Progress with an assigned owner.';
   END IF;
+  INSERT INTO public.ims_device_alerts(
+    device_id,alert_type,title,status,acknowledged_by,acknowledged_at
+  ) VALUES (
+    v_device_id,'ci_lifecycle_invalid','CI invalid transition','acknowledged',
+    '00000000-0000-0000-0000-000000000001',now()
+  ) RETURNING id INTO v_invalid_alert_id;
+  BEGIN
+    PERFORM * FROM public.ims_resolve_device_alert(
+      v_invalid_alert_id,'00000000-0000-0000-0000-000000000001','admin','CI invalid resolve','{}'::jsonb
+    );
+    RAISE EXCEPTION 'An acknowledged alert was resolved without entering In Progress.';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM NOT LIKE '%must be In Progress%' THEN RAISE; END IF;
+  END;
   PERFORM public.ims_restore_backup_snapshot(
     '{"schemaVersion":1,"tables":{"org_units":[{"id":"f0000000-0000-0000-0000-000000000001","parent_id":null,"unit_type":"zone","code":"RESTORE-CI","name":"Restore CI","is_active":true}]}}'::jsonb,
     '00000000-0000-0000-0000-000000000001',true
