@@ -449,6 +449,21 @@ Deno.serve(async (req) => {
     }
     if (operation === "update_settings") {
       const enabled = body.enabled === true;
+      if (enabled) {
+        const missing: string[] = [];
+        if (!Deno.env.get("IMS_BACKUP_ENCRYPTION_KEY")) missing.push("IMS_BACKUP_ENCRYPTION_KEY");
+        const googleDriveConfigured = Boolean(Deno.env.get("GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON")
+          || (Deno.env.get("GOOGLE_DRIVE_CLIENT_ID") && Deno.env.get("GOOGLE_DRIVE_CLIENT_SECRET") && Deno.env.get("GOOGLE_DRIVE_REFRESH_TOKEN")));
+        if (!googleDriveConfigured) missing.push("Google Drive credentials");
+        if (!Deno.env.get("CLOUDFLARE_R2_ACCOUNT_ID") || !Deno.env.get("CLOUDFLARE_R2_ACCESS_KEY_ID")
+          || !Deno.env.get("CLOUDFLARE_R2_SECRET_ACCESS_KEY") || !Deno.env.get("CLOUDFLARE_R2_BUCKET")) {
+          missing.push("Cloudflare R2 credentials");
+        }
+        if (!Deno.env.get("IMS_BACKUP_CRON_SECRET")) missing.push("IMS_BACKUP_CRON_SECRET");
+        if (missing.length) {
+          return reply({ error: "Automatic backups cannot be enabled until all required integrations are configured: " + missing.join(", ") + "." }, 400);
+        }
+      }
       const time = typeof body.dailyBackupTime === "string" ? body.dailyBackupTime : "00:00";
       const daily = Number(body.dailyRetentionDays), monthly = Number(body.monthlyRetentionCount);
       const yearly = Number(body.yearlyRetentionCount), retries = Number(body.retryLimit);
@@ -473,7 +488,21 @@ Deno.serve(async (req) => {
         monthlyRetentionCount: monthly, yearlyRetentionCount: yearly, retryLimit: retries,
       });
       const { data: scheduleConfigured, error: scheduleError } = await admin.rpc("ims_ensure_backup_cron_schedule");
-      if (scheduleError) throw scheduleError;
+      if (scheduleError || (enabled && scheduleConfigured !== true)) {
+        const configurationError = scheduleError?.message || "Required Supabase Vault entries or pg_cron scheduling are not ready.";
+        const { data: disabledSettings, error: rollbackError } = await admin.from("ims_backup_settings")
+          .update({ enabled: false, updated_by: actorId, updated_at: new Date().toISOString() })
+          .eq("id", true).select("*").single();
+        if (rollbackError) throw rollbackError;
+        await admin.rpc("ims_ensure_backup_cron_schedule");
+        await audit(admin, null, actorId, actorType, "settings_changed", null, {
+          enabled: false, rejectedEnableAttempt: true, reason: configurationError,
+        });
+        return reply({
+          settings: { ...disabledSettings, daily_backup_time: String(disabledSettings.daily_backup_time).slice(0, 5) },
+          scheduleConfigured: false, configurationError,
+        });
+      }
       return reply({ settings: { ...data, daily_backup_time: String(data.daily_backup_time).slice(0, 5) }, scheduleConfigured: scheduleConfigured === true });
     }
     if (operation === "run_backup") {
