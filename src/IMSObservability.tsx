@@ -16,17 +16,38 @@ export default function IMSObservability({view}:{view:'voice'|'audit'}) {
   const load=useCallback(async()=>{
     if(!supabase){setError('Secure database connection is not configured.');setLoading(false);return;}
     setLoading(true);setError('');
-    const [deviceResult,eventResult]=await Promise.all([
-      supabase.from('ims_device_registry').select('id,employee_name_snapshot,employee_code_snapshot,role_snapshot'),
-      view==='voice'
-        ? supabase.from('ims_alert_delivery_events').select('id,device_id,owner_user_id,delivery_channel,result,reason,attempted_at').order('attempted_at',{ascending:false}).limit(2000)
-        : supabase.from('ims_device_audit_events').select('id,device_id,actor_role,action,reason,created_at').order('created_at',{ascending:false}).limit(2000)
-    ]);
-    if(deviceResult.error) setError(deviceResult.error.message);
-    else setDevices((deviceResult.data||[]) as Device[]);
-    if(eventResult.error) setError(eventResult.error.message);
-    else if(view==='voice') setVoiceRows((eventResult.data||[]) as VoiceRow[]);
-    else setAuditRows((eventResult.data||[]) as AuditRow[]);
+    const pageSize=1000;
+    const loadedDevices:Device[]=[];
+    let deviceError='';
+    for(let offset=0;;offset+=pageSize){
+      const {data,error:pageError}=await supabase.from('ims_device_registry')
+        .select('id,employee_name_snapshot,employee_code_snapshot,role_snapshot')
+        .order('id',{ascending:true}).range(offset,offset+pageSize-1);
+      if(pageError){deviceError=pageError.message;break;}
+      const page=(data||[]) as Device[];loadedDevices.push(...page);
+      if(page.length<pageSize)break;
+    }
+    const loadedVoice:VoiceRow[]=[];
+    const loadedAudit:AuditRow[]=[];
+    let eventError='';
+    for(let offset=0;;offset+=pageSize){
+      const query=view==='voice'
+        ? supabase.from('ims_alert_delivery_events').select('id,device_id,owner_user_id,delivery_channel,result,reason,attempted_at').order('attempted_at',{ascending:false}).range(offset,offset+pageSize-1)
+        : supabase.from('ims_device_audit_events').select('id,device_id,actor_role,action,reason,created_at').order('created_at',{ascending:false}).range(offset,offset+pageSize-1);
+      const {data,error:pageError}=await query;
+      if(pageError){eventError=pageError.message;break;}
+      if(view==='voice'){
+        const page=(data||[]) as VoiceRow[];loadedVoice.push(...page);
+        if(page.length<pageSize)break;
+      }else{
+        const page=(data||[]) as AuditRow[];loadedAudit.push(...page);
+        if(page.length<pageSize)break;
+      }
+    }
+    setDevices(loadedDevices);
+    if(view==='voice')setVoiceRows(loadedVoice);else setAuditRows(loadedAudit);
+    const warnings=[deviceError?'Device directory could not be loaded completely: '+deviceError:'',eventError?'Event history could not be loaded completely: '+eventError:''].filter(Boolean);
+    if(warnings.length)setError(warnings.join(' '));
     setLoading(false);
   },[view]);
   useEffect(()=>{void load();},[load]);
