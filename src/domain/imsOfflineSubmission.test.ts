@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { offlineLinesMatch, parseLegacyOfflineQueue, isValidLegacyOfflineSubmission, removeVerifiedLegacySubmission, readLegacyOfflineQueue, type OfflineSalesLine } from './imsOfflineSubmission';
+import { offlineLinesMatch, isMatchingCommittedOfflineReport, parseLegacyOfflineQueue, isValidLegacyOfflineSubmission, removeVerifiedLegacySubmission, readLegacyOfflineQueue, type OfflineSalesLine } from './imsOfflineSubmission';
 
 const queued: OfflineSalesLine[] = [
   { sku_id: 'sku-b', order_qty: 2, order_value: 120, ims_qty: 1, ims_value: 60 },
@@ -34,6 +34,31 @@ describe('offline IMS payload verification', () => {
   });
 });
 
+
+
+describe('offline duplicate recovery identity', () => {
+  const report = {
+    entered_by: 'user-1',
+    entry_reason: 'network outage',
+    status: 'pending_approval',
+    sales_entry_lines: queued,
+  };
+  const identity = { ownerUserId: 'user-1', entryReason: 'network outage', lines: queued };
+
+  it('accepts only the same owner, entry reason, allowed status and complete payload', () => {
+    expect(isMatchingCommittedOfflineReport(report, identity)).toBe(true);
+    expect(isMatchingCommittedOfflineReport({ ...report, entered_by: 'user-2' }, identity)).toBe(false);
+    expect(isMatchingCommittedOfflineReport({ ...report, entry_reason: 'other reason' }, identity)).toBe(false);
+    expect(isMatchingCommittedOfflineReport({ ...report, status: 'deleted' }, identity)).toBe(false);
+    expect(isMatchingCommittedOfflineReport({ ...report, sales_entry_lines: [queued[0]] }, identity)).toBe(false);
+    expect(isMatchingCommittedOfflineReport({ ...report, sales_entry_lines: [{ ...queued[0], ims_qty: 99 }, queued[1]] }, identity)).toBe(false);
+  });
+
+  it('rejects missing or malformed existing reports', () => {
+    expect(isMatchingCommittedOfflineReport(null, identity)).toBe(false);
+    expect(isMatchingCommittedOfflineReport([], identity)).toBe(false);
+  });
+});
 
 describe('legacy offline queue parsing', () => {
   it('treats a missing queue as a valid empty queue', () => {
