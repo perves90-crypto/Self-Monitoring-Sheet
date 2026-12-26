@@ -362,7 +362,7 @@ SET ROLE service_role;
 SELECT * FROM public.ims_submit_device_telemetry(
   (SELECT id FROM public.ims_device_registry WHERE installation_id='a0000000-0000-0000-0000-000000000001'),
   '00000000-0000-0000-0000-000000000001',
-  18::smallint,false,'wifi'::text,true,true,true,true,true,false,'Android 15'::text,'1.0.0'::text,'warning'::text,true
+  18::smallint,false,'wifi'::text,true,true,true,true,true,false,false,'Android 15'::text,'1.0.0'::text,'warning'::text,true
 );
 RESET ROLE;
 DO $test$
