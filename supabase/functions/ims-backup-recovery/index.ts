@@ -177,7 +177,7 @@ async function pruneRetention(admin: SupabaseClient, actorId: string | null, act
   if (settingsError) throw settingsError;
   const { data: runs, error } = await admin.from("ims_backup_runs")
     .select("id,backup_date,backup_kind,status,destinations")
-    .in("status", ["completed", "partial"]).order("backup_date", { ascending: false }).limit(2000);
+    .in("status", ["completed", "partial", "restored"]).order("backup_date", { ascending: false }).limit(2000);
   if (error) throw error;
   const candidates = runs || [];
   const keep = new Set<string>();
@@ -378,6 +378,41 @@ Deno.serve(async (req) => {
       const { data, error } = await admin.from("ims_backup_runs").select("id,backup_date,status,backup_kind,checksum_hex,encrypted_size_bytes,destinations,created_at,completed_at").order("created_at", { ascending: false }).limit(100);
       if (error) throw error;
       return reply({ backups: data || [] });
+    }
+    if (operation === "restore_backup") {
+      if (actorType !== "admin" || !actorId) throw new Error("Only an authenticated Admin can restore a backup.");
+      if (body.confirmRestore !== true) throw new Error("Explicit restore confirmation is required.");
+      const backupId = typeof body.backupId === "string" ? body.backupId : "";
+      const { data: run, error: runError } = await admin.from("ims_backup_runs").select("*").eq("id", backupId).single();
+      if (runError) throw runError;
+      if (!["completed", "restored"].includes(run.status) || !run.checksum_hex || !run.destinations?.supabase_private?.path) {
+        throw new Error("Selected backup is not eligible for restore.");
+      }
+      const { data: blob, error: downloadError } = await admin.storage.from("ims-backups").download(run.destinations.supabase_private.path);
+      if (downloadError || !blob) throw new Error("Backup file could not be downloaded from private storage.");
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      const checksum = await sha256(bytes);
+      if (!safeEqual(checksum, run.checksum_hex)) throw new Error("Backup SHA-256 checksum verification failed.");
+      const envelope = JSON.parse(new TextDecoder().decode(bytes));
+      const raw = fromB64(Deno.env.get("IMS_BACKUP_ENCRYPTION_KEY") || "");
+      if (raw.length !== 32) throw new Error("Backup encryption key is not configured correctly.");
+      const key = await crypto.subtle.importKey("raw", arrayBuffer(raw), "AES-GCM", false, ["decrypt"]);
+      const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: arrayBuffer(fromB64(envelope.iv)) }, key, arrayBuffer(fromB64(envelope.ciphertext)));
+      const bundle = JSON.parse(new TextDecoder().decode(plain));
+      await audit(admin, run.id, actorId, actorType, "restore_started", "supabase_private", { checksum, confirmed: true });
+      const { data: restoreResult, error: restoreError } = await admin.rpc("ims_restore_backup_snapshot", {
+        p_snapshot: bundle, p_actor_user_id: actorId, p_confirm: true,
+      });
+      if (restoreError) {
+        await audit(admin, run.id, actorId, actorType, "restore_failed", null, { error: restoreError.message });
+        throw new Error(restoreError.message);
+      }
+      const { error: statusError } = await admin.from("ims_backup_runs").update({
+        status: "restored", updated_at: new Date().toISOString(),
+      }).eq("id", run.id);
+      if (statusError) throw statusError;
+      await audit(admin, run.id, actorId, actorType, "restore_completed", "supabase_private", { checksum, result: restoreResult as Record<string, unknown> });
+      return reply({ success: true, backupId: run.id, restore: restoreResult });
     }
     if (operation === "preview_restore") {
       const backupId = typeof body.backupId === "string" ? body.backupId : "";
