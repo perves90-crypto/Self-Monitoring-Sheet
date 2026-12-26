@@ -299,7 +299,8 @@ Deno.serve(async (req) => {
       if (role === "so") {
         const { data: activeDevices, error: activeDeviceError } = await admin.from("ims_device_registry")
           .select("id").eq("owner_user_id",actorId).eq("role_snapshot","so")
-          .eq("status","approved_active").neq("installation_id",installationId).limit(1);
+          .in("status",["approved_active","pending_asm_review","pending_rsm_decision","pending_division_manager","pending_admin_exception"])
+          .neq("installation_id",installationId).limit(1);
         if (activeDeviceError) throw activeDeviceError;
         additionalActiveSoDevice = Boolean(activeDevices?.length);
       }
