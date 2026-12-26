@@ -1,3 +1,4 @@
+-- CI validation refresh: re-run all IMS migrations and RLS tests on the current feature branch.
 -- RLS scope regression tests for the IMS device foundation.
 INSERT INTO public.org_units(id,parent_id,unit_type,code,name) VALUES
 ('10000000-0000-0000-0000-000000000001',NULL,'division','DIV-1','Division 1'), -- Division
