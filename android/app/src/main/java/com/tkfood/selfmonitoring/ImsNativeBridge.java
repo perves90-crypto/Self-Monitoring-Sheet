@@ -328,6 +328,9 @@ public class ImsNativeBridge {
             result.put("backgroundRestricted", power != null && !power.isIgnoringBatteryOptimizations(context.getPackageName()));
             Intent ttsCheck = new Intent(TextToSpeech.Engine.ACTION_CHECK_TTS_DATA);
             result.put("ttsAvailable", context.getPackageManager().resolveActivity(ttsCheck, 0) != null);
+            SharedPreferences alertPrefs = context.getSharedPreferences("ims_native_secure", Context.MODE_PRIVATE);
+            result.put("reminderServiceAvailable", alertPrefs.getBoolean("poll_enabled", false)
+                && readCredential(context) != null);
             return result.toString();
         } catch (Exception e) { return "{\"error\":\"device_info_unavailable\"}"; }
     }
