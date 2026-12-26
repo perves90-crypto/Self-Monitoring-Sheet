@@ -50,7 +50,7 @@ Deno.serve(async(req)=>{
    const healthCheck=healthCheckRaw===null||healthCheckRaw===""||healthCheckRaw===undefined?null:Number(healthCheckRaw);
    if(!Number.isInteger(rsm)||!Number.isInteger(adminAfter)||!Number.isInteger(repeat)||rsm<1||rsm>1440||adminAfter<=rsm||adminAfter>2880||repeat<5||repeat>1440
       ||!Number.isInteger(offlineAfter)||offlineAfter<5||offlineAfter>1440
-      ||(healthCheck!==null&&(!Number.isInteger(healthCheck)||healthCheck<1||healthCheck>1440)))
+      ||(!Number.isInteger(healthCheck)||healthCheck<1||healthCheck>1440))
     return reply({error:"Invalid escalation or health monitoring settings."},400);
    const {error}=await admin.from("ims_device_alert_escalation_settings").upsert({
     id:true,rsm_after_minutes:rsm,admin_after_minutes:adminAfter,repeat_admin_every_minutes:repeat,
@@ -77,7 +77,7 @@ Deno.serve(async(req)=>{
    if(!isAdmin)return reply({error:"Only Admin can view global escalation settings."},403);
    const {data,error}=await admin.from("ims_device_alert_escalation_settings").select("*").eq("id",true).single();
    if(error)throw error;
-   return reply({rsmAfterMinutes:data.rsm_after_minutes,adminAfterMinutes:data.admin_after_minutes,repeatAdminEveryMinutes:data.repeat_admin_every_minutes,offlineAfterMinutes:data.offline_after_minutes??30,healthCheckIntervalMinutes:data.health_check_interval_minutes??null});
+   return reply({rsmAfterMinutes:data.rsm_after_minutes,adminAfterMinutes:data.admin_after_minutes,repeatAdminEveryMinutes:data.repeat_admin_every_minutes,offlineAfterMinutes:data.offline_after_minutes??30,healthCheckIntervalMinutes:data.health_check_interval_minutes??30});
   }
   if(op==="process_due_escalations"){
    if(!isAdmin)return reply({error:"Only Admin can run the escalation processor."},403);
