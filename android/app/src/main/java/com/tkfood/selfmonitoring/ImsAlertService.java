@@ -86,6 +86,12 @@ public class ImsAlertService extends Service {
                     app.getSharedPreferences("ims_native_secure", Context.MODE_PRIVATE).edit().putBoolean("poll_enabled", false).apply();
                     Log.w(TAG, "IMS alert credential is invalid or expired; background polling stopped.", e);
                 } else {
+                    try {
+                        JSONObject deviceInfo = new JSONObject(new ImsNativeBridge(app).getDeviceInfo());
+                        if (!deviceInfo.optBoolean("internetReachable", true)) speakOfflineReminderIfDue(app);
+                    } catch (Exception offlineError) {
+                        Log.w(TAG, "Offline IMS reminder fallback could not run.", offlineError);
+                    }
                     Log.w(TAG, "IMS alert poll failed; retrying in five minutes.", e);
                     ImsAlertReceiver.schedule(app, 5);
                 }
@@ -150,11 +156,117 @@ public class ImsAlertService extends Service {
         JSONObject pollPayload = new JSONObject(new ImsNativeBridge(context).getDeviceInfo());
         pollPayload.put("operation", "poll");
         JSONObject result = post(context, supabaseUrl + "/functions/v1/ims-alert-service", anonKey, credential, pollPayload);
+        JSONObject offlineSchedule = result.optJSONObject("offlineSchedule");
+        if (offlineSchedule != null) {
+            prefs.edit().putString("offline_reminder_schedule", offlineSchedule.toString()).apply();
+        }
         JSONArray alerts = result.optJSONArray("alerts");
         if (alerts != null && alerts.length() > 0) speakAlerts(context, supabaseUrl, anonKey, credential, alerts);
         int next = result.optInt("nextPollMinutes", prefs.getInt("poll_interval_minutes", 10));
         if (next > 0) ImsAlertReceiver.schedule(context, Math.max(1, Math.min(1440, next)));
         else ImsAlertReceiver.cancel(context);
+    }
+
+    private void speakOfflineReminderIfDue(Context context) {
+        try {
+            SharedPreferences prefs = context.getSharedPreferences("ims_native_secure", Context.MODE_PRIVATE);
+            JSONObject schedule = new JSONObject(prefs.getString("offline_reminder_schedule", "{}"));
+            if (!schedule.optBoolean("workingDay", false) || schedule.optBoolean("submitted", true)) return;
+            String reportDate = schedule.optString("reportingDate", "");
+            int interval = Math.max(5, Math.min(60, schedule.optInt("intervalMinutes", 10)));
+            String employeeName = schedule.optString("employeeName", "Sales Officer");
+            if (reportDate.isEmpty()) return;
+
+            JSONObject deviceInfo = new JSONObject(new ImsNativeBridge(context).getDeviceInfo());
+            JSONArray locallySubmitted = deviceInfo.optJSONArray("offlineSubmittedReportDates");
+            if (locallySubmitted != null) {
+                for (int i = 0; i < locallySubmitted.length(); i++) {
+                    if (reportDate.equals(locallySubmitted.optString(i))) return;
+                }
+            }
+
+            java.util.Calendar now = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Dhaka"));
+            int hour = now.get(java.util.Calendar.HOUR_OF_DAY);
+            int minute = now.get(java.util.Calendar.MINUTE);
+            String currentReportDate;
+            java.text.SimpleDateFormat dateFormat = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US);
+            dateFormat.setTimeZone(java.util.TimeZone.getTimeZone("Asia/Dhaka"));
+            if (hour >= 20) currentReportDate = dateFormat.format(now.getTime());
+            else if (hour < 9) {
+                now.add(java.util.Calendar.DAY_OF_MONTH, -1);
+                currentReportDate = dateFormat.format(now.getTime());
+            } else return;
+            if (!reportDate.equals(currentReportDate)) return;
+
+            int elapsed = hour >= 20 ? hour * 60 + minute - 1200 : hour * 60 + minute + 240;
+            int slot = Math.max(0, elapsed / interval);
+            String slotKey = reportDate + ":" + slot;
+            if (slotKey.equals(prefs.getString("offline_reminder_last_voice_slot", ""))) return;
+
+            String english = "Reminder. " + employeeName + ", your IMS entry for " + reportDate + " has not been submitted. Please complete your IMS entry now.";
+            String bangla = "প্রিয় " + employeeName + ", " + reportDate + " তারিখের IMS এখনো জমা হয়নি। অনুগ্রহ করে IMS এন্ট্রি সম্পন্ন করুন.";
+            String jobId = "offline-" + reportDate + "-" + slot;
+            JSONObject payload = new JSONObject().put("title", "IMS Submission Reminder").put("message", english);
+            JSONObject job = new JSONObject().put("id", jobId).put("payload", payload);
+            postAlertNotification(context, job);
+            if (speakOfflineMessages(context, english, bangla, jobId)) {
+                prefs.edit().putString("offline_reminder_last_voice_slot", slotKey).commit();
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Could not evaluate cached offline IMS reminder.", e);
+        }
+    }
+
+    private boolean speakOfflineMessages(Context context, String english, String bangla, String prefix) {
+        java.util.concurrent.CountDownLatch initialized = new java.util.concurrent.CountDownLatch(1);
+        final TextToSpeech[] holder = new TextToSpeech[1];
+        final int[] status = new int[] { TextToSpeech.ERROR };
+        android.os.Handler main = new android.os.Handler(context.getMainLooper());
+        main.post(() -> holder[0] = new TextToSpeech(context, result -> {
+            status[0] = result;
+            initialized.countDown();
+        }));
+        try {
+            if (!initialized.await(12, java.util.concurrent.TimeUnit.SECONDS)
+                    || holder[0] == null || status[0] != TextToSpeech.SUCCESS) return false;
+            TextToSpeech engine = holder[0];
+            java.util.concurrent.ConcurrentHashMap<String,java.util.concurrent.CountDownLatch> waiters = new java.util.concurrent.ConcurrentHashMap<>();
+            java.util.concurrent.ConcurrentHashMap<String,Boolean> outcomes = new java.util.concurrent.ConcurrentHashMap<>();
+            engine.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                private void finish(String id, boolean delivered) {
+                    outcomes.put(id, delivered);
+                    java.util.concurrent.CountDownLatch latch = waiters.get(id);
+                    if (latch != null) latch.countDown();
+                }
+                @Override public void onStart(String id) { }
+                @Override public void onDone(String id) { finish(id, true); }
+                @Override public void onError(String id) { finish(id, false); }
+            });
+            boolean delivered = false;
+            if (engine.setLanguage(Locale.ENGLISH) >= TextToSpeech.LANG_AVAILABLE) {
+                String id = prefix + "-offline-en";
+                java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+                waiters.put(id, done);
+                if (engine.speak(english, TextToSpeech.QUEUE_FLUSH, null, id) != TextToSpeech.ERROR
+                        && done.await(30, java.util.concurrent.TimeUnit.SECONDS)) delivered = Boolean.TRUE.equals(outcomes.get(id));
+                waiters.remove(id);
+            }
+            Locale bn = new Locale("bn", "BD");
+            if (engine.setLanguage(bn) >= TextToSpeech.LANG_AVAILABLE) {
+                String id = prefix + "-offline-bn";
+                java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+                waiters.put(id, done);
+                if (engine.speak(bangla, TextToSpeech.QUEUE_FLUSH, null, id) != TextToSpeech.ERROR
+                        && done.await(30, java.util.concurrent.TimeUnit.SECONDS)) delivered = Boolean.TRUE.equals(outcomes.get(id)) || delivered;
+                waiters.remove(id);
+            }
+            main.post(engine::shutdown);
+            return delivered;
+        } catch (Exception e) {
+            if (holder[0] != null) main.post(holder[0]::shutdown);
+            Log.w(TAG, "Offline IMS TTS attempt failed.", e);
+            return false;
+        }
     }
 
     private JSONObject post(Context context, String url, String anonKey, String credential, JSONObject body) throws Exception {
