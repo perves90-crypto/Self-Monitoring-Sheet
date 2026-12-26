@@ -3,7 +3,7 @@ import { Check, ClipboardList, RefreshCw, RotateCcw, Save, Send, Trash2 } from '
 import { supabase } from './lib/supabase';
 import { getCentralSkuMaster, sortCentralSkusByCompanyMasterOrder } from './domain/skuMaster';
 import { getPreviousReportingDate, getReportingDate } from './domain/reportingDate';
-import { offlineLinesMatch, isValidLegacyOfflineSubmission, removeVerifiedLegacySubmission, readLegacyOfflineQueue } from './domain/imsOfflineSubmission';
+import { offlineLinesMatch, isMatchingCommittedOfflineReport, isValidLegacyOfflineSubmission, removeVerifiedLegacySubmission, readLegacyOfflineQueue } from './domain/imsOfflineSubmission';
 import { useDisplayUnit, unitLabel } from './domain/displayUnit';
 import ExportScopeFilters from './ExportScopeFilters';
 import ReportExportActions from './ReportExportActions';
@@ -250,9 +250,9 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
         const {data:existing,error:checkError}=await supabase.from('sales_entry_reports')
           .select('id,entered_by,status,entry_reason,sales_entry_lines(sku_id,order_qty,order_value,ims_qty,ims_value)')
           .eq('so_unit_id',item.soUnitId).eq('report_date',item.reportDate).maybeSingle();
-        committed=!checkError&&Boolean(existing&&existing.entered_by===item.ownerUserId
-          &&(existing.entry_reason||'')===item.entryReason&&['pending_approval','pending_correction','approved'].includes(existing.status)
-          &&offlineLinesMatch(existing.sales_entry_lines,item.lines));
+        committed=!checkError&&isMatchingCommittedOfflineReport(existing,{
+          ownerUserId:item.ownerUserId,entryReason:item.entryReason,lines:item.lines
+        });
       }
       if(!committed){remaining.push(item);setError(submitError?.message||'An offline IMS submission is waiting for a valid synchronization window.');continue;}
       if(window.ImsNative?.confirmImsSubmissionSynced){
