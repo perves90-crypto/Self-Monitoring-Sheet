@@ -101,3 +101,28 @@ Do not accept a Primary order if:
 - Do not write directly to Depot Inventory from the browser.
 - Do not reuse DB Point stock snapshots or `sku_stock_ledger`.
 - Do not apply migrations or create production RPCs as part of this design document.
+
+## SKU unit and precision audit (2026-12-26)
+
+The inspected SKU master migration `0023_central_sku_stock_backend.sql` defines:
+
+- `sku_items.unit`
+- nullable `sku_items.pieces_per_carton numeric(18,3)`
+- `sku_items.pack_size`
+- `sku_items.dp_rate numeric(18,2)`
+- `sku_items.tp_rate numeric(18,2)`
+
+The existing display helper `src/domain/displayUnit.ts` converts Cartons to Pieces using `piecesPerCarton`; when that field is absent or zero, the helper returns zero pieces. The existing DB stock UI also contains a hard-coded company SKU conversion map, but that map is not an authoritative server-side Primary Demand contract and must not be copied into a new RPC.
+
+### Required Primary Demand safeguards
+
+1. The Primary order-entry quantity is carton-based unless a separately approved SKU-specific base-unit rule says otherwise.
+2. Use the authoritative active SKU Master `pieces_per_carton` value for conversions; do not use a browser-provided or hard-coded conversion factor.
+3. If a SKU's required conversion is missing, zero, invalid or inconsistent with its configured unit, mark that SKU unavailable for Piece conversion and block a stock transaction that requires that conversion. Never silently convert it to zero or guess.
+4. Keep Depot batch quantities at their stored precision (numeric with three decimal places) until the canonical unit is confirmed. Do not round stock quantities to whole cartons.
+5. Define and enforce one explicit DO quantity precision/minimum rule in the server transaction. The current repository evidence does not establish the business-approved minimum increment.
+6. Primary invoice valuation continues to use the approved DP Rate snapshot, not the existing display helper's TP-based Value conversion.
+
+### Remaining unit decision gate
+
+The schema establishes that conversion metadata exists, but does not prove every active SKU has valid, reconciled conversion data or that Depot batch quantities are already stored in cartons rather than pieces/base units. Confirm the live SKU master and Depot opening-balance unit before implementing stock allocation. No code currently converts or mutates Depot stock for Primary Demand.
