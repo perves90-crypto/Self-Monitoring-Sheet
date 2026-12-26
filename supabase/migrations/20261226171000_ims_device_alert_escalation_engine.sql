@@ -279,7 +279,7 @@ begin
    update public.ims_device_alerts set last_escalated_level=v_level,
      next_escalation_at=case
        when v_level=1 then v_alert.opened_at+make_interval(mins=>v_settings.admin_after_minutes)
-       when v_level=2 and v_settings.repeat_admin_every_minutes is not null
+       when v_level>=2 and v_settings.repeat_admin_every_minutes is not null
          then now()+make_interval(mins=>v_settings.repeat_admin_every_minutes)
        else null end,
      updated_at=now()
