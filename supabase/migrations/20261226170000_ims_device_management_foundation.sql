@@ -185,7 +185,7 @@ as $ims$
     )
     or exists (
       select 1 from public.user_scope_assignments a
-      where a.user_id = auth.uid() and a.is_active and a.role = 'rsm'
+      where a.user_id = auth.uid() and a.is_active and a.role in ('rsm','region_manager')
         and p_role_snapshot in ('so','asm')
         and public.org_unit_is_descendant(p_org_unit_id, a.org_unit_id)
     )
@@ -264,7 +264,7 @@ using (
     select 1 from public.user_scope_assignments a
     where a.user_id = auth.uid() and a.is_active
       and (
-        (a.role = 'rsm' and a.org_unit_id = region_unit_id)
+        (a.role in ('rsm','region_manager') and a.org_unit_id = region_unit_id)
         or a.role in ('admin','system_admin','national_admin','mis','it')
       )
   )
