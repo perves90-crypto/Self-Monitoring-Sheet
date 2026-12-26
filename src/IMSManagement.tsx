@@ -344,7 +344,7 @@ export default function IMSManagement({ view = 'dashboard' }: { view?: 'dashboar
         'Installation ID': device.installation_id
       };
     });
-    downloadExcel(rows, 'IMS_Device_Database_' + new Date().toISOString().slice(0, 10), 'Device Database');
+    downloadExcel(rows, 'IMS_Device_Database_' + dhakaDate(new Date().toISOString()), 'Device Database');
   };
   const exportDetails = () => {
     if (!detailDevice) return;
