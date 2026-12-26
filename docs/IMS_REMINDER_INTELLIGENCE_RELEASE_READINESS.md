@@ -22,7 +22,7 @@ Updated: 2026-12-26
 
 - Backup format: encrypted JSON bundle.
 - Primary storage: Supabase Private Storage.
-- Secondary storage: External Secure Storage (provider/account not yet selected or connected).
+- Secondary storage destinations: Google Drive and Cloudflare R2 (both selected; account authorization/credentials and connectivity tests remain pending).
 - Schedule: daily at 00:00 (midnight), Asia/Dhaka (UTC+6).
 - Integrity: SHA-256 checksum; encryption: AES-256.
 - Retention: 30 daily, 12 monthly, and 3 yearly copies.
@@ -30,7 +30,7 @@ Updated: 2026-12-26
 - Restore: Admin only; integrity verification → preview → explicit Admin confirmation → restore.
 - Audit: record every backup, failure, download, and restore.
 - Recovery safeguards: prevent duplicate IMS submissions; never transfer old-device authorization automatically to a replacement device.
-- External backup must not be reported operational until a provider is selected, connected, and a real restore-tested copy is verified.
+- External backup must not be reported operational until Google Drive and Cloudflare R2 are connected and real restore-tested copies are verified.
 
 ## Automated verification recorded
 
@@ -43,7 +43,7 @@ These checks validate branch code and isolated CI database behavior only. No pro
 
 ## Remaining items — not marked complete
 
-1. **Backup & Recovery implementation:** approved policy must be implemented and tested. External storage provider/account must be selected and connected before secondary backup can be operational.
+1. **Backup & Recovery implementation:** approved policy must be implemented and tested across Supabase Private Storage, Google Drive, and Cloudflare R2. Google Drive and Cloudflare R2 are selected; their accounts/credentials must be configured securely (never shared in chat), then upload, integrity verification, retention, failure retry, and restore tests must pass before secondary backup is operational.
 2. **Admin-configured escalation repeat interval:** must be set by Admin; do not invent a default.
 3. **On-device validation:** runtime testing on Samsung Galaxy A05s (Android 15) and the wider OEM matrix remains pending. Android compilation is not proof of real-device background, Doze, reboot, permission, or TTS behavior.
 4. **Production release:** merge, production migrations, Edge Function deployment, and production configuration changes require the user's explicit approval.
