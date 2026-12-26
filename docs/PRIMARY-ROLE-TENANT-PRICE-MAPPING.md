@@ -43,16 +43,24 @@ The current `user_concern_memberships` table contains `user_id`, `company_id`, `
 
 The membership table enforces the Concern-to-Company pair with a composite foreign key. The Primary database should preserve the same Company/Concern pair integrity for its own records.
 
-## Price policy — unresolved
+## Price policy — base rate approved
 
-The SKU master exposes `dp_rate` and `tp_rate`; migration 0023 does not establish:
-- which rate is the Primary Distributor invoice rate;
-- whether the rate includes tax or any other charge;
-- whether price is effective-dated or Concern-specific;
-- whether authorized users may override price and which approval is required;
-- whether existing Primary requirements' TP/DP terminology applies to this workflow.
+**Approved by the user on 2026-12-26: Primary Distributor order/invoice base price is the SKU Master DP Rate (`sku_items.dp_rate`). TP Rate must not be used as the Primary invoice base rate.**
 
-Therefore the implementation must not silently choose DP or TP. Order submission must receive no trusted price from the client. The server must select a price from an approved, tenant-aware price policy and snapshot it onto the order and invoice line. That policy must be confirmed before enabling order submission.
+Implementation requirements:
+- The server reads the active SKU's current DP Rate; client-supplied unit prices are ignored/rejected.
+- Snapshot the approved DP Rate onto each Primary order line and carry that immutable snapshot into the invoice line.
+- Preserve the rate snapshot for audit and historical statements even if the SKU Master DP Rate changes later.
+- Validate SKU active status and tenant/company/concern eligibility server-side.
+- Do not silently add tax, freight, discount, surcharge, or other adjustments to DP Rate.
+
+Still unresolved and must not be invented:
+- Whether DP Rate is tax-inclusive or tax-exclusive.
+- Whether DP Rate varies by Concern, effective date, or distributor type.
+- Whether any price override is permitted and who may approve it.
+- Rules for discounts, VAT/tax, freight, and other invoice adjustments.
+
+Until these remaining rules are confirmed, implement the base DP snapshot only and keep unapproved adjustments disabled.
 
 ## Financial-account source — unresolved
 
@@ -62,7 +70,7 @@ No existing authoritative Primary Advance Balance, unused credit, Credit Limit o
 
 Before the first Primary database migration:
 1. Finish verifying the exact membership and tenant helper definitions.
-2. Confirm the Primary rate rule (DP/TP or another approved rate) and price override authority.
+2. Confirm remaining DP tax treatment, effective-date/Concern variation, and any price override authority.
 3. Define the Primary approval chain and authorized Admin/Finance permission mapping.
 4. Then create isolated Primary tables, deny-by-default RLS, and transaction-safe RPCs.
 
