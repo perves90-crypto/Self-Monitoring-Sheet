@@ -406,17 +406,20 @@ SELECT * FROM public.ims_submit_device_telemetry(
 );
 RESET ROLE;
 DO $test$
-DECLARE v_health text; v_sync timestamptz; v_telemetry integer; v_audit integer;
+DECLARE v_health text; v_sync timestamptz; v_telemetry integer; v_audit integer; v_reminder_service boolean;
 BEGIN
   SELECT health_state,last_sync_at INTO v_health,v_sync FROM public.ims_device_registry
     WHERE installation_id='a0000000-0000-0000-0000-000000000001';
+  SELECT reminder_service_available INTO v_reminder_service FROM public.ims_device_telemetry t
+    JOIN public.ims_device_registry d ON d.id=t.device_id
+    WHERE d.installation_id='a0000000-0000-0000-0000-000000000001' ORDER BY t.observed_at DESC LIMIT 1;
   SELECT count(*) INTO v_telemetry FROM public.ims_device_telemetry t
     JOIN public.ims_device_registry d ON d.id=t.device_id
     WHERE d.installation_id='a0000000-0000-0000-0000-000000000001' AND t.health_state='warning';
   SELECT count(*) INTO v_audit FROM public.ims_device_audit_events a
     JOIN public.ims_device_registry d ON d.id=a.device_id
     WHERE d.installation_id='a0000000-0000-0000-0000-000000000001' AND a.action='device_health_state_changed';
-  IF v_health <> 'warning' OR v_sync IS NULL OR v_telemetry <> 1 OR v_audit <> 1 THEN
+  IF v_health <> 'warning' OR v_sync IS NULL OR v_telemetry <> 1 OR v_audit <> 1 OR v_reminder_service IS DISTINCT FROM false THEN
     RAISE EXCEPTION 'Telemetry, last-sync update and health audit were not persisted atomically';
   END IF;
 END $test$;
