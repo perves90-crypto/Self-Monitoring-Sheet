@@ -1,0 +1,76 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS"};
+const reply=(data:Record<string,unknown>,status=200)=>Response.json(data,{status,headers:cors});
+const str=(v:unknown,n=1000)=>typeof v==="string"?v.trim().slice(0,n):"";
+Deno.serve(async(req)=>{
+ if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
+ if(req.method!=="POST")return reply({error:"Method not allowed."},405);
+ try{
+  const url=Deno.env.get("SUPABASE_URL"),key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if(!url||!key)throw new Error("Supabase service is not configured.");
+  const admin=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
+  const auth=req.headers.get("Authorization")||"";
+  const jwt=auth.replace(/^Bearer\s+/i,"");
+  const {data:{user},error:userError}=await admin.auth.getUser(jwt);
+  if(userError||!user)return reply({error:"Authentication required."},401);
+  const {data:assignments,error:assignmentError}=await admin.from("user_scope_assignments")
+   .select("role,org_unit_id").eq("user_id",user.id).eq("is_active",true).eq("is_primary",true);
+  if(assignmentError)throw assignmentError;
+  const roles=(assignments||[]).map(x=>x.role);
+  const isAdmin=roles.some(x=>["admin","system_admin","national_admin"].includes(x));
+  const body=await req.json(),op=str(body.operation,48);
+  if(op==="update_escalation_settings"){
+   if(!isAdmin)return reply({error:"Only Admin can change escalation timings."},403);
+   const rsm=Number(body.rsmAfterMinutes),adminAfter=Number(body.adminAfterMinutes),repeat=Number(body.repeatAdminEveryMinutes);
+   if(!Number.isInteger(rsm)||!Number.isInteger(adminAfter)||!Number.isInteger(repeat)||rsm<1||rsm>1440||adminAfter<=rsm||adminAfter>2880||repeat<5||repeat>1440)
+    return reply({error:"Invalid escalation timing. Admin escalation must be later than RSM escalation."},400);
+   const {error}=await admin.from("ims_device_alert_escalation_settings").upsert({
+    id:true,rsm_after_minutes:rsm,admin_after_minutes:adminAfter,repeat_admin_every_minutes:repeat,updated_by:user.id,updated_at:new Date().toISOString()
+   },{onConflict:"id"});
+   if(error)throw error;
+   return reply({saved:true,rsmAfterMinutes:rsm,adminAfterMinutes:adminAfter,repeatAdminEveryMinutes:repeat});
+  }
+  if(op==="get_escalation_settings"){
+   if(!isAdmin)return reply({error:"Only Admin can view global escalation settings."},403);
+   const {data,error}=await admin.from("ims_device_alert_escalation_settings").select("*").eq("id",true).single();
+   if(error)throw error;
+   return reply({rsmAfterMinutes:data.rsm_after_minutes,adminAfterMinutes:data.admin_after_minutes,repeatAdminEveryMinutes:data.repeat_admin_every_minutes});
+  }
+  if(op==="process_due_escalations"){
+   if(!isAdmin)return reply({error:"Only Admin can run the escalation processor."},403);
+   const {data,error}=await admin.rpc("ims_escalate_due_device_alerts");
+   if(error)throw error;
+   return reply({processed:(data||[]).length,escalations:data||[]});
+  }
+  const alertId=str(body.alertId,64);
+  if(!/^[0-9a-f-]{36}$/i.test(alertId))return reply({error:"A valid alert ID is required."},400);
+  const {data:alert,error:alertError}=await admin.from("ims_device_alerts").select("id,device_id,org_unit_id,status").eq("id",alertId).maybeSingle();
+  if(alertError)throw alertError;
+  if(!alert)return reply({error:"Alert not found."},404);
+  const {data:device,error:deviceError}=await admin.from("ims_device_registry").select("owner_user_id,org_unit_id,role_snapshot").eq("id",alert.device_id).single();
+  if(deviceError)throw deviceError;
+  const {data:scope,error:scopeError}=await admin.rpc("ims_device_alert_scope_check",{p_actor_user_id:user.id,p_device_id:alert.device_id});
+  if(scopeError)throw scopeError;
+  if(!scope)return reply({error:"You do not have access to this device alert."},403);
+  if(op==="acknowledge_alert"){
+   if(alert.status==="resolved")return reply({error:"Resolved alerts cannot be acknowledged."},409);
+   const {error}=await admin.from("ims_device_alerts").update({status:"acknowledged",acknowledged_by:user.id,acknowledged_at:new Date().toISOString(),assigned_to:user.id,updated_at:new Date().toISOString()}).eq("id",alertId).neq("status","resolved");
+   if(error)throw error;
+   await admin.from("ims_device_audit_events").insert({device_id:alert.device_id,actor_user_id:user.id,actor_role:roles[0]||"user",action:"device_alert_acknowledged",reason:str(body.reason,500),after_data:{alert_id:alertId,status:"acknowledged"}});
+   return reply({alertId,status:"acknowledged"});
+  }
+  if(op==="resolve_alert"){
+   if(body.recoveryVerified!==true)return reply({error:"Verified recovery is required before resolving an alert."},400);
+   const evidence=body.evidence&&typeof body.evidence==="object"?body.evidence:{};
+   const {data:telemetry,error:telemetryError}=await admin.from("ims_device_telemetry").select("health_state,observed_at").eq("device_id",alert.device_id).order("observed_at",{ascending:false}).limit(1).maybeSingle();
+   if(telemetryError)throw telemetryError;
+   if(!telemetry||telemetry.health_state!=="healthy"||Date.now()-new Date(telemetry.observed_at).getTime()>10*60*1000)
+    return reply({error:"Latest device telemetry does not verify recovery. A recent healthy health check is required."},409);
+   const {error}=await admin.from("ims_device_alerts").update({status:"resolved",resolved_by:user.id,resolved_at:new Date().toISOString(),resolution_evidence:{...evidence,verified_health_state:telemetry.health_state,verified_at:telemetry.observed_at},updated_at:new Date().toISOString()}).eq("id",alertId).neq("status","resolved");
+   if(error)throw error;
+   await admin.from("ims_device_audit_events").insert({device_id:alert.device_id,actor_user_id:user.id,actor_role:roles[0]||"user",action:"device_alert_resolved",reason:str(body.reason,500),after_data:{alert_id:alertId,verified_at:telemetry.observed_at}});
+   return reply({alertId,status:"resolved",recoveryVerified:true});
+  }
+  return reply({error:"Unsupported operation."},400);
+ }catch(error){console.error("IMS alert escalation error",error);return reply({error:error instanceof Error?error.message:"Unexpected server error."},500);}
+});
