@@ -219,7 +219,12 @@ public class ImsAlertService extends Service {
                 channel.enableVibration(true);
                 channel.setVibrationPattern(new long[] {0, 500, 250, 500, 250, 700});
                 manager.createNotificationChannel(channel);
+                NotificationChannel currentChannel = manager.getNotificationChannel(alertChannel);
+                if (currentChannel == null || currentChannel.getImportance() == NotificationManager.IMPORTANCE_NONE) {
+                    return "permission_blocked";
+                }
             }
+            if (Build.VERSION.SDK_INT >= 24 && !manager.areNotificationsEnabled()) return "permission_blocked";
             Intent openApp = new Intent(context, MainActivity.class);
             openApp.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             PendingIntent content = PendingIntent.getActivity(context,
