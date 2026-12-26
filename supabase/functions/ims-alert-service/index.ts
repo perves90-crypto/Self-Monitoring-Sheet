@@ -116,19 +116,25 @@ async function buildAsmAlerts(admin:SupabaseClient,device:Device,reportDate:stri
   const {data:assignments,error:assignmentError}=await admin.from("user_scope_assignments")
     .select("user_id,org_unit_id").in("role",["so","sales_officer"]).eq("is_active",true).eq("is_primary",true).in("org_unit_id",candidateIds);
   if(assignmentError)throw assignmentError;
+  const userIds=[...new Set((assignments||[]).map((item:{user_id:string})=>item.user_id))];
+  const {data:profiles,error:profileError}=userIds.length?await admin.from("user_profiles")
+    .select("user_id,display_name,employee_code,is_active").in("user_id",userIds):{data:[],error:null};
+  if(profileError)throw profileError;
+  const profileMap=new Map((profiles||[])
+    .filter((profile:{is_active:boolean})=>profile.is_active===true)
+    .map((profile:{user_id:string;display_name:string;employee_code:string;is_active:boolean})=>[profile.user_id,profile]));
+  // Count distinct active account owners, not assignment rows: legacy role aliases
+  // can otherwise make one valid SO look ambiguous or let inactive owners block it.
   const assignmentByUnit=new Map<string,string[]>();
   for(const assignment of assignments||[]){
+    if(!profileMap.has(assignment.user_id))continue;
     const ids=assignmentByUnit.get(assignment.org_unit_id)||[];
-    ids.push(assignment.user_id);assignmentByUnit.set(assignment.org_unit_id,ids);
+    if(!ids.includes(assignment.user_id))ids.push(assignment.user_id);
+    assignmentByUnit.set(assignment.org_unit_id,ids);
   }
   // Only alert for a uniquely assigned, active SO account; vacant or ambiguous
   // org units must not generate false employee reminders.
-  const assignedSoUnits=candidateSoUnits.filter(unit=>(assignmentByUnit.get(unit.id)||[]).length===1);
-  const userIds=[...new Set([...assignmentByUnit.values()].flat())];
-  const {data:profiles,error:profileError}=userIds.length?await admin.from("user_profiles").select("user_id,display_name,employee_code,is_active").in("user_id",userIds):{data:[],error:null};
-  if(profileError)throw profileError;
-  const profileMap=new Map((profiles||[]).filter((profile:{is_active:boolean})=>profile.is_active===true).map((profile:{user_id:string;display_name:string;employee_code:string;is_active:boolean})=>[profile.user_id,profile]));
-  const soUnits=assignedSoUnits.filter(unit=>profileMap.has((assignmentByUnit.get(unit.id)||[])[0]));
+  const soUnits=candidateSoUnits.filter(unit=>(assignmentByUnit.get(unit.id)||[]).length===1);
   if(!soUnits.length)return {alerts:[],hasMore:false};
   const submitted=await submittedSoUnits(admin,reportDate,areaId);
   const pending=soUnits.filter(unit=>!submitted.has(unit.id));
