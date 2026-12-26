@@ -86,3 +86,74 @@ The exact Admin permission function and complete operational role-to-scope resol
 ## Decision boundary
 
 This review does not approve or alter the Supply Chain provisioning workflow. It does not approve an order approval chain. It does not create executable RPCs or migrations, activate Distributor accounts, import financial balances, reserve stock, or deploy anything.
+
+
+## Follow-up audit — Distributor provisioning compatibility and Primary authorization blockers
+
+**Audit date:** 2026-12-26  
+**Scope:** Repository migration and Edge Function source on `feature/ims-reminder-voice-alert`. No live database inspection.
+
+### Finding A — Distributor provisioning function is incompatible with tenant-enforced Location rows
+
+Evidence:
+
+- `supabase/migrations/0030_admin_distribution_setup.sql` creates `admin_create_distributor_setup`.
+- `supabase/migrations/0031_distributor_auto_code_common_password.sql` replaces that function but still inserts the Distributor Location using only `location_type, location_code, location_name, org_unit_id, is_active`. It does not supply `company_id` or `concern_id`.
+- `supabase/migrations/20261224211500_phase31b_supply_chain_tenant_enforcement.sql` adds `company_id uuid not null` and `concern_id uuid not null` to `supply_chain_locations`.
+- The later inspected `20261225050000_phase33_secure_supply_chain_master_import.sql` writes tenant values for its own master-import flow, but does not replace `admin_create_distributor_setup`.
+- `supabase/functions/distribution-setup/index.ts` invokes `admin_create_distributor_setup` through the service-role client and supplies no tenant pair in its payload.
+
+**Impact:** If the tenant-enforcement migration is applied and the deployed function matches the repository's latest definition, Distributor account provisioning will fail at the Location INSERT because the newly mandatory tenant columns are omitted. This is a repository-level compatibility defect conditional on deployed migration/function state; it is not proof of the live database's current behavior.
+
+**Boundary:** Do not patch the existing Supply Chain provisioning flow as part of Primary Demand work without a separate explicit scope decision. Primary must fail closed if a Distributor's canonical linked Location has no valid Company/Concern pair.
+
+### Finding B — Distributor provisioning does not create active tenant membership
+
+Evidence:
+
+- `0031_distributor_auto_code_common_password.sql` creates the Auth user, profile, `user_scope_assignments` row with role `distributor`, and a Supply Chain role assignment.
+- The function does not insert a row into `user_concern_memberships`.
+- `20261223100000_concern_tenant_and_password_isolation.sql` defines `user_concern_memberships` as the active Company + Concern membership authority, with a valid Concern-to-Company composite FK.
+- `20261224211500_phase31b_supply_chain_tenant_enforcement.sql` uses active tenant membership as a prerequisite for tenant-scoped access.
+- Phase 33 master import explicitly checks active Concern membership for imported employee assignments; it does not silently create missing memberships.
+
+**Impact:** Even if a Distributor Auth account and operational role assignment exist, the account cannot satisfy the Primary tenant-membership gate unless a valid active membership is separately provisioned. The Primary authorization resolver must not infer membership from a Distributor row or operational role assignment.
+
+### Finding C — Existing Admin permission source is not yet safe to reuse as a generic Primary authorization rule
+
+Evidence:
+
+- `0004_role_scope_alignment.sql` defines `is_global_admin()` using active `system_admin` or `national_admin` assignments, and `can_access_org_unit(uuid)` for hierarchy scope.
+- `0017_central_role_permissions.sql` uses `is_team_admin()` to protect central role-permission configuration and explicitly notes that application/server actions must enforce configured permissions.
+- `0030_admin_distribution_setup.sql` and `distribution-setup/index.ts` use an Admin Department / System Admin role check for Distributor provisioning.
+- These are different authorization contexts. A permission to configure role settings or provision Distributor accounts is not, by itself, proof of permission to submit, approve, invoice, collect, or view every Primary transaction.
+
+**Impact:** Primary actions need an explicit Primary permission mapping layered on active tenant membership and validated operational scope. Do not treat any broad Admin label, Supply Chain role, client role string, or UI menu visibility as authorization.
+
+### Primary server-side resolution contract
+
+Before a Primary operation, the server must:
+
+1. Resolve the actor from `auth.uid()`; ignore client actor IDs and role strings.
+2. Resolve the requested Distributor from its immutable ID and lock/read its canonical master row as required by the transaction.
+3. Join Distributor `location_id` to its linked active `supply_chain_locations` row; require `location_type='distributor'`.
+4. Derive Company + Concern only from that Location, and require both tenant records active.
+5. Require an active `user_concern_memberships` row for the actor and exact Company + Concern pair.
+6. For Distributor actors, additionally require `supply_chain_distributors.user_id = auth.uid()`, active Distributor, and consistent linked Location.
+7. For employee actors, resolve active operational role/scope from `user_scope_assignments`, then verify the requested Distributor's canonical DB Point lies inside that role's allowed hierarchy.
+8. Resolve the Distributor's assigned Depot from the trusted Distributor master; require active Depot, same tenant, and no client-selected override.
+9. Resolve Primary action permission separately for the requested operation. Do not infer approval rights from role labels alone.
+10. Revalidate these relationships inside every SECURITY DEFINER transaction/RPC; do not trust a prior frontend or Edge Function check.
+
+### Remaining verification gates
+
+- Inspect the actual deployed definition and migration history for `admin_create_distributor_setup`, `supply_chain_locations`, `user_concern_memberships`, `user_scope_assignments`, and Distributor rows.
+- Establish an approved owner and workflow for creating/maintaining Distributor tenant memberships; do not silently add one in the Primary order path.
+- Verify actual role/scope data for RSM, ASM, SO, Distributor and all intended Admin actors.
+- Define Primary action permissions independently of existing Supply Chain permission checks.
+- Verify the hierarchy path for DB Point and all org-unit types against the current schema; the initial schema and later hierarchy migrations have evolved.
+- Add disposable-database tests for missing membership, inactive tenant, mismatched Distributor Location, wrong DB Point, wrong Depot, forged actor/role/scope, cross-tenant order access, and unauthorized Primary actions.
+
+### Explicitly not done
+
+No Supply Chain provisioning function, Edge Function, shared master, membership, role assignment, SQL migration, or production data was changed. No Primary authorization RPC was created. No live Supabase state was inspected. No tests or deployment are claimed.
