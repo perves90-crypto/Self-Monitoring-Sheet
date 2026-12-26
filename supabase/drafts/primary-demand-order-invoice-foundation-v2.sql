@@ -82,6 +82,10 @@ create index primary_orders_distributor_created_idx
 create index primary_orders_status_created_idx
   on public.primary_orders(company_id, concern_id, workflow_status, created_at desc);
 
+-- Candidate key required by the idempotency result FK; create before child table.
+alter table public.primary_orders
+  add constraint primary_orders_id_company_concern_uq unique (id, company_id, concern_id);
+
 -- ---------------------------------------------------------------------------
 -- 2. Request idempotency. The request fingerprint must be computed by the
 -- trusted server from canonicalized payload; never accepted from the client.
@@ -112,10 +116,6 @@ create table public.primary_order_idempotency (
     or (request_state = 'completed' and result_order_id is not null and completed_at is not null)
   )
 );
--- Note: order parent needs this additional candidate key for the FK above.
-alter table public.primary_orders
-  add constraint primary_orders_id_company_concern_uq unique (id, company_id, concern_id);
-
 -- ---------------------------------------------------------------------------
 -- 3. Order lines. Tenant and Distributor identity are part of the FK.
 -- ---------------------------------------------------------------------------
