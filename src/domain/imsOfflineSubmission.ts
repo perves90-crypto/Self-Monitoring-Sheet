@@ -68,3 +68,12 @@ export const removeVerifiedLegacySubmission = <T extends { id: string; ownerUser
   && item.ownerUserId === verified.ownerUserId
   && item.soUnitId === verified.soUnitId
   && item.reportDate === verified.reportDate));
+
+/** Read and parse legacy storage defensively; storage access failures must never masquerade as an empty queue. */
+export const readLegacyOfflineQueue = <T>(readRaw: () => string | null): LegacyQueueParseResult<T> => {
+  try {
+    return parseLegacyOfflineQueue<T>(readRaw());
+  } catch {
+    return { valid: false, entries: [] };
+  }
+};
