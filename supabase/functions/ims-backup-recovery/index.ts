@@ -351,7 +351,15 @@ Deno.serve(async (req) => {
         backup_date: date, status: "running", backup_kind: backupKind,
         started_at: new Date().toISOString(), created_by: actorId,
       }).select("id").single();
-      if (runError) throw runError;
+      if (runError) {
+        if (runError.code === "23505" && backupKind === "daily") {
+          const { data: existing } = await admin.from("ims_backup_runs")
+            .select("id,status,checksum_hex").eq("backup_date", date).eq("backup_kind", "daily")
+            .in("status", ["queued", "running", "partial", "completed", "restored"]).maybeSingle();
+          if (existing) return reply({ success: existing.status === "completed" || existing.status === "restored", skipped: true, backupId: existing.id, status: existing.status, checksum: existing.checksum_hex, reason: "Concurrent daily backup request was deduplicated." });
+        }
+        throw runError;
+      }
       runId = run.id;
       await audit(admin, runId, actorId, actorType, "backup_started", null, { date });
       const bundle = await snapshot(admin);
