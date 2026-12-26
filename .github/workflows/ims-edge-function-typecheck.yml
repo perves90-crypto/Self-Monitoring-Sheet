@@ -6,12 +6,14 @@ on:
     paths:
       - "supabase/functions/ims-device-management/**"
       - "supabase/functions/ims-alert-service/**"
+      - "supabase/functions/ims-device-alert-escalation/**"
       - ".github/workflows/ims-edge-function-typecheck.yml"
   pull_request:
     branches: [main]
     paths:
       - "supabase/functions/ims-device-management/**"
       - "supabase/functions/ims-alert-service/**"
+      - "supabase/functions/ims-device-alert-escalation/**"
       - ".github/workflows/ims-edge-function-typecheck.yml"
   workflow_dispatch:
 
@@ -35,3 +37,5 @@ jobs:
         run: deno check supabase/functions/ims-device-management/index.ts
       - name: Type-check alert service
         run: deno check supabase/functions/ims-alert-service/index.ts
+      - name: Type-check device alert escalation service
+        run: deno check supabase/functions/ims-device-alert-escalation/index.ts
