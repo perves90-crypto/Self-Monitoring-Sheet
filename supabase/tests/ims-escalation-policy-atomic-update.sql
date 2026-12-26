@@ -1,0 +1,52 @@
+-- Atomic policy update, audit, and open-alert rescheduling contract.
+do $test$
+declare
+  v_alert_id uuid;
+  v_result jsonb;
+  v_expected timestamptz;
+  v_actual timestamptz;
+  v_version bigint;
+begin
+  insert into public.ims_device_alerts(
+    device_id,org_unit_id,alert_type,severity,title,opened_at,last_escalated_level,next_escalation_at
+  )
+  select id,org_unit_id,'ci_escalation_policy_test','warning','CI escalation policy test',
+         now()-interval '10 minutes',0,now()
+  from public.ims_device_registry
+  order by created_at
+  limit 1
+  returning id into v_alert_id;
+
+  if v_alert_id is null then
+    raise exception 'Test device fixture missing for escalation policy reschedule.';
+  end if;
+
+  v_result:=public.ims_update_device_alert_escalation_policy(
+    '00000000-0000-0000-0000-000000000006',
+    35,70,25,30,30
+  );
+
+  select next_escalation_at into v_actual
+  from public.ims_device_alerts where id=v_alert_id;
+  select opened_at+interval '35 minutes' into v_expected
+  from public.ims_device_alerts where id=v_alert_id;
+
+  if v_actual is distinct from v_expected then
+    raise exception 'Open alert was not rescheduled using the updated RSM threshold.';
+  end if;
+
+  v_version:=(v_result->>'policyVersion')::bigint;
+  if not exists (
+    select 1 from public.ims_device_alert_escalation_policy_audit
+    where policy_version=v_version and action='updated'
+      and actor_user_id='00000000-0000-0000-0000-000000000006'
+  ) then
+    raise exception 'Atomic policy update did not create its actor-attributed audit snapshot.';
+  end if;
+
+  if (v_result->>'rescheduledAlerts')::integer<1 then
+    raise exception 'Atomic policy update did not report rescheduled alerts.';
+  end if;
+
+end;
+$test$;
