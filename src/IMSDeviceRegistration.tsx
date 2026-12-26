@@ -6,7 +6,7 @@ type NativeInfo = {
   installationId:string; manufacturer?:string; deviceModel?:string; osVersion?:string; appVersion?:string;
   batteryPercent?:number|null; isCharging?:boolean; networkType?:string; networkConnected?:boolean;
   internetReachable?:boolean; notificationPermission?:boolean; exactAlarmAllowed?:boolean;
-  backgroundRestricted?:boolean; ttsAvailable?:boolean; reminderServiceAvailable?:boolean; voiceLanguage?:'english'|'bangla'|'both'; voiceGender?:'system'|'male'|'female';
+  backgroundRestricted?:boolean; ttsAvailable?:boolean; reminderServiceAvailable?:boolean; voiceLanguage?:'english'|'bangla'|'both'; voiceGender?:'system'|'male'|'female'; lastVoiceTestAt?:string;
 };
 type OwnDevice = {
   id: string;
@@ -110,6 +110,16 @@ export default function IMSDeviceRegistration() {
     }});
   },[devices,nativeInfo]);
 
+  const runVoiceTest=()=>{
+    if(!window.ImsNative?.testVoiceAlert){setError('Voice testing is available only in the Android app.');return;}
+    try{
+      const result=JSON.parse(window.ImsNative.testVoiceAlert()||'{}');
+      if(result.started!==true)throw new Error('Android could not start the voice test.');
+      setMessage('IMS voice test started. Check the notification and listen for the selected language. Refresh this page after the test finishes.');
+      setError('');
+    }catch(e){setError(e instanceof Error?e.message:'IMS voice test could not start.');}
+  };
+
   const saveVoicePreferences=()=>{
     if(!window.ImsNative?.setVoicePreferences){setError('Voice preferences can only be saved in the Android app.');return;}
     try{
@@ -130,7 +140,8 @@ export default function IMSDeviceRegistration() {
     {name:'Battery / Background',detail:'Allow the app to run without battery optimization restrictions.',status:nativeInfo?.backgroundRestricted===false?'Ready':nativeInfo?.backgroundRestricted===true?'Needs Attention':'Not Available'},
     {name:'Voice / Text-to-Speech',detail:'An Android TTS engine and language data must be available.',status:nativeInfo?.ttsAvailable===true?'Ready':nativeInfo?.ttsAvailable===false?'Needs Attention':'Not Available'},
     {name:'Internet / Sync',detail:'Internet access is needed to synchronize with the central IMS service.',status:nativeInfo?.internetReachable===true?'Ready':nativeInfo?.internetReachable===false?'Needs Attention':'Not Available'},
-    {name:'Background Reminder Service',detail:'Secure device credentials and background polling must be enabled.',status:nativeInfo?.reminderServiceAvailable===true?'Ready':nativeInfo?.reminderServiceAvailable===false?'Needs Attention':'Not Available'}
+    {name:'Background Reminder Service',detail:'Secure device credentials and background polling must be enabled.',status:nativeInfo?.reminderServiceAvailable===true?'Ready':nativeInfo?.reminderServiceAvailable===false?'Needs Attention':'Not Available'},
+    {name:'Test Reminder',detail:'Run a local test to verify the selected Android TTS language and voice.',status:nativeInfo?.lastVoiceTestAt?'Ready':'Needs Attention'}
   ];
   const register = async () => {
     if (!supabase || !installation) return;
@@ -203,6 +214,7 @@ export default function IMSDeviceRegistration() {
         <label>Voice Language<select value={voiceLanguage} onChange={e=>setVoiceLanguage(e.target.value as 'english'|'bangla'|'both')}><option value="bangla">Bangla</option><option value="english">English</option><option value="both">Bangla + English</option></select></label>
         <label>Voice Type<select value={voiceGender} onChange={e=>setVoiceGender(e.target.value as 'system'|'male'|'female')}><option value="system">System Default</option><option value="male">Male (if installed)</option><option value="female">Female (if installed)</option></select></label>
         <button type="button" onClick={saveVoicePreferences} disabled={!window.ImsNative}>Save Voice Preferences</button>
+        <button type="button" onClick={runVoiceTest} disabled={!window.ImsNative}>Test Voice Alert</button>
       </div>
       <p className="ims-policy-notes">Male / female selection is a preference request. Android uses the matching voice only when the installed TTS engine exposes it; otherwise it falls back to the engine default.</p>
       <div className="ims-table-scroll"><table className="ims-table"><thead><tr><th>Setup Step</th><th>Requirement</th><th>Status</th></tr></thead><tbody>
