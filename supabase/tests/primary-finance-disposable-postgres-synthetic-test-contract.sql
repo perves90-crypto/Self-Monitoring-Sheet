@@ -1,0 +1,80 @@
+-- NON-EXECUTABLE TEST CONTRACT — DO NOT EXECUTE
+-- Disposable PostgreSQL synthetic test design only.
+-- Full instructions: docs/PRIMARY-FINANCE-DISPOSABLE-POSTGRES-SYNTHETIC-TEST-DESIGN.md
+--
+-- SAFETY:
+-- * Never run against Supabase, Production, staging, or a shared database.
+-- * No live credentials, real Distributor data, or real payment references.
+-- * No DDL/DML is included in this file.
+--
+-- Synthetic fixture identities:
+-- Tenant A / Concern A; Tenant B / Concern B
+-- Distributor A1, A2; Distributor B1
+-- Source A1; Candidate A1-R1 and A1-R2
+-- Mapping A1; Payment A1; Reconciliation A1; Approval A1
+--
+-- Layer A: catalog assertions
+-- * Every FK exists, is validated, and targets the exact composite UNIQUE key.
+-- * Every FK has a child-side index beginning with FK columns in order.
+-- * No evidence FK uses ON DELETE CASCADE.
+-- * Verify tenant identity and source/candidate/reconciliation lineage keys.
+--
+-- Layer B: referential integrity / cross-tenant negative cases
+-- FK-01 source row -> missing source batch: expect 23503.
+-- FK-02 candidate -> wrong tenant source: expect 23503.
+-- FK-03 supersedes candidate from another source: expect 23503.
+-- FK-04 mapping snapshot -> candidate from another tenant: expect 23503.
+-- FK-05 candidate row -> another Distributor's mapping: expect 23503.
+-- FK-06 candidate row -> mapping from another candidate revision: expect 23503.
+-- FK-07 candidate row -> source row from another source batch: expect 23503.
+-- FK-08 payment event -> payment from another tenant: expect 23503.
+-- FK-09 payment allocation -> payment from another tenant: expect 23503.
+-- FK-10 allocation -> candidate row for another Distributor: expect 23503.
+-- FK-11 reconciliation -> candidate derived from another source: expect 23503.
+-- FK-12 exception -> run from another tenant: expect 23503.
+-- FK-13 exception event -> exception from another tenant: expect 23503.
+-- FK-14 approval -> mismatched source/candidate/run lineage: expect 23503.
+-- FK-15 approval event -> review from another tenant: expect 23503.
+-- FK-16 idempotency result -> review from another tenant: expect 23503.
+-- FK-17 candidate lifecycle event -> missing candidate: expect 23503.
+-- FK-18..20 delete source/payment/review with evidence: reject; no cascade.
+--
+-- Layer C: uniqueness / idempotency
+-- Duplicate source identity, candidate revision, mapping snapshot, candidate row,
+-- provider transaction, payment event sequence: expect 23505 where policy-defined.
+-- Same request key + same fingerprint returns original result without another write.
+-- Same request key + changed fingerprint conflicts without a write.
+-- Concurrent competing terminal approvals yield one review only.
+--
+-- Layer D: immutability
+-- Finalized source/candidate/mapping/reconciliation/exception/approval evidence
+-- cannot be updated or deleted. Lifecycle/resolution/reversal is append-only.
+-- Payment event insert and current-status projection update are atomic.
+--
+-- Layer E: payment allocation
+-- No allocation above verified remaining payment; lock payment row first.
+-- Pending/failed/reversed/unverified payment cannot be allocated.
+-- Active allocation sum <= verified payment amount.
+-- Advance-included payment is not counted a second time.
+-- Duplicate provider webhook is idempotent.
+--
+-- Layer F: reconciliation and approval
+-- Exact source/candidate/run lineage required.
+-- Finalization requires complete one-to-one Distributor mapping coverage.
+-- Approval requires exact hashes/effective date and zero blocking exceptions.
+-- Actor identity is server-derived. Review + approval event are atomic.
+--
+-- Layer G: concurrency (two independent sessions)
+-- C-01 final-paisa competing allocations.
+-- C-02 duplicate provider webhook.
+-- C-03 competing approval decisions.
+-- C-04 finalize vs candidate row mutation.
+-- C-05 payment reversal vs allocation posting.
+-- C-06 concurrent reconciliation runs.
+-- Repeat each race 20 times; this is a target, not execution evidence.
+--
+-- Monetary/row-count maximums, rounding, currency, retention and legal hold
+-- remain Finance/Policy inputs; do not invent constants in test fixtures.
+--
+-- Current status: DESIGN ONLY. No instance, fixture, SQL test, concurrency test,
+-- live Supabase query, migration, grant, import, account activation or deployment.
