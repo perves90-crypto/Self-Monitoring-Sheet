@@ -1,101 +1,156 @@
 # Primary Demand — Order Entry Screen Specification
 
-Date: 2026-12-26
+Date: 2026-12-27
 Branch: `feature/ims-reminder-voice-alert`
-Status: UI/behavior specification only; no production schema, stock mutation, or deployment.
+Status: Approved UI direction/specification; implementation and production schema remain separate gated work. No production schema, stock mutation, or deployment is authorized by this document.
 
 ## 1. Page identity and Depot header
 
-- The page is a single **Primary Demand — Order Entry** workspace.
-- Display the full Depot name prominently at the top, before the SKU list.
-- The Depot must be resolved from the authorized order context (for example, the Distributor/DB's assigned depot or an explicitly permitted depot selection). Do not trust a client-supplied depot ID without server-side scope validation.
-- Keep the Depot name visible while scrolling (sticky header is preferred where practical).
-- Persist the validated Depot identity/name on the submitted order as a snapshot, so the document continues to identify the Depot used at submission.
-- Users must not be able to submit an order against a Depot outside their permitted scope.
+- The page is a single **Primary Demand / DB Order System** workflow, separate from Supply Chain Demand.
+- Display the full authorized Depot name prominently at the top of the SKU entry step.
+- Resolve Depot from the authorized Distributor/order context. Do not trust a client-supplied Depot ID without server-side scope validation.
+- Keep the Depot name visible while scrolling where practical.
+- Snapshot the validated Depot identity/name on the submitted order.
+- Users must not submit against a Depot outside their permitted scope.
 
-## 2. One-page SKU presentation
+## 2. Step 1 — Party and organization selection
 
-- Do not require the user to open a SKU picker, select one SKU at a time, or use a separate SKU-selection modal.
-- Show the complete eligible SKU catalogue for the authorized order context on one page.
-- Organize rows by **Category → Sub Category → SKU → SKU Code**.
-- Show SKU name and SKU Code together so the user can identify the exact item.
-- Provide an inline DO Quantity input on each SKU row.
-- Keep the list vertically scrollable. Avoid horizontal scrolling for the primary workflow; use compact columns and responsive layout.
-- Category and Sub Category headings may visually group the rows, but the default view should expose all eligible SKU rows without requiring repeated expand/collapse actions.
-- The order summary should show the total number of SKU lines and total order quantity/value, using server-authoritative prices.
+Use a clean, minimal first screen. Avoid crowded cards, decorative boxes, and unnecessary panels.
 
-## 3. Stock and quantity columns
+Show organization selectors in this order:
+1. National
+2. Zone
+3. Division
+4. Region
+5. Area
+6. The selected Area's DB/Distributor list
 
-Each SKU row should display, at minimum:
+- Each selection filters the next level.
+- Respect the signed-in user's authorized scope; do not expose or allow selection outside that scope.
+- After selecting the relevant Party/Distributor, show the financial balance as a simple straight text line, not inside a card or boxed panel.
+- Put a small label above/beside the amount identifying the balance type (for example, **Available Balance**).
+- Keep the amount visually clear and compact.
+- Provide a **NEXT** button to continue.
 
+## 3. Step 2 — Bank Information / payment evidence
+
+After NEXT, show a separate Bank Information screen.
+
+Fields and behavior:
+1. Company Selective Account — choose from company-configured receiving accounts only.
+2. Account Number — auto-populate from the selected company account and make it read-only.
+3. Paying Bank — bank from which the Party sent the money.
+4. Paying Branch.
+5. Payment Date.
+6. Deposit Amount.
+7. Bank Slip Attachment — provide an attachment control for the deposit slip/evidence.
+8. SUBMIT.
+
+- Store the submitted payment evidence and its details as a payment record.
+- Do not trust the submitted amount or attachment as proof that funds have cleared.
+- The exact balance-posting transition remains unresolved and must be confirmed before implementation: either (A) show the amount in Advance Balance immediately as provisional while Finance blocks DO approval until verification, or (B) keep it Pending Payment and add it to Advance Balance only after Finance verifies and approves it.
+- Pending, unverified, failed, or reversed payments must not be treated as verified spendable funds.
+- Finance must be able to block DO approval when the bank evidence or amount does not reconcile.
+- Do not invent company bank accounts, account numbers, bank names, or branches; they must come from approved configuration/reference data.
+
+## 4. Step 3 — SKU Order Entry
+
+After the Bank Information step is submitted, show the SKU order-entry screen.
+
+- Present eligible SKUs hierarchically: **Category → Sub Category → SKU**.
+- Keep each SKU on a clear, compact row; avoid busy cards and unnecessary borders.
+- Show SKU name and SKU Code.
+- Provide inline DO Quantity input on each SKU row.
+- Keep the list vertically scrollable. Avoid horizontal scrolling for the primary workflow.
+- Show the full authorized Depot name at the top, preferably sticky.
+- Display balance and order summary information compactly, without clutter.
+- The entire eligible SKU list should be available on the same page; do not require a separate SKU picker or one-at-a-time modal.
+
+## 5. Party-specific approved undelivered indicator — approved design
+
+For each SKU, display only the selected Party/Distributor's previously approved but not-yet-delivered quantity beside the SKU name.
+
+Approved visual treatment: **Design 3 — alert icon followed by red quantity text**.
+
+Example:
+`Energy Drink 500ml  [alert-circle]  200 CTN`
+
+Rules:
+- Use a small alert-circle icon and red text for the quantity.
+- The value must be derived only from the selected Party/Distributor's approved DO lines and their remaining undelivered quantity for that SKU.
+- It is an informational indicator only. It is not a new stock balance, financial balance, or additional order quantity.
+- Do not add this amount to the new DO quantity or the current order total.
+- Do not reserve stock again for this previous approved order; its existing reservation/lifecycle remains authoritative.
+- After partial delivery, show only the remaining undelivered quantity. Once fully delivered, show no pending indicator (or zero only if a later UI decision explicitly requires zero display).
+- Keep it visually distinct from Depot Stock, Unapproved Demand, Approved Undelivered stock availability columns. This label means **Party-specific previous approved DO undelivered quantity**, not a Depot-wide total.
+- If the underlying approved DO data cannot be reliably loaded for the selected Party and SKU, do not fabricate or estimate the indicator.
+
+## 6. SKU stock information
+
+The SKU row / adjacent compact stock detail must distinguish:
 1. Depot Stock
 2. Unapproved Demand — quantities reserved by submitted orders that have not yet been approved
-3. Approved Undelivered — approved quantities not yet dispatched/delivered
+3. Approved Undelivered — approved quantities not yet dispatched/delivered at the Depot reservation level
 4. Available Stock
 5. DO Quantity — inline user input
 
-The screen must clearly distinguish unapproved reservations from approved undelivered quantities. Do not combine them into an ambiguous single status.
+Do not confuse the Party-specific indicator in section 5 with the Depot-wide Approved Undelivered stock column. They have different scopes and must not be added together.
 
 ### Stock calculation guardrail
-
-The intended stock reservation lifecycle is:
 
 - On successful DO submission, reserve the requested SKU quantity immediately and show it as Unapproved Demand.
 - Approval moves that same reservation from Unapproved Demand to Approved Undelivered; it must not reserve/deduct the same quantity a second time.
 - Rejection or permitted cancellation releases the reservation back to availability.
 - Dispatch/delivery reduces physical Depot Stock and reduces the corresponding Approved Undelivered quantity by the same dispatched quantity.
 - A partial dispatch leaves the undispatched remainder in Approved Undelivered.
+- Exact Available Stock arithmetic must be finalized only after the authoritative Depot stock source, reservation source, and meaning of the existing stock ledger are verified. Do not subtract the same reservation twice.
+- Do not mutate or repurpose existing Supply Chain Demand or stock processes as a shortcut.
+- No Primary reservations may be enabled until all shared Depot stock writers coordinate through the same concurrency/locking protocol.
 
-The exact Available Stock arithmetic must be finalized only after the authoritative Depot stock source, reservation source, and meaning of the existing stock ledger are verified. Do not subtract the same reservation twice. Do not mutate or repurpose the existing Supply Chain demand workflow or stock processes as a shortcut.
-
-## 4. DO quantity validation
+## 7. DO quantity validation
 
 - Blank or zero DO quantity means no line is requested.
 - Reject negative, malformed, non-finite, or unsupported precision quantities.
 - A requested quantity may not exceed the server-calculated Available Stock for that SKU and Depot.
-- Validate quantity both in the UI for immediate feedback and again on the server/database.
-- On submit, perform the stock check and reservation atomically with appropriate row locks or an equivalent concurrency-safe mechanism.
+- Validate quantity in the UI for immediate feedback and again on the server/database.
+- On submit, perform stock check and reservation atomically with appropriate row locks or an equivalent concurrency-safe mechanism.
 - Concurrent orders must not reserve the same available stock.
 - Use an idempotency key so retries cannot create duplicate reservations.
-- Return a clear SKU-specific error if stock changed before submission; preserve the user's other entered quantities where safe.
+- Return a clear SKU-specific error if stock changed before submission; preserve other entered quantities where safe.
 
-## 5. Pricing and document integrity
+## 8. Balance and pricing rules
 
-- Primary base price remains the SKU Master DP Rate, read by the server and snapshotted at submission according to the approved order policy.
-- Never trust a client-supplied price.
-- Conditional VAT is applied only when an authorized applicable tax rule requires it; otherwise VAT is zero. Do not assume DP Rate is VAT-inclusive or VAT-exclusive.
-- Depot identity, SKU identity, SKU description, quantity, DP Rate snapshot and applicable tax snapshot must be retained on the order document.
+- Show balance as simple text, not a boxed balance card.
+- Show small explanatory labels for Available Balance, Current DO Amount, and Remaining Balance where those values are displayed.
+- Recalculate Current DO Amount and Remaining Balance whenever SKU quantities change.
+- Never disable all SKU quantity inputs solely because remaining balance is below the minimum eligible SKU order value.
+- Users must be able to change or clear SKU quantities and enter quantities for other SKUs while editing a draft.
+- Show a live warning when the draft exceeds Available Balance, but do not prevent editing.
+- On Submit, the server independently calculates total using authoritative DP Rate and applicable tax rules, validates the available balance, and rejects any over-limit submission, including by ৳0.01.
+- Client-supplied balance, DP Rate, VAT, stock, or minimum quantity is never trusted.
+- Primary base price is SKU Master DP Rate; never use TP Rate.
+- Conditional VAT applies only when an authorized applicable tax rule requires it; otherwise VAT is zero. Do not assume DP Rate is VAT-inclusive or VAT-exclusive.
 
-## 6. Data ownership and implementation boundary
+## 9. Data ownership and implementation boundary
 
-- This is a new, standalone Primary Demand screen.
-- Reuse existing Distributor/DB, Depot, organization hierarchy and SKU master records only after server-side scope and tenant validation.
-- Do not reuse, rename, redirect to, or mutate existing Supply Chain Demand tables, approval RPCs, role assignments or navigation.
+- This is a new, standalone Primary Demand workflow.
+- Reuse Distributor/DB, Depot, organization hierarchy, company bank-account configuration, and SKU master only after server-side scope and tenant validation.
+- Do not reuse, rename, redirect to, or mutate existing Supply Chain Demand tables, approval RPCs, role assignments, or navigation.
 - Do not treat the existing stock movement ledger as a reservation ledger without verifying its authoritative source and semantics.
-- This specification does not authorize a production migration, RPC deployment, stock mutation, or release.
+- No Primary financial posting until the authoritative balance/payment source and Finance verification policy are reconciled.
+- No migration, RPC deployment, stock mutation, production data change, or release is authorized by this UI specification.
 
+## 10. Acceptance checks
 
-## 8. Balance visibility, SKU editing and submit validation
-
-- Keep the Distributor's authoritative Available Balance visible in the page header, alongside Current DO Amount and Remaining Balance.
-- Recalculate Current DO Amount and Remaining Balance whenever any SKU quantity is changed, cleared, or replaced.
-- **Never disable all SKU quantity inputs solely because the remaining balance is below the minimum eligible SKU order value.**
-- Users must be able to change SKU selections/quantities, clear an existing SKU quantity, and enter or adjust quantities on other SKU rows. The full SKU list remains editable while the order is a draft.
-- Show a clear live warning when the current DO total exceeds the available balance or the remaining balance is insufficient. The warning must not prevent SKU correction or quantity editing.
-- On Submit, the server must independently calculate the total using authoritative DP Rate and applicable tax rules, validate the account's available balance, and reject the submission if the total exceeds the hard financial limit by any amount.
-- Server-side stock validation and reservation must also pass atomically before the order is accepted. Client-supplied balance, DP Rate, VAT, stock, or minimum quantity is never trusted.
-- This editing rule does not waive the hard financial cap: an over-limit draft may be edited and corrected, but cannot be submitted until it is within the authorized balance.
-
-## 9. Acceptance checks for the screen
-
-- The authorized Depot name is visible at the top and remains identifiable while scrolling.
-- Every eligible SKU is available on the same page in Category/Sub Category order.
-- SKU name and SKU Code are visible.
-- Stock columns distinguish Depot Stock, Unapproved Demand, Approved Undelivered and Available Stock.
-- DO Quantity is entered inline per SKU.
-- The page can be vertically scrolled through the full SKU list.
-- Low/negative remaining balance displays a warning without disabling SKU quantity edits or SKU changes.
-- An order exceeding Available Balance is rejected by server validation at submission.
-- Over-available quantity is blocked in the UI and independently rejected by the server.
-- Submit immediately reserves stock; approval transfers the reservation status without double deduction; rejection/cancellation releases it; dispatch reduces physical and approved-undelivered quantities consistently.
+- First screen shows National → Zone → Division → Region → Area → selected Area's DB list in that order.
+- Balance is a simple straight text line with a small identifying label; no balance card/box.
+- NEXT opens Bank Information.
+- Selecting a configured company receiving account auto-fills its account number.
+- Bank Information captures paying bank, branch, date, amount, and bank-slip attachment.
+- Payment submission creates evidence only until the approved Finance posting policy is implemented.
+- After Bank Information submission, the SKU screen displays Category/Sub Category/SKU rows.
+- Party-specific previous approved undelivered quantity appears beside the SKU name using the approved alert-circle + red-text design.
+- Party-specific indicator is not added to new DO quantity, order total, or Depot stock calculations.
+- Stock columns distinguish Depot Stock, Unapproved Demand, Depot-level Approved Undelivered, and Available Stock.
+- SKU quantities remain editable even when draft amount exceeds Available Balance; server rejects over-limit submit.
 - Existing Supply Chain and other Demand workflows remain unchanged.
