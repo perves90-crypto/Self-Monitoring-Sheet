@@ -26,7 +26,7 @@ declare
   ];
   v_do_nothing text[] := array['daily_sales_entries','sales_entry_reports','sales_entry_lines','ims_reminder_jobs'];
   v_order text[] := array[
-    'org_units','user_profiles','user_scope_assignments','sku_items','reporting_cycles',
+    'org_units','user_profiles','user_scope_assignments','ims_device_role_permissions','sku_items','reporting_cycles',
     'monthly_targets','work_calendar_days','sales_work_calendar','sales_entry_date_unlocks',
     'daily_sales_entries','sales_entry_reports','sales_entry_lines','sales_entry_workflow_events',
     'sku_stock_documents','sku_stock_ledger','ims_device_registry','ims_device_registration_requests',
