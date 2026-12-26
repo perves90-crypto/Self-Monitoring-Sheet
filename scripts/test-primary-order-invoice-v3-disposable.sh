@@ -7,14 +7,14 @@ set -Eeuo pipefail
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 cd "$ROOT"
 
-: "\${DISPOSABLE_DATABASE_URL:?Set DISPOSABLE_DATABASE_URL to a local disposable PostgreSQL database}"
-: "\${PRIMARY_FIXTURE_COMPANY_ID:?Missing synthetic company UUID}"
-: "\${PRIMARY_FIXTURE_CONCERN_ID:?Missing synthetic concern UUID}"
-: "\${PRIMARY_FIXTURE_DISTRIBUTOR_ID:?Missing synthetic distributor UUID}"
-: "\${PRIMARY_FIXTURE_LOCATION_ID:?Missing synthetic distributor location UUID}"
-: "\${PRIMARY_FIXTURE_ACTOR_USER_ID:?Missing synthetic auth user UUID}"
-: "\${PRIMARY_FIXTURE_SKU_ID:?Missing synthetic SKU UUID}"
-: "\${PRIMARY_FIXTURE_SECOND_SKU_ID:?Missing second synthetic SKU UUID}"
+: "${DISPOSABLE_DATABASE_URL:?Set DISPOSABLE_DATABASE_URL to a local disposable PostgreSQL database}"
+: "${PRIMARY_FIXTURE_COMPANY_ID:?Missing synthetic company UUID}"
+: "${PRIMARY_FIXTURE_CONCERN_ID:?Missing synthetic concern UUID}"
+: "${PRIMARY_FIXTURE_DISTRIBUTOR_ID:?Missing synthetic distributor UUID}"
+: "${PRIMARY_FIXTURE_LOCATION_ID:?Missing synthetic distributor location UUID}"
+: "${PRIMARY_FIXTURE_ACTOR_USER_ID:?Missing synthetic auth user UUID}"
+: "${PRIMARY_FIXTURE_SKU_ID:?Missing synthetic SKU UUID}"
+: "${PRIMARY_FIXTURE_SECOND_SKU_ID:?Missing second synthetic SKU UUID}"
 
 command -v psql >/dev/null 2>&1 || { echo "FAIL: psql is required" >&2; exit 127; }
 
@@ -28,8 +28,8 @@ done
 # Fail closed: require loopback server address AND a clearly named disposable DB.
 IDENTITY="$(psql "$DISPOSABLE_DATABASE_URL" -X -v ON_ERROR_STOP=1 -Atqc \
   "select coalesce(inet_server_addr()::text,'local-socket') || '|' || current_database()")"
-SERVER_ADDR="\${IDENTITY%%|*}"
-DB_NAME="\${IDENTITY#*|}"
+SERVER_ADDR="${IDENTITY%%|*}"
+DB_NAME="${IDENTITY#*|}"
 
 case "$SERVER_ADDR" in
   127.0.0.1|::1|local-socket) ;;
