@@ -1,0 +1,25 @@
+name: Primary Finance Preflight Safety Tests
+
+on:
+  push:
+    branches: [feature/ims-reminder-voice-alert]
+    paths:
+      - "tests/primary-finance/**"
+      - ".github/workflows/primary-finance-preflight.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "tests/primary-finance/**"
+      - ".github/workflows/primary-finance-preflight.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preflight-safety:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify shell syntax and fail-closed safety cases
+        run: bash tests/primary-finance/runner/preflight.test.sh
