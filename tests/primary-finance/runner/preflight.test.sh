@@ -34,7 +34,7 @@ expect_blocked "non-PostgreSQL scheme" env PRIMARY_FINANCE_TEST_ALLOW_DISPOSABLE
 expect_blocked "query parameter override" env PRIMARY_FINANCE_TEST_ALLOW_DISPOSABLE=1 PRIMARY_FINANCE_TEST_DATABASE_URL='postgresql://u:p@127.0.0.1:5432/primary_finance_test_demo?host=remote.example.com' bash "$PREFLIGHT"
 
 valid_output="$(env PRIMARY_FINANCE_TEST_ALLOW_DISPOSABLE=1 PRIMARY_FINANCE_TEST_DATABASE_URL='postgresql://test_user:local_password@127.0.0.1:5432/primary_finance_test_sandbox' bash "$PREFLIGHT")"
-grep -Fq 'PASS: database endpoint is loopback-only.' <<<"$valid_output"
+grep -Fq 'PASS: PostgreSQL endpoint is loopback-only.' <<<"$valid_output"
 grep -Fq 'PASS: Docker daemon is available.' <<<"$valid_output"
 if grep -Eq 'local_password|postgresql://' <<<"$valid_output"; then
   echo "FAIL: preflight leaked connection details" >&2
