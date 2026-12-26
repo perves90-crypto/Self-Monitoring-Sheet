@@ -36,7 +36,8 @@ select
   gen_random_uuid() as order_line_a_id,
   gen_random_uuid() as invoice_a_id,
   gen_random_uuid() as order_event_id,
-  gen_random_uuid() as invoice_event_id;
+  gen_random_uuid() as invoice_event_id,
+  gen_random_uuid() as idempotency_id;
 
 do $$
 declare f record;
@@ -105,6 +106,15 @@ insert into public.primary_invoice_lines
 select invoice_a_id, order_a_id, company_id, concern_id, distributor_id, distributor_location_id,
        sku_id, order_line_a_id, 'FIXTURE-SKU-A', 'Synthetic SKU A',
        1.000, 100.00, 100.00
+from _primary_fixture_ids;
+
+-- Idempotency starts in processing and is bound to the same actor/tenant/order.
+insert into public.primary_order_idempotency
+  (id, company_id, concern_id, actor_user_id, operation_key, idempotency_key,
+   request_fingerprint, result_order_id, request_state, completed_at)
+select idempotency_id, company_id, concern_id, actor_user_id,
+       'primary_order_submit_v1', 'FIXTURE-' || replace(idempotency_id::text,'-',''),
+       repeat('a',64), order_a_id, 'completed', now()
 from _primary_fixture_ids;
 
 -- Valid append-only events.
@@ -249,6 +259,99 @@ begin
 end
 $$;
 
+-- Idempotency assertion 1: processing -> completed is allowed.
+do $test$
+declare f record; request_id uuid;
+begin
+  select * into f from _primary_fixture_ids;
+  insert into public.primary_order_idempotency
+    (company_id, concern_id, actor_user_id, operation_key, idempotency_key, request_fingerprint)
+  values (f.company_id, f.concern_id, f.actor_user_id, 'primary_order_submit_v1',
+          'PROCESSING-' || gen_random_uuid()::text, repeat('b',64))
+  returning id into request_id;
+  update public.primary_order_idempotency
+     set request_state='completed', result_order_id=f.order_b_id, completed_at=now()
+   where id=request_id;
+  if not found then raise exception 'FAIL: processing row did not transition'; end if;
+end
+$test$;
+
+-- Idempotency assertion 2: duplicate key rejected by unique identity.
+do $test$
+declare f record; rejected boolean := false;
+begin
+  select * into f from _primary_fixture_ids;
+  begin
+    insert into public.primary_order_idempotency
+      (company_id, concern_id, actor_user_id, operation_key, idempotency_key, request_fingerprint)
+    values (f.company_id, f.concern_id, f.actor_user_id, 'primary_order_submit_v1',
+            'FIXTURE-' || replace(f.idempotency_id::text,'-',''), repeat('a',64));
+  exception when unique_violation then rejected := true;
+  end;
+  if not rejected then raise exception 'FAIL: duplicate idempotency key accepted'; end if;
+end
+$test$;
+
+-- Idempotency assertion 3: same key/different fingerprint is also a duplicate.
+-- RPC replay-versus-conflict response semantics are not implemented in V3.
+do $test$
+declare f record; rejected boolean := false;
+begin
+  select * into f from _primary_fixture_ids;
+  begin
+    insert into public.primary_order_idempotency
+      (company_id, concern_id, actor_user_id, operation_key, idempotency_key, request_fingerprint)
+    values (f.company_id, f.concern_id, f.actor_user_id, 'primary_order_submit_v1',
+            'FIXTURE-' || replace(f.idempotency_id::text,'-',''), repeat('c',64));
+  exception when unique_violation then rejected := true;
+  end;
+  if not rejected then raise exception 'FAIL: reused key with different fingerprint accepted'; end if;
+end
+$test$;
+
+-- Idempotency assertion 4: completed fingerprint is immutable.
+do $test$
+declare f record; rejected boolean := false;
+begin
+  select * into f from _primary_fixture_ids;
+  begin
+    update public.primary_order_idempotency set request_fingerprint=repeat('d',64)
+     where id=f.idempotency_id;
+  exception when raise_exception then rejected := true;
+  end;
+  if not rejected then raise exception 'FAIL: completed fingerprint editable'; end if;
+end
+$test$;
+
+-- Idempotency assertion 5: completed record cannot be deleted.
+do $test$
+declare f record; rejected boolean := false;
+begin
+  select * into f from _primary_fixture_ids;
+  begin
+    delete from public.primary_order_idempotency where id=f.idempotency_id;
+  exception when raise_exception then rejected := true;
+  end;
+  if not rejected then raise exception 'FAIL: completed idempotency record deletable'; end if;
+end
+$test$;
+
+-- Idempotency assertion 6: malformed fingerprint must fail CHECK.
+do $test$
+declare f record; rejected boolean := false;
+begin
+  select * into f from _primary_fixture_ids;
+  begin
+    insert into public.primary_order_idempotency
+      (company_id, concern_id, actor_user_id, operation_key, idempotency_key, request_fingerprint)
+    values (f.company_id, f.concern_id, f.actor_user_id, 'primary_order_submit_v1',
+            'BAD-FP-' || gen_random_uuid()::text, 'NOT-A-SHA256-FINGERPRINT');
+  exception when check_violation then rejected := true;
+  end;
+  if not rejected then raise exception 'FAIL: malformed fingerprint accepted'; end if;
+end
+$test$;
+
 -- Confirm the valid positive fixture rows existed before rollback.
 do $$
 declare f record;
@@ -262,7 +365,7 @@ begin
      or not exists (select 1 from public.primary_invoice_events where id=f.invoice_event_id) then
     raise exception 'FAIL: positive fixture records were not all created';
   end if;
-  raise notice 'PASS: positive inserts and eight negative integrity/immutability assertions';
+  raise notice 'PASS: positive inserts, eight integrity assertions and six idempotency assertions';
 end
 $$;
 
