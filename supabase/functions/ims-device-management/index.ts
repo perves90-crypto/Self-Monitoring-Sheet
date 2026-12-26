@@ -175,6 +175,52 @@ Deno.serve(async (req) => {
       return response({ regionUnitId: policy?.region_unit_id || regionUnitId, intervalMinutes: policy?.reminder_interval_minutes || intervalMinutes, isEnabled: policy?.is_enabled ?? enabled, updatedAt: policy?.updated_at || new Date().toISOString() });
     }
 
+    if (operation === "set_global_reminder_policy") {
+      const intervalMinutes = Number(body.intervalMinutes);
+      const enabled = typeof body.isEnabled === "boolean" ? body.isEnabled : true;
+      const globalOverrideEnabled = body.globalOverrideEnabled === true;
+      if (!Number.isInteger(intervalMinutes) || intervalMinutes < 5 || intervalMinutes > 60 || intervalMinutes % 5 !== 0) {
+        return response({ error: "Reminder interval must be 5 to 60 minutes in 5-minute steps." }, 400);
+      }
+      const globalRoles = ["admin", "system_admin", "national_admin"];
+      const permitted = globalRoles.includes(actorRole) || await actorHasCapability(admin, actorId, "ims_device_admin_override", null);
+      if (!permitted) return response({ error: "Only an authorized Admin can change the Global Reminder Policy." }, 403);
+      const { data: rows, error } = await admin.rpc("ims_upsert_global_reminder_policy", {
+        p_actor_user_id: actorId, p_actor_role: actorRole,
+        p_interval_minutes: intervalMinutes, p_is_enabled: enabled,
+        p_global_override_enabled: globalOverrideEnabled,
+      });
+      if (error) throw error;
+      const policy = Array.isArray(rows) ? rows[0] : rows;
+      return response({
+        intervalMinutes: policy?.reminder_interval_minutes || intervalMinutes,
+        isEnabled: policy?.is_enabled ?? enabled,
+        globalOverrideEnabled: policy?.global_override_enabled ?? globalOverrideEnabled,
+        updatedAt: policy?.updated_at || new Date().toISOString(),
+      });
+    }
+
+    if (operation === "get_effective_reminder_policy") {
+      const regionUnitId = textValue(body.regionUnitId, 64);
+      if (!uuidPattern.test(regionUnitId)) return response({ error: "A valid Region is required." }, 400);
+      const region = await getUnit(admin, regionUnitId);
+      if (!region || region.unit_type !== "region") return response({ error: "An active Region organizational unit is required." }, 400);
+      const isAssignedRsm = ["rsm","region_manager"].includes(ownAssignment?.role || "") && ownAssignment?.org_unit_id === regionUnitId;
+      const canReadGlobal = ["admin","system_admin","national_admin"].includes(actorRole) || await actorHasCapability(admin, actorId, "ims_device_admin_override", null);
+      const canReadRegional = isAssignedRsm || await actorHasCapability(admin, actorId, "ims_device_policy_manage", regionUnitId);
+      if (!canReadGlobal && !canReadRegional) return response({ error: "You cannot view this Region's reminder policy." }, 403);
+      const { data: rows, error } = await admin.rpc("ims_get_effective_reminder_policy", { p_region_unit_id: regionUnitId });
+      if (error) throw error;
+      const policy = Array.isArray(rows) ? rows[0] : rows;
+      return response({
+        regionUnitId, source: policy?.source || "global_default",
+        intervalMinutes: policy?.reminder_interval_minutes || 10,
+        isEnabled: policy?.is_enabled ?? true,
+        globalOverrideEnabled: policy?.global_override_enabled ?? false,
+        updatedAt: policy?.updated_at || null,
+      });
+    }
+
     if (operation === "request_registration") {
       if (!ownAssignment || !allowedDeviceRoles.has(ownAssignment.role)) return response({ error: "A single active primary organization assignment is required before device registration." }, 403);
       const installationId = textValue(body.installationId, 64);
