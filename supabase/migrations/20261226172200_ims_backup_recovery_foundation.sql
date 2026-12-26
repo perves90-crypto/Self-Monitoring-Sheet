@@ -38,6 +38,9 @@ create table if not exists public.ims_backup_runs (
   updated_at timestamptz not null default now(),
   unique(backup_date,backup_kind,created_at)
 );
+alter table public.ims_backup_runs drop constraint if exists ims_backup_runs_status_check;
+alter table public.ims_backup_runs add constraint ims_backup_runs_status_check
+  check (status in ('queued','running','partial','completed','failed','restore_previewed','restored','pruned'));
 create index if not exists ims_backup_runs_date_idx on public.ims_backup_runs(backup_date desc,created_at desc);
 create index if not exists ims_backup_runs_status_idx on public.ims_backup_runs(status,created_at desc);
 
