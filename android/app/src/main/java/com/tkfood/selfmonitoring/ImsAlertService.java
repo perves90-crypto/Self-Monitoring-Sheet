@@ -185,10 +185,14 @@ public class ImsAlertService extends Service {
         pollPayload.put("operation", "poll");
         JSONObject result = post(context, supabaseUrl + "/functions/v1/ims-alert-service", anonKey, credential, pollPayload);
         notifyConnectivityState(context, true);
-        if (result.has("offlineSchedule")) {
-            JSONObject offlineSchedule = result.optJSONObject("offlineSchedule");
-            if (offlineSchedule != null) prefs.edit().putString("offline_reminder_schedule", offlineSchedule.toString()).apply();
-            else prefs.edit().remove("offline_reminder_schedule").apply();
+        // A successful server poll is authoritative. If the current device role,
+        // org scope, calendar, or policy has no SO offline schedule, discard any
+        // previously cached schedule so an old employee/SO context cannot linger.
+        JSONObject offlineSchedule = result.optJSONObject("offlineSchedule");
+        if (offlineSchedule != null) {
+            prefs.edit().putString("offline_reminder_schedule", offlineSchedule.toString()).apply();
+        } else {
+            prefs.edit().remove("offline_reminder_schedule").apply();
         }
         JSONArray alerts = result.optJSONArray("alerts");
         if (alerts != null && alerts.length() > 0) speakAlerts(context, supabaseUrl, anonKey, credential, alerts);
