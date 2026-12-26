@@ -13,6 +13,8 @@ import android.os.Build;
 import android.os.PowerManager;
 import android.provider.Settings;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
 import android.speech.tts.TextToSpeech;
 
 import org.json.JSONObject;
@@ -42,8 +44,23 @@ public class ImsNativeBridge {
     private static final String DEVICE_SECRET = "device_proof_secret";
     private static final String DEVICE_SECRET_IV = "device_proof_secret_iv";
     private final Context context;
+    private final WebView webView;
 
-    public ImsNativeBridge(Context context) { this.context = context.getApplicationContext(); }
+    public ImsNativeBridge(Context context, WebView webView) {
+        this.context = context.getApplicationContext();
+        this.webView = webView;
+    }
+
+    @JavascriptInterface
+    public void setZoomEnabled(boolean enabled) {
+        if (webView == null) return;
+        ((android.app.Activity) webView.getContext()).runOnUiThread(() -> {
+            WebSettings settings = webView.getSettings();
+            settings.setSupportZoom(enabled);
+            settings.setBuiltInZoomControls(enabled);
+            settings.setDisplayZoomControls(false);
+        });
+    }
 
     private SharedPreferences prefs() { return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
 
