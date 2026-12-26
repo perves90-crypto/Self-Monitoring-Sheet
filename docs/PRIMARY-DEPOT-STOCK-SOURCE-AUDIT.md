@@ -134,3 +134,31 @@ Findings:
 No Depot stock mutation RPC or shared batch-row locking protocol was found in the specific migrations and UI files inspected above. This is **not proof that no such writer exists anywhere in the repository or live Supabase project**; a complete migration inventory and live database migration/RPC inventory have not been established.
 
 Consequently, do not create or enable Primary reservations yet. In particular, do not assume that locking batch rows in a future Primary RPC is sufficient: any other stock writer must participate in the same serialization protocol. The current Primary design remains a non-applied proposal.
+
+## 8. Broader migration-directory follow-up (2026-12-26)
+
+The branch migration directory was enumerated: **96 SQL migration files** are present. A filename-focused pass identified the Depot/stock/Supply Chain candidates, and the following additional Supply Chain/AI migrations were inspected for Depot batch mutations:
+
+- `20261224211500_phase31b_supply_chain_tenant_enforcement.sql`
+- `20261224235900_phase31d_supply_chain_frontend_support.sql`
+- `20261225030000_ai_stock_demand_analysts.sql`
+- `20261225040000_ai_scheduler_stock_demand_hook.sql`
+- `20261225050000_phase33_secure_supply_chain_master_import.sql`
+- `20261225150000_founder_supply_chain_workflow_access.sql`
+
+Findings from these additional files:
+
+1. The tenant-enforcement migration references Depot batch and ledger tables for row-count/authorization setup and defines `supply_chain_can_view_depot_inventory`; it does not define a batch quantity writer.
+2. The AI stock/demand analyst reads DB stock snapshots and demand/handoff data. Its own guardrail text explicitly says Depot stock, dispatch and receipt confirmations are not source modules there; it does not write Depot batch quantities.
+3. The AI scheduler checks source readiness and does not add Depot stock mutation logic.
+4. The inspected frontend support, secure master import and Founder workflow access migrations did not contain Depot batch/ledger mutation statements.
+
+This expands the repository evidence but is not a proof about live Supabase state, Edge Functions outside the inspected paths, external integrations, or future migrations. GitHub code-search responses for the exact Depot table names were marked incomplete, so they are not treated as exhaustive search evidence.
+
+### Current stock-writer conclusion
+
+Across the Depot foundation/read-access migrations, the existing Supply Chain Demand migration, the six additional Supply Chain/AI migrations above, and the Depot Inventory UI inspected so far, **no operational Depot batch receipt/reservation/release/adjustment/dispatch writer has been identified**. This supports the prior finding that the Depot batch layer is currently a read-only foundation in the inspected repository paths. It does not establish the live database's migration state or exclude an out-of-repository writer.
+
+### Gate before the next SQL draft
+
+Do not author an executable stock-reservation migration yet. First establish the complete writer boundary and live deployment state. Any future RPC draft must clearly remain non-applied and must not mutate existing Supply Chain tables until the shared locking protocol and cross-workflow ownership are approved.
