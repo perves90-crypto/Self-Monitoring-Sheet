@@ -8,6 +8,8 @@
 --   public.supply_chain_distributors(id) exists.
 -- Distributor-to-tenant canonical mapping still requires server-side validation
 -- against the current distributor/location DDL before any executable migration.
+-- Per-payment reservation allocations are represented explicitly; the aggregate
+-- reservation payment amount must be reconciled against child allocation rows by RPC.
 
 begin;
 
@@ -33,7 +35,7 @@ create table if not exists public.primary_credit_accounts (
   constraint primary_credit_accounts_concern_company_fk
     foreign key (concern_id, company_id) references public.concerns(id, company_id) on delete restrict,
   constraint primary_credit_accounts_distributor_uq unique (company_id, concern_id, distributor_id),
-  constraint primary_credit_accounts_id_tenant_uq unique (id, company_id, concern_id),
+  constraint primary_credit_accounts_id_tenant_uq unique (id, company_id, concern_id, distributor_id),
   constraint primary_credit_accounts_activation_gate_ck check (
     account_status <> 'active'
     or (opening_effective_date is not null
@@ -69,7 +71,7 @@ create table if not exists public.primary_online_payments (
   constraint primary_online_payments_concern_company_fk
     foreign key (concern_id, company_id) references public.concerns(id, company_id) on delete restrict,
   constraint primary_online_payments_reference_uq unique (company_id, concern_id, provider_key, payment_reference),
-  constraint primary_online_payments_id_tenant_uq unique (id, company_id, concern_id),
+  constraint primary_online_payments_id_tenant_uq unique (id, company_id, concern_id, distributor_id),
   constraint primary_online_payments_reservation_bounds_ck
     check (reserved_amount + allocated_amount <= verified_amount),
   constraint primary_online_payments_verified_state_ck
@@ -87,7 +89,7 @@ create table if not exists public.primary_credit_reservations (
   company_id uuid not null,
   concern_id uuid not null,
   distributor_id uuid not null references public.supply_chain_distributors(id) on delete restrict,
-  order_id uuid not null references public.primary_orders(id) on delete restrict,
+  order_id uuid not null,
   reservation_key text not null,
   total_amount numeric(18,2) not null check (total_amount > 0),
   advance_amount numeric(18,2) not null default 0 check (advance_amount >= 0),
@@ -101,7 +103,11 @@ create table if not exists public.primary_credit_reservations (
   constraint primary_credit_reservations_concern_company_fk
     foreign key (concern_id, company_id) references public.concerns(id, company_id) on delete restrict,
   constraint primary_credit_reservations_order_uq unique (order_id),
+  constraint primary_credit_reservations_id_tenant_distributor_uq unique (id, company_id, concern_id, distributor_id),
   constraint primary_credit_reservations_key_uq unique (company_id, concern_id, reservation_key),
+  constraint primary_credit_reservations_order_tenant_fk
+    foreign key (order_id, company_id, concern_id, distributor_id)
+    references public.primary_orders(id, company_id, concern_id, distributor_id) on delete restrict,
   constraint primary_credit_reservations_amount_split_ck
     check (total_amount = advance_amount + unused_credit_amount + online_payment_amount),
   constraint primary_credit_reservations_terminal_time_ck check (
@@ -113,6 +119,34 @@ create table if not exists public.primary_credit_reservations (
 create index if not exists primary_credit_reservations_open_idx
   on public.primary_credit_reservations(company_id, concern_id, distributor_id, created_at)
   where reservation_status = 'reserved';
+
+-- Explicit per-payment allocation rows prevent aggregate-only reservations from
+-- obscuring which verified payment funds a given order. RPCs must lock both the
+-- payment row and credit-account row before inserting/updating allocations.
+create table if not exists public.primary_credit_reservation_payments (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null,
+  concern_id uuid not null,
+  distributor_id uuid not null,
+  reservation_id uuid not null,
+  payment_id uuid not null,
+  amount numeric(18,2) not null check (amount > 0),
+  allocation_status text not null default 'reserved'
+    check (allocation_status in ('reserved','allocated','released')),
+  created_at timestamptz not null default now(),
+  released_at timestamptz,
+  constraint primary_credit_reservation_payments_reservation_fk
+    foreign key (reservation_id, company_id, concern_id, distributor_id)
+    references public.primary_credit_reservations(id, company_id, concern_id, distributor_id) on delete restrict,
+  constraint primary_credit_reservation_payments_payment_fk
+    foreign key (payment_id, company_id, concern_id, distributor_id)
+    references public.primary_online_payments(id, company_id, concern_id, distributor_id) on delete restrict,
+  constraint primary_credit_reservation_payments_release_ck
+    check ((allocation_status = 'released' and released_at is not null)
+      or (allocation_status <> 'released' and released_at is null))
+);
+create index if not exists primary_credit_reservation_payments_payment_idx
+  on public.primary_credit_reservation_payments(payment_id, allocation_status);
 
 create table if not exists public.primary_credit_adjustments (
   id uuid primary key default gen_random_uuid(),
@@ -178,23 +212,30 @@ drop trigger if exists primary_ledger_entries_immutable on public.primary_ledger
 create trigger primary_ledger_entries_immutable
 before update or delete on public.primary_ledger_entries
 for each row execute function public.primary_reject_financial_history_mutation();
+drop trigger if exists primary_credit_adjustments_immutable on public.primary_credit_adjustments;
+create trigger primary_credit_adjustments_immutable
+before update or delete on public.primary_credit_adjustments
+for each row execute function public.primary_reject_financial_history_mutation();
 
 -- Default-deny. No policies and no client grants. RPCs are intentionally absent
 -- until accounting definitions, opening reconciliation and authorization are approved.
 alter table public.primary_credit_accounts enable row level security;
 alter table public.primary_online_payments enable row level security;
 alter table public.primary_credit_reservations enable row level security;
+alter table public.primary_credit_reservation_payments enable row level security;
 alter table public.primary_credit_adjustments enable row level security;
 alter table public.primary_ledger_entries enable row level security;
 
 revoke all on public.primary_credit_accounts, public.primary_online_payments,
-  public.primary_credit_reservations, public.primary_credit_adjustments,
+  public.primary_credit_reservations, public.primary_credit_reservation_payments, public.primary_credit_adjustments,
   public.primary_ledger_entries from public, anon, authenticated;
 
 comment on table public.primary_credit_accounts is
   'Primary-only Distributor credit account. Defaults to setup_required; never infer spendable opening balances.';
 comment on table public.primary_online_payments is
   'Primary-only verified payment evidence and allocation state; posted-to-advance amounts must not be double-counted.';
+comment on table public.primary_credit_reservation_payments is
+  'Per-payment Primary reservation allocation; aggregate balances alone are not payment-allocation evidence.';
 comment on table public.primary_credit_reservations is
   'Primary-only order reservation record; atomic row-locking RPC required before operational use.';
 comment on table public.primary_credit_adjustments is
