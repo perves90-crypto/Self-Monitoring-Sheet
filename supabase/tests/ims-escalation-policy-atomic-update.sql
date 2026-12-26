@@ -48,8 +48,5 @@ begin
     raise exception 'Atomic policy update did not report rescheduled alerts.';
   end if;
 
-  update public.ims_device_alerts set status='resolved',
-    resolved_by='00000000-0000-0000-0000-000000000006',resolved_at=now()
-  where id=v_alert_id;
 end;
 $test$;
