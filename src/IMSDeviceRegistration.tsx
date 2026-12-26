@@ -6,7 +6,7 @@ type NativeInfo = {
   installationId:string; manufacturer?:string; deviceModel?:string; osVersion?:string; appVersion?:string;
   batteryPercent?:number|null; isCharging?:boolean; networkType?:string; networkConnected?:boolean;
   internetReachable?:boolean; notificationPermission?:boolean; exactAlarmAllowed?:boolean;
-  backgroundRestricted?:boolean; ttsAvailable?:boolean;
+  backgroundRestricted?:boolean; ttsAvailable?:boolean; reminderServiceAvailable?:boolean;
 };
 type OwnDevice = {
   id: string;
