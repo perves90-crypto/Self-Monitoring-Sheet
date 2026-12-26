@@ -1,5 +1,5 @@
 import { exportFileName } from './exportFileName';
-import ExcelJS from 'exceljs';
+import * as XLSX from 'xlsx';
 
 export type ExportScopeSelection = {
   zones: string[]; divisions: string[]; regions: string[]; areas: string[];
@@ -25,21 +25,12 @@ export function filterExportRows<T extends ExportScopeRow>(rows: T[], scope: Exp
     matches(scope.skus, row.skuCode)
   );
 }
-export async function exportSingleSheetXlsx(filename: string, sheetName: string, headers: unknown[], rows: unknown[][], filters: Record<string, string> = {}) {
+export function exportSingleSheetXlsx(filename: string, sheetName: string, headers: unknown[], rows: unknown[][], filters: Record<string, string> = {}) {
   const filterRows = Object.entries(filters).filter(([, value]) => Boolean(value)).map(([key, value]) => [key, value]);
-  const workbook = new ExcelJS.Workbook();
-  const worksheet = workbook.addWorksheet(sheetName.slice(0, 31) || 'Report');
-  worksheet.addRows([...(filterRows.length ? [['REPORT FILTERS', 'SELECTED VALUE'], ...filterRows, []] : []), headers, ...rows]);
-  const buffer = await workbook.xlsx.writeBuffer();
-  const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = exportFileName(filename.endsWith('.xlsx') ? filename : filename + '.xlsx', sheetName);
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const worksheet = XLSX.utils.aoa_to_sheet([...(filterRows.length ? [['REPORT FILTERS', 'SELECTED VALUE'], ...filterRows, []] : []), headers, ...rows]);
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, sheetName.slice(0, 31) || 'Report');
+  XLSX.writeFile(workbook, exportFileName(filename.endsWith('.xlsx') ? filename : filename + '.xlsx', sheetName));
 }
 export function uniqueScopeOptions<T extends ExportScopeRow>(rows: T[], field: keyof ExportScopeRow): string[] {
   const byNormalizedValue = new Map<string, string>();
