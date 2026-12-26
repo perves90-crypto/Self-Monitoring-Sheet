@@ -209,6 +209,24 @@ Deno.serve(async(req)=>{
     const body=await req.json();
     const operation=textValue(body?.operation,32);
     const now=new Date();
+    if(operation==="renew_credential"){
+      const expiresAt=new Date(Date.now()+90*24*60*60*1000).toISOString();
+      const {data:renewed,error:renewError}=await admin.from("ims_device_alert_credentials")
+        .update({expires_at:expiresAt})
+        .eq("id",credentialRow.id).eq("token_hash",tokenHash).is("revoked_at",null)
+        .select("id").maybeSingle();
+      if(renewError)throw renewError;
+      if(!renewed)return response({error:"Device credential could not be renewed."},409);
+      const {error:auditError}=await admin.from("ims_device_audit_events").insert({
+        device_id:device.id,actor_user_id:device.owner_user_id,actor_role:device.role_snapshot,
+        action:"alert_credential_renewed",
+        reason:"Existing alert credential lifetime extended after signed Android installation proof.",
+        after_data:{expires_at:expiresAt,renewal_method:"device_proof"}
+      });
+      if(auditError)console.error("IMS credential renewal audit write failed",auditError.message);
+      return response({renewed:true,expiresAt});
+    }
+
     let telemetryWarning="";
     if(operation==="poll"){
       if(credentialRow.last_used_at&&Date.now()-new Date(credentialRow.last_used_at).getTime()<30000)return response({error:"Device polling rate limit exceeded."},429);
