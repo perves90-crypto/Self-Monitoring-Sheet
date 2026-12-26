@@ -111,3 +111,26 @@ Distributor records include `assigned_depot_location_id`, linked to a Depot loca
 ## Conclusion
 
 A Depot-specific batch stock source exists in the repository, but its live deployment, opening balances, receipt history and stock-writing transaction layer are not verified. It is the candidate Depot Stock source for Primary Demand, subject to those checks. Until then, Primary stock availability and reservations must remain fail-closed. No Production migration or data change was made.
+
+## 7. Stock-writer coordination follow-up (2026-12-26)
+
+A focused source inspection was also performed on:
+
+- `supabase/migrations/0029_supply_chain_demand_workflow.sql`
+- `supabase/migrations/20261224170000_depot_inventory_foundation.sql`
+- `supabase/migrations/20261225170000_founder_depot_inventory_read_access.sql`
+- `src/DepotInventory.tsx`
+
+Findings:
+
+1. The existing Supply Chain Demand migration defines its own demand submit, edit, forward and rollback workflow. A full-text check of that migration found **zero references** to `supply_chain_depot_inventory_batches` and `supply_chain_depot_inventory_ledger`, and no INSERT/UPDATE/DELETE statements against a stock, inventory or batch table. Therefore that inspected Demand workflow does not currently provide the Depot batch reservation/dispatch writer.
+2. The Depot foundation migration creates the batch and append-only ledger tables, enables RLS, grants authenticated users SELECT only, and explicitly reserves stock mutations for future secured RPCs. It does not define a receipt, reservation, release, adjustment or dispatch RPC.
+3. The later Founder read-access migration only replaces the Depot read-authorization function. It does not add a stock writer.
+4. The inspected Depot Inventory UI is also read-only. Its current display computes `max(0, quantity_on_hand - quantity_reserved)`; it does not itself exclude expired batches from that displayed available number. Primary allocation must apply stricter eligibility rules server-side.
+5. Distributor provisioning in migration `0031_distributor_auto_code_common_password.sql` stores `assigned_depot_location_id` on the Distributor record. This supports server-side Depot resolution, but does not prove the mapping is active, tenant-consistent or reconciled in the live database.
+
+### Updated safety conclusion
+
+No Depot stock mutation RPC or shared batch-row locking protocol was found in the specific migrations and UI files inspected above. This is **not proof that no such writer exists anywhere in the repository or live Supabase project**; a complete migration inventory and live database migration/RPC inventory have not been established.
+
+Consequently, do not create or enable Primary reservations yet. In particular, do not assume that locking batch rows in a future Primary RPC is sufficient: any other stock writer must participate in the same serialization protocol. The current Primary design remains a non-applied proposal.
