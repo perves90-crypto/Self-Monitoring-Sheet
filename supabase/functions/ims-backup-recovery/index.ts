@@ -335,7 +335,9 @@ Deno.serve(async (req) => {
         enabled, dailyBackupTime: time, dailyRetentionDays: daily,
         monthlyRetentionCount: monthly, yearlyRetentionCount: yearly, retryLimit: retries,
       });
-      return reply({ settings: { ...data, daily_backup_time: String(data.daily_backup_time).slice(0, 5) } });
+      const { data: scheduleConfigured, error: scheduleError } = await admin.rpc("ims_ensure_backup_cron_schedule");
+      if (scheduleError) throw scheduleError;
+      return reply({ settings: { ...data, daily_backup_time: String(data.daily_backup_time).slice(0, 5) }, scheduleConfigured: scheduleConfigured === true });
     }
     if (operation === "run_backup") {
       const { data: settings, error: settingsError } = await admin.from("ims_backup_settings").select("*").eq("id", true).single();
