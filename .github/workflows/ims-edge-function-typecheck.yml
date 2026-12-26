@@ -7,6 +7,8 @@ on:
       - "supabase/functions/ims-device-management/**"
       - "supabase/functions/ims-alert-service/**"
       - "supabase/functions/ims-device-alert-escalation/**"
+      - "supabase/functions/ims-backup-recovery/**"
+      - "supabase/config.toml"
       - ".github/workflows/ims-edge-function-typecheck.yml"
   pull_request:
     branches: [main]
@@ -14,6 +16,8 @@ on:
       - "supabase/functions/ims-device-management/**"
       - "supabase/functions/ims-alert-service/**"
       - "supabase/functions/ims-device-alert-escalation/**"
+      - "supabase/functions/ims-backup-recovery/**"
+      - "supabase/config.toml"
       - ".github/workflows/ims-edge-function-typecheck.yml"
   workflow_dispatch:
 
@@ -39,5 +43,7 @@ jobs:
         run: deno check supabase/functions/ims-alert-service/index.ts
       - name: Type-check device alert escalation service
         run: deno check supabase/functions/ims-device-alert-escalation/index.ts
+      - name: Type-check backup recovery service
+        run: deno check supabase/functions/ims-backup-recovery/index.ts
       - name: Run IMS schedule and health-score unit tests
         run: deno test supabase/functions/ims-alert-service/schedule_test.ts supabase/functions/ims-device-management/health-score_test.ts
