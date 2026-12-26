@@ -150,14 +150,14 @@ async function r2Delete(objectKey: string) {
   if (!account || !access || !secret || !bucket) throw new Error("Cloudflare R2 credentials are not configured.");
   const host = `${account}.r2.cloudflarestorage.com`;
   const region = "auto", service = "s3", now = new Date();
-  const amzDate = now.toISOString().replace(/[:-]|\\.\\d{3}/g, ""), date = amzDate.slice(0, 8);
+  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, ""), date = amzDate.slice(0, 8);
   const path = `/${bucket}/${objectKey.split("/").map(encodeURIComponent).join("/")}`;
   const payloadHash = await sha256(new Uint8Array());
-  const canonicalHeaders = `host:${host}\\nx-amz-content-sha256:${payloadHash}\\nx-amz-date:${amzDate}\\n`;
+  const canonicalHeaders = `host:${host}\nx-amz-content-sha256:${payloadHash}\nx-amz-date:${amzDate}\n`;
   const signedHeaders = "host;x-amz-content-sha256;x-amz-date";
-  const canonicalRequest = `DELETE\\n${path}\\n\\n${canonicalHeaders}\\n${signedHeaders}\\n${payloadHash}`;
+  const canonicalRequest = `DELETE\n${path}\n\n${canonicalHeaders}\n${signedHeaders}\n${payloadHash}`;
   const scope = `${date}/${region}/${service}/aws4_request`;
-  const toSign = `AWS4-HMAC-SHA256\\n${amzDate}\\n${scope}\\n${await sha256(enc.encode(canonicalRequest))}`;
+  const toSign = `AWS4-HMAC-SHA256\n${amzDate}\n${scope}\n${await sha256(enc.encode(canonicalRequest))}`;
   const kDate = await hmac(await importHmac(enc.encode("AWS4" + secret)), date);
   const kRegion = await hmac(await importHmac(kDate), region);
   const kService = await hmac(await importHmac(kRegion), service);
