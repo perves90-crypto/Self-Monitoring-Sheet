@@ -124,7 +124,7 @@ async function googleDriveDelete(fileId: string) {
   if (!raw) throw new Error("Google Drive service account is not configured.");
   const account = JSON.parse(raw);
   const now = Math.floor(Date.now() / 1000);
-  const b64url = (value: Uint8Array) => btoa(String.fromCharCode(...value)).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  const b64url = (value: Uint8Array) => btoa(String.fromCharCode(...value)).replace(/=/g, "").replaceAll("+", "-").replaceAll("/", "_");
   const unsigned = `${b64url(enc.encode(JSON.stringify({ alg: "RS256", typ: "JWT" })))}.${b64url(enc.encode(JSON.stringify({
     iss: account.client_email, scope: "https://www.googleapis.com/auth/drive",
     aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600,
