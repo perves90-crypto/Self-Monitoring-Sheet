@@ -24,6 +24,11 @@ public class MainActivity extends Activity {
 
         webView = new WebView(this);
         webView.getSettings().setJavaScriptEnabled(true);
+        // Keep the app viewport fixed: scrolling remains available, but WebView zoom gestures do not.
+        webView.getSettings().setSupportZoom(false);
+        webView.getSettings().setBuiltInZoomControls(false);
+        webView.getSettings().setDisplayZoomControls(false);
+        webView.getSettings().setTextZoom(100);
         webView.getSettings().setDomStorageEnabled(true);
         webView.getSettings().setDatabaseEnabled(true);
         webView.getSettings().setAllowFileAccess(false);
