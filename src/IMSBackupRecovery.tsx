@@ -62,7 +62,7 @@ export default function IMSBackupRecovery() {
         setMessage(result.status === "completed" ? "Backup completed on all three destinations." : "Backup is partial. Admin alert records have been created.");
       } else if (operation === "update_settings") {
         setSettings(result.settings as BackupSettings);
-        setMessage(result.scheduleConfigured ? "Backup settings saved and the daily schedule is configured." : settings?.enabled ? "Settings saved, but the daily schedule is not configured yet. Add the two required Vault secrets and save again." : "Backup automation disabled; the scheduled job was removed.");
+        setMessage(result.scheduleConfigured ? "Backup settings saved and the daily schedule is configured." : result.settings?.enabled ? "Settings saved, but the daily schedule is not configured yet. Add the two required Vault secrets and save again." : "Backup automation disabled; the scheduled job was removed.");
       } else if (operation === "acknowledge_backup_alert") {
         setMessage("Backup alert acknowledged.");
       }
@@ -103,11 +103,11 @@ export default function IMSBackupRecovery() {
       <div className="ims-list-heading"><div><h3>Backup Schedule &amp; Retention</h3><span>Daily schedule uses Asia/Dhaka time (UTC+6).</span></div></div>
       {!settings ? <div className="ims-empty">Loading settings…</div> : <div className="ims-backup-settings-grid">
         <label className="ims-backup-settings-field"><span>Automatic Daily Backup</span><input type="checkbox" checked={settings.enabled} onChange={e => setSettings({ ...settings, enabled: e.target.checked })} /></label>
-        <label className="ims-form-field"><span>Backup Time (Bangladesh)</span><input type="time" value={settings.daily_backup_time} onChange={e => setSettings({ ...settings, daily_backup_time: e.target.value })} /></label>
-        <label className="ims-form-field"><span>Daily Copies</span><input type="number" min="1" max="365" value={settings.daily_retention_days} onChange={e => setSettings({ ...settings, daily_retention_days: Number(e.target.value) })} /></label>
-        <label className="ims-form-field"><span>Monthly Copies</span><input type="number" min="1" max="60" value={settings.monthly_retention_count} onChange={e => setSettings({ ...settings, monthly_retention_count: Number(e.target.value) })} /></label>
-        <label className="ims-form-field"><span>Yearly Copies</span><input type="number" min="1" max="20" value={settings.yearly_retention_count} onChange={e => setSettings({ ...settings, yearly_retention_count: Number(e.target.value) })} /></label>
-        <label className="ims-form-field"><span>Automatic Retry Attempts</span><input type="number" min="1" max="20" value={settings.retry_limit} onChange={e => setSettings({ ...settings, retry_limit: Number(e.target.value) })} /></label>
+        <label className="ims-backup-settings-field"><span>Backup Time (Bangladesh)</span><input type="time" value={settings.daily_backup_time} onChange={e => setSettings({ ...settings, daily_backup_time: e.target.value })} /></label>
+        <label className="ims-backup-settings-field"><span>Daily Copies</span><input type="number" min="1" max="365" value={settings.daily_retention_days} onChange={e => setSettings({ ...settings, daily_retention_days: Number(e.target.value) })} /></label>
+        <label className="ims-backup-settings-field"><span>Monthly Copies</span><input type="number" min="1" max="60" value={settings.monthly_retention_count} onChange={e => setSettings({ ...settings, monthly_retention_count: Number(e.target.value) })} /></label>
+        <label className="ims-backup-settings-field"><span>Yearly Copies</span><input type="number" min="1" max="20" value={settings.yearly_retention_count} onChange={e => setSettings({ ...settings, yearly_retention_count: Number(e.target.value) })} /></label>
+        <label className="ims-backup-settings-field"><span>Automatic Retry Attempts</span><input type="number" min="1" max="20" value={settings.retry_limit} onChange={e => setSettings({ ...settings, retry_limit: Number(e.target.value) })} /></label>
         <div className="ims-backup-settings-actions"><button type="button" onClick={saveSettings} disabled={!!busy || !settings}>{busy === "settings" ? "Saving…" : "Save Backup Settings"}</button></div>
       </div>}
       <p className="ims-observation">Approved policy defaults: 12:00 AM, 30 daily copies, 12 monthly copies and 3 yearly copies. Secondary destinations are fixed to Google Drive and Cloudflare R2.</p>
