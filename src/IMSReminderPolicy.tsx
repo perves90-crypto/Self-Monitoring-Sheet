@@ -65,14 +65,14 @@ export default function IMSReminderPolicy() {
     </header>
     {loading?<div className="ims-empty">Loading regional reminder policy…</div>:<section className="ims-detail-card">
       <h3>Regional Reminder Settings</h3>
-      <dl><div><dt>Assigned Region</dt><dd>{regionName||'—'}</dd></div><div><dt>Reminder Window</dt><dd>8:00 PM – 8:00 AM (Asia/Dhaka)</dd></div><div><dt>Work Calendar</dt><dd>Existing System Work Calendar</dd></div><div><dt>Last Updated</dt><dd>{updatedAt?new Date(updatedAt).toLocaleString('en-GB',{timeZone:'Asia/Dhaka'}):'Default Policy · 10 minutes'}</dd></div></dl>
+      <dl><div><dt>Assigned Region</dt><dd>{regionName||'—'}</dd></div><div><dt>Reminder Window</dt><dd>8:00 PM – 9:00 AM (Asia/Dhaka)</dd></div><div><dt>Work Calendar</dt><dd>Existing System Work Calendar</dd></div><div><dt>Last Updated</dt><dd>{updatedAt?new Date(updatedAt).toLocaleString('en-GB',{timeZone:'Asia/Dhaka'}):'Default Policy · 10 minutes'}</dd></div></dl>
       <div className="ims-policy-controls">
         <label>Reminder Interval<select value={interval} onChange={event=>setInterval(Number(event.target.value))}>{[5,10,15,20,30,60].map(value=><option key={value} value={value}>{value} minutes</option>)}</select></label>
         <label className="ims-policy-toggle"><input type="checkbox" checked={enabled} onChange={event=>setEnabled(event.target.checked)}/> Enable SO IMS Reminders</label>
       </div>
       <ul className="ims-policy-notes">
         <li>Reminders are limited to operational working days in the System Work Calendar.</li>
-        <li>Reminders stop after the backend confirms successful IMS submission or at 8:00 AM.</li>
+        <li>Reminders stop after the backend confirms successful IMS submission or at 9:00 AM.</li>
         <li>Pending approval is not treated as a missing IMS submission.</li>
         <li>The Android background scheduler and voice delivery are not activated by saving this policy alone.</li>
       </ul>
