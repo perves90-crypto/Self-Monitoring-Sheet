@@ -69,6 +69,26 @@ public class ImsAlertService extends Service {
             wakeLock.acquire(30L * 60L * 1000L);
         }
         Context app = getApplicationContext();
+        if (intent != null && intent.getBooleanExtra("ims_test_voice_alert", false)) {
+            EXECUTOR.execute(() -> {
+                try {
+                    String testId = "voice-test-" + java.util.UUID.randomUUID();
+                    String english = "This is a test of your IMS voice alert settings. Your Android text to speech is working.";
+                    String bangla = "এটি আপনার IMS ভয়েস অ্যালার্ট সেটিংসের পরীক্ষা। আপনার অ্যান্ড্রয়েড টেক্সট টু স্পিচ কাজ করছে।";
+                    JSONObject payload = new JSONObject().put("title", "IMS Voice Alert Test").put("message", english);
+                    postAlertNotification(app, new JSONObject().put("id", testId).put("payload", payload));
+                    if (speakOfflineMessages(app, english, bangla, testId)) {
+                        app.getSharedPreferences("ims_native_secure", Context.MODE_PRIVATE)
+                            .edit().putString("last_voice_test_at", new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).format(new java.util.Date())).commit();
+                    }
+                } catch (Exception e) {
+                    Log.w(TAG, "IMS voice test failed.", e);
+                } finally {
+                    stopSelfResult(startId);
+                }
+            });
+            return START_NOT_STICKY;
+        }
         synchronized (pollLock) {
             latestStartId = startId;
             if (pollInProgress) {
