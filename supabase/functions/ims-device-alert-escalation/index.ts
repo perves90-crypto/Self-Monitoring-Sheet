@@ -46,8 +46,7 @@ Deno.serve(async(req)=>{
    if(!isAdmin)return reply({error:"Only Admin can change escalation timings."},403);
    const rsm=Number(body.rsmAfterMinutes),adminAfter=Number(body.adminAfterMinutes),repeat=Number(body.repeatAdminEveryMinutes);
    const offlineAfter=Number(body.offlineAfterMinutes??30);
-   const healthCheckRaw=body.healthCheckIntervalMinutes;
-   const healthCheck=healthCheckRaw===null||healthCheckRaw===""||healthCheckRaw===undefined?null:Number(healthCheckRaw);
+   const healthCheck=Number(body.healthCheckIntervalMinutes??30);
    if(!Number.isInteger(rsm)||!Number.isInteger(adminAfter)||!Number.isInteger(repeat)||rsm<1||rsm>1440||adminAfter<=rsm||adminAfter>2880||repeat<5||repeat>1440
       ||!Number.isInteger(offlineAfter)||offlineAfter<5||offlineAfter>1440
       ||(!Number.isInteger(healthCheck)||healthCheck<1||healthCheck>1440))
