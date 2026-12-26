@@ -32,6 +32,7 @@ on:
       - "supabase/migrations/20261226172500_ims_consistent_backup_snapshot.sql"
       - "supabase/migrations/20261226172600_ims_health_check_default_30m.sql"
       - "supabase/migrations/20261226172700_ims_enforce_alert_lifecycle_order.sql"
+      - "supabase/migrations/20261226172800_ims_revoke_device_alert_credentials.sql"
       - "supabase/tests/ims-health-check-default.sql"
       - "supabase/tests/ims-backup-recovery-contract.sql"
       - "supabase/tests/ims-device-management-*.sql"
@@ -67,6 +68,7 @@ on:
       - "supabase/migrations/20261226172500_ims_consistent_backup_snapshot.sql"
       - "supabase/migrations/20261226172600_ims_health_check_default_30m.sql"
       - "supabase/migrations/20261226172700_ims_enforce_alert_lifecycle_order.sql"
+      - "supabase/migrations/20261226172800_ims_revoke_device_alert_credentials.sql"
       - "supabase/tests/ims-health-check-default.sql"
       - "supabase/tests/ims-backup-recovery-contract.sql"
       - "supabase/tests/ims-device-management-*.sql"
@@ -216,6 +218,10 @@ jobs:
         env:
           PGPASSWORD: ims_test_password
         run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226172700_ims_enforce_alert_lifecycle_order.sql
+      - name: Revoke device alert credentials on identity changes
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226172800_ims_revoke_device_alert_credentials.sql
       - name: Verify approved 30-minute health-check default
         env:
           PGPASSWORD: ims_test_password
