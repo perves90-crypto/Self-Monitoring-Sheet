@@ -620,8 +620,8 @@ Deno.serve(async (req) => {
       const ttsAvailable = typeof body.ttsAvailable === "boolean" ? body.ttsAvailable : null;
       const healthState = notification === false || exactAlarm === false || ttsAvailable === false ? "permission_blocked"
         : networkConnected === false || internetReachable === false ? "offline"
-        : backgroundRestricted === true || (battery !== null && battery < 15) ? "warning"
-        : notification === null || exactAlarm === null || networkConnected === null || internetReachable === null || ttsAvailable === null ? "unknown"
+        : backgroundRestricted === true || body.reminderServiceAvailable === false || (battery !== null && battery < 15) ? "warning"
+        : notification === null || exactAlarm === null || networkConnected === null || internetReachable === null || ttsAvailable === null || typeof body.reminderServiceAvailable !== "boolean" ? "unknown"
         : "healthy";
       const { data: telemetryRows, error: telemetryError } = await admin.rpc("ims_submit_device_telemetry", {
         p_device_id: device.id,
