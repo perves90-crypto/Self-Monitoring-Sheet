@@ -614,3 +614,31 @@ BEGIN
     RAISE EXCEPTION 'Division Manager final approval of RSM device was not committed with audit.';
   END IF;
 END $test$;
+
+-- Silent-device detection uses the approved 30-minute default and Admin-configured scan cadence.
+UPDATE public.ims_device_registry
+SET last_seen_at=now()-interval '45 minutes',activated_at=now()-interval '2 hours'
+WHERE installation_id='a0000000-0000-0000-0000-000000000001';
+UPDATE public.ims_device_alert_escalation_settings
+SET offline_after_minutes=30,health_check_interval_minutes=1,last_health_check_at=null
+WHERE id=true;
+SET ROLE service_role;
+SELECT public.ims_detect_silent_devices();
+RESET ROLE;
+DO $test$
+DECLARE v_alert integer; v_recipients integer;
+BEGIN
+  SELECT count(*) INTO v_alert FROM public.ims_device_alerts a
+  JOIN public.ims_device_registry d ON d.id=a.device_id
+  WHERE d.installation_id='a0000000-0000-0000-0000-000000000001'
+    AND a.alert_type='device_offline' AND a.status<>'resolved';
+  SELECT count(*) INTO v_recipients FROM public.ims_device_alert_escalation_events e
+  JOIN public.ims_device_alerts a ON a.id=e.alert_id
+  JOIN public.ims_device_registry d ON d.id=a.device_id
+  WHERE d.installation_id='a0000000-0000-0000-0000-000000000001'
+    AND a.alert_type='device_offline' AND e.escalation_level=0
+    AND e.target_role IN ('so','asm');
+  IF v_alert<>1 OR v_recipients<2 THEN
+    RAISE EXCEPTION 'Silent SO device detection must create an offline alert and notify SO plus responsible ASM.';
+  END IF;
+END $test$;
