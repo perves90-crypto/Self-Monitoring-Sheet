@@ -6,6 +6,7 @@ import "./ims-backup-recovery.css";
 type BackupSettings = {
   enabled: boolean; daily_backup_time: string; daily_retention_days: number;
   monthly_retention_count: number; yearly_retention_count: number; retry_limit: number;
+  integrations?: { encryptionKeyConfigured: boolean; googleDriveConfigured: boolean; cloudflareR2Configured: boolean; cronSecretConfigured: boolean };
 };
 type BackupRow = {
   id: string; backup_date: string; status: string; backup_kind: string;
@@ -38,7 +39,7 @@ export default function IMSBackupRecovery() {
       const [settingsResult, backupResult, alertResult] = await Promise.all([
         invoke("get_settings"), invoke("list_backups"), invoke("list_backup_alerts"),
       ]);
-      setSettings(settingsResult.settings as BackupSettings);
+      setSettings({ ...(settingsResult.settings as BackupSettings), integrations: settingsResult.integrations });
       setBackups((backupResult.backups || []) as BackupRow[]);
       setAlerts((alertResult.alerts || []) as BackupAlert[]);
     } catch (e) {
@@ -109,6 +110,13 @@ export default function IMSBackupRecovery() {
         <label className="ims-backup-settings-field"><span>Yearly Copies</span><input type="number" min="1" max="20" value={settings.yearly_retention_count} onChange={e => setSettings({ ...settings, yearly_retention_count: Number(e.target.value) })} /></label>
         <label className="ims-backup-settings-field"><span>Automatic Retry Attempts</span><input type="number" min="1" max="20" value={settings.retry_limit} onChange={e => setSettings({ ...settings, retry_limit: Number(e.target.value) })} /></label>
         <div className="ims-backup-settings-actions"><button type="button" onClick={saveSettings} disabled={!!busy || !settings}>{busy === "settings" ? "Saving…" : "Save Backup Settings"}</button></div>
+      </div>}
+      {settings.integrations && <div className="ims-backup-readiness">
+        <b>Secure Integration Readiness</b>
+        <span>Encryption key: {settings.integrations.encryptionKeyConfigured ? "Configured" : "Missing"}</span>
+        <span>Google Drive: {settings.integrations.googleDriveConfigured ? "Configured" : "Missing"}</span>
+        <span>Cloudflare R2: {settings.integrations.cloudflareR2Configured ? "Configured" : "Missing"}</span>
+        <span>Scheduler secret: {settings.integrations.cronSecretConfigured ? "Configured" : "Missing"}</span>
       </div>}
       <p className="ims-observation">Approved policy defaults: 12:00 AM, 30 daily copies, 12 monthly copies and 3 yearly copies. Secondary destinations are fixed to Google Drive and Cloudflare R2.</p>
     </section>
