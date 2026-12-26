@@ -179,6 +179,10 @@ Deno.serve(async (req) => {
       const requestInstallationId=deviceProofFromRequest(req).installationId;
       if(!uuidPattern.test(requestInstallationId)||requestInstallationId!==installationId)return response({error:"The installation identity header does not match this registration request."},403);
       const installationType = body.installationType === "native_android" ? "native_android" : "web_browser";
+      const deviceSecretHex = installationType === "native_android" ? textValue(body.deviceSecretHex, 64) : "";
+      if (installationType === "native_android" && !/^[0-9a-f]{64}$/i.test(deviceSecretHex)) {
+        return response({ error: "Android Keystore device proof key is missing or invalid." }, 400);
+      }
       if(installationType==="native_android"&&!isNativeAppOrigin(req))return response({error:"Native Android registration must originate from the installed Self Monitoring System app."},403);
       const role = ownAssignment.role === "region_manager" ? "rsm" : ownAssignment.role === "sales_officer" ? "so" : ownAssignment.role;
       if (["so","asm","rsm"].includes(role) && installationType !== "native_android") {
@@ -231,8 +235,6 @@ Deno.serve(async (req) => {
       const created = Array.isArray(createdRows) ? createdRows[0] : createdRows;
       if (!created?.device_id) throw new Error("Device registration did not return a device ID.");
       if(installationType==="native_android"){
-        const deviceSecretHex=textValue(body.deviceSecretHex,64);
-        if(!/^[0-9a-f]{64}$/i.test(deviceSecretHex))return response({error:"Android Keystore device proof key is missing or invalid."},400);
         const {error:secretError}=await admin.rpc("ims_store_device_secret",{
           p_device_id:created.device_id,p_owner_user_id:actorId,p_secret_hex:deviceSecretHex
         });
