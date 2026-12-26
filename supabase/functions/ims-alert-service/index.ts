@@ -377,10 +377,10 @@ Deno.serve(async(req)=>{
       const interval=policy?.reminder_interval_minutes||10;
       const {data:profile}=await admin.from("user_profiles").select("display_name,employee_code").eq("user_id",device.owner_user_id).maybeSingle();
       const name=profile?.display_name||"Sales Officer";
-      const offlineSchedule={reportingDate,workingDay:true,intervalMinutes:interval,policyVersion:policy?.policy_version||1,
+      const offlineSchedule={reportingDate,soUnitId:device.org_unit_id,workingDay:true,intervalMinutes:interval,policyVersion:policy?.policy_version||1,
         policySource:policy?.source||"unknown",submitted:false,employeeName:name};
       if(policy?.is_enabled===false)return response({alerts:[],reportingDate,nextPollMinutes:pollNext(minutesUntil(parts,20)),offlineSchedule:{...offlineSchedule,workingDay:false},policySource:policy?.source||"unknown",skipReason:"SO reminders are disabled by the effective Global / Regional policy."});
-      const locallySubmitted=Array.isArray(body?.offlineSubmittedReportDates)&&body.offlineSubmittedReportDates.includes(reportingDate);
+      const locallySubmitted=Array.isArray(body?.offlineSubmittedReportDates)&&body.offlineSubmittedReportDates.some((item:any)=>item?.reportDate===reportingDate&&item?.soUnitId===device.org_unit_id);
       if(locallySubmitted){
         const {error:cancelError}=await admin.from("ims_reminder_jobs").update({status:"cancelled",updated_at:now.toISOString()})
           .eq("device_id",device.id).eq("reporting_date",reportingDate).eq("alert_type","so_ims_reminder")
