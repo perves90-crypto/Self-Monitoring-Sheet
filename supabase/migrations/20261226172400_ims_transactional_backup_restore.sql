@@ -21,7 +21,7 @@ declare
   v_result jsonb := '{}'::jsonb;
   v_append_only text[] := array[
     'approval_events','audit_log','sales_entry_workflow_events','sku_stock_ledger',
-    'ims_device_approval_events','ims_device_telemetry','ims_device_audit_events',
+    'ims_device_approval_events','ims_device_telemetry','ims_alert_delivery_events','ims_device_audit_events',
     'ims_device_alert_escalation_events'
   ];
   v_do_nothing text[] := array['daily_sales_entries','sales_entry_reports','sales_entry_lines','ims_reminder_jobs'];
@@ -30,7 +30,7 @@ declare
     'monthly_targets','work_calendar_days','sales_work_calendar','sales_entry_date_unlocks',
     'daily_sales_entries','sales_entry_reports','sales_entry_lines','sales_entry_workflow_events',
     'sku_stock_documents','sku_stock_ledger','ims_device_registry','ims_device_registration_requests',
-    'ims_device_approval_events','ims_device_telemetry','ims_reminder_jobs','ims_device_audit_events',
+    'ims_device_approval_events','ims_device_telemetry','ims_alert_delivery_events','ims_reminder_jobs','ims_device_audit_events',
     'ims_device_security_incidents','ims_device_reactivation_requests','ims_device_alerts','ims_device_alert_escalation_events','ims_device_alert_escalation_settings',
     'ims_global_reminder_policy','ims_reminder_policies','ims_regional_reminder_policies','approval_events','audit_log'
   ];
