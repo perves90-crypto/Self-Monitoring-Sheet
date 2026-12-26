@@ -352,6 +352,45 @@ begin
 end
 $test$;
 
+-- Transaction integrity assertion: a forced child FK failure must roll
+-- back the earlier header insert in the same subtransaction.
+do $atomic$
+declare f record; candidate_order_id uuid := gen_random_uuid();
+        candidate_number text := 'ATOMIC-' || gen_random_uuid()::text;
+        rejected boolean := false;
+begin
+  select * into f from _primary_fixture_ids;
+  begin
+    insert into public.primary_orders
+      (id, company_id, concern_id, distributor_id, distributor_location_id,
+       order_number, submitted_by, subtotal, vat_amount, total_amount)
+    values
+      (candidate_order_id, f.company_id, f.concern_id, f.distributor_id,
+       f.distributor_location_id, candidate_number, f.actor_user_id, 10, 0, 10);
+
+    -- Deliberately reference a nonexistent Order header. This must fail after
+    -- the header insert and cause the nested block's entire write set to roll back.
+    insert into public.primary_order_lines
+      (order_id, company_id, concern_id, distributor_id, distributor_location_id,
+       sku_id, sku_code_snapshot, sku_name_snapshot, quantity_cartons,
+       dp_rate_snapshot, base_amount)
+    values
+      (gen_random_uuid(), f.company_id, f.concern_id, f.distributor_id,
+       f.distributor_location_id, f.sku_id, 'ATOMIC-FAIL', 'Atomicity fixture',
+       1, 10, 10);
+  exception when foreign_key_violation then
+    rejected := true;
+  end;
+
+  if not rejected then
+    raise exception 'FAIL: deliberately invalid child insert unexpectedly succeeded';
+  end if;
+  if exists (select 1 from public.primary_orders where id=candidate_order_id) then
+    raise exception 'FAIL: partial Order header survived failed child write';
+  end if;
+end
+$atomic$;
+
 -- Confirm the valid positive fixture rows existed before rollback.
 do $$
 declare f record;
@@ -365,7 +404,7 @@ begin
      or not exists (select 1 from public.primary_invoice_events where id=f.invoice_event_id) then
     raise exception 'FAIL: positive fixture records were not all created';
   end if;
-  raise notice 'PASS: positive inserts, eight integrity assertions and six idempotency assertions';
+  raise notice 'PASS: positive inserts, eight integrity assertions, six idempotency assertions and atomic rollback assertion';
 end
 $$;
 
