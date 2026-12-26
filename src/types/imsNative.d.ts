@@ -6,6 +6,7 @@ declare global {
       getDeviceInfo: () => string;
       setVoicePreferences: (json: string) => string;
       markImsSubmittedOffline: (json: string) => string;
+      getOfflineSubmissions: () => string;
       confirmImsSubmissionSynced: (json: string) => string;
       storeAlertCredential: (json: string) => string;
       schedulePoll: (json: string) => string;
