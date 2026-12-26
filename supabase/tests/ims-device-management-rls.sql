@@ -684,7 +684,7 @@ RESET ROLE;
 DO $alert_audit$
 DECLARE v_status text; v_ack integer; v_resolve integer;
 BEGIN
-  SELECT status INTO v_status FROM public.ims_device_alerts a
+  SELECT a.status INTO v_status FROM public.ims_device_alerts a
   JOIN public.ims_device_registry d ON d.id=a.device_id
   WHERE d.installation_id='a0000000-0000-0000-0000-000000000001'
     AND a.alert_type='device_offline' ORDER BY a.opened_at DESC LIMIT 1;
