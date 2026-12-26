@@ -45,11 +45,11 @@ echo "Target safety check: PASS ($SERVER_ADDR / $DB_NAME)"
 echo "NOTICE: V3 draft must already be applied manually to this disposable DB."
 echo "NOTICE: this runner does not apply or rollback schema; fixture rows self-rollback."
 
-echo "[1/2] Catalog assertions"
+echo "[1/3] Catalog assertions"
 psql "$DISPOSABLE_DATABASE_URL" -X -v ON_ERROR_STOP=1 \
   -f supabase/tests/primary-order-invoice-v3-catalog-assertions.sql
 
-echo "[2/2] Positive and negative synthetic fixture assertions"
+echo "[2/3] Positive, negative, idempotency and atomicity fixture assertions"
 psql "$DISPOSABLE_DATABASE_URL" -X -v ON_ERROR_STOP=1 \
   -v company_id="$PRIMARY_FIXTURE_COMPANY_ID" \
   -v concern_id="$PRIMARY_FIXTURE_CONCERN_ID" \
