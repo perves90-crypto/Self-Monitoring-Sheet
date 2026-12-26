@@ -123,7 +123,7 @@ Deno.serve(async(req)=>{
     p_reason:str(body.reason,500),p_evidence:evidence
    });
    if(error){
-    if(/does not verify recovery|already resolved|missing/i.test(error.message))return reply({error:error.message},409);
+    if(/does not verify recovery|must be in progress|already resolved|missing/i.test(error.message))return reply({error:error.message},409);
     throw error;
    }
    const resolved=Array.isArray(resolvedRows)?resolvedRows[0]:resolvedRows;
