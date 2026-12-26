@@ -319,8 +319,20 @@ function validateBackupBundle(value: any) {
     || !value.tables || typeof value.tables !== "object" || Array.isArray(value.tables)) {
     throw new Error("Backup snapshot schema is invalid or unsupported.");
   }
+  const allowedTables = new Set([
+    "org_units", "user_profiles", "user_scope_assignments", "approval_events", "audit_log",
+    "sku_items", "reporting_cycles", "monthly_targets", "work_calendar_days", "sales_work_calendar",
+    "sales_entry_date_unlocks", "daily_sales_entries", "sales_entry_reports", "sales_entry_lines",
+    "sales_entry_workflow_events", "sku_stock_documents", "sku_stock_ledger",
+    "ims_device_registry", "ims_device_role_permissions", "ims_device_approval_events",
+    "ims_device_telemetry", "ims_alert_delivery_events", "ims_reminder_jobs", "ims_device_audit_events",
+    "ims_device_security_incidents", "ims_device_reactivation_requests", "ims_device_alerts",
+    "ims_device_alert_escalation_events", "ims_device_alert_escalation_settings",
+    "ims_global_reminder_policy", "ims_reminder_policies", "ims_regional_reminder_policies",
+  ]);
   const verifiedCounts: Record<string, number> = {};
   for (const [table, rows] of Object.entries(value.tables)) {
+    if (!allowedTables.has(table)) throw new Error("Backup snapshot contains an unsupported table: " + table);
     if (!Array.isArray(rows)) throw new Error("Backup snapshot contains an invalid table payload: " + table);
     verifiedCounts[table] = rows.length;
   }
