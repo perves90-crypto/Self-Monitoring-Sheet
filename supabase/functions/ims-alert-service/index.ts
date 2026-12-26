@@ -120,7 +120,6 @@ async function buildAsmAlerts(admin:SupabaseClient,device:Device,reportDate:stri
   const processedIds=new Set((processedJobs||[]).map((job:{payload:Record<string,unknown>})=>String(job.payload?.soUnitId||"")));
   const remaining=pending.filter(unit=>!processedIds.has(unit.id));
   const batch=remaining.slice(0,10);
-  const userIdsForBatch=[...new Set(batch.map(unit=>(assignmentByUnit.get(unit.id)||[])[0]))];
   const alerts:Job[]=[];
   const map=new Map(units.map(unit=>[unit.id,unit]));
   for(const so of batch){
