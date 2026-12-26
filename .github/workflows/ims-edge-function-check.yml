@@ -12,6 +12,7 @@ on:
     branches: [main]
     paths:
       - "supabase/functions/ims-device-management/**"
+      - "supabase/functions/ims-device-alert-escalation/**"
       - ".github/workflows/ims-edge-function-check.yml"
   workflow_dispatch:
 
