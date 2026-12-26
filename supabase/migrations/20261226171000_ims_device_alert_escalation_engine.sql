@@ -41,13 +41,14 @@ create table if not exists public.ims_device_alert_escalation_events (
   id uuid primary key default gen_random_uuid(),
   alert_id uuid not null references public.ims_device_alerts(id) on delete restrict,
   escalation_level smallint not null check (escalation_level between 0 and 3),
+  escalation_round smallint not null default 1 check (escalation_round between 1 and 1000),
   target_role text not null check (target_role in ('so','asm','rsm','admin')),
   recipient_user_id uuid references auth.users(id) on delete set null,
   delivery_status text not null default 'queued' check (delivery_status in ('queued','delivered','failed','acknowledged')),
   created_at timestamptz not null default now(),
   delivered_at timestamptz,
   acknowledged_at timestamptz,
-  unique(alert_id,escalation_level,recipient_user_id)
+  unique(alert_id,escalation_level,recipient_user_id,escalation_round)
 );
 create index if not exists ims_device_alert_escalation_alert_idx on public.ims_device_alert_escalation_events(alert_id,created_at);
 
@@ -88,7 +89,7 @@ create or replace function public.ims_escalate_due_device_alerts()
 returns table(alert_id uuid,device_id uuid,org_unit_id uuid,escalation_level smallint,target_role text)
 language plpgsql security definer set search_path=''
 as $ims$
-declare v_settings public.ims_device_alert_escalation_settings%rowtype; v_alert public.ims_device_alerts%rowtype; v_level smallint; v_role text;
+declare v_settings public.ims_device_alert_escalation_settings%rowtype; v_alert public.ims_device_alerts%rowtype; v_level smallint; v_role text; v_round smallint; v_inserted integer;
 begin
  select * into v_settings from public.ims_device_alert_escalation_settings where id=true;
  for v_alert in select * from public.ims_device_alerts
@@ -98,14 +99,24 @@ begin
    if v_alert.last_escalated_level=0 then v_level:=1;v_role:='rsm';
    elsif v_alert.last_escalated_level=1 then v_level:=2;v_role:='admin';
    else v_level:=3;v_role:='admin'; end if;
-   insert into public.ims_device_alert_escalation_events(alert_id,escalation_level,target_role,recipient_user_id)
-   select v_alert.id,v_level,v_role,a.user_id
+   if v_level=3 then
+     select coalesce(max(escalation_round),0)+1 into v_round
+     from public.ims_device_alert_escalation_events where alert_id=v_alert.id and escalation_level=3;
+   else v_round:=1; end if;
+   insert into public.ims_device_alert_escalation_events(alert_id,escalation_level,escalation_round,target_role,recipient_user_id)
+   select v_alert.id,v_level,v_round,v_role,a.user_id
    from public.user_scope_assignments a
    where a.is_active and a.is_primary
      and ((v_role='rsm' and a.role in ('rsm','region_manager')
            and public.org_unit_is_descendant(v_alert.org_unit_id,a.org_unit_id))
        or (v_role='admin' and a.role in ('admin','system_admin','national_admin')))
-   on conflict(alert_id,escalation_level,recipient_user_id) do nothing;
+   on conflict(alert_id,escalation_level,recipient_user_id,escalation_round) do nothing;
+   get diagnostics v_inserted = row_count;
+   if v_inserted=0 then
+     update public.ims_device_alerts set next_escalation_at=now()+interval '5 minutes',updated_at=now()
+     where id=v_alert.id;
+     continue;
+   end if;
    update public.ims_device_alerts set last_escalated_level=v_level,
      next_escalation_at=case when v_level=1 then v_alert.opened_at+make_interval(mins=>v_settings.rsm_after_minutes)
        when v_level=2 then v_alert.opened_at+make_interval(mins=>v_settings.admin_after_minutes)
@@ -261,3 +272,17 @@ begin
  end loop;
 end;
 $ims$;
+
+
+-- Escalation event records are append-only; only the delivery receipt ledger is mutable by its owner function.
+create or replace function public.ims_reject_device_alert_event_mutation()
+returns trigger language plpgsql set search_path=''
+as $immutable$
+begin
+ raise exception 'IMS device alert escalation history is immutable.';
+end;
+$immutable$;
+drop trigger if exists ims_device_alert_escalation_immutable on public.ims_device_alert_escalation_events;
+create trigger ims_device_alert_escalation_immutable
+before update or delete on public.ims_device_alert_escalation_events
+for each row execute function public.ims_reject_device_alert_event_mutation();
