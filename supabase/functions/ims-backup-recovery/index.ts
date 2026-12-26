@@ -103,7 +103,16 @@ async function googleDriveUpload(objectKey: string, bytes: Uint8Array) {
   });
   if (!existingResponse.ok) throw new Error(`Google Drive idempotency lookup failed (${existingResponse.status}).`);
   const existingFiles = (await existingResponse.json()).files || [];
-  if (existingFiles.length) return { fileId: existingFiles[0].id, fileName: existingFiles[0].name, status: "already_uploaded" };
+  if (existingFiles.length) {
+    const existing = existingFiles[0];
+    const updateResponse = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(existing.id)}?uploadType=media&supportsAllDrives=true`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/octet-stream" },
+      body: arrayBuffer(bytes),
+    });
+    if (!updateResponse.ok) throw new Error(`Google Drive existing backup update failed (${updateResponse.status}).`);
+    return { fileId: existing.id, fileName: existing.name, status: "updated_existing" };
+  }
   const metadata: Record<string, unknown> = { name: fileName, mimeType: "application/octet-stream" };
   if (folder) metadata.parents = [folder];
   const boundary = "ims_backup_boundary_2026";
