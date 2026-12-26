@@ -364,10 +364,11 @@ Deno.serve(async(req)=>{
       if(!isWithinSoReminderWindow(parts.hour,parts.minute))return response({alerts:[],reportingDate,nextPollMinutes:minutesUntil(parts,20),skipReason:"Outside the SO reminder window."});
       const scope=ancestors(device.org_unit_id,units);
       if(!scope.region)return response({alerts:[],reportingDate,nextPollMinutes:minutesUntil(parts,20),skipReason:"SO Region mapping is missing."});
-      const {data:policy,error:policyError}=await admin.from("ims_reminder_policies").select("reminder_interval_minutes,is_enabled").eq("region_unit_id",scope.region.id).maybeSingle();
+      const {data:policyRows,error:policyError}=await admin.rpc("ims_get_effective_reminder_policy",{p_region_unit_id:scope.region.id});
       if(policyError)throw policyError;
+      const policy=Array.isArray(policyRows)?policyRows[0]:policyRows;
       const interval=policy?.reminder_interval_minutes||10;
-      if(policy?.is_enabled===false)return response({alerts:[],reportingDate,nextPollMinutes:minutesUntil(parts,20),skipReason:"SO reminders are disabled for this Region."});
+      if(policy?.is_enabled===false)return response({alerts:[],reportingDate,nextPollMinutes:minutesUntil(parts,20),policySource:policy?.source||"unknown",skipReason:"SO reminders are disabled by the effective Global / Regional policy."});
       const {data:submitted,error:reportError}=await admin.from("sales_entry_reports").select("id")
         .eq("so_unit_id",device.org_unit_id).eq("report_date",reportingDate).in("status",["pending_approval","approved"]).limit(1);
       if(reportError)throw reportError;
