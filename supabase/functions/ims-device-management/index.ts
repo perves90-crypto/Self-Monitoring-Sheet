@@ -69,7 +69,7 @@ async function writeAudit(admin: SupabaseClient, device: Device | null, actorId:
 async function findApprover(admin: SupabaseClient, role: string, scopeId: string | null) {
   if (!scopeId) return { userId: null as string | null, ambiguous: false };
   const { data, error } = await admin.from("user_scope_assignments")
-    .select("user_id").eq("role", role).eq("org_unit_id", scopeId).eq("is_active", true);
+    .select("user_id").eq("role", role).eq("org_unit_id", scopeId).eq("is_active", true).eq("is_primary", true);
   if (error) throw error;
   const ids = [...new Set((data || []).map((row: { user_id: string }) => row.user_id))];
   return { userId: ids.length === 1 ? ids[0] : null, ambiguous: ids.length > 1 };
