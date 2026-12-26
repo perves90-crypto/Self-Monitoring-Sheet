@@ -118,7 +118,7 @@ if [[ "$SESSION_COUNT" != "2" || "$WINNER_COUNT" != "1" ]]; then
 fi
 
 IDEMPOTENCY_COUNT="$(psql "$DISPOSABLE_DATABASE_URL" -X -v ON_ERROR_STOP=1 -Atqc \
-  "select count(*) from public.primary_order_idempotency where company_id='$PRIMARY_FIXTURE_COMPANY_ID'::uuid and concern_id='$PRIMARY_FIXTURE_CONCERN_ID'::uuid and actor_user_id='$PRIMARY_FIXTURE_ACTOR_USER_ID'::uuid and operation_key='primary_order_submit_v1' and idempotency_key='CONCURRENT-' || replace('$RUN_ID','-','')")"
+  "select count(*) from public.primary_order_idempotency where company_id='$PRIMARY_FIXTURE_COMPANY_ID'::uuid and concern_id='$PRIMARY_FIXTURE_CONCERN_ID'::uuid and actor_user_id='$PRIMARY_FIXTURE_ACTOR_USER_ID'::uuid and operation_key='primary_order_submit_v1' and idempotency_key=('CONCURRENT-' || replace('$RUN_ID','-',''))")"
 if [[ "$IDEMPOTENCY_COUNT" != "1" ]]; then
   echo "FAIL: expected exactly one persisted idempotency row; got $IDEMPOTENCY_COUNT" >&2
   exit 6
