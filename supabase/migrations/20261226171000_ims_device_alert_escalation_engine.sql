@@ -220,7 +220,7 @@ begin
  for v_device in
    select * from public.ims_device_registry
    where owner_user_id=new.recipient_user_id and status='approved_active'
-     and installation_type='native_android' and device_designation='primary'
+     and installation_type='native_android'
  loop
    insert into public.ims_reminder_jobs(device_id,owner_user_id,reporting_date,alert_type,scheduled_for,idempotency_key,payload,status)
    values(v_device.id,v_device.owner_user_id,v_date,'device_escalation_voice',now(),
