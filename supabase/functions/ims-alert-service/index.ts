@@ -77,9 +77,18 @@ async function createJob(admin:SupabaseClient,device:Device,reportDate:string,al
   const retryable=["failed","skipped"].includes(existing.status)
     ||(existing.status==="scheduled"&&ageMs>=5*60*1000);
   if(!retryable)return null;
-  const {data:retried,error:retryError}=await admin.from("ims_reminder_jobs")
+  // Claim the retry atomically. Concurrent device polls must not both receive
+  // the same job; only the request that changes the old status/timestamp wins.
+  let retryQuery=admin.from("ims_reminder_jobs")
     .update({status:"scheduled",scheduled_for:scheduledFor,payload:{...payload,message},updated_at:scheduledFor})
-    .eq("id",existing.id).neq("status","delivered")
+    .eq("id",existing.id).neq("status","delivered");
+  if(["failed","skipped"].includes(existing.status)){
+    retryQuery=retryQuery.in("status",["failed","skipped"]);
+  }else{
+    retryQuery=retryQuery.eq("status","scheduled")
+      .lt("updated_at",new Date(Date.now()-5*60*1000).toISOString());
+  }
+  const {data:retried,error:retryError}=await retryQuery
     .select("id,alert_type,scheduled_for,payload").maybeSingle();
   if(retryError)throw retryError;
   return retried as Job|null;
