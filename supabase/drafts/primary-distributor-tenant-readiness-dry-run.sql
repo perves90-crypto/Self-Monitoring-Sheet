@@ -1,10 +1,19 @@
 -- READ-ONLY REVIEW DRAFT: Primary Distributor Tenant Readiness Audit
--- Preconditions:
--- 1) Run only against a non-production or explicitly authorized read-only connection.
--- 2) Confirm Phase 31B tenant columns exist on supply_chain_locations and
---    supply_chain_role_assignments before running. This script is not a migration.
--- 3) No INSERT/UPDATE/DELETE/DDL/RPC is performed.
--- 4) It does not infer or repair tenant mappings. Any flagged row needs owner review.
+-- Repository-source validated against migrations:
+-- 0001_initial_schema.sql, 0013_allow_division_org_unit.sql,
+-- 0030_admin_distribution_setup.sql, 0031_distributor_auto_code_common_password.sql,
+-- 20261223100000_concern_tenant_and_password_isolation.sql,
+-- 20261224170000_depot_inventory_foundation.sql, and
+-- 20261224211500_phase31b_supply_chain_tenant_enforcement.sql.
+--
+-- IMPORTANT:
+-- 1) This does NOT prove these migrations are applied to the target database.
+-- 2) Confirm live migration state and all referenced columns before execution.
+-- 3) Run only with an explicitly authorized read-only DB role.
+-- 4) No DDL, DML, RPC, backfill, or automatic repair is performed.
+-- 5) One output row is returned for EVERY canonical Distributor, including READY rows.
+-- 6) If the schema differs or Phase 31B tenant columns are absent, STOP; do not adapt
+--    by guessing mappings or applying migrations.
 
 with distributor_base as (
   select
@@ -36,7 +45,9 @@ with distributor_base as (
     coalesce(m.active_membership_count, 0) as active_tenant_membership_count,
     coalesce(m.matching_membership_count, 0) as matching_tenant_membership_count,
     coalesce(sa.active_distributor_scope_count, 0) as active_distributor_scope_count,
+    coalesce(sa.matching_distributor_scope_count, 0) as matching_distributor_scope_count,
     coalesce(sra.active_distributor_role_count, 0) as active_distributor_role_count,
+    coalesce(sra.matching_distributor_role_count, 0) as matching_distributor_role_count,
     (div.id is not null and div.unit_type = 'division' and div.is_active) as division_valid,
     (reg.id is not null and reg.unit_type = 'region' and reg.parent_id = d.division_unit_id and reg.is_active) as region_valid,
     (ar.id is not null and ar.unit_type = 'asm_area' and ar.parent_id = d.region_unit_id and ar.is_active) as area_valid,
@@ -53,33 +64,37 @@ with distributor_base as (
   left join public.org_units dp on dp.id = d.db_point_area_unit_id
   left join lateral (
     select
-      count(*) filter (where m.is_active) as active_membership_count,
+      count(*) filter (where cm.is_active) as active_membership_count,
       count(*) filter (
-        where m.is_active
-          and m.company_id = l.company_id
-          and m.concern_id = l.concern_id
+        where cm.is_active
+          and cm.company_id = l.company_id
+          and cm.concern_id = l.concern_id
       ) as matching_membership_count
-    from public.user_concern_memberships m
-    where m.user_id = d.user_id
+    from public.user_concern_memberships cm
+    where cm.user_id = d.user_id
   ) m on true
   left join lateral (
-    select count(*) as active_distributor_scope_count
+    select
+      count(*) as active_distributor_scope_count,
+      count(*) filter (where a.org_unit_id = d.db_point_area_unit_id) as matching_distributor_scope_count
     from public.user_scope_assignments a
     where a.user_id = d.user_id
       and a.is_active
       and a.role = 'distributor'
-      and a.org_unit_id = d.db_point_area_unit_id
   ) sa on true
   left join lateral (
-    select count(*) as active_distributor_role_count
+    select
+      count(*) as active_distributor_role_count,
+      count(*) filter (
+        where a.location_id = d.location_id
+          and a.company_id = l.company_id
+          and a.concern_id = l.concern_id
+      ) as matching_distributor_role_count
     from public.supply_chain_role_assignments a
     where a.user_id = d.user_id
       and a.is_active
       and a.is_primary
       and a.role_key = 'distributor'
-      and a.location_id = d.location_id
-      and a.company_id = l.company_id
-      and a.concern_id = l.concern_id
   ) sra on true
 ),
 findings as (
@@ -97,9 +112,11 @@ findings as (
       case when matching_tenant_membership_count > 1 then 'MULTIPLE_MATCHING_ACTIVE_MEMBERSHIPS' end,
       case when profile_active is distinct from true then 'PROFILE_MISSING_OR_INACTIVE' end,
       case when active_distributor_scope_count = 0 then 'DISTRIBUTOR_OPERATIONAL_SCOPE_MISSING' end,
-      case when active_distributor_scope_count > 1 then 'DUPLICATE_DISTRIBUTOR_OPERATIONAL_SCOPE' end,
+      case when matching_distributor_scope_count = 0 then 'DISTRIBUTOR_SCOPE_DB_POINT_MISMATCH' end,
+      case when active_distributor_scope_count > 1 then 'MULTIPLE_ACTIVE_DISTRIBUTOR_SCOPES' end,
       case when active_distributor_role_count = 0 then 'DISTRIBUTOR_SUPPLY_CHAIN_ROLE_MISSING' end,
-      case when active_distributor_role_count > 1 then 'DUPLICATE_DISTRIBUTOR_SUPPLY_CHAIN_ROLE' end,
+      case when matching_distributor_role_count = 0 then 'DISTRIBUTOR_ROLE_LOCATION_OR_TENANT_MISMATCH' end,
+      case when active_distributor_role_count > 1 then 'MULTIPLE_ACTIVE_PRIMARY_DISTRIBUTOR_ROLES' end,
       case when location_db_point_id is distinct from db_point_area_unit_id then 'LOCATION_DB_POINT_MISMATCH' end,
       case when division_valid is distinct from true then 'DIVISION_INVALID' end,
       case when region_valid is distinct from true then 'REGION_HIERARCHY_INVALID' end,
@@ -111,6 +128,11 @@ findings as (
              or depot_concern_id is distinct from concern_id then 'ASSIGNED_DEPOT_TENANT_MISMATCH' end
     ]::text[], null) as issue_codes
   from distributor_base
+),
+classified as (
+  select *,
+    case when cardinality(issue_codes) = 0 then 'READY' else 'BLOCKED' end as readiness_status
+  from findings
 )
 select
   distributor_id,
@@ -122,14 +144,16 @@ select
   company_id,
   concern_id,
   assigned_depot_location_id,
+  readiness_status,
   issue_codes,
-  cardinality(issue_codes) as issue_count
-from findings
-where cardinality(issue_codes) > 0
+  cardinality(issue_codes) as issue_count,
+  count(*) over () as total_distributors_evaluated,
+  count(*) filter (where readiness_status = 'READY') over () as ready_distributors,
+  count(*) filter (where readiness_status = 'BLOCKED') over () as blocked_distributors
+from classified
 order by db_name, db_id;
 
--- Optional summary query: wrap the same CTE chain above as findings and run:
--- select count(*) as total_distributors,
---        count(*) filter (where cardinality(issue_codes) = 0) as ready_distributors,
---        count(*) filter (where cardinality(issue_codes) > 0) as flagged_distributors
--- from findings;
+-- Schema preflight (run separately before the audit): inspect information_schema.columns
+-- for every referenced table/column. Also verify the actual applied migration set using
+-- the project's authorized Supabase migration history mechanism. Do not assume that a
+-- source migration file being present in GitHub means it is deployed.
