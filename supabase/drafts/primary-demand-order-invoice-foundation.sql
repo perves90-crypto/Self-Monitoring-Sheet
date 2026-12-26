@@ -9,8 +9,9 @@
 --   concerns(id, company_id), concerns UNIQUE(id, company_id)
 --   supply_chain_locations(id uuid), supply_chain_distributors(id uuid)
 --   sku_items(id uuid), sku_items(sku_code, dp_rate)
--- Tenant ownership for shared Distributor/location rows must still be checked
--- server-side against the active concern membership and distributor mapping.
+-- Tenant ownership and Distributor-to-location consistency for shared Distributor/location
+-- rows must still be checked server-side against active concern membership and canonical mapping.
+-- Composite tenant FKs are added for Primary-owned document relationships below.
 -- No client write policy is intentionally created here.
 
 begin;
@@ -40,6 +41,7 @@ create table if not exists public.primary_orders (
   constraint primary_orders_concern_company_fk
     foreign key (concern_id, company_id) references public.concerns(id, company_id) on delete restrict,
   constraint primary_orders_concern_order_number_uq unique (concern_id, order_number),
+  constraint primary_orders_id_tenant_distributor_uq unique (id, company_id, concern_id, distributor_id),
   constraint primary_orders_submitter_idempotency_uq unique (submitted_by, idempotency_key),
   constraint primary_orders_vat_consistency_ck check (
     (vat_applicable and vat_rate_basis_points is not null and vat_treatment is not null)
@@ -56,7 +58,7 @@ create index if not exists primary_orders_submitter_created_idx
 
 create table if not exists public.primary_order_lines (
   id uuid primary key default gen_random_uuid(),
-  order_id uuid not null references public.primary_orders(id) on delete restrict,
+  order_id uuid not null,
   sku_id uuid not null references public.sku_items(id) on delete restrict,
   sku_code_snapshot text not null,
   sku_name_snapshot text not null,
@@ -64,7 +66,8 @@ create table if not exists public.primary_order_lines (
   dp_rate_snapshot numeric(18,2) not null check (dp_rate_snapshot >= 0),
   base_amount numeric(18,2) not null check (base_amount >= 0),
   created_at timestamptz not null default now(),
-  constraint primary_order_lines_order_sku_uq unique (order_id, sku_id)
+  constraint primary_order_lines_order_sku_uq unique (order_id, sku_id),
+  constraint primary_order_lines_order_tenant_fk foreign key (order_id) references public.primary_orders(id) on delete restrict
 );
 create index if not exists primary_order_lines_order_idx on public.primary_order_lines(order_id);
 
@@ -87,7 +90,7 @@ create table if not exists public.primary_invoices (
   id uuid primary key default gen_random_uuid(),
   company_id uuid not null,
   concern_id uuid not null,
-  order_id uuid not null unique references public.primary_orders(id) on delete restrict,
+  order_id uuid not null unique,
   invoice_number text not null,
   distributor_id uuid not null references public.supply_chain_distributors(id) on delete restrict,
   distributor_location_id uuid not null references public.supply_chain_locations(id) on delete restrict,
@@ -106,6 +109,9 @@ create table if not exists public.primary_invoices (
   created_at timestamptz not null default now(),
   constraint primary_invoices_concern_company_fk
     foreign key (concern_id, company_id) references public.concerns(id, company_id) on delete restrict,
+  constraint primary_invoices_order_tenant_distributor_fk
+    foreign key (order_id, company_id, concern_id, distributor_id)
+    references public.primary_orders(id, company_id, concern_id, distributor_id) on delete restrict,
   constraint primary_invoices_concern_number_uq unique (concern_id, invoice_number),
   constraint primary_invoices_approval_consistency_ck check (
     (approval_status = 'approved' and approved_by is not null and approved_at is not null)
