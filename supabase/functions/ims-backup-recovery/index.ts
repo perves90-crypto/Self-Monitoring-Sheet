@@ -108,6 +108,17 @@ async function googleDriveUpload(objectKey: string, bytes: Uint8Array) {
   const file = await upload.json();
   return { fileId: file.id, fileName: file.name, status: "uploaded" };
 }
+async function retryUpload<T>(label: string, operation: () => Promise<T>, attempts = 3): Promise<T> {
+  let lastError: unknown = null;
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    try { return await operation(); }
+    catch (error) {
+      lastError = error;
+      if (attempt + 1 < attempts) await new Promise(resolve => setTimeout(resolve, 500 * (2 ** attempt)));
+    }
+  }
+  throw new Error(`${label} failed after ${attempts} attempts: ${lastError instanceof Error ? lastError.message : "unknown upload error"}`);
+}
 async function snapshot(admin: SupabaseClient) {
   const tables: Record<string, unknown[]> = {};
   const rowCounts: Record<string, number> = {};
@@ -196,13 +207,16 @@ Deno.serve(async (req) => {
       const encrypted = await encryptBundle(bundle);
       const key = `ims-backups/${date}/${runId}.json.enc`;
       const storage = admin.storage.from("ims-backups");
-      const primary = await storage.upload(key, encrypted.bytes, { contentType: "application/octet-stream", upsert: false });
-      if (primary.error) throw new Error(`Supabase Private Storage upload failed: ${primary.error.message}`);
+      await retryUpload("Supabase Private Storage", async () => {
+        const primary = await storage.upload(key, encrypted.bytes, { contentType: "application/octet-stream", upsert: false });
+        if (primary.error) throw new Error(primary.error.message);
+        return primary.data;
+      });
       const destinations: Record<string, unknown> = { supabase_private: { status: "uploaded", path: key } };
       await audit(admin, runId, actorId, actorType, "backup_destination_uploaded", "supabase_private", { path: key });
       const results = await Promise.allSettled([
-        googleDriveUpload(key, encrypted.bytes),
-        r2Upload(key, encrypted.bytes),
+        retryUpload("Google Drive", () => googleDriveUpload(key, encrypted.bytes)),
+        retryUpload("Cloudflare R2", () => r2Upload(key, encrypted.bytes)),
       ]);
       const names = ["google_drive", "cloudflare_r2"];
       for (let i = 0; i < results.length; i++) {
