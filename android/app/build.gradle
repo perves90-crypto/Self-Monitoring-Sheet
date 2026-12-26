@@ -7,6 +7,7 @@ dependencies {
 }
 
 def imsSigningPath = System.getenv("IMS_ANDROID_KEYSTORE_PATH")
+def ciVersionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "2").toInteger()
 
 android {
     namespace "com.tkfood.selfmonitoring"
@@ -16,9 +17,9 @@ android {
         applicationId "com.tkfood.selfmonitoring"
         minSdk 23
         targetSdk 35
-        // Increase this for every distributable APK so Android recognizes it as an update.
-        versionCode 2
-        versionName "0.2.0"
+        // CI run numbers monotonically increase, so every distributed APK is an update.
+        versionCode ciVersionCode
+        versionName "0.2." + ciVersionCode
     }
 
     if (imsSigningPath) {
@@ -47,8 +48,6 @@ android {
         debug {
             applicationIdSuffix ".debug"
             versionNameSuffix "-debug"
-            // CI uses a persistent owner-controlled key; local builds retain the standard
-            // Android debug key unless the same signing environment is explicitly provided.
             if (imsSigningPath) {
                 signingConfig signingConfigs.imsPersistent
             }
