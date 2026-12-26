@@ -24,9 +24,9 @@ public class MainActivity extends Activity {
 
         webView = new WebView(this);
         webView.getSettings().setJavaScriptEnabled(true);
-        // Keep the app viewport fixed: scrolling remains available, but WebView zoom gestures do not.
-        webView.getSettings().setSupportZoom(false);
-        webView.getSettings().setBuiltInZoomControls(false);
+        // The page switches zoom according to its responsive Mobile/Desktop view.
+        webView.getSettings().setSupportZoom(true);
+        webView.getSettings().setBuiltInZoomControls(true);
         webView.getSettings().setDisplayZoomControls(false);
         webView.getSettings().setTextZoom(100);
         webView.getSettings().setDomStorageEnabled(true);
@@ -34,7 +34,7 @@ public class MainActivity extends Activity {
         webView.getSettings().setAllowFileAccess(false);
         webView.getSettings().setAllowContentAccess(false);
         webView.getSettings().setMixedContentMode(android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        webView.addJavascriptInterface(new ImsNativeBridge(this), "ImsNative");
+        webView.addJavascriptInterface(new ImsNativeBridge(this, webView), "ImsNative");
         webView.setWebChromeClient(new WebChromeClient());
         webView.setWebViewClient(new WebViewClient() {
             @Override
