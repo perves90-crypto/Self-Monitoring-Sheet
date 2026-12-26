@@ -328,9 +328,12 @@ Deno.serve(async(req)=>{
       alerts=asmBatch.alerts;
       return response({alerts,reportingDate,timezone:"Asia/Dhaka",observedAt:now.toISOString(),nextPollMinutes:asmBatch.hasMore?1:minutesUntil(parts,7),telemetryWarning:telemetryWarning||undefined,skipReason:alerts.length?undefined:"No pending SO IMS records were found or today's alerts were already processed."});
     }else if(device.role_snapshot==="rsm"){
-      if(parts.hour!==8)return response({alerts:[],reportingDate,nextPollMinutes:minutesUntil(parts,8),skipReason:"RSM pending-approval voice alert runs at 8:00 AM."});
+      // Keep a short catch-up window until the 9 AM reporting-date rollover so a delayed
+      // reboot/alarm does not silently miss the 8 AM RSM voice alert. Job idempotency
+      // keys still ensure each ASM area is announced at most once per reporting date.
+      if(parts.hour<8||parts.hour>=9)return response({alerts:[],reportingDate,nextPollMinutes:minutesUntil(parts,8),skipReason:"RSM pending-approval voice alert catch-up window is 8:00 AM–9:00 AM."});
       alerts=await buildRsmAlerts(admin,device,reportingDate);
-      return response({alerts,reportingDate,timezone:"Asia/Dhaka",observedAt:now.toISOString(),nextPollMinutes:minutesUntil(parts,8),telemetryWarning:telemetryWarning||undefined,skipReason:alerts.length?undefined:"No pending ASM approval records were found or today's alert was already processed."});
+      return response({alerts,reportingDate,timezone:"Asia/Dhaka",observedAt:now.toISOString(),nextPollMinutes:Math.min(5,minutesUntil(parts,9)),telemetryWarning:telemetryWarning||undefined,skipReason:alerts.length?undefined:"No pending ASM approval records were found or today's alert was already processed."});
     }
     return response({alerts,reportingDate,timezone:"Asia/Dhaka",observedAt:now.toISOString()});
   }catch(error){
