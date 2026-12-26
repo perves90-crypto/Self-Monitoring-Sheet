@@ -39,7 +39,7 @@ create index if not exists ims_device_alerts_scope_idx on public.ims_device_aler
 create table if not exists public.ims_device_alert_escalation_events (
   id uuid primary key default gen_random_uuid(),
   alert_id uuid not null references public.ims_device_alerts(id) on delete restrict,
-  escalation_level smallint not null check (escalation_level between 1 and 3),
+  escalation_level smallint not null check (escalation_level between 0 and 3),
   target_role text not null check (target_role in ('asm','rsm','admin')),
   recipient_user_id uuid references auth.users(id) on delete set null,
   delivery_status text not null default 'queued' check (delivery_status in ('queued','delivered','failed','acknowledged')),
@@ -70,6 +70,13 @@ begin
  insert into public.ims_device_alerts(device_id,org_unit_id,alert_type,severity,title,description,created_by,next_escalation_at)
  values(p_device_id,v_device.org_unit_id,p_alert_type,p_severity,p_title,coalesce(p_description,''),p_actor_user_id,now()+make_interval(mins=>30))
  returning id into v_id;
+ insert into public.ims_device_alert_escalation_events(alert_id,escalation_level,target_role,recipient_user_id)
+ values(v_id,0,'so',v_device.owner_user_id) on conflict do nothing;
+ insert into public.ims_device_alert_escalation_events(alert_id,escalation_level,target_role,recipient_user_id)
+ select v_id,0,'asm',a.user_id from public.user_scope_assignments a
+ where a.role='asm' and a.is_active and a.is_primary
+ and public.org_unit_is_descendant(v_device.org_unit_id,a.org_unit_id)
+ on conflict do nothing;
  insert into public.ims_device_audit_events(device_id,actor_user_id,actor_role,action,reason,after_data)
  values(p_device_id,p_actor_user_id,'system','device_alert_created',p_title,jsonb_build_object('alert_id',v_id,'severity',p_severity,'alert_type',p_alert_type));
  return v_id;
@@ -87,9 +94,8 @@ begin
    where status <> 'resolved' and next_escalation_at is not null and next_escalation_at <= now()
    order by next_escalation_at for update skip locked
  loop
-   if v_alert.last_escalated_level=0 then v_level:=1;v_role:='asm';
-   elsif v_alert.last_escalated_level=1 then v_level:=2;v_role:='rsm';
-   elsif v_alert.last_escalated_level=2 then v_level:=3;v_role:='admin';
+   if v_alert.last_escalated_level=0 then v_level:=1;v_role:='rsm';
+   elsif v_alert.last_escalated_level=1 then v_level:=2;v_role:='admin';
    else v_level:=3;v_role:='admin'; end if;
    insert into public.ims_device_alert_escalation_events(alert_id,escalation_level,target_role)
    values(v_alert.id,v_level,v_role)
