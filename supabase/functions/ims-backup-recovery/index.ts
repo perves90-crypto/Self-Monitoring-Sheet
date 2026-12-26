@@ -317,7 +317,7 @@ Deno.serve(async (req) => {
       const yearly = Number(body.yearlyRetentionCount), retries = Number(body.retryLimit);
       const timeParts = time.split(":");
       const hour = Number(timeParts[0]), minute = Number(timeParts[1]);
-      if (timeParts.length !== 2 || !Number.isInteger(hour) || hour < 0 || hour > 23
+      if (time !== "00:00" || timeParts.length !== 2 || !Number.isInteger(hour) || hour < 0 || hour > 23
         || !Number.isInteger(minute) || minute < 0 || minute > 59
         || !Number.isInteger(daily) || daily < 1 || daily > 365
         || !Number.isInteger(monthly) || monthly < 1 || monthly > 60
