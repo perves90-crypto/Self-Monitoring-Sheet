@@ -365,7 +365,7 @@ Deno.serve(async (req) => {
       }).eq("id", alertId).eq("status", "new").select("id,status,acknowledged_at").maybeSingle();
       if (error) throw error;
       if (!data) throw new Error("Backup alert is missing or already acknowledged.");
-      await audit(admin, null, actorId, actorType, "settings_changed", null, { action: "backup_alert_acknowledged", alertId });
+      await audit(admin, null, actorId, actorType, "backup_alert_acknowledged", null, { alertId });
       return reply({ alert: data });
     }
     if (operation === "list_backup_alerts") {
