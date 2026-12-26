@@ -77,3 +77,22 @@ export const readLegacyOfflineQueue = <T>(readRaw: () => string | null): LegacyQ
     return { valid: false, entries: [] };
   }
 };
+
+export type OfflineSubmissionIdentity = {
+  ownerUserId: string;
+  entryReason: string;
+  lines: OfflineSalesLine[];
+};
+
+/** Accept an existing server report as an idempotent retry only when ownership, reason, status and every SKU value match. */
+export const isMatchingCommittedOfflineReport = (
+  existing: unknown,
+  queued: OfflineSubmissionIdentity,
+): boolean => {
+  if (!existing || typeof existing !== 'object' || Array.isArray(existing)) return false;
+  const report = existing as Record<string, unknown>;
+  return report.entered_by === queued.ownerUserId
+    && (typeof report.entry_reason === 'string' ? report.entry_reason : '') === queued.entryReason
+    && ['pending_approval', 'pending_correction', 'approved'].includes(String(report.status))
+    && offlineLinesMatch(report.sales_entry_lines, queued.lines);
+};
