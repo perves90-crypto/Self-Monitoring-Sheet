@@ -19,14 +19,16 @@ The Auth creation path must attach both values as part of the original create re
 
 ## Email correlation
 
-The recovery adapter currently receives an explicit `emailDomain` configuration and compares the candidate email to `reservedLoginId + "@" + emailDomain`, after trimming and lowercasing the email comparison.
+The existing repository Distributor flow establishes this convention in `docs/AUTHENTICATION-SETUP.md`, `supabase/functions/distribution-setup/index.ts`, and migrations `0030` / `0031`:
 
-- The email domain must come from an approved application configuration; it must not be guessed or embedded as an unverified product assumption.
-- The exact reserved-login syntax and approved email domain are not established by this contract.
-- Email comparison is case-insensitive after trimming. Metadata comparison remains exact.
+- Email alias: `<numeric-login-id>@distributor.self-monitoring-system.app`.
+- Login ID / DB Code: same numeric value, 6–30 digits.
+- Existing Auth metadata includes `display_name`, `employee_code`, and `account_type: "distributor"`.
+- The Model B adapter must receive the domain from explicit configuration, not hardcode it.
+- Email comparison is case-insensitive after trimming. Correlation metadata comparison remains exact.
 - A matching email alone is never sufficient to bind an Auth identity.
 
-Before wiring the create path, the owner must approve the email domain, login-ID format, and whether the email normalization rule matches the existing account/login policy.
+This is a verified existing-system convention, not a new product-policy approval. Preserve it for compatibility unless the owner explicitly approves a migration. See `docs/model-b-existing-distributor-provisioning-gap-analysis.md` for inspected source paths and legacy flow risks.
 
 ## Identity matching and outcomes
 
@@ -53,10 +55,9 @@ This is a read/reconciliation contract. The recovery adapter remains read-only a
 
 ## Open decisions before implementation
 
-- Approve the canonical Auth email domain.
-- Confirm the reserved login ID format and case policy.
-- Confirm the uniqueness/locking mechanism for reserving login IDs in the durable coordinator.
-- Confirm whether any existing Auth accounts use the same email convention and how collisions are handled.
-- Define the create adapter's exact metadata payload and verify it is attached atomically with Auth identity creation.
+- Confirm that Model B should preserve the existing Distributor email alias and numeric Login ID / DB Code convention.
+- Confirm how the durable coordinator will reserve a unique login ID transactionally. The existing `admin_allocate_distributor_code()` only reads the next value; it does not reserve it.
+- Confirm how existing Auth email collisions are handled.
+- Define the create adapter's exact metadata payload, preserving existing metadata while adding both correlation keys atomically with Auth identity creation.
 
 No live Supabase Auth identities, project settings, secrets, database objects, or deployments are changed by this document.
