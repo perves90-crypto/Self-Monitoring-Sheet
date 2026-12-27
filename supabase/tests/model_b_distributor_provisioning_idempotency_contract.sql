@@ -47,6 +47,7 @@ create function model_b_provision_fixture.claim_request(
 ) returns table(request_id uuid,is_replay boolean,current_state text)
 language plpgsql as $fn$
 declare v_row model_b_provision_fixture.provisioning_requests%rowtype;
+        v_inserted integer;
 begin
   if p_actor is null or p_company is null or p_concern is null
      or p_key is null or length(trim(p_key)) < 8
@@ -58,6 +59,7 @@ begin
     actor_user_id,company_id,concern_id,idempotency_key,request_fingerprint,state
   ) values(p_actor,p_company,p_concern,p_key,p_fingerprint,'pending_auth')
   on conflict(actor_user_id,company_id,concern_id,idempotency_key) do nothing;
+  get diagnostics v_inserted = row_count;
 
   select * into v_row
   from model_b_provision_fixture.provisioning_requests r
@@ -69,7 +71,7 @@ begin
     raise exception 'Idempotency key was already used with a different payload';
   end if;
 
-  return query select v_row.id,(v_row.created_at < now() - interval '1 millisecond'),v_row.state;
+  return query select v_row.id,(v_inserted=0),v_row.state;
 end $fn$;
 
 create function model_b_provision_fixture.complete_request(
