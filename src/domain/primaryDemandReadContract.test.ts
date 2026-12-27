@@ -33,7 +33,7 @@ describe('Primary Demand secure read response contract', () => {
     (p as any).parties = section([], {
       state: 'unavailable',
       reasonCode: 'tenant_mapping_missing',
-    });
+    } as any);
     expect(validatePrimaryDemandReadPayload(p)).toMatchObject({
       valid: false,
       reason: 'parties_unavailable_must_not_include_data',
@@ -61,7 +61,7 @@ describe('Primary Demand secure read response contract', () => {
   it('never converts unavailable, null, negative or non-finite amounts to zero', () => {
     expect(displayVerifiedAmount(0, ready)).toBe(0);
     expect(displayVerifiedAmount(null, ready)).toBeNull();
-    expect(displayVerifiedAmount(10, { state: 'unavailable' })).toBeNull();
+    expect(displayVerifiedAmount(10, { state: 'unavailable' } as any)).toBeNull();
     expect(displayVerifiedAmount(-1, ready)).toBeNull();
     expect(displayVerifiedAmount(Number.NaN, ready)).toBeNull();
   });
