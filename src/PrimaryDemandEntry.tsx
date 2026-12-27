@@ -50,7 +50,7 @@ export type PrimaryDemandEntryProps = {
     slip: File;
   }) => Promise<void>;
   onOrderDraftChange?: (input: { partyId: string; quantities: Record<string, number> }) => void;
-  onOrderSubmit?: (input: { partyId: string; quantities: Record<string, number> }) => Promise<void>;
+  onOrderSubmit?: (input: { partyId: string; quantities: Record<string, number>; idempotencyKey: string }) => Promise<{ orderId: string; orderNumber: string; status: string }>;
 };
 
 const money = (amount: number | null) =>
@@ -78,6 +78,7 @@ export default function PrimaryDemandEntry({
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [orderRequestKey, setOrderRequestKey] = useState('');
 
   const party = parties.find((item) => item.id === partyId) ?? null;
   const filteredParties = parties.filter((item) =>
@@ -104,6 +105,7 @@ export default function PrimaryDemandEntry({
     if (raw === '') delete next[skuId];
     else next[skuId] = Number(raw);
     setQuantities(next);
+    setOrderRequestKey('');
     if (partyId) onOrderDraftChange?.({ partyId, quantities: next });
   };
 
@@ -140,8 +142,11 @@ export default function PrimaryDemandEntry({
     setBusy(true);
     setMessage('');
     try {
-      await onOrderSubmit({ partyId: party.id, quantities });
-      setMessage('DO জমা দেওয়ার অনুরোধ পাঠানো হয়েছে।');
+      const idempotencyKey = orderRequestKey || crypto.randomUUID();
+      if (!orderRequestKey) setOrderRequestKey(idempotencyKey);
+      const result = await onOrderSubmit({ partyId: party.id, quantities, idempotencyKey });
+      setMessage(`DO সফলভাবে জমা হয়েছে। Order No: ${result.orderNumber}`);
+      setOrderRequestKey('');
     } catch {
       setMessage('DO জমা হয়নি। Stock ও Balance যাচাই করে আবার চেষ্টা করুন।');
     } finally {
@@ -225,7 +230,7 @@ export default function PrimaryDemandEntry({
           <label className="pd-upload"><Paperclip size={18}/><span>{slip ? slip.name : 'Attach Bank Slip'}</span><input type="file" accept="image/*,.pdf" onChange={(event) => setSlip(event.target.files?.[0] ?? null)}/></label>
           <p className="pd-note">জমার তথ্য Finance যাচাই না করা পর্যন্ত Verified Balance হিসেবে গণ্য হবে না।</p>
           {message && <p className="pd-message" role="alert">{message}</p>}
-          <div className="pd-actions"><button type="button" disabled={busy} onClick={submitPaymentEvidence}>{busy ? 'Submitting...' : 'NEXT'} <ArrowRight size={16}/></button></div>
+          <div className="pd-actions"><button type="button" disabled={busy} onClick={submitPaymentEvidence}>{busy ? 'Submitting...' : 'SUBMIT'} <ArrowRight size={16}/></button></div>
         </section>
       )}
 
