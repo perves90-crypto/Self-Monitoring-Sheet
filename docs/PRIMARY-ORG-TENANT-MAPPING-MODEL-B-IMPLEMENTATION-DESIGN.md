@@ -178,3 +178,32 @@ Model B is selected, but these details are not automatically decided by that sel
 - No migration, SQL execution, data backfill, RLS change, permission grant, Edge Function, provisioning change or deployment was performed.
 - Live Supabase schema and records remain unverified.
 - Primary live data access and Submit remain gated until the read-only inventory, owner mapping register, security review and tests pass.
+
+
+## 9. Repository implementation gap found during next-step review (2026-12-27)
+
+The reviewed source migrations expose concrete blockers to Model B:
+
+1. Base `org_units` (0001 + 0013) has no `company_id` or `concern_id`. The current Zone → Division → Region → ASM Area → DB Point → SO tree is structurally hierarchical but not tenant-owned.
+2. The Distributor provisioning RPC in 0030/0031 inserts a Distributor Location without Company/Concern identity, creates a Distributor operational scope, and creates a Supply Chain Distributor role assignment. It does not create `user_concern_memberships`.
+3. The same provisioning RPC checks each Division/Region/Area/DB Point parent relationship, but it does not verify a single Company/Concern owner for the full chain.
+4. It validates that the assigned Depot is an active Depot, but does not establish same-tenant ownership.
+5. Phase 31B adds Company/Concern fields to selected Supply Chain tables only. It does not add tenant ownership to `org_units` or bind existing `user_scope_assignments` to an exact Concern. It is explicitly a candidate migration and aborts when existing Supply Chain rows exist.
+
+### Required consequence
+
+Do not treat Model B as implemented merely because Company/Concern membership tables exist. The organization tree and Distributor provisioning still need a separately reviewed, additive tenant-ownership design and evidence-based legacy mapping.
+
+A SELECT-only schema and hierarchy preflight was added at:
+`supabase/drafts/primary-model-b-readonly-schema-and-org-inventory.sql`.
+
+It inventories actual public columns and constraints, checks the base hierarchy's root/orphan structure, and deliberately stops short of tenant readiness. It must be run only by an authorized read-only operator after the target environment is confirmed. It has not been executed against any database.
+
+### Current status
+
+- Repository source review: completed for the cited migrations.
+- Live Supabase schema/data verification: not performed.
+- Legacy Zone-to-Concern ownership register: not created; source evidence and business owner approval are required.
+- Model B tenant schema migration: design work only; not implemented or applied.
+- Distributor provisioning tenant binding: not implemented.
+- Production/staging data and permissions: unchanged.
