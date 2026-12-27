@@ -14,9 +14,11 @@ create table if not exists public.distributor_provisioning_requests_v2 (
   payload_sha256 text not null,
   state text not null default 'requested',
   reserved_login_code text,
-  auth_user_id uuid,
+  auth_user_id uuid references auth.users(id) on delete restrict,
   distributor_id uuid,
   attempt_count integer not null default 0,
+  state_version bigint not null default 0,
+  audit_correlation_id uuid not null default gen_random_uuid(),
   error_category text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
@@ -34,6 +36,13 @@ create table if not exists public.distributor_provisioning_requests_v2 (
     check (reserved_login_code is null or reserved_login_code ~ '^[0-9]{6,30}$'),
   constraint distributor_provisioning_requests_v2_attempts_check
     check (attempt_count >= 0),
+  constraint distributor_provisioning_requests_v2_version_check
+    check (state_version >= 0),
+  constraint distributor_provisioning_requests_v2_completion_check
+    check (
+      (state = 'completed' and auth_user_id is not null and distributor_id is not null and completed_at is not null)
+      or (state <> 'completed' and completed_at is null)
+    ),
   constraint distributor_provisioning_requests_v2_actor_tenant_key
     unique (actor_user_id, company_id, concern_id, idempotency_key),
   constraint distributor_provisioning_requests_v2_reserved_code_key
@@ -51,6 +60,6 @@ alter table public.distributor_provisioning_requests_v2 enable row level securit
 revoke all on public.distributor_provisioning_requests_v2 from public, anon, authenticated;
 grant select, insert, update, delete on public.distributor_provisioning_requests_v2 to service_role;
 comment on table public.distributor_provisioning_requests_v2 is
-  'DRAFT v2 coordinator ledger. Service-role server only; not active until reviewed migration and secured RPC state machine are approved.';
+  'DRAFT v2 coordinator ledger. Service-role server only; state_version is for compare-and-set transitions and audit_correlation_id links redacted recovery events. No direct table writes are permitted in the final design; all state changes must use secured RPCs. Not active until reviewed migration and secured RPC state machine are approved.';
 
 rollback;
