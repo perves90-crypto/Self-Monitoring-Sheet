@@ -73,8 +73,8 @@ export function validatePrimaryBatchProduction(input: PrimaryBatchProductionInpu
 }
 
 /**
- * Depot stock is increased only by accepted physical quantity.
- * Unaccepted/rejected quantity remains outside saleable on-hand stock.
+ * A physically received record is valid even when nothing is accepted.
+ * Depot stock posting must use acceptedCartons only; rejected/pending quantities stay outside saleable on-hand stock.
  */
 export function validatePrimaryDepotReceipt(input: PrimaryDepotReceiptInput): PrimaryBatchValidation {
   const { batch } = input;
@@ -88,7 +88,6 @@ export function validatePrimaryDepotReceipt(input: PrimaryDepotReceiptInput): Pr
     const rejected = milliCartons(input.rejectedCartons, 'rejected_cartons');
     if (dispatched <= 0 || received > dispatched) return { valid: false, reason: 'received_quantity_exceeds_factory_dispatch' };
     if (accepted + rejected > received) return { valid: false, reason: 'accepted_and_rejected_exceed_received_quantity' };
-    if (accepted <= 0) return { valid: false, reason: 'no_accepted_quantity_to_post' };
   } catch (error) {
     return { valid: false, reason: error instanceof Error ? error.message : 'receipt_quantity_invalid' };
   }
