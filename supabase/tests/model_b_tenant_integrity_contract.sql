@@ -141,13 +141,12 @@ begin
   insert into model_b_test.concerns values (n_a,c_a), (n_b,c_b);
 
   -- B01: Valid root and same-tenant child chain are accepted.
-  insert into model_b_test.org_units values
-    (z_a,null,'zone',c_a,n_a),
-    (d_a,z_a,'division',c_a,n_a),
-    (r_a,d_a,'region',c_a,n_a),
-    (a_a,r_a,'asm_area',c_a,n_a),
-    (db_a,a_a,'db_point',c_a,n_a),
-    (so_a,db_a,'so',c_a,n_a);
+  insert into model_b_test.org_units values (z_a,null,'zone',c_a,n_a);
+  insert into model_b_test.org_units values (d_a,z_a,'division',c_a,n_a);
+  insert into model_b_test.org_units values (r_a,d_a,'region',c_a,n_a);
+  insert into model_b_test.org_units values (a_a,r_a,'asm_area',c_a,n_a);
+  insert into model_b_test.org_units values (db_a,a_a,'db_point',c_a,n_a);
+  insert into model_b_test.org_units values (so_a,db_a,'so',c_a,n_a);
 
   -- B02: A child cannot claim another tenant from its parent.
   failed := false;
