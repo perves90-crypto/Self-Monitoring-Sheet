@@ -11,3 +11,4 @@ describe('Primary Demand secure read response contract', () => {
   it('rejects malformed catalog shape', () => { const p = payload(); (p as any).catalog = section({ depotName: 7, skus: [] }); expect(validatePrimaryDemandReadPayload(p)).toMatchObject({ valid: false, reason: 'catalog_data_invalid' }); });
   it('never converts unavailable, null, negative or non-finite amounts to zero', () => { expect(displayVerifiedAmount(0, ready)).toBe(0); expect(displayVerifiedAmount(null, ready)).toBeNull(); expect(displayVerifiedAmount(10, { state: 'unavailable' })).toBeNull(); expect(displayVerifiedAmount(-1, ready)).toBeNull(); expect(displayVerifiedAmount(Number.NaN, ready)).toBeNull(); });
 }
+});
