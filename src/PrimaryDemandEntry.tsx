@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { AlertCircle, ArrowLeft, ArrowRight, Paperclip, CheckCircle2 } from 'lucide-react';
 import './primary-demand-entry.css';
+import { validatePrimaryDemandDraft } from './domain/primaryDemandValidation';
 
 export type PrimaryDemandParty = {
   id: string;
@@ -136,8 +137,23 @@ export default function PrimaryDemandEntry({
   };
 
   const submitOrder = async () => {
-    if (!party || !onOrderSubmit || !Object.values(quantities).some((qty) => qty > 0)) {
-      setMessage('কমপক্ষে একটি SKU-এর DO Quantity লিখুন।');
+    if (!party || !onOrderSubmit) {
+      setMessage('অনুমোদিত Distributor বা Submit Service পাওয়া যায়নি।');
+      return;
+    }
+    const validation = validatePrimaryDemandDraft(quantities, skus, party.availableBalance);
+    if (!validation.valid) {
+      const messages: Record<string, string> = {
+        quantity_required: 'কমপক্ষে একটি SKU-এর DO Quantity লিখুন।',
+        quantity_must_be_positive: 'DO Quantity শূন্যের বেশি এবং সঠিক সংখ্যা হতে হবে।',
+        quantity_precision_exceeded: 'Carton Quantity সর্বোচ্চ তিন দশমিক ঘর পর্যন্ত লিখুন।',
+        sku_or_dp_rate_unverified: 'SKU অথবা DP Rate যাচাই করা যায়নি।',
+        stock_unverified: 'Depot Available Stock যাচাই করা যায়নি।',
+        quantity_exceeds_available_stock: 'DO Quantity Available Stock-এর বেশি হতে পারবে না।',
+        available_balance_unverified: 'Available Balance এখনো যাচাই হয়নি।',
+        amount_exceeds_available_balance: 'DO Amount Available Balance-এর বেশি। Quantity পরিবর্তন করে আবার চেষ্টা করুন।',
+      };
+      setMessage(messages[validation.reason] ?? 'DO তথ্য যাচাই করা যায়নি।');
       return;
     }
     setBusy(true);
