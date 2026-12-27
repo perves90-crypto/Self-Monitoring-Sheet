@@ -130,6 +130,9 @@ declare
   z_a uuid := gen_random_uuid();
   d_a uuid := gen_random_uuid();
   r_a uuid := gen_random_uuid();
+  a_a uuid := gen_random_uuid();
+  db_a uuid := gen_random_uuid();
+  so_a uuid := gen_random_uuid();
   user_a uuid := gen_random_uuid();
   user_b uuid := gen_random_uuid();
   failed boolean;
@@ -141,7 +144,10 @@ begin
   insert into model_b_test.org_units values
     (z_a,null,'zone',c_a,n_a),
     (d_a,z_a,'division',c_a,n_a),
-    (r_a,d_a,'region',c_a,n_a);
+    (r_a,d_a,'region',c_a,n_a),
+    (a_a,r_a,'asm_area',c_a,n_a),
+    (db_a,a_a,'db_point',c_a,n_a),
+    (so_a,db_a,'so',c_a,n_a);
 
   -- B02: A child cannot claim another tenant from its parent.
   failed := false;
@@ -209,7 +215,7 @@ begin
   insert into model_b_test.memberships values (user_a,c_a,n_a,true);
   insert into model_b_test.operational_scopes values (user_a,r_a,c_a,n_a);
 
-  -- B09: Membership in a different Concern cannot authorize the scope.
+  -- B10: Membership in a different Concern cannot authorize the scope.
   insert into model_b_test.memberships values (user_b,c_b,n_b,true);
   failed := false;
   begin
@@ -218,7 +224,7 @@ begin
   end;
   if not failed then raise exception 'B10 failed: mismatched membership accepted'; end if;
 
-  -- B10: Inactive exact membership cannot authorize a new scope.
+  -- B11: Inactive exact membership cannot authorize a new scope.
   update model_b_test.memberships set is_active=false
   where user_id=user_a and concern_id=n_a;
   failed := false;
