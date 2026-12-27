@@ -83,6 +83,7 @@ describe('DO-holder cancellation policy', () => {
     cancellationReason: 'Distributor requested correction',
     cancellationQuantity: 100,
     remainingUndispatchedQuantity: 300,
+    permissionConsumedQuantityRemaining: 300,
   };
 
   it('allows the current DO holder to cancel all or part with a reason', () => {
@@ -101,6 +102,12 @@ describe('DO-holder cancellation policy', () => {
       .toBe('cancellation_reason_required');
     expect(evaluatePrimaryDoCancellation({ ...base, cancellationQuantity: 301 }).reason)
       .toBe('cancellation_quantity_invalid');
+  });
+
+  it('releases no zero-stock allowance for a normal-stock line', () => {
+    const result = evaluatePrimaryDoCancellation({ ...base, permissionConsumedQuantityRemaining: 0 });
+    expect(result.allowed).toBe(true);
+    expect(result.permissionQuantityToRelease).toBe(0);
   });
 
   it('blocks direct cancellation after dispatch', () => {
