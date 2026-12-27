@@ -209,7 +209,7 @@ export default function PrimaryDemandEntry({
         <section className="pd-panel">
           <div className="pd-panel-top"><button className="pd-back" type="button" onClick={() => setStep(1)}><ArrowLeft size={16}/> Back</button><h2>Bank Information</h2>
             {bankAccounts.length === 0 && <p className="pd-empty" role="status">Approved company bank accounts are not connected yet. No account or payment details can be submitted.</p>}</div>
-          <label className="pd-field">Company Selective Account
+          <label className="pd-field">Company Receiving Account
             <select value={bankAccountId} onChange={(event) => setBankAccountId(event.target.value)}>
               <option value="">Select Company Account</option>
               {bankAccounts.map((account) => <option key={account.id} value={account.id}>{account.label}</option>)}
@@ -225,7 +225,7 @@ export default function PrimaryDemandEntry({
           <label className="pd-upload"><Paperclip size={18}/><span>{slip ? slip.name : 'Attach Bank Slip'}</span><input type="file" accept="image/*,.pdf" onChange={(event) => setSlip(event.target.files?.[0] ?? null)}/></label>
           <p className="pd-note">জমার তথ্য Finance যাচাই না করা পর্যন্ত Verified Balance হিসেবে গণ্য হবে না।</p>
           {message && <p className="pd-message" role="alert">{message}</p>}
-          <div className="pd-actions"><button type="button" disabled={busy} onClick={submitPaymentEvidence}>{busy ? 'Submitting...' : 'SUBMIT'} <ArrowRight size={16}/></button></div>
+          <div className="pd-actions"><button type="button" disabled={busy} onClick={submitPaymentEvidence}>{busy ? 'Submitting...' : 'NEXT'} <ArrowRight size={16}/></button></div>
         </section>
       )}
 
@@ -248,7 +248,7 @@ export default function PrimaryDemandEntry({
                         <strong>{sku.name}</strong><small>{sku.code}</small>
                         {sku.partyApprovedUndelivered > 0 && <span className="pd-party-pending"><AlertCircle size={14}/>{sku.partyApprovedUndelivered.toLocaleString('en-BD')} CTN</span>}
                       </div>
-                      <div className="pd-stock-line">
+                      <div className="pd-stock-line" aria-label={`Stock information for ${sku.name}`}>
                         <span>Depot <b>{sku.depotStock ?? '—'}</b></span>
                         <span>Unapproved <b>{sku.unapprovedDemand ?? '—'}</b></span>
                         <span>Approved UD <b>{sku.depotApprovedUndelivered ?? '—'}</b></span>
