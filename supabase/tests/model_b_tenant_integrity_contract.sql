@@ -48,6 +48,60 @@ create table model_b_test.operational_scopes (
     references model_b_test.org_units(id, company_id, concern_id)
 );
 
+-- Mirror the repository's approved hierarchy: Zone → Division → Region → ASM Area → DB Point → SO.
+create function model_b_test.validate_org_parent()
+returns trigger language plpgsql as $
+declare
+  parent_type text;
+begin
+  if new.parent_id is null then
+    if new.unit_type <> 'zone' then
+      raise exception 'Only Zone may be a root unit';
+    end if;
+    return new;
+  end if;
+
+  select unit_type into parent_type
+  from model_b_test.org_units where id = new.parent_id;
+
+  if parent_type is null then
+    raise exception 'Parent organization unit not found';
+  end if;
+
+  if (new.unit_type = 'division' and parent_type <> 'zone')
+     or (new.unit_type = 'region' and parent_type <> 'division')
+     or (new.unit_type = 'asm_area' and parent_type <> 'region')
+     or (new.unit_type = 'db_point' and parent_type <> 'asm_area')
+     or (new.unit_type = 'so' and parent_type <> 'db_point') then
+    raise exception 'Invalid parent type for %', new.unit_type;
+  end if;
+
+  if new.id is not null then
+    if new.parent_id = new.id then
+      raise exception 'A unit cannot parent itself';
+    end if;
+    if exists (
+      with recursive descendants(id) as (
+        select new.id
+        union all
+        select child.id
+        from model_b_test.org_units child
+        join descendants d on child.parent_id = d.id
+        where child.id <> new.id
+      )
+      select 1 from descendants where id = new.parent_id
+    ) then
+      raise exception 'Organization hierarchy cannot contain cycles';
+    end if;
+  end if;
+  return new;
+end $;
+
+create trigger org_parent_guard
+before insert or update of parent_id, unit_type
+on model_b_test.org_units
+for each row execute function model_b_test.validate_org_parent();
+
 create function model_b_test.assert_scope_membership()
 returns trigger language plpgsql as $$
 begin
@@ -125,20 +179,46 @@ begin
   end;
   if not failed then raise exception 'B05 failed: parentless Division accepted'; end if;
 
-  -- B06: Exact active membership permits a matching operational scope.
+  -- B06: Invalid parent unit type is rejected by the hierarchy trigger.
+  failed := false;
+  begin
+    insert into model_b_test.org_units values
+      (gen_random_uuid(),z_a,'region',c_a,n_a);
+  exception when raise_exception then failed := true;
+  end;
+  if not failed then raise exception 'B06 failed: Region under Zone accepted'; end if;
+
+  -- B07: A unit cannot parent itself.
+  failed := false;
+  begin
+    insert into model_b_test.org_units values
+      (gen_random_uuid(),null,'zone',c_a,n_a);
+    -- Self-parent update is attempted on a valid inserted root below.
+  exception when others then
+    raise;
+  end;
+  -- Use an existing valid child; a self-reference must be rejected.
+  failed := false;
+  begin
+    update model_b_test.org_units set parent_id=d_a where id=d_a;
+  exception when raise_exception then failed := true;
+  end;
+  if not failed then raise exception 'B07 failed: self-parent accepted'; end if;
+
+  -- B08: Exact active membership permits a matching operational scope.
   insert into model_b_test.memberships values (user_a,c_a,n_a,true);
   insert into model_b_test.operational_scopes values (user_a,r_a,c_a,n_a);
 
-  -- B07: Membership in a different Concern cannot authorize the scope.
+  -- B09: Membership in a different Concern cannot authorize the scope.
   insert into model_b_test.memberships values (user_b,c_b,n_b,true);
   failed := false;
   begin
     insert into model_b_test.operational_scopes values (user_b,r_a,c_a,n_a);
   exception when raise_exception then failed := true;
   end;
-  if not failed then raise exception 'B07 failed: mismatched membership accepted'; end if;
+  if not failed then raise exception 'B09 failed: mismatched membership accepted'; end if;
 
-  -- B08: Inactive exact membership cannot authorize a new scope.
+  -- B10: Inactive exact membership cannot authorize a new scope.
   update model_b_test.memberships set is_active=false
   where user_id=user_a and concern_id=n_a;
   failed := false;
@@ -146,7 +226,7 @@ begin
     insert into model_b_test.operational_scopes values (user_a,r_a,c_a,n_a);
   exception when raise_exception then failed := true;
   end;
-  if not failed then raise exception 'B08 failed: inactive membership accepted'; end if;
+  if not failed then raise exception 'B10 failed: inactive membership accepted'; end if;
 end $$;
 
 -- Rollback assertion: this entire isolated test fixture must leave no schema behind.
