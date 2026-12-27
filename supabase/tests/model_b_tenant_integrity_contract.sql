@@ -50,7 +50,7 @@ create table model_b_test.operational_scopes (
 
 -- Mirror the repository's approved hierarchy: Zone → Division → Region → ASM Area → DB Point → SO.
 create function model_b_test.validate_org_parent()
-returns trigger language plpgsql as $
+returns trigger language plpgsql as $function$
 declare
   parent_type text;
 begin
@@ -95,7 +95,7 @@ begin
     end if;
   end if;
   return new;
-end $;
+end $function$;
 
 create trigger org_parent_guard
 before insert or update of parent_id, unit_type
@@ -197,7 +197,15 @@ begin
   end;
   if not failed then raise exception 'B07 failed: self-parent accepted'; end if;
 
-  -- B08: Exact active membership permits a matching operational scope.
+  -- B08: Reparenting a root beneath one of its descendants is rejected as a cycle.
+  failed := false;
+  begin
+    update model_b_test.org_units set parent_id=r_a where id=z_a;
+  exception when raise_exception then failed := true;
+  end;
+  if not failed then raise exception 'B08 failed: hierarchy cycle accepted'; end if;
+
+  -- B09: Exact active membership permits a matching operational scope.
   insert into model_b_test.memberships values (user_a,c_a,n_a,true);
   insert into model_b_test.operational_scopes values (user_a,r_a,c_a,n_a);
 
@@ -208,7 +216,7 @@ begin
     insert into model_b_test.operational_scopes values (user_b,r_a,c_a,n_a);
   exception when raise_exception then failed := true;
   end;
-  if not failed then raise exception 'B09 failed: mismatched membership accepted'; end if;
+  if not failed then raise exception 'B10 failed: mismatched membership accepted'; end if;
 
   -- B10: Inactive exact membership cannot authorize a new scope.
   update model_b_test.memberships set is_active=false
@@ -218,7 +226,7 @@ begin
     insert into model_b_test.operational_scopes values (user_a,r_a,c_a,n_a);
   exception when raise_exception then failed := true;
   end;
-  if not failed then raise exception 'B10 failed: inactive membership accepted'; end if;
+  if not failed then raise exception 'B11 failed: inactive membership accepted'; end if;
 end $$;
 
 -- Rollback assertion: this entire isolated test fixture must leave no schema behind.
