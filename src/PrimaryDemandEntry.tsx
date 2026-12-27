@@ -96,6 +96,7 @@ export default function PrimaryDemandEntry({
     next[level] = value;
     setHierarchy(next);
     setPartyId('');
+    setOrderRequestKey('');
   };
   const selectedBankAccount = bankAccounts.find((item) => item.id === bankAccountId) ?? null;
   const orderTotal = useMemo(() => skus.reduce((sum, sku) => sum + (quantities[sku.id] || 0) * (sku.dpRate ?? 0), 0), [quantities, skus]);
@@ -200,7 +201,7 @@ export default function PrimaryDemandEntry({
             })}
           </div>
           <label className="pd-field">DB / Distributor
-            <select value={partyId} disabled={!hierarchy.area} onChange={(event) => setPartyId(event.target.value)}>
+            <select value={partyId} disabled={!hierarchy.area} onChange={(event) => { setPartyId(event.target.value); setOrderRequestKey(''); }}>
               <option value="">Select Party</option>
               {filteredParties.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
