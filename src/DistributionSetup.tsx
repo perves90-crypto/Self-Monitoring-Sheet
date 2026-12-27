@@ -87,7 +87,8 @@ export default function DistributionSetup() {
     finally{setConfigSaving(false);}
   };
 
-  return <main className="secondary-page distribution-setup-page">\n    <ManualSupplyChainMasterSetup />
+  return <main className="secondary-page distribution-setup-page">
+    <ManualSupplyChainMasterSetup />
     <section className="supply-chain-heading"><div><span className="supply-chain-eyebrow">ADMINISTRATION · DISTRIBUTOR MASTER</span><h2>Distribution Setup</h2><p>Assign each Distributor to its organization hierarchy and permanent Central Depot, then create its secure Login ID.</p></div><button type="button" onClick={()=>void load()} disabled={loading}><RefreshCw size={15}/> Refresh</button></section>
     <section className="supply-chain-summary"><article><span>TOTAL DISTRIBUTORS</span><strong>{rows.length}</strong></article><article><span>ACTIVE ACCOUNTS</span><strong>{rows.filter(x=>x.is_active).length}</strong></article><article><span>ASSIGNED DEPOTS</span><strong>{new Set(rows.map(x=>x.assigned_depot_location_id)).size}</strong></article><article><span>NEXT DB CODE</span><strong>{codeStatus.next_code||'NOT SET'}</strong></article></section>
     <section className="supply-chain-register">
