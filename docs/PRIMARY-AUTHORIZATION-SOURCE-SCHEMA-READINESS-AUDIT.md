@@ -139,3 +139,61 @@ Reviewed repository sources:
 - \`docs/PRIMARY-PERMISSION-DATABASE-AND-AUTHORIZATION-CONTRACT.md\`
 
 No live Supabase query, PostgreSQL execution, migration, data repair, membership creation, grant, role, RLS change, RPC implementation, test execution or deployment was performed. Repository evidence does not establish the current Production database state.
+
+
+## 9. Live Supabase read-only preflight (2026-12-27)
+
+Target project: `self-monitoring-sheet` (`ezfgtfkdjcfhkblnmsxl`, eu-west-1). This section records schema metadata, migration history and aggregate counts only. No user names, account credentials, payment records or individual Distributor records were read. No write statement was executed.
+
+### 9.1 Confirmed live migration state
+
+The live migration history includes:
+- `20261223123420 phase24_concern_tenant_password_isolation`
+- `20261224155541 phase31b_supply_chain_tenant_enforcement`
+- `20261224160424 phase31c_tenant_bound_demand_rpcs`
+- `20261224163406 phase31d_supply_chain_frontend_support`
+- `20261224164708 phase33_secure_supply_chain_master_import`
+- `20261225102350 founder_supply_chain_workflow_access`
+- `20261225102500 founder_depot_inventory_read_access`
+
+Thus the earlier repository-only assumption that Phase 31B/31C were not live is superseded for this target: those migrations are recorded as applied. The live catalog confirms tenant columns and composite Concern/Company constraints on Supply Chain locations and role assignments.
+
+### 9.2 Live catalog facts
+
+| Table | Live state |
+|---|---|
+| `org_units` | 947 rows; RLS enabled; no `company_id` or `concern_id` columns |
+| `user_scope_assignments` | 506 rows; RLS enabled; role + org_unit scope, no tenant columns |
+| `companies` | 1 row; RLS enabled |
+| `concerns` | 1 row; RLS enabled |
+| `user_concern_memberships` | 502 rows; RLS enabled; exact user/Company/Concern membership |
+| `supply_chain_locations` | 0 rows; RLS enabled; Company/Concern NOT NULL and composite Concern/Company FK |
+| `supply_chain_role_assignments` | 0 rows; RLS enabled; tenant pair and role/location fields |
+| `supply_chain_depot_inventory_batches` | 0 rows; RLS enabled |
+| `supply_chain_depot_inventory_ledger` | 0 rows; RLS enabled |
+| `supply_chain_distributors` | Not present in the live public schema |
+| `primary_orders`, `primary_order_lines`, `primary_order_idempotency` | Not present in the live public schema |
+
+The live `user_scope_assignments.role` constraint accepts: `so`, `asm`, `rsm`, `zone_manager`, `division_manager`, `national_admin`, `system_admin`, `admin`, `mis`, `it`. The membership `role_key` constraint is limited to `platform_super_admin`, `company_admin`, `concern_admin`, and `member`. These remain separate concepts.
+
+### 9.3 Aggregate live row counts
+
+- Organization units: 3 Zone, 11 Division, 21 Region, 75 ASM Area, 419 DB Point, 418 SO.
+- Active employee operational assignments: 418 SO, 59 ASM, 15 RSM, 1 Zone Manager, 1 Division Manager, 1 National Admin, 6 Admin, 1 System Admin, 1 MIS. One inactive ASM and one inactive RSM assignment also exist.
+- Active Concern memberships: 501 `member`, 1 `concern_admin`.
+- Supply Chain role assignments, locations, Depot batches and Depot ledger rows: zero.
+
+These are aggregate counts only. They do not prove that individual role assignments have valid ancestry or that memberships are operationally compatible.
+
+### 9.4 Updated readiness decision
+
+The live target confirms Phase 31B/31C are applied, but the canonical Distributor/Location/Depot population is empty and the Distributor master table is absent. The Organization hierarchy remains unowned by Company/Concern in the live schema. Therefore:
+
+1. Do not deploy the read endpoint or enable Distributor Submit.
+2. Do not infer the tenant ownership of the 947 existing organization units from the single Company/Concern row or from labels, codes, current membership or geography.
+3. A separately approved owner mapping register is still required before any Model B hierarchy migration/backfill.
+4. A new canonical Distributor master/provisioning design must be reviewed against the already-applied Phase 31B/31C schema; the old pre-31B migration assumptions must not be reused.
+5. Depot stock cannot be treated as available because the live batch and ledger tables are empty.
+6. Continue only with code-level contracts, sanitized disposable tests and reviewed design until mapping, Distributor identity, assignment, Location and Depot sources are established.
+
+This live preflight supersedes only the "live state unknown" statements above. It does not close AUTH-02 through AUTH-10, authorize a migration, or authorize Production writes.
