@@ -83,6 +83,8 @@ declare
   result text;
   v_reserved numeric(18,3);
   v_count integer;
+  v_conflict_seen boolean := false;
+  v_insufficient_seen boolean := false;
 begin
   insert into pd_stock_batch(batch_id,depot_id,sku_id,on_hand,source_reserved,primary_reserved)
   values(batch,'22222222-2222-4222-8222-222222222222',
@@ -105,18 +107,30 @@ begin
   -- Same key with changed payload must fail closed.
   begin
     perform pg_temp.pd_try_reserve('primary-order-001',batch,69.000);
-    raise exception 'expected idempotency payload conflict';
   exception when others then
-    if sqlerrm <> 'idempotency key payload conflict' then raise; end if;
+    if sqlerrm = 'idempotency key payload conflict' then
+      v_conflict_seen := true;
+    else
+      raise;
+    end if;
   end;
+  if not v_conflict_seen then
+    raise exception 'idempotency payload conflict was not raised';
+  end if;
 
   -- A request exceeding the remaining 0.000 must fail.
   begin
     perform pg_temp.pd_try_reserve('primary-order-002',batch,0.001);
-    raise exception 'expected insufficient stock';
   exception when others then
-    if sqlerrm <> 'insufficient available stock' then raise; end if;
+    if sqlerrm = 'insufficient available stock' then
+      v_insufficient_seen := true;
+    else
+      raise;
+    end if;
   end;
+  if not v_insufficient_seen then
+    raise exception 'insufficient stock was not rejected';
+  end if;
 
   select primary_reserved into v_reserved from pd_stock_batch where batch_id=batch;
   if v_reserved <> 80.000 then raise exception 'failed request changed stock'; end if;
