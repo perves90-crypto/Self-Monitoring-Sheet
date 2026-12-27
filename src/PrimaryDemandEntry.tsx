@@ -178,6 +178,7 @@ export default function PrimaryDemandEntry({
       {step === 1 && (
         <section className="pd-panel">
           <h2>Party Selection</h2>
+          {parties.length === 0 && <p className="pd-empty" role="status">No authorized DB / Distributor records are connected yet. The live organization and party service must be configured before this step can be used.</p>}
           <div className="pd-hierarchy">
             {hierarchyLevels.map((level, index) => {
               const parentFiltered = parties.filter((item) =>
@@ -206,7 +207,8 @@ export default function PrimaryDemandEntry({
 
       {step === 2 && (
         <section className="pd-panel">
-          <div className="pd-panel-top"><button className="pd-back" type="button" onClick={() => setStep(1)}><ArrowLeft size={16}/> Back</button><h2>Bank Information</h2></div>
+          <div className="pd-panel-top"><button className="pd-back" type="button" onClick={() => setStep(1)}><ArrowLeft size={16}/> Back</button><h2>Bank Information</h2>
+            {bankAccounts.length === 0 && <p className="pd-empty" role="status">Approved company bank accounts are not connected yet. No account or payment details can be submitted.</p>}</div>
           <label className="pd-field">Company Selective Account
             <select value={bankAccountId} onChange={(event) => setBankAccountId(event.target.value)}>
               <option value="">Select Company Account</option>
@@ -230,7 +232,8 @@ export default function PrimaryDemandEntry({
       {step === 3 && (
         <section className="pd-order">
           <div className="pd-order-head">
-            <div><button className="pd-back" type="button" onClick={() => setStep(2)}><ArrowLeft size={16}/> Back</button><h2>SKU Order Entry</h2><p>{depotName ? `Depot: ${depotName}` : 'Depot assignment will be confirmed by server'}</p></div>
+            <div><button className="pd-back" type="button" onClick={() => setStep(2)}><ArrowLeft size={16}/> Back</button><h2>SKU Order Entry</h2>
+            {skus.length === 0 && <p className="pd-empty" role="status">The secured SKU and Depot stock services are not connected yet. DO submission is unavailable.</p>}<p>{depotName ? `Depot: ${depotName}` : 'Depot assignment will be confirmed by server'}</p></div>
             {party && <div className="pd-balance compact"><span>Available Balance</span><strong>{money(party.availableBalance)}</strong></div>}
           </div>
           {[...groupedSkus.entries()].map(([category, subCategories]) => (
