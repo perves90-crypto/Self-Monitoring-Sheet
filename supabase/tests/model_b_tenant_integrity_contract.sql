@@ -191,16 +191,8 @@ begin
   -- B07: A unit cannot parent itself.
   failed := false;
   begin
-    insert into model_b_test.org_units values
-      (gen_random_uuid(),null,'zone',c_a,n_a);
-    -- Self-parent update is attempted on a valid inserted root below.
-  exception when others then
-    raise;
-  end;
-  -- Use an existing valid child; a self-reference must be rejected.
-  failed := false;
-  begin
-    update model_b_test.org_units set parent_id=d_a where id=d_a;
+    -- Zone has no allowed parent type, so the trigger reaches its explicit self-parent guard.
+    update model_b_test.org_units set parent_id=z_a where id=z_a;
   exception when raise_exception then failed := true;
   end;
   if not failed then raise exception 'B07 failed: self-parent accepted'; end if;
