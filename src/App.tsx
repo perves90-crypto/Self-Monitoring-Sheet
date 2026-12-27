@@ -381,9 +381,6 @@ export default function App() {
   const [accountRole, setAccountRole] = useState(supabase ? '' : 'development_admin_preview');
   const [deviceAuthorized,setDeviceAuthorized] = useState(!supabase);
   const [deviceGateLoading,setDeviceGateLoading] = useState(Boolean(supabase));
-  const [supplyChainRole, setSupplyChainRole] = useState<string | null>(supabase ? null : 'admin_department');
-  const [supplyChainCompanyId, setSupplyChainCompanyId] = useState<string | null>(null);
-  const [supplyChainConcernId, setSupplyChainConcernId] = useState<string | null>(null);
   const login = async (identifier: string, password: string, loginMode: 'employee' | 'concern_admin' | 'super_admin' = 'employee') => {
     if (!supabase) throw new Error('Authentication is not configured.');
     const value = identifier.trim();
@@ -631,63 +628,7 @@ export default function App() {
     });
     return () => { alive=false; };
   }, [authenticated]);
-  useEffect(() => {
-    if (!supabase || !authenticated) {
-      setSupplyChainRole(supabase ? null : 'admin_department');
-      setSupplyChainCompanyId(null);
-      setSupplyChainConcernId(null);
-      return;
-    }
-    let alive = true;
-    void (async () => {
-      try {
-        const { data: { user }, error: userError } = await supabase.auth.getUser();
-        if (userError || !user) throw userError || new Error('Authenticated user is unavailable.');
-        const { data: memberships, error: membershipError } = await supabase
-          .from('user_concern_memberships')
-          .select('company_id,concern_id')
-          .eq('user_id', user.id)
-          .eq('is_active', true);
-        if (membershipError) throw membershipError;
-        if ((memberships || []).length !== 1) {
-          if (alive) {
-            setSupplyChainRole(null);
-            setSupplyChainCompanyId(null);
-            setSupplyChainConcernId(null);
-          }
-          return;
-        }
-        // A single active membership is an explicit tenant context. Do not infer tenant
-        // identity from organization-root labels or the membership is_primary flag.
-        const membership = memberships![0];
-        if (isFounder) {
-          if (alive) {
-            setSupplyChainCompanyId(membership.company_id);
-            setSupplyChainConcernId(membership.concern_id);
-            setSupplyChainRole('system_owner');
-          }
-          return;
-        }
-        const { data: activeRole, error: roleError } = await supabase.rpc('supply_chain_actor_role', {
-          p_company_id: membership.company_id,
-          p_concern_id: membership.concern_id
-        });
-        if (roleError) throw roleError;
-        if (alive) {
-          setSupplyChainCompanyId(membership.company_id);
-          setSupplyChainConcernId(membership.concern_id);
-          setSupplyChainRole(typeof activeRole === 'string' ? activeRole : null);
-        }
-      } catch {
-        if (alive) {
-          setSupplyChainRole(null);
-          setSupplyChainCompanyId(null);
-          setSupplyChainConcernId(null);
-        }
-      }
-    })();
-    return () => { alive = false; };
-  }, [authenticated]);
+
   const [menuOpen, setMenuOpen] = useState(false);
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
   const [notificationAlertActive, setNotificationAlertActive] = useState(false);
