@@ -81,6 +81,14 @@ This is client request hygiene only. It does not create an Order or provide serv
 - No Production or Staging data changed.
 - No claim of successful end-to-end tests or live Submit.
 
-## 7. Next coding task
+## 7. Latest frontend validation work (2026-12-27)
+
+Added `src/domain/primaryDemandValidation.ts` and `src/domain/primaryDemandValidation.test.ts`, and connected the validator to `PrimaryDemandEntry` before calling the submit callback.
+
+Client-side preflight now rejects empty, negative, non-finite or over-precision quantities; missing SKU/DP Rate; unverified or insufficient Available Stock; unverified Available Balance; and estimated amount above the displayed Available Balance. It does not lock or disable any SKU quantity input, so the user can still edit other SKUs and correct the draft. These checks are UX guardrails only; the trusted server must repeat every check from canonical database records in the same transaction.
+
+The automated tests are authored but their latest CI run has not yet been confirmed. This work does not connect the App route to real data services and does not make live Submit available.
+
+## 8. Next coding task
 
 Build the disposable PostgreSQL contract harness for the Primary submit transaction and its authorization/rollback boundaries, while separately resolving the canonical Distributor and Finance/Depot source dependencies. The harness must use synthetic isolated tables and must not execute against the live Supabase project.
