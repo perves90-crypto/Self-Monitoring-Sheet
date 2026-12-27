@@ -12,7 +12,6 @@ import CentralSkuSync from './CentralSkuSync';
 import TradePromotion from './TradePromotion';
 import CentralDailySalesReport from './CentralDailySalesReport';
 import AuditTrail from './AuditTrail';
-import SupplyChainManagement from './SupplyChainManagement';
 import DistributionSetup from './DistributionSetup';
 import './distribution-setup.css';
 import SelfMonitoringAnalysis from './SelfMonitoringAnalysis';
@@ -81,7 +80,7 @@ const menuCategories: MenuCategory[] = ['Primary','Secondary','Distributor','Adm
 const categorySectionMap: Record<MenuCategory, string[]> = {
   Primary: ['Primary'],
   Secondary: menuSections.map(section => section.label),
-  Distributor: [],
+  Distributor: ['Distributor Management'],
   'Admin Department': ['Admin & System Control'], 
   'Human Resource Department': ['Team Management'],
   Factory: [],
