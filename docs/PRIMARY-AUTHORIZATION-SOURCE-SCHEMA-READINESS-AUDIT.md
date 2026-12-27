@@ -197,3 +197,37 @@ The live target confirms Phase 31B/31C are applied, but the canonical Distributo
 6. Continue only with code-level contracts, sanitized disposable tests and reviewed design until mapping, Distributor identity, assignment, Location and Depot sources are established.
 
 This live preflight supersedes only the "live state unknown" statements above. It does not close AUTH-02 through AUTH-10, authorize a migration, or authorize Production writes.
+
+
+## 10. Live organization hierarchy integrity preflight (2026-12-27)
+
+A second SELECT-only aggregate check was run against `public.org_units`. It checked parent existence, parent/child type sequence, root count, global duplicate codes and effective-date consistency.
+
+| Check | Result |
+|---|---:|
+| Root Zone rows | 3 |
+| Orphan parent references | 0 |
+| Parent/child type mismatches | 0 |
+| Duplicate code groups (global) | 0 |
+| Active rows with expired effective_to | 0 |
+| effective_to earlier than effective_from | 0 |
+
+Observed parent relations:
+- 11 Division → Zone
+- 21 Region → Division
+- 75 ASM Area → Region
+- 419 DB Point → ASM Area
+- 418 SO → DB Point
+
+This establishes that the currently stored parent-type chain is structurally consistent for the checked rules. It does **not** establish Company/Concern ownership, semantic correctness of any branch, or that the three Zone roots belong to the one live Concern. The absence of duplicate codes globally also does not authorize using codes as tenant ownership evidence.
+
+### Mapping gate
+
+Any future Model B mapping must be supplied by an authorized business owner as an explicit, reviewable mapping register keyed by immutable `org_units.id`, with the exact `company_id` and `concern_id` for each unit. Before any backfill, a disposable validation must reject:
+- missing or duplicate org-unit mappings;
+- inactive or mismatched Company/Concern pairs;
+- child and parent units assigned to different tenant pairs;
+- mappings that do not cover all 947 rows;
+- any attempt to infer tenant ownership from names, codes, geographic labels, or the current user's membership.
+
+No mapping register was supplied or created in this preflight. No org_units row was updated.
