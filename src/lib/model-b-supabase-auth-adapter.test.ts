@@ -44,7 +44,7 @@ describe("Supabase Auth recovery adapter", () => {
 
   it("paginates until a short page proves the scan is complete", async () => {
     const listUsers = vi.fn()
-      .mockResolvedValueOnce({ data: { users: Array.from({ length: 2 }, (_, i) => ({ ...matchingUser, id: "page1-" + i })) }, error: null })
+      .mockResolvedValueOnce({ data: { users: Array.from({ length: 2 }, (_, i) => ({ ...matchingUser, id: "page1-" + i, user_metadata: { ...matchingUser.user_metadata, provisioning_request_id: "other-request-" + i } })) }, error: null })
       .mockResolvedValueOnce({ data: { users: [matchingUser] }, error: null });
     const auth = createSupabaseAuthRecoveryAdapter({
       authAdmin: { listUsers, getUserById: vi.fn() },
