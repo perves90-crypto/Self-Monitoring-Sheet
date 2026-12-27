@@ -1,0 +1,132 @@
+name: IMS Android APK Build & Verification
+
+on:
+  push:
+    branches: [feature/ims-reminder-voice-alert]
+    paths:
+      - "android/**"
+      - "src/**"
+      - "supabase/**"
+      - "index.html"
+      - "package.json"
+      - "package-lock.json"
+      - "vite.config.*"
+      - "vite.config.ts"
+      - ".github/workflows/ims-android-apk.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "android/**"
+      - "src/**"
+      - "supabase/**"
+      - "index.html"
+      - "package.json"
+      - "package-lock.json"
+      - "vite.config.*"
+      - ".github/workflows/ims-android-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-debug-apk:
+    name: Build and verify Android APK
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_BUILD: 'true'
+      VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+      IMS_ANDROID_KEYSTORE_BASE64: ${{ secrets.IMS_ANDROID_KEYSTORE_BASE64 }}
+      IMS_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.IMS_ANDROID_KEYSTORE_PASSWORD }}
+      IMS_ANDROID_KEY_ALIAS: ${{ secrets.IMS_ANDROID_KEY_ALIAS }}
+      IMS_ANDROID_KEY_PASSWORD: ${{ secrets.IMS_ANDROID_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install web dependencies
+        run: npm ci
+      - name: Run web tests
+        run: npm test
+      - name: Build web app for Android WebView
+        run: npm run build
+      - name: Bundle web assets into Android app
+        run: |
+          mkdir -p android/app/src/main/assets/public
+          cp -R dist/. android/app/src/main/assets/public/
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+      - name: Compile Android Java and resources before signing-key validation
+        run: gradle -p android :app:compileDebugJavaWithJavac
+      - name: Validate persistent signing secret configuration
+        shell: bash
+        run: |
+          present=0
+          missing=0
+          for name in IMS_ANDROID_KEYSTORE_BASE64 IMS_ANDROID_KEYSTORE_PASSWORD IMS_ANDROID_KEY_ALIAS IMS_ANDROID_KEY_PASSWORD; do
+            if [[ -n "${!name}" ]]; then present=$((present + 1)); else missing=$((missing + 1)); fi
+          done
+          if (( present > 0 && missing > 0 )); then
+            echo "::error::Persistent Android signing is partially configured. Configure all four secrets together or leave all four empty."
+            exit 1
+          fi
+          if (( present == 0 )); then
+            echo "No persistent signing identity configured; a CI-only debug key will be used for packaging smoke tests."
+          fi
+      - name: Validate and decode persistent Android signing key
+        if: ${{ env.IMS_ANDROID_KEYSTORE_BASE64 != '' && env.IMS_ANDROID_KEYSTORE_PASSWORD != '' && env.IMS_ANDROID_KEY_ALIAS != '' && env.IMS_ANDROID_KEY_PASSWORD != '' }}
+        shell: bash
+        run: |
+          printf '%s' "$IMS_ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/ims-persistent-signing.jks"
+          test -s "$RUNNER_TEMP/ims-persistent-signing.jks"
+          keytool -list -keystore "$RUNNER_TEMP/ims-persistent-signing.jks" -storepass "$IMS_ANDROID_KEYSTORE_PASSWORD" -alias "$IMS_ANDROID_KEY_ALIAS" >/dev/null
+          echo "IMS_ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/ims-persistent-signing.jks" >> "$GITHUB_ENV"
+          echo "Persistent keystore file and configured alias validated."
+      - name: Assemble signed release APK for update verification
+        if: ${{ env.IMS_ANDROID_KEYSTORE_BASE64 != '' && env.IMS_ANDROID_KEYSTORE_PASSWORD != '' && env.IMS_ANDROID_KEY_ALIAS != '' && env.IMS_ANDROID_KEY_PASSWORD != '' }}
+        run: gradle -p android assembleRelease
+      - name: Assemble temporary debug APK for packaging smoke test
+        if: ${{ env.IMS_ANDROID_KEYSTORE_BASE64 == '' && env.IMS_ANDROID_KEYSTORE_PASSWORD == '' && env.IMS_ANDROID_KEY_ALIAS == '' && env.IMS_ANDROID_KEY_PASSWORD == '' }}
+        run: gradle -p android assembleDebug
+      - name: Verify APK signature, package ID and persistent certificate
+        shell: bash
+        run: |
+          if [[ -n "$IMS_ANDROID_KEYSTORE_PATH" ]]; then
+            APK="android/app/build/outputs/apk/release/app-release.apk"
+            EXPECTED_PACKAGE="com.tkfood.selfmonitoring"
+          else
+            APK="android/app/build/outputs/apk/debug/app-debug.apk"
+            EXPECTED_PACKAGE="com.tkfood.selfmonitoring.debug"
+          fi
+          test -s "$APK"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -x "$APKSIGNER"
+          test -x "$AAPT"
+          "$APKSIGNER" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/apk-signature-report.txt"
+          "$AAPT" dump badging "$APK" | tee "$RUNNER_TEMP/apk-manifest-report.txt"
+          grep -Fq "package: name='$EXPECTED_PACKAGE'" "$RUNNER_TEMP/apk-manifest-report.txt"
+          if [[ -n "$IMS_ANDROID_KEYSTORE_PATH" ]]; then
+            EXPECTED_CERT="$(keytool -list -v -keystore "$IMS_ANDROID_KEYSTORE_PATH" -storepass "$IMS_ANDROID_KEYSTORE_PASSWORD" -alias "$IMS_ANDROID_KEY_ALIAS" | awk '/SHA256:/{print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+            ACTUAL_CERT="$(awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print $2; exit}' "$RUNNER_TEMP/apk-signature-report.txt" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')"
+            test -n "$EXPECTED_CERT" && test -n "$ACTUAL_CERT"
+            test "$EXPECTED_CERT" = "$ACTUAL_CERT"
+            echo "Release APK package ID and signer SHA-256 match the configured persistent identity."
+          else
+            echo "::notice::Temporary debug APK packaging check only. It is NOT update-compatible or distributable."
+          fi
+          echo "APK signature and package metadata verification passed."
+      - uses: actions/upload-artifact@v4
+        if: ${{ env.IMS_ANDROID_KEYSTORE_BASE64 != '' && env.IMS_ANDROID_KEYSTORE_PASSWORD != '' && env.IMS_ANDROID_KEY_ALIAS != '' && env.IMS_ANDROID_KEY_PASSWORD != '' }}
+        with:
+          name: self-monitoring-system-android-release-signed
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 14

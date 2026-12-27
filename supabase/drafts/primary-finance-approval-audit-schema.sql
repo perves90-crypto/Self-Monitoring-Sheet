@@ -1,0 +1,84 @@
+-- NON-EXECUTABLE SCHEMA PROPOSAL — Primary Finance Approval Audit
+-- Every SQL statement below is commented intentionally. This file MUST NOT be
+-- executed or copied into supabase/migrations until live DDL, permission mapping,
+-- owner decisions and disposable-DB tests are complete.
+--
+-- Design target: persist an explicit approve/reject decision against an immutable
+-- Finance source batch + candidate payload. No role is created by this design.
+--
+-- Proposed table: public.primary_finance_approval_reviews
+-- CREATE TABLE public.primary_finance_approval_reviews (
+--   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+--   company_id uuid NOT NULL,
+--   concern_id uuid NOT NULL,
+--   source_batch_id uuid NOT NULL,
+--   candidate_batch_id uuid NOT NULL,
+--   source_sha256 text NOT NULL CHECK (source_sha256 ~ '^[A-Fa-f0-9]{64}$'),
+--   candidate_sha256 text NOT NULL CHECK (candidate_sha256 ~ '^[A-Fa-f0-9]{64}$'),
+--   normalized_payload_sha256 text NOT NULL CHECK (normalized_payload_sha256 ~ '^[A-Fa-f0-9]{64}$'),
+--   reconciliation_report_sha256 text NOT NULL CHECK (reconciliation_report_sha256 ~ '^[A-Fa-f0-9]{64}$'),
+--   effective_date date NOT NULL,
+--   source_row_count integer NOT NULL CHECK (source_row_count > 0),
+--   candidate_row_count integer NOT NULL CHECK (candidate_row_count > 0),
+--   exception_count integer NOT NULL CHECK (exception_count = 0),
+--   decision text NOT NULL CHECK (decision IN ('approved','rejected')),
+--   approval_reference text NOT NULL CHECK (length(btrim(approval_reference)) BETWEEN 1 AND 160),
+--   decision_reason text NOT NULL CHECK (length(btrim(decision_reason)) BETWEEN 5 AND 2000),
+--   actor_user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE RESTRICT,
+--   decided_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+--   created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+--   -- Tenant FK and source/candidate batch FKs must be added only after their
+--   -- exact canonical live table names and unique keys are verified.
+--   -- Unique key prevents two competing terminal decisions for the same exact
+--   -- candidate revision. Re-review requires a new immutable candidate revision.
+--   CONSTRAINT primary_finance_review_revision_uq
+--     UNIQUE (company_id, concern_id, candidate_batch_id, candidate_sha256,
+--             normalized_payload_sha256, reconciliation_report_sha256)
+-- );
+--
+-- Proposed table: public.primary_finance_approval_events
+-- CREATE TABLE public.primary_finance_approval_events (
+--   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+--   review_id uuid NOT NULL REFERENCES public.primary_finance_approval_reviews(id) ON DELETE RESTRICT,
+--   event_key text NOT NULL CHECK (event_key IN
+--     ('review_approved','review_rejected','review_invalidated')),
+--   actor_user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE RESTRICT,
+--   event_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+--   reason text NOT NULL CHECK (length(btrim(reason)) BETWEEN 5 AND 2000),
+--   evidence jsonb NOT NULL DEFAULT '{}'::jsonb
+--     CHECK (jsonb_typeof(evidence) = 'object')
+-- );
+--
+-- Required indexes:
+-- CREATE INDEX primary_finance_approval_reviews_tenant_idx
+--   ON public.primary_finance_approval_reviews(company_id, concern_id, decided_at DESC);
+-- CREATE INDEX primary_finance_approval_events_review_idx
+--   ON public.primary_finance_approval_events(review_id, event_at);
+--
+-- Required security posture (not executable until reviewed):
+-- ALTER TABLE public.primary_finance_approval_reviews ENABLE ROW LEVEL SECURITY;
+-- ALTER TABLE public.primary_finance_approval_events ENABLE ROW LEVEL SECURITY;
+-- REVOKE ALL ON public.primary_finance_approval_reviews,
+--   public.primary_finance_approval_events FROM PUBLIC, anon, authenticated;
+--
+-- No client policies. No direct client INSERT/UPDATE/DELETE.
+-- Future SECURITY DEFINER RPC must:
+--   * set a fixed safe search_path and derive actor only from auth.uid();
+--   * reject null actor and resolve exact Company/Concern membership;
+--   * evaluate an existing, independently verified permission for this exact action;
+--     generic admin/finance labels are not sufficient;
+--   * lock the candidate batch and dry-run/reconciliation records FOR UPDATE;
+--   * recompute/verify both source/candidate hashes, normalized hash, report hash,
+--     effective date, row counts and zero exceptions;
+--   * reject stale, already-decided, altered or cross-tenant batches;
+--   * persist review row + event in one transaction;
+--   * never accept caller-supplied actor, permission, role, tenant or evidence booleans;
+--   * expose no import or account-activation side effect.
+--
+-- Immutability:
+--   * no UPDATE/DELETE grants to client roles;
+--   * future trigger must reject UPDATE/DELETE on review and event records;
+--   * invalidation is a new event, never mutation/deletion of the original decision.
+--
+-- Import remains a separate RPC and separate approval gate. This proposal does not
+-- authorize import, financial ledger writes, account creation or activation.

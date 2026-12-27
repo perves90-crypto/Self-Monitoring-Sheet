@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ClipboardList, RefreshCw, RotateCcw, Save, Send, Trash2 } from 'lucide-react';
 import { supabase } from './lib/supabase';
 import { getCentralSkuMaster, sortCentralSkusByCompanyMasterOrder } from './domain/skuMaster';
 import { getPreviousReportingDate, getReportingDate } from './domain/reportingDate';
+import { offlineLinesMatch, isMatchingCommittedOfflineReport, isValidLegacyOfflineSubmission, removeVerifiedLegacySubmission, readLegacyOfflineQueue } from './domain/imsOfflineSubmission';
 import { useDisplayUnit, unitLabel } from './domain/displayUnit';
 import ExportScopeFilters from './ExportScopeFilters';
 import ReportExportActions from './ReportExportActions';
@@ -19,6 +20,22 @@ type Report = {
   rollback_reason: string | null; sales_entry_lines: Line[];
 };
 type Quantity = { orderCartons: number; orderPieces: number; imsCartons: number; imsPieces: number };
+type OfflineSubmission = { id:string; ownerUserId:string; soUnitId:string; reportDate:string; lines:Line[]; entryReason:string; createdAt:string };
+const OFFLINE_SUBMISSION_KEY='sms-ims-offline-submissions-v1';
+const readNativeOfflineSubmissions=():{available:boolean;submissions:OfflineSubmission[]}=>{
+  if(!window.ImsNative?.getOfflineSubmissions)return {available:false,submissions:[]};
+  try{
+    const native=window.ImsNative.getOfflineSubmissions();
+    const parsed=JSON.parse(native||'{}');
+    if(parsed.error||!Array.isArray(parsed.submissions))return {available:false,submissions:[]};
+    return {available:true,submissions:parsed.submissions as OfflineSubmission[]};
+  }catch{return {available:false,submissions:[]};}
+};
+const readOfflineSubmissions=():OfflineSubmission[]=>{
+  const native=readNativeOfflineSubmissions();
+  if(window.ImsNative?.getOfflineSubmissions)return native.available?native.submissions:[];
+  try{const value=JSON.parse(localStorage.getItem(OFFLINE_SUBMISSION_KEY)||'[]');return Array.isArray(value)?value:[];}catch{return [];}
+};
 const number = (value: unknown) => Number(value || 0);
 const money = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: 2 });
 const emptyQuantity = (): Quantity => ({ orderCartons: 0, orderPieces: 0, imsCartons: 0, imsPieces: 0 });
@@ -36,6 +53,9 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [actorRole, setActorRole] = useState<Role>('other');
+  const [actorUserId,setActorUserId]=useState('');
+  const [offlineSubmissions,setOfflineSubmissions]=useState<OfflineSubmission[]>(()=>readOfflineSubmissions());
+  const syncingOfflineRef=useRef(false);
   const [actorName, setActorName] = useState('');
   const [actorEmployeeCode, setActorEmployeeCode] = useState('');
   const [soUnits, setSoUnits] = useState<OrgUnit[]>([]);
@@ -63,6 +83,9 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
   const soById = useMemo(() => new Map(soUnits.map(s => [s.id, s])), [soUnits]);
   const previousReport = useMemo(() => reports.find(r => r.so_unit_id === soUnitId && r.report_date === previousDate && r.status !== 'deleted' && r.sales_entry_lines.some(line => number(line.order_qty) > 0)), [reports, soUnitId, previousDate]);
   const currentDateReport = useMemo(() => reports.find(r => r.so_unit_id === soUnitId && r.report_date === date && r.status !== 'deleted'), [reports, soUnitId, date]);
+  const currentDateOfflineQueued=offlineSubmissions.some(item=>item.soUnitId===soUnitId&&item.reportDate===date);
+  const visibleOfflineSubmissions=offlineSubmissions.filter(item=>item.ownerUserId===actorUserId);
+  const hasOtherAccountOfflineSubmissions=offlineSubmissions.some(item=>item.ownerUserId!==actorUserId);
   const previousSkuIds = useMemo(() => new Set((previousReport?.sales_entry_lines || []).filter(l => number(l.order_qty) > 0).map(l => l.sku_id)), [previousReport]);
   // IMS shows only SKUs with a positive Order quantity: the report being corrected, or the previous-day order for a new entry.
   const imsSkuIds = useMemo(() => new Set(editingReport ? editingReport.sales_entry_lines.filter(line => number(line.order_qty) > 0).map(line => line.sku_id) : [...previousSkuIds]), [previousSkuIds, editingReport]);
@@ -82,6 +105,8 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
       const { data: userData, error: userError } = await client.auth.getUser();
       if (userError || !userData.user) throw new Error('Please sign in again to access Sales Entry.');
       const userId = userData.user.id;
+      setActorUserId(userId);
+      setOfflineSubmissions(readOfflineSubmissions());
       const [{ data: profile, error: profileError }, { data: assignment, error: assignmentError }, { data: units, error: unitsError }, { data: skuRows, error: skuError }, { data: adminValue, error: adminError }, { data: directoryRows, error: directoryError }] = await Promise.all([
         client.from('user_profiles').select('display_name,employee_code,is_active').eq('user_id', userId).maybeSingle(),
         client.from('user_scope_assignments').select('role,org_unit_id').eq('user_id', userId).eq('is_active', true).eq('is_primary', true).maybeSingle(),
@@ -123,7 +148,137 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
     finally { setLoading(false); }
   }, []);
 
+  const queueOfflineSubmission=useCallback((submission:Omit<OfflineSubmission,'id'|'createdAt'>)=>{
+    if(!submission.ownerUserId)throw new Error('The signed-in employee identity is unavailable; the offline entry was not saved.');
+    const current=readOfflineSubmissions();
+    let legacyConflict=false;
+    if(window.ImsNative?.getOfflineSubmissions){
+      try{
+        const legacy=JSON.parse(localStorage.getItem(OFFLINE_SUBMISSION_KEY)||'[]');
+        legacyConflict=Array.isArray(legacy)&&legacy.some((item:OfflineSubmission)=>item.soUnitId===submission.soUnitId&&item.reportDate===submission.reportDate);
+      }catch{legacyConflict=true;}
+    }
+    if(legacyConflict||current.some(item=>item.soUnitId===submission.soUnitId&&item.reportDate===submission.reportDate)){
+      throw new Error('An offline submission is already queued for this SO and reporting date. Synchronize or recover the existing entry before creating another.');
+    }
+    const entry:OfflineSubmission={...submission,id:crypto.randomUUID(),createdAt:new Date().toISOString()};
+    if(window.ImsNative?.markImsSubmittedOffline){
+      let result:{persisted?:boolean}={};
+      try{result=JSON.parse(window.ImsNative.markImsSubmittedOffline(JSON.stringify({
+        reportDate:entry.reportDate,soUnitId:entry.soUnitId,idempotencyKey:entry.id,submission:entry
+      }))||'{}');}catch{}
+      if(result.persisted!==true)throw new Error('Android Keystore could not safely persist the offline IMS data and reminder stop flag. Submission remains unsaved.');
+      const verified=readOfflineSubmissions().some(item=>item.id===entry.id
+        &&item.ownerUserId===entry.ownerUserId&&item.soUnitId===entry.soUnitId
+        &&item.reportDate===entry.reportDate&&item.entryReason===entry.entryReason
+        &&offlineLinesMatch(item.lines,entry.lines));
+      if(!verified){
+        let rolledBack=false;
+        try{
+          const rollback=JSON.parse(window.ImsNative.rollbackImsSubmittedOffline(JSON.stringify({
+            reportDate:entry.reportDate,soUnitId:entry.soUnitId,idempotencyKey:entry.id
+          }))||'{}');
+          rolledBack=rollback.cleared===true;
+        }catch{}
+        throw new Error(rolledBack
+          ?'Encrypted Android offline queue verification failed. The unverified entry was safely rolled back and reminders remain active.'
+          :'Encrypted Android offline queue verification failed. The entry was preserved because safe rollback could not be confirmed; reminder status needs recovery.');
+      }
+    }else{
+      const next=[...current,entry];
+      try{
+        localStorage.setItem(OFFLINE_SUBMISSION_KEY,JSON.stringify(next));
+        if(!readOfflineSubmissions().some(item=>item.id===entry.id))throw new Error('Local offline queue could not be verified.');
+      }catch(error){throw new Error(error instanceof Error?error.message:'Local storage is unavailable; the IMS submission was not queued.');}
+    }
+    setOfflineSubmissions(readOfflineSubmissions());
+    return entry;
+  },[]);
+
+  const syncOfflineSubmissions=useCallback(async()=>{
+    if(!supabase||!actorUserId||syncingOfflineRef.current)return;
+    syncingOfflineRef.current=true;
+    try{
+    // Import legacy browser-queued entries into the encrypted Android queue before syncing.
+    // Remove each legacy copy only after the native queue confirms the exact id and payload.
+    if(window.ImsNative?.getOfflineSubmissions&&window.ImsNative?.markImsSubmittedOffline){
+      const nativeBefore=readNativeOfflineSubmissions();
+      if(!nativeBefore.available){setError('Android offline queue could not be verified. Existing queued submissions were left untouched.');return;}
+      const legacyParse=readLegacyOfflineQueue<OfflineSubmission>(()=>localStorage.getItem(OFFLINE_SUBMISSION_KEY));
+      let legacy:OfflineSubmission[]=legacyParse.entries;
+      let migrationBlocked=!legacyParse.valid;
+      for(const item of legacy){
+        if(!isValidLegacyOfflineSubmission(item)){migrationBlocked=true;continue;}
+        let persisted=false;
+        try{
+          const result=JSON.parse(window.ImsNative.markImsSubmittedOffline(JSON.stringify({
+            reportDate:item.reportDate,soUnitId:item.soUnitId,idempotencyKey:item.id,submission:item
+          }))||'{}');
+          persisted=result.persisted===true;
+        }catch{}
+        if(!persisted){migrationBlocked=true;continue;}
+        const nativeAfter=readNativeOfflineSubmissions();
+        const verified=nativeAfter.available&&nativeAfter.submissions.some(saved=>
+          saved.id===item.id&&saved.ownerUserId===item.ownerUserId&&saved.soUnitId===item.soUnitId
+          &&saved.reportDate===item.reportDate&&saved.entryReason===item.entryReason
+          &&offlineLinesMatch(saved.lines,item.lines));
+        if(verified){
+          const remainingLegacy=removeVerifiedLegacySubmission(legacy,item);
+          try{
+            localStorage.setItem(OFFLINE_SUBMISSION_KEY,JSON.stringify(remainingLegacy));
+            legacy=remainingLegacy;
+          }catch{
+            migrationBlocked=true;
+            setError('An offline entry was secured in Android, but its legacy browser copy could not be cleared. It will be checked safely again.');
+          }
+        }else migrationBlocked=true;
+      }
+      if(migrationBlocked)setError('Some older offline IMS entries could not yet be verified or read. Their browser copies remain untouched and will not be discarded.');
+    }
+    if(!navigator.onLine){setOfflineSubmissions(readOfflineSubmissions());return;}
+    const queue=readOfflineSubmissions();
+    if(!queue.length)return;
+    const remaining:OfflineSubmission[]=[];
+    let synced=0;
+    for(const item of queue){
+      if(actorUserId&&item.ownerUserId!==actorUserId){remaining.push(item);continue;}
+      const {error:submitError}=await supabase.rpc('sales_entry_submit',{
+        p_so_unit_id:item.soUnitId,p_report_date:item.reportDate,p_lines:item.lines,p_entry_reason:item.entryReason
+      });
+      let committed=!submitError;
+      if(submitError){
+        const {data:existing,error:checkError}=await supabase.from('sales_entry_reports')
+          .select('id,entered_by,status,entry_reason,sales_entry_lines(sku_id,order_qty,order_value,ims_qty,ims_value)')
+          .eq('so_unit_id',item.soUnitId).eq('report_date',item.reportDate).maybeSingle();
+        committed=!checkError&&isMatchingCommittedOfflineReport(existing,{
+          ownerUserId:item.ownerUserId,entryReason:item.entryReason,lines:item.lines
+        });
+      }
+      if(!committed){remaining.push(item);setError(submitError?.message||'An offline IMS submission is waiting for a valid synchronization window.');continue;}
+      if(window.ImsNative?.confirmImsSubmissionSynced){
+        let result:{cleared?:boolean}={};
+        try{result=JSON.parse(window.ImsNative.confirmImsSubmissionSynced(JSON.stringify({reportDate:item.reportDate,soUnitId:item.soUnitId,idempotencyKey:item.id}))||'{}');}catch{}
+        if(result.cleared!==true){remaining.push(item);setError('The report synced, but Android could not clear its local reminder flag yet.');continue;}
+      }
+      synced+=1;
+    }
+    if(!window.ImsNative?.getOfflineSubmissions){
+      localStorage.setItem(OFFLINE_SUBMISSION_KEY,JSON.stringify(remaining));
+      setOfflineSubmissions(remaining);
+    }else setOfflineSubmissions(readOfflineSubmissions());
+    if(synced){setNotice(synced+' offline IMS submission(s) synchronized successfully.');await load();}
+    }finally{syncingOfflineRef.current=false;}
+  },[actorUserId,load]);
+
   useEffect(() => { void load(); }, [load]);
+  useEffect(()=>{
+    const onOnline=()=>{void syncOfflineSubmissions();};
+    window.addEventListener('online',onOnline);
+    window.addEventListener('focus',onOnline);
+    const retryTimer=window.setInterval(onOnline,60000);
+    if(!loading)void syncOfflineSubmissions();
+    return()=>{window.clearInterval(retryTimer);window.removeEventListener('online',onOnline);window.removeEventListener('focus',onOnline);};
+  },[loading,syncOfflineSubmissions]);
 
   // Follow the live 09:00 Asia/Dhaka reporting-day boundary. Freeze the date while correcting a returned report.
   useEffect(() => {
@@ -174,7 +329,22 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
     if (!payload.length) { setError('Enter at least one Order or IMS quantity.'); return; }
     if (actorRole !== 'so' && !entryReason.trim() && !editingReportId) { setError('Delegated entry reason is required.'); return; }
     if (editingReportId && !editReason.trim()) { setError('Edit reason is required.'); return; }
+    if(currentDateOfflineQueued){setError('An offline IMS submission is already queued for this SO and reporting date.');return;}
     setSaving(true); setError(''); setNotice('');
+    if(!editingReportId&&actorRole==='so'&&!navigator.onLine){
+      try{
+        queueOfflineSubmission({ownerUserId:actorUserId,soUnitId,reportDate:date,lines:payload,entryReason:entryReason.trim()});
+        setNotice('IMS submission is safely stored on this device. Its local reminder is stopped for this reporting date; automatic synchronization will start when internet returns.');
+        cancelEdit();
+      }catch(queueError){setError(queueError instanceof Error?queueError.message:'Offline IMS submission could not be stored.');}
+      setSaving(false);
+      return;
+    }
+    if(!editingReportId&&actorRole!=='so'&&!navigator.onLine){
+      setError('Delegated entries cannot be queued offline. Reconnect to submit securely.');
+      setSaving(false);
+      return;
+    }
     try {
       if (editingReportId) {
         const { error: rpcError } = await supabase.rpc('sales_entry_edit', { p_report_id: editingReportId, p_lines: payload, p_reason: editReason.trim() });
@@ -190,7 +360,19 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
       const failure = e as { message?: string; details?: string; hint?: string; code?: string };
       const parts = [failure?.message, failure?.details, failure?.hint].filter((part): part is string => Boolean(part && part.trim()));
       const diagnostic = parts.join(' — ');
-      setError(diagnostic || (failure?.code ? `Database error (${failure.code}).` : 'Could not save the Sales Entry. Please retry and contact Admin if the issue continues.'));
+      if(!editingReportId&&actorRole==='so'&&(!navigator.onLine||/network|fetch|timeout|connection/i.test(diagnostic))){
+        try{
+          queueOfflineSubmission({ownerUserId:actorUserId,soUnitId,reportDate:date,lines:payload,entryReason:entryReason.trim()});
+          setNotice('Connection was interrupted. IMS submission is safely queued on this device; local reminders are stopped for this reporting date until synchronization completes.');
+          setError('');
+          cancelEdit();
+          return;
+        }catch(queueError){
+          setError(queueError instanceof Error?queueError.message:'Network failed and local IMS queue storage was unavailable. Reminders remain active.');
+        }
+      }else{
+        setError(diagnostic || (failure?.code ? `Database error (${failure.code}).` : 'Could not save the Sales Entry. Please retry and contact Admin if the issue continues.'));
+      }
       console.error('Sales Entry save failed:', e);
     }
     finally { setSaving(false); }
@@ -273,6 +455,16 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
     {error && <p className="oe-notice" role="alert">{error}</p>}
     {editingReportId && editOriginTab !== 'Approval Inbox' && <section className="oe-correction-banner"><strong>EDIT / ROLLBACK CORRECTION MODE</strong><span>Report date: {editingReport?.report_date || date} · Status: {editingReport ? statusLabel(editingReport.status) : 'Pending Correction'}</span><small>You are editing the returned report. Save Corrections updates this existing report; it will not create a new entry.</small></section>}
     {notice && <p className="oe-notice" role="status">{notice}</p>}
+    {visibleOfflineSubmissions.length>0&&<section className="oe-correction-banner">
+      <strong>{visibleOfflineSubmissions.length} OFFLINE IMS SUBMISSION(S) WAITING TO SYNC</strong>
+      <span>{visibleOfflineSubmissions.map(item=>item.reportDate+' · '+(soById.get(item.soUnitId)?.name||'Assigned Sales Officer')).join(' | ')}</span>
+      <small>These entries belong to your signed-in account and are stored on this device. Local reminders are stopped only for their queued reporting dates. They will synchronize automatically when internet returns.</small>
+      <button type="button" disabled={!navigator.onLine||saving} onClick={()=>void syncOfflineSubmissions()}>Sync Pending Entries</button>
+    </section>}
+    {hasOtherAccountOfflineSubmissions&&<section className="oe-correction-banner">
+      <strong>OFFLINE SUBMISSIONS FROM ANOTHER ACCOUNT ARE PROTECTED</strong>
+      <small>They are hidden from this account and will not synchronize under the current sign-in. Sign in with the original account to resume synchronization.</small>
+    </section>}
     <ExportScopeFilters rows={scopedReports as any[]} optionRows={teamDirectory} value={scope} onChange={setScope} />
     {tab === 'Entry' ? <>
       <section className="oe-meta">
@@ -286,7 +478,7 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
       </section>
       {actorRole !== 'so' && !editingReportId && <section className="oe-meta"><label>Delegated Entry Reason<input value={entryReason} onChange={e => setEntryReason(e.target.value)} placeholder="Required when entering for an Employee"/></label></section>}
       {editingReportId && <section className="oe-meta"><label>Edit Reason<input value={editReason} onChange={e => setEditReason(e.target.value)} placeholder="Required audit reason"/></label><button onClick={cancelEdit}>Cancel Edit</button></section>}
-      {!soUnitId ? <section className="oe-history"><p>Select an Employee to begin.</p></section> : currentDateReport && !editingReportId ? <section className="oe-history"><p>A report already exists for this Employee and date ({statusLabel(currentDateReport.status)}). Duplicate submissions are blocked.</p></section> : skus.length === 0 ? <section className="oe-history"><p>No active SKU records were found in the central SKU master. Sync SKU records to Supabase before submitting.</p></section> : <>
+      {!soUnitId ? <section className="oe-history"><p>Select an Employee to begin.</p></section> : currentDateOfflineQueued && !editingReportId ? <section className="oe-history"><p>This IMS entry is already queued on this device and is waiting for automatic synchronization. A duplicate entry is blocked.</p></section> : currentDateReport && !editingReportId ? <section className="oe-history"><p>A report already exists for this Employee and date ({statusLabel(currentDateReport.status)}). Duplicate submissions are blocked.</p></section> : skus.length === 0 ? <section className="oe-history"><p>No active SKU records were found in the central SKU master. Sync SKU records to Supabase before submitting.</p></section> : <>
         <section className="oe-entry-grid"><article className="oe-card"><header><div><h3>ORDER ENTRY</h3><span>{editingReportId ? 'Correct existing order · ' + date : 'Order report date: ' + date}</span></div><b>{money(orderTotal)} Ctn</b></header>
           <div className="oe-lines"><div className="oe-line oe-line-head"><span>SKU</span><span>SKU NAME</span><span>TP RATE</span><span>CARTON</span><span>PIECE</span><span>VALUE</span></div>
           {orderedSkus.map((sku,index) => { const q = quantities[sku.id] || emptyQuantity(); const ppc = Math.max(1, number(skuMaster.get(sku.sku_code)?.piecesPerCarton)); const qty = q.orderCartons + q.orderPieces / ppc; const priorSku = orderedSkus[index - 1]; const showCategory = !priorSku || priorSku.category !== sku.category; const showSubcategory = showCategory || priorSku?.sub_category !== sku.sub_category; return <div className="oe-sku-group-block" key={sku.id}>{showCategory && <div className="oe-sku-category-heading">{sku.category || 'Uncategorized'}</div>}{showSubcategory && <div className="oe-sku-subcategory-heading">{sku.sub_category || 'Uncategorized'}</div>}<div className="oe-line"><b>{sku.sku_code}</b><span>{sku.sku_name}</span><strong>{money(number(skuMaster.get(sku.sku_code)?.tpRate ?? skuMaster.get(sku.sku_code)?.price))}</strong><input aria-label={'Order carton ' + sku.sku_code} type="number" min="0" step="0.01" value={q.orderCartons || ''} onChange={e => setQty(sku.id, 'orderCartons', number(e.target.value))}/><input aria-label={'Order piece ' + sku.sku_code} type="number" min="0" step="1" max={ppc - 1} value={q.orderPieces || ''} onChange={e => setQty(sku.id, 'orderPieces', Math.min(ppc - 1, number(e.target.value)))}/><strong>{money(valueFor(sku, qty))}</strong></div></div>; })}
@@ -298,7 +490,7 @@ export default function CentralDailySalesReport({ permissions = {} }: { permissi
           <footer><span>PREVIOUS ORDER TOTAL / IMS TOTAL</span><strong>{money(previousOrderTotal)} / {money(imsTotal)} Ctn</strong></footer>
         </article></section>
         <section className="oe-bounce"><div><span>PREVIOUS ORDER NON-EXECUTION</span><strong>{money(nonExecutionQty)} Ctn</strong></div><div><span>NON-EXECUTION %</span><strong>{nonExecutionRate.toFixed(2)}%</strong></div></section>
-        <div className="oe-actions"><button className="oe-submit" disabled={saving || (editingReportId ? !canEdit : !canCreate) || (!!currentDateReport && !editingReportId)} onClick={() => void submit()}>{editingReportId ? <Save size={13}/> : <Send size={13}/>} {saving ? 'Saving…' : editingReportId ? 'Save Corrections' : 'Submit for Approval'}</button></div>
+        <div className="oe-actions"><button className="oe-submit" disabled={saving || (editingReportId ? !canEdit : !canCreate) || (!!currentDateReport && !editingReportId) || currentDateOfflineQueued} onClick={() => void submit()}>{editingReportId ? <Save size={13}/> : <Send size={13}/>} {saving ? 'Saving…' : editingReportId ? 'Save Corrections' : 'Submit for Approval'}</button></div>
       </>}
     </> : tab === 'History' ? <section className="oe-history"><header><h3>Central Entry History</h3><div style={{display:"flex",alignItems:"center",gap:8}}>{canExport && <ReportExportActions onExcel={exportVisibleReport} onPdf={() => window.print()}/>}<button onClick={() => void load()}><RefreshCw size={12}/> Refresh</button></div></header>
       <div className="oe-history-scroll"><table><thead><tr><th>Date</th><th>Employee Name (Designation)</th><th>Employee ID</th><th>Order {displayLabel}</th><th>IMS {displayLabel}</th><th>Status</th><th>Action</th></tr></thead><tbody>{history.map(r=>{const so=soById.get(r.so_unit_id);const o=r.sales_entry_lines.reduce((n,l)=>n+number(l.order_qty),0);const i=r.sales_entry_lines.reduce((n,l)=>n+number(l.ims_qty),0);return <tr key={r.id}><td>{r.report_date}</td><td>{so?.name||so?.code||r.so_unit_id} ({teamDirectory.find((member:any)=>String(member.employeeId)===String(so?.code||''))?.designation||'SO'})</td><td>{so?.code||''}</td><td>{money(o)}</td><td>{money(i)}</td><td><span className="oe-status">{statusLabel(r.status)}</span></td><td>{canEdit&&(r.status==='pending_approval'||r.status==='pending_correction')?<button onClick={()=>startEdit(r)}>Edit</button>:<span>—</span>}</td></tr>;})}</tbody></table></div>

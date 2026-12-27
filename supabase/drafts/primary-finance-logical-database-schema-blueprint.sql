@@ -1,0 +1,104 @@
+-- NON-EXECUTABLE LOGICAL SCHEMA BLUEPRINT
+-- All statements are intentionally represented as comments/documentation.
+-- Do not uncomment or execute. Exact live FK targets, tenant keys, permissions,
+-- accounting policy and disposable-DB tests are prerequisites.
+--
+-- PROPOSED LOGICAL RELATIONS (names/types indicative only):
+--
+-- primary_finance.source_batches
+--   PK (id)
+--   UNIQUE (company_id, concern_id, source_system, source_report_id) -- only if source owner confirms stable identity
+--   CHECK source_sha256 is 64 hex; byte_size > 0; row_count >= 0; currency='BDT'
+--   INDEX (company_id, concern_id, effective_date DESC)
+--
+-- primary_finance.source_records
+--   PK (id)
+--   FK (company_id, concern_id, source_batch_id) -> source_batches
+--   UNIQUE (source_batch_id, source_row_number)
+--   CHECK source_row_number > 0; raw_row_sha256 is 64 hex
+--
+-- primary_finance.candidate_batches
+--   PK (id)
+--   FK (company_id, concern_id, source_batch_id) -> source_batches
+--   UNIQUE (source_batch_id, revision_number)
+--   FK supersedes_candidate_batch_id -> candidate_batches (same tenant/source lineage)
+--   CHECK revision_number > 0; payload_sha256 is 64 hex
+--
+-- primary_finance.distributor_mapping_snapshots
+--   PK (id)
+--   FK (company_id, concern_id, candidate_batch_id) -> candidate_batches
+--   UNIQUE (candidate_batch_id, distributor_id)
+--   CHECK mapping_sha256 is 64 hex
+--
+-- primary_finance.candidate_distributor_rows
+--   PK (id)
+--   FK (company_id, concern_id, candidate_batch_id) -> candidate_batches
+--   FK (company_id, concern_id, mapping_snapshot_id) -> distributor_mapping_snapshots
+--   FK to canonical Distributor only after live tenant composite key is verified
+--   UNIQUE (candidate_batch_id, distributor_id)
+--   CHECK money fields >= 0; credit_limit may be NULL (distinct from zero)
+--
+-- primary_finance.payment_evidence
+--   PK (id)
+--   FK canonical Distributor + tenant only after schema verification
+--   UNIQUE (provider_code, provider_account_reference, provider_transaction_reference)
+--   CHECK amount_paisa > 0; verified state requires verified_at and verifier/evidence
+--
+-- primary_finance.payment_evidence_events
+--   PK (id)
+--   FK (company_id, concern_id, payment_evidence_id) -> payment_evidence
+--   UNIQUE (payment_evidence_id, event_sequence)
+--   APPEND ONLY; event sequence assigned under transaction lock
+--
+-- primary_finance.payment_allocations
+--   PK (id)
+--   FK to payment_evidence, Distributor, optional candidate row; same tenant
+--   CHECK allocated_amount_paisa > 0
+--   UNIQUE (company_id, concern_id, actor_user_id, idempotency_key)
+--   CROSS-ROW atomic invariant: active allocations <= verified payment amount
+--   CROSS-ROW atomic invariant: never double-count amount already included in Advance
+--
+-- primary_finance.reconciliation_runs
+--   PK (id)
+--   FK source_batch_id and candidate_batch_id with same tenant
+--   BIND engine_version, commit SHA, canonicalization version, mapping/payment snapshot hashes
+--   BIND report object key + report SHA-256 + effective date + row counts/totals
+--   INDEX (candidate_batch_id, run_at DESC)
+--
+-- primary_finance.reconciliation_exceptions
+--   PK (id)
+--   FK (company_id, concern_id, reconciliation_run_id) -> reconciliation_runs
+--   UNIQUE (reconciliation_run_id, exception_key)
+--   APPEND ONLY; resolution is a separate event or new reconciliation run
+--
+-- primary_finance.finance_approval_reviews
+--   PK (id)
+--   FK source_batch_id, candidate_batch_id, reconciliation_run_id, same tenant
+--   UNIQUE (candidate_batch_id, reconciliation_run_id) -- one terminal decision
+--   BIND exact source/candidate/report hashes, effective date, decision, actor, request fingerprint
+--   APPEND ONLY; no UPDATE/DELETE
+--
+-- primary_finance.finance_approval_events
+--   PK (id)
+--   FK (company_id, concern_id, review_id) -> finance_approval_reviews
+--   UNIQUE (review_id, event_sequence)
+--   APPEND ONLY; invalidation is a new authorized event
+--
+-- primary_finance.finance_approval_idempotency
+--   PK (id)
+--   FK review_id -> finance_approval_reviews (same tenant)
+--   UNIQUE (company_id, concern_id, actor_user_id, idempotency_key)
+--   SAME KEY + SAME FINGERPRINT => original committed result
+--   SAME KEY + DIFFERENT FINGERPRINT => conflict
+--
+-- GLOBAL RULES:
+--   Every tenant-owned child carries company_id + concern_id.
+--   Composite FK (company_id, concern_id, parent_id) -> parent composite unique key.
+--   Money uses integer paisa BIGINT; no floating point.
+--   Hashes use SHA-256 plus explicit canonicalization version.
+--   Source/candidate/report evidence is immutable; correction creates a new revision.
+--   Client direct writes denied; RLS/RPC/grants require separate security review.
+--   No Finance role is created; existing exact permission source must be verified.
+--   No import, account activation, ledger posting, stock reservation or Supply Chain write.
+--
+-- This is not executable SQL. No database objects are created by this file.

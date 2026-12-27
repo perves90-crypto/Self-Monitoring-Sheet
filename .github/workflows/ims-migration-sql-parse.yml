@@ -1,0 +1,279 @@
+name: IMS Migration and RLS Check
+
+on:
+  push:
+    branches: [feature/ims-reminder-voice-alert]
+    paths:
+      - "supabase/migrations/20261226170000_ims_device_management_foundation.sql"
+      - "supabase/migrations/20261226170100_ims_device_atomic_actions.sql"
+      - "supabase/migrations/20261226170200_ims_device_telemetry_atomic.sql"
+      - "supabase/migrations/20261226170300_ims_reminder_policy_atomic.sql"
+      - "supabase/migrations/20261226170400_ims_alert_delivery_atomic.sql"
+      - "supabase/migrations/20261226170500_ims_enforce_approved_device_access.sql"
+      - "supabase/migrations/20261226170600_ims_android_device_proof.sql"
+      - "supabase/migrations/20261226170700_ims_device_registration_secret_atomic.sql"
+      - "supabase/migrations/20261226170800_ims_global_reminder_policy.sql"
+      - "supabase/migrations/20261226170900_ims_device_reactivation_security_gate.sql"
+      - "supabase/migrations/20261226171000_ims_device_alert_escalation_engine.sql"
+      - "supabase/migrations/20261226171100_ims_escalation_delivery_receipts.sql"
+      - "supabase/migrations/20261226171200_ims_escalation_transient_delivery_retry.sql"
+      - "supabase/migrations/20261226171300_ims_cancel_resolved_escalation_deliveries.sql"
+      - "supabase/migrations/20261226171400_ims_reactivation_approval_atomic.sql"
+      - "supabase/migrations/20261226171500_ims_health_score_telemetry.sql"
+      - "supabase/migrations/20261226171600_ims_reminder_policy_versioning.sql"
+      - "supabase/migrations/20261226171700_ims_silent_device_health_checks.sql"
+      - "supabase/migrations/20261226171800_ims_security_review_atomic.sql"
+      - "supabase/migrations/20261226171900_ims_api_rate_limiting.sql"
+      - "supabase/migrations/20261226172000_ims_alert_actions_atomic.sql"
+      - "supabase/migrations/20261226172100_ims_alert_in_progress_transition.sql"
+      - "supabase/migrations/20261226172200_ims_backup_recovery_foundation.sql"
+      - "supabase/migrations/20261226172300_ims_backup_midnight_schedule.sql"
+      - "supabase/migrations/20261226172400_ims_transactional_backup_restore.sql"
+      - "supabase/migrations/20261226172500_ims_consistent_backup_snapshot.sql"
+      - "supabase/migrations/20261226172600_ims_health_check_default_30m.sql"
+      - "supabase/migrations/20261226172700_ims_enforce_alert_lifecycle_order.sql"
+      - "supabase/migrations/20261226172800_ims_revoke_device_alert_credentials.sql"
+      - "supabase/migrations/20261226172900_ims_escalation_policy_audit.sql"
+      - "supabase/migrations/20261226173000_ims_escalation_audit_hardening.sql"
+      - "supabase/migrations/20261226173100_ims_atomic_escalation_policy_update.sql"
+      - "supabase/migrations/20261226173200_ims_escalation_worker_ambiguity_fix.sql"
+      - "supabase/tests/ims-escalation-policy-atomic-update.sql"
+      - "supabase/tests/ims-escalation-runtime-regression.sql"
+      - "supabase/tests/ims-escalation-audit-hardening.sql"
+      - "supabase/tests/ims-escalation-policy-audit.sql"
+      - "supabase/tests/ims-health-check-default.sql"
+      - "supabase/tests/ims-backup-recovery-contract.sql"
+      - "supabase/tests/ims-device-management-*.sql"
+      - ".github/workflows/ims-migration-sql-parse.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/migrations/20261226170000_ims_device_management_foundation.sql"
+      - "supabase/migrations/20261226170100_ims_device_atomic_actions.sql"
+      - "supabase/migrations/20261226170200_ims_device_telemetry_atomic.sql"
+      - "supabase/migrations/20261226170300_ims_reminder_policy_atomic.sql"
+      - "supabase/migrations/20261226170400_ims_alert_delivery_atomic.sql"
+      - "supabase/migrations/20261226170500_ims_enforce_approved_device_access.sql"
+      - "supabase/migrations/20261226170600_ims_android_device_proof.sql"
+      - "supabase/migrations/20261226170700_ims_device_registration_secret_atomic.sql"
+      - "supabase/migrations/20261226170800_ims_global_reminder_policy.sql"
+      - "supabase/migrations/20261226170900_ims_device_reactivation_security_gate.sql"
+      - "supabase/migrations/20261226171000_ims_device_alert_escalation_engine.sql"
+      - "supabase/migrations/20261226171100_ims_escalation_delivery_receipts.sql"
+      - "supabase/migrations/20261226171200_ims_escalation_transient_delivery_retry.sql"
+      - "supabase/migrations/20261226171300_ims_cancel_resolved_escalation_deliveries.sql"
+      - "supabase/migrations/20261226171400_ims_reactivation_approval_atomic.sql"
+      - "supabase/migrations/20261226171500_ims_health_score_telemetry.sql"
+      - "supabase/migrations/20261226171600_ims_reminder_policy_versioning.sql"
+      - "supabase/migrations/20261226171700_ims_silent_device_health_checks.sql"
+      - "supabase/migrations/20261226171800_ims_security_review_atomic.sql"
+      - "supabase/migrations/20261226171900_ims_api_rate_limiting.sql"
+      - "supabase/migrations/20261226172000_ims_alert_actions_atomic.sql"
+      - "supabase/migrations/20261226172100_ims_alert_in_progress_transition.sql"
+      - "supabase/migrations/20261226172200_ims_backup_recovery_foundation.sql"
+      - "supabase/migrations/20261226172300_ims_backup_midnight_schedule.sql"
+      - "supabase/migrations/20261226172400_ims_transactional_backup_restore.sql"
+      - "supabase/migrations/20261226172500_ims_consistent_backup_snapshot.sql"
+      - "supabase/migrations/20261226172600_ims_health_check_default_30m.sql"
+      - "supabase/migrations/20261226172700_ims_enforce_alert_lifecycle_order.sql"
+      - "supabase/migrations/20261226172800_ims_revoke_device_alert_credentials.sql"
+      - "supabase/migrations/20261226172900_ims_escalation_policy_audit.sql"
+      - "supabase/tests/ims-escalation-policy-audit.sql"
+      - "supabase/tests/ims-health-check-default.sql"
+      - "supabase/tests/ims-backup-recovery-contract.sql"
+      - "supabase/tests/ims-device-management-*.sql"
+      - ".github/workflows/ims-migration-sql-parse.yml"
+  workflow_dispatch:
+
+# This workflow validates migration execution and role-scoped row visibility without touching production.
+permissions:
+  contents: read
+
+jobs:
+  postgres-validation:
+    name: Apply migration and test RLS in isolated PostgreSQL
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ims_test_password
+          POSTGRES_DB: ims_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d ims_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Create minimal Supabase-compatible test schema
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/tests/ims-device-management-bootstrap.sql
+      - name: Apply IMS migration in isolated database
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226170000_ims_device_management_foundation.sql
+      - name: Apply atomic IMS device action RPCs
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226170100_ims_device_atomic_actions.sql
+      - name: Apply atomic IMS telemetry RPC
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226170200_ims_device_telemetry_atomic.sql
+      - name: Apply atomic regional reminder policy RPC
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226170300_ims_reminder_policy_atomic.sql
+      - name: Apply atomic IMS alert delivery RPC
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226170400_ims_alert_delivery_atomic.sql
+      - name: Apply approved-device operational access gate
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226170500_ims_enforce_approved_device_access.sql
+      - name: Apply Android Keystore device proof functions
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226170600_ims_android_device_proof.sql
+      - name: Apply atomic device registration and secret enrollment
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226170700_ims_device_registration_secret_atomic.sql
+      - name: Apply IMS global reminder policy
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226170800_ims_global_reminder_policy.sql
+      - name: Apply device reactivation security gate
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226170900_ims_device_reactivation_security_gate.sql
+      - name: Apply device alert escalation engine
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226171000_ims_device_alert_escalation_engine.sql
+      - name: Apply separate escalation delivery receipts
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226171100_ims_escalation_delivery_receipts.sql
+      - name: Apply transient delivery retry policy
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226171200_ims_escalation_transient_delivery_retry.sql
+      - name: Apply resolved-alert delivery cancellation
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226171300_ims_cancel_resolved_escalation_deliveries.sql
+      - name: Apply atomic device reactivation approval
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226171400_ims_reactivation_approval_atomic.sql
+      - name: Apply persisted IMS health score telemetry
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226171500_ims_health_score_telemetry.sql
+      - name: Apply reminder policy versioning
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226171600_ims_reminder_policy_versioning.sql
+      - name: Apply configurable silent-device health checks
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226171700_ims_silent_device_health_checks.sql
+      - name: Apply atomic IMS security review actions
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226171800_ims_security_review_atomic.sql
+      - name: Apply IMS API rate limiting
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226171900_ims_api_rate_limiting.sql
+      - name: Apply atomic IMS alert actions
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226172000_ims_alert_actions_atomic.sql
+      - name: Apply audited alert in-progress transition
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226172100_ims_alert_in_progress_transition.sql
+      - name: Apply IMS backup recovery foundation
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226172200_ims_backup_recovery_foundation.sql
+      - name: Apply Dhaka midnight backup schedule (Vault-gated)
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226172300_ims_backup_midnight_schedule.sql
+      - name: Apply transactional Admin backup restore
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226172400_ims_transactional_backup_restore.sql
+      - name: Apply transaction-consistent backup snapshot RPC
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226172500_ims_consistent_backup_snapshot.sql
+      - name: Apply approved 30-minute health-check default
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226172600_ims_health_check_default_30m.sql
+      - name: Enforce ordered device alert lifecycle
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226172700_ims_enforce_alert_lifecycle_order.sql
+      - name: Revoke device alert credentials on identity changes
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226172800_ims_revoke_device_alert_credentials.sql
+      - name: Apply immutable escalation policy audit history
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226172900_ims_escalation_policy_audit.sql
+      - name: Verify escalation policy audit versioning and immutability
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/tests/ims-escalation-policy-audit.sql
+      - name: Harden escalation audit actor retention and append-only grants
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226173000_ims_escalation_audit_hardening.sql
+      - name: Verify escalation audit hardening
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/tests/ims-escalation-audit-hardening.sql
+      - name: Apply atomic escalation policy update
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226173100_ims_atomic_escalation_policy_update.sql
+      - name: Verify atomic escalation policy update
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/tests/ims-escalation-policy-atomic-update.sql
+      - name: Fix escalation worker output-column ambiguity
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261226173200_ims_escalation_worker_ambiguity_fix.sql
+      - name: Verify approved 30-minute health-check default
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/tests/ims-health-check-default.sql
+      - name: Run device scope and direct-write RLS tests
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/tests/ims-device-management-rls.sql
+      - name: Run IMS backup recovery contract tests
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/tests/ims-backup-recovery-contract.sql
+
+      - name: Run IMS escalation runtime regression tests
+        env:
+          PGPASSWORD: ims_test_password
+        run: psql -h localhost -U postgres -d ims_test -v ON_ERROR_STOP=1 -f supabase/tests/ims-escalation-runtime-regression.sql

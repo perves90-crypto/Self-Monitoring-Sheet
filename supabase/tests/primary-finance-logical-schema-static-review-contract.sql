@@ -1,0 +1,26 @@
+-- NON-EXECUTABLE REVIEW CHECKLIST — DO NOT RUN
+-- Static review checklist for the Primary Finance logical schema blueprint.
+--
+-- CRITICAL:
+-- [ ] Candidate row mapping FK binds tenant + candidate_batch_id + distributor_id + mapping_snapshot_id.
+-- [ ] Candidate batch exposes composite source-lineage key.
+-- [ ] Reconciliation run FK binds candidate to the exact source batch.
+--
+-- HIGH:
+-- [ ] Approval events carry tenant pair and composite FK to review.
+-- [ ] One terminal review per tenant + candidate revision + reconciliation run.
+-- [ ] Idempotency key/fingerprint/result cardinality is explicitly defined.
+-- [ ] Exception evidence immutable; resolution uses append-only exception events.
+-- [ ] Payment status projection and append-only event log transition atomically.
+-- [ ] Payment allocations bind same tenant + Distributor + candidate row.
+-- [ ] Allocation totals serialize on payment evidence row.
+--
+-- MEDIUM:
+-- [ ] Raw source rows separated from parser/canonicalization output.
+-- [ ] Candidate finalize/withdraw lifecycle is one-way and auditable.
+-- [ ] Every FK has supporting child-side index.
+-- [ ] Evidence FK delete actions are RESTRICT/NO ACTION.
+-- [ ] Money/row count bounds and exact decimal-to-paisa conversion are specified.
+-- [ ] Storage object version, bucket, hash, retention and tenant access are specified.
+--
+-- This file contains no executable SQL and creates no database objects.

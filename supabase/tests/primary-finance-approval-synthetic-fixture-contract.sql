@@ -1,0 +1,66 @@
+-- NON-EXECUTABLE SYNTHETIC FIXTURE CONTRACT
+-- Design only. Every line is a comment; this file cannot seed a database.
+-- Never convert to executable seed SQL until exact disposable schema is reviewed.
+--
+-- ENVIRONMENT LABEL: primary-finance-approval-test
+-- REQUIRED: disposable PostgreSQL only; no Production credentials/data/integrations.
+--
+-- SYNTHETIC TENANTS (create UUIDs at test runtime):
+-- TENANT-A: Test Company A / Test Concern A
+-- TENANT-B: Test Company B / Test Concern B
+--
+-- SYNTHETIC ACTORS (never reuse real Auth users):
+-- ACTOR-APPROVER-A: active member of A; exact test-only permission grant.
+-- ACTOR-NO-PERMISSION-A: active member of A; no approval permission.
+-- ACTOR-INACTIVE-A: inactive member of A; no permission.
+-- ACTOR-APPROVER-B: active member of B; exact test-only permission grant.
+-- ANONYMOUS: no auth.uid().
+--
+-- SYNTHETIC BATCH:
+-- Source ID: SRC-TEST-A-001
+-- Candidate ID: CAND-TEST-A-001-R1
+-- Effective date: 2099-01-15 (test-only future date; not a real cutover date).
+-- Currency: BDT; monetary values use integer paisa in the test harness.
+-- Rows: 2 source / 2 candidate; exceptions: 0 in clean fixture.
+-- Distributor labels: DIST-TEST-A-001 and DIST-TEST-A-002.
+-- Example Advance balances: 1234567 paisa; 0 paisa.
+-- Example Unused Credit: 5000000 paisa; 1000000 paisa.
+-- These amounts are artificial and do not establish accounting policy.
+--
+-- DERIVED FIXTURES:
+-- CLEAN-A: valid active tenant membership, exact test permission, all hashes match.
+-- NO-PERMISSION: remove exact grant.
+-- INACTIVE-MEMBER: deactivate membership.
+-- TENANT-MISMATCH: candidate references tenant B row while review belongs to A.
+-- SOURCE-ALTERED: mutate source bytes after initial hash.
+-- CANDIDATE-ALTERED: mutate normalized candidate row.
+-- REPORT-ALTERED: mutate reconciliation report snapshot.
+-- EXCEPTIONS: set exception count to 1.
+-- DATE-ALTERED: change effective date after preparation.
+-- DUPLICATE: attempt a second terminal decision for the same candidate revision.
+-- IDEMPOTENT-RETRY: repeat exact actor/key/fingerprint.
+-- IDEMPOTENCY-CONFLICT: reuse key with a changed fingerprint.
+-- CONCURRENT: two independent sessions submit competing decisions.
+-- ROLLBACK: force audit-event insertion failure; assert review also rolls back.
+-- PERMISSION-RACE: revoke permission in a concurrent session; verify locking/recheck.
+-- SIDE-EFFECT: snapshot financial ledger/account/import and Supply Chain/stock row counts.
+--
+-- HASHING:
+-- Generate source SHA-256 from exact source bytes.
+-- Generate candidate SHA-256 from exact candidate bytes.
+-- Generate normalized payload SHA-256 from versioned canonical serialization.
+-- Generate report SHA-256 from immutable report snapshot and provenance.
+-- Never hand-author expected hashes or accept a client-provided hash as proof.
+--
+-- ASSERTIONS:
+-- Every test begins from a clean snapshot or isolated transaction.
+-- Record environment/version/migration commit/schema hash/test commit/run ID.
+-- Record SQLSTATE, stable response category and before/after row counts.
+-- Approval RPC may change only its review, event and idempotency records.
+-- No import, account activation, payment/ledger posting or operational writes.
+-- No real user, Distributor, bank/payment reference or Production data.
+--
+-- EXECUTION GATE:
+-- Do not execute this file. Build executable fixtures only after live DDL and
+-- the disposable schema are verified and reviewed. No environment was provisioned
+-- and no fixture or test was run as part of authoring this contract.

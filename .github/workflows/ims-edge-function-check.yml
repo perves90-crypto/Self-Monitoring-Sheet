@@ -1,0 +1,40 @@
+name: IMS Edge Function Type Check
+
+on:
+  push:
+    branches: [feature/ims-reminder-voice-alert]
+    paths:
+      - "supabase/functions/ims-device-management/**"
+      - "supabase/functions/ims-alert-service/**"
+      - "supabase/functions/ims-device-alert-escalation/**"
+      - ".github/workflows/ims-edge-function-check.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/functions/ims-device-management/**"
+      - "supabase/functions/ims-device-alert-escalation/**"
+      - ".github/workflows/ims-edge-function-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deno-check:
+    name: Type-check IMS device Edge Function
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check IMS device management
+        run: deno check supabase/functions/ims-device-management/index.ts
+      - name: Type-check IMS device alert escalation service
+        run: deno check supabase/functions/ims-device-alert-escalation/index.ts
+      - name: Type-check logged-out device alert service
+        run: deno check supabase/functions/ims-alert-service/index.ts
+      - name: Test IMS reminder window boundaries
+        run: deno test supabase/functions/ims-alert-service/schedule_test.ts
+      - name: Test IMS device health score
+        run: deno test supabase/functions/ims-device-management/health-score_test.ts

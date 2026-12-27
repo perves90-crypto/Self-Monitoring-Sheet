@@ -12,13 +12,23 @@ import CentralSkuSync from './CentralSkuSync';
 import TradePromotion from './TradePromotion';
 import CentralDailySalesReport from './CentralDailySalesReport';
 import AuditTrail from './AuditTrail';
-import SupplyChainManagement from './SupplyChainManagement';
 import DistributionSetup from './DistributionSetup';
+import PrimaryDemandEntry from './PrimaryDemandEntry';
 import './distribution-setup.css';
 import SelfMonitoringAnalysis from './SelfMonitoringAnalysis';
 import AIBusinessIntelligence from './AIBusinessIntelligence';
 import NotificationCenter from './NotificationCenter';
 import FounderDashboard from './FounderDashboard';
+import IMSManagement from './IMSManagement';
+import IMSDeviceRegistration from './IMSDeviceRegistration';
+import IMSDeviceManagement from './IMSDeviceManagement';
+import IMSObservability from './IMSObservability';
+import IMSReminderPolicy from './IMSReminderPolicy';
+import IMSGlobalReminderPolicy from './IMSGlobalReminderPolicy';
+import IMSAlertEscalationPolicy from './IMSAlertEscalationPolicy';
+import IMSDeviceAlertCenter from './IMSDeviceAlertCenter';
+import IMSDeviceSecurityReview from './IMSDeviceSecurityReview';
+import IMSBackupRecovery from './IMSBackupRecovery';
 import ExportScopeFilters from './ExportScopeFilters';
 import { emptyExportScope, filterExportRows, type ExportScopeSelection } from './domain/exportScope';
 import { useDisplayUnit, convertCartons, unitLabel } from './domain/displayUnit';
@@ -35,11 +45,11 @@ import {
   Target, UserRound, Users, Trophy, Bell, Mail, MailOpen, Inbox
 } from 'lucide-react';
 type PageName =
-  | 'My Profile' | 'Dashboard' | 'Founder Dashboard' | 'Daily Sales Report' | 'Work Calendar' | 'Supply Chain Management' | 'Distribution Setup'
-  | 'Target & Achievement' | 'Self Monitoring Analysis' | 'AI Business Intelligence' | 'Notification Center' | 'SKU & Stock' | 'Lifting Entry' | 'Team Management' | 'Reports' | 'Audit Trail' | 'Panel Access' | 'Settings';
+  | 'My Profile' | 'Dashboard' | 'IMS Dashboard' | 'IMS Device Registration' | 'IMS Device Management' | 'IMS Device Monitor' | 'IMS Approval Monitor' | 'IMS Voice Alert' | 'IMS Audit History' | 'IMS Reminder' | 'IMS Global Reminder Policy' | 'IMS Alert Escalation Policy' | 'IMS Device Alert Center' | 'IMS Device Security Review' | 'IMS Backup & Recovery' | 'Founder Dashboard' | 'Daily Sales Report' | 'Work Calendar' | 'Distribution Setup'
+  | 'Primary Dashboard' | 'Primary Order' | 'Primary Sales / Invoice' | 'Primary Delivery' | 'Primary Collection' | 'Primary Target & Achievement' | 'Primary Reports' | 'Primary Statement' | 'Target & Achievement' | 'Self Monitoring Analysis' | 'AI Business Intelligence' | 'Notification Center' | 'SKU & Stock' | 'Lifting Entry' | 'Team Management' | 'Reports' | 'Audit Trail' | 'Panel Access' | 'Settings';
 
 
-const routablePages: PageName[] = ['My Profile','Dashboard','Founder Dashboard','Daily Sales Report','Work Calendar','Supply Chain Management','Distribution Setup','Target & Achievement','Self Monitoring Analysis','AI Business Intelligence','Notification Center','SKU & Stock','Lifting Entry','Team Management','Reports','Audit Trail','Panel Access','Settings'];
+const routablePages: PageName[] = ['My Profile','Dashboard','IMS Dashboard','IMS Device Registration','IMS Device Management','IMS Device Monitor','IMS Approval Monitor','IMS Voice Alert','IMS Audit History','IMS Reminder','IMS Global Reminder Policy','IMS Alert Escalation Policy','IMS Device Alert Center','IMS Device Security Review','IMS Backup & Recovery','Founder Dashboard','Daily Sales Report','Work Calendar','Primary Dashboard','Primary Order','Primary Sales / Invoice','Primary Delivery','Primary Collection','Primary Target & Achievement','Primary Reports','Primary Statement','Distribution Setup','Target & Achievement','Self Monitoring Analysis','AI Business Intelligence','Notification Center','SKU & Stock','Lifting Entry','Team Management','Reports','Audit Trail','Panel Access','Settings'];
 function readPageFromHash(): PageName {
   if (typeof window === 'undefined') return 'Dashboard';
   const slug = decodeURIComponent(window.location.hash.replace(/^#/, '')).toLowerCase();
@@ -50,6 +60,7 @@ type MenuChild = { label: string; page: PageName; color: string; roles?: string[
 type MenuSection = { label: string; icon: typeof Home; color: string; children: MenuChild[] };
 const menuSections: MenuSection[] = [
   {label:"Dashboard",icon:Home,color:"#0878F9",children:[{label:"Founder Dashboard",page:"Founder Dashboard",color:"#D4A84B"},{label:"Main Dashboard",page:"Dashboard",color:"#770909"},{label:"Sales Overview",page:"Dashboard",color:"#0C7E2D"},{label:"Target vs Achievement",page:"Dashboard",color:"#540F85"},{label:"Area Performance",page:"Dashboard",color:"#93820B"},{label:"Team Performance",page:"Dashboard",color:"#0B6375"}]},
+  {label:"Primary",icon:Package,color:"#0B7A55",children:[{label:"Primary Dashboard",page:"Primary Dashboard",color:"#0D7C66"},{label:"Primary Order",page:"Primary Order",color:"#0878C9"},{label:"Primary Sales / Invoice",page:"Primary Sales / Invoice",color:"#7A3FA0"},{label:"Primary Delivery",page:"Primary Delivery",color:"#B45A16"},{label:"Primary Collection",page:"Primary Collection",color:"#15803D"},{label:"Primary Target & Achievement",page:"Primary Target & Achievement",color:"#9A5B16"},{label:"Primary Reports",page:"Primary Reports",color:"#2563A6"},{label:"Primary Statement",page:"Primary Statement",color:"#6D4C41"}]},
   {label:"Work Calendar",icon:CalendarDays,color:"#0D9488",children:[{label:"System Work Calendar",page:"Work Calendar",color:"#0B6E8E"}]},
   {label:"Daily Sales Management",icon:ClipboardList,color:"#E04B35",children:[{label:"Daily Sales Entry",page:"Daily Sales Report",color:"#7C0E49"},{label:"Order Entry",page:"Daily Sales Report",color:"#2A8A0A"},{label:"IMS Entry",page:"Daily Sales Report",color:"#130D91"},{label:"Sales History",page:"Daily Sales Report",color:"#732F0D"},{label:"Pending Sales Entries",page:"Daily Sales Report",color:"#0A8054"}]},
   {label:"Self Monitoring Analysis",icon:BarChart3,color:"#059669",children:[{label:"SKU Status Overview",page:"Self Monitoring Analysis",color:"#7D0D87"},{label:"Red SKU Analysis",page:"Self Monitoring Analysis",color:"#748E10"},{label:"Orange SKU Analysis",page:"Self Monitoring Analysis",color:"#094077"},{label:"Green SKU Analysis",page:"Self Monitoring Analysis",color:"#7E0C23"},{label:"Category Analysis",page:"Self Monitoring Analysis",color:"#0F8519"},{label:"Sub Category Analysis",page:"Self Monitoring Analysis",color:"#3E0B93"}]},
@@ -59,54 +70,23 @@ const menuSections: MenuSection[] = [
   {label:"Distributor Management",icon:Package,color:"#0D9488",children:[{label:"Distributor Point List",page:"SKU & Stock",color:"#2E750B"},{label:"Distributor Information",page:"SKU & Stock",color:"#0E127C"},{label:"Distributor Performance",page:"SKU & Stock",color:"#8A2B0A"},{label:"Distributor-wise Sales",page:"SKU & Stock",color:"#0D9155"},{label:"Distributor Stock",page:"SKU & Stock",color:"#620D73"},{label:"Stock Movement",page:"SKU & Stock",color:"#71800A"},{label:"Market Return",page:"SKU & Stock",color:"#0D5387"}]},
   {label:"Trade Promotion Management",icon:Trophy,color:"#DB2777",children:[{label:"Promotion List",page:"Lifting Entry",color:"#8E1034"},{label:"Promotion Configuration",page:"Lifting Entry",color:"#09770A"},{label:"DB Point Promotion Activation",page:"Lifting Entry",color:"#2E0C7E"},{label:"Active Promotions",page:"Lifting Entry",color:"#85550F"},{label:"Promotion Stock",page:"Lifting Entry",color:"#0B9383"},{label:"Promotion Performance",page:"Lifting Entry",color:"#750B62"}]},
   {label:"Approval Management",icon:ShieldCheck,color:"#4F46E5",children:[{label:"SO Submission",page:"Daily Sales Report",color:"#497C0E"},{label:"ASM Approval",page:"Daily Sales Report",color:"#0A298A"},{label:"RSM Approval",page:"Daily Sales Report",color:"#91140D"},{label:"Returned Entries",page:"Daily Sales Report",color:"#0D7330"},{label:"Approved Entries",page:"Daily Sales Report",color:"#550A80"},{label:"Cancelled Entries",page:"Daily Sales Report",color:"#877E0D"}]},
-  {label:"Supply Chain Management",icon:Package,color:"#0F766E",children:[
-    {label:"Demand Entry",page:"Supply Chain Management",color:"#0B8F75",roles:['primary','distributor']},
-    {label:"My Demand Register",page:"Supply Chain Management",color:"#1672A8",roles:['primary','distributor']},
-    {label:"Demand Status & Tracking",page:"Supply Chain Management",color:"#5B55B8",roles:['primary','distributor']},
-    {label:"Returned Demands",page:"Supply Chain Management",color:"#C26B19",roles:['primary','distributor']},
-    {label:"Demand Inbox",page:"Supply Chain Management",color:"#0B8F75",roles:['asm','rsm']},
-    {label:"Demand Review",page:"Supply Chain Management",color:"#1672A8",roles:['asm','rsm']},
-    {label:"Returned to My Role",page:"Supply Chain Management",color:"#C26B19",roles:['asm','rsm']},
-    {label:"Forwarded Demands",page:"Supply Chain Management",color:"#5B55B8",roles:['asm','rsm']},
-    {label:"Approval History",page:"Supply Chain Management",color:"#64748B",roles:['asm','rsm']},
-    {label:"Admin Demand Review",page:"Supply Chain Management",color:"#0B8F75",roles:['admin_department']},
-    {label:"Demand Routing",page:"Supply Chain Management",color:"#1672A8",roles:['admin_department']},
-    {label:"Admin Audit History",page:"Supply Chain Management",color:"#64748B",roles:['admin_department']},
-    {label:"Master Data Import",page:"Supply Chain Management",color:"#0D9488",roles:['admin_department']},
-    {label:"Order Review Queue",page:"Supply Chain Management",color:"#0B8F75",roles:['order_management']},
-    {label:"Order Validation",page:"Supply Chain Management",color:"#1672A8",roles:['order_management']},
-    {label:"Returned Orders",page:"Supply Chain Management",color:"#C26B19",roles:['order_management']},
-    {label:"Forwarded to Finance",page:"Supply Chain Management",color:"#5B55B8",roles:['order_management']},
-    {label:"Bank Deposit Verification",page:"Supply Chain Management",color:"#0B8F75",roles:['finance']},
-    {label:"Payment Exceptions",page:"Supply Chain Management",color:"#C26B19",roles:['finance']},
-    {label:"Finance Approved Demands",page:"Supply Chain Management",color:"#1672A8",roles:['finance']},
-    {label:"Finance History",page:"Supply Chain Management",color:"#64748B",roles:['finance']},
-    {label:"Approved Demand Queue",page:"Supply Chain Management",color:"#0B8F75",roles:['distribution_manager']},
-    {label:"Depot Allocation",page:"Supply Chain Management",color:"#1672A8",roles:['distribution_manager']},
-    {label:"Delivery Pending",page:"Supply Chain Management",color:"#C26B19",roles:['distribution_manager','depot']},
-    {label:"Dispatch Tracking",page:"Supply Chain Management",color:"#5B55B8",roles:['distribution_manager']},
-    {label:"Depot Inventory Overview",page:"Supply Chain Management",color:"#0B8F75",roles:['distribution_manager','admin_department']},
-    {label:"Batch-wise Stock",page:"Supply Chain Management",color:"#1672A8",roles:['depot']},
-    {label:"Demand Fulfillment",page:"Supply Chain Management",color:"#0B8F75",roles:['depot']},
-    {label:"Depot Challan History",page:"Supply Chain Management",color:"#64748B",roles:['depot']}
-  ]},
+  {label:"IMS Management",icon:Phone,color:"#0B7894",children:[{label:"Dashboard",page:"IMS Dashboard",color:"#0B7894"},{label:"Device Registration",page:"IMS Device Registration",color:"#167B59"},{label:"Device Management",page:"IMS Device Management",color:"#1D70A2"},{label:"Device Monitor",page:"IMS Device Monitor",color:"#0C8B85"},{label:"Approval Monitor",page:"IMS Approval Monitor",color:"#A46A15"},{label:"Global Reminder Policy",page:"IMS Global Reminder Policy",color:"#9A5B16"},{label:"Alert Escalation",page:"IMS Alert Escalation Policy",color:"#C04444"},{label:"Device Alert Center",page:"IMS Device Alert Center",color:"#B83232"},{label:"Device Security Review",page:"IMS Device Security Review",color:"#9B3D68"},{label:"Backup & Recovery",page:"IMS Backup & Recovery",color:"#147D64",roles:["admin","system_admin","national_admin"]},{label:"IMS Reminder",page:"IMS Reminder",color:"#B36B18"},{label:"Voice Alert",page:"IMS Voice Alert",color:"#8A4BA5"},{label:"Audit History",page:"IMS Audit History",color:"#475569"}]},
   {label:"Team Management",icon:Users,color:"#16A34A",children:[{label:"Employee List",page:"Team Management",color:"#10738E"},{label:"Sales Officer Management",page:"Team Management",color:"#77093F"},{label:"ASM Management",page:"Team Management",color:"#237E0C"},{label:"RSM Management",page:"Team Management",color:"#1A0F85"},{label:"User Roles & Permissions",page:"Team Management",color:"#933F0B"},{label:"Area Assignment",page:"Team Management",color:"#0B7552"}]},
   {label:"Settings",icon:Settings,color:"#64748B",children:[{label:"My Profile",page:"Settings",color:"#780E7C"},{label:"Account Security",page:"Settings",color:"#698A0A"},{label:"Team",page:"Settings",color:"#0D4891"},{label:"Company & Concern Setup",page:"Settings",color:"#0B6E8E"},{label:"Common Password Set",page:"Settings",color:"#730D1D"},{label:"Display Settings",page:"Settings",color:"#0A801A"},{label:"Theme Settings",page:"Settings",color:"#410D87"},{label:"Manual Color",page:"Settings",color:"#8E6B10"}]},
   {label:"Admin & System Control",icon:ShieldCheck,color:"#334155",children:[{label:"User Access Control",page:"Panel Access",color:"#7E0C5C"},{label:"Distribution Setup",page:"Distribution Setup",color:"#0B9488"},{label:"Audit Logs",page:"Audit Trail",color:"#3F850F"},{label:"Data Rollback & Restore",page:"Settings",color:"#0B1B93"},{label:"System Configuration",page:"Settings",color:"#751E0B"},{label:"Data Management",page:"Settings",color:"#0E7C41"}]}
 ];
 
-type MenuCategory = 'Primary' | 'Secondary' | 'Distributor' | 'Admin Department' | 'Human Resource Department' | 'Factory' | 'Production' | 'Audit Team' | 'Supply Chain';
-const menuCategories: MenuCategory[] = ['Primary','Secondary','Distributor','Admin Department','Human Resource Department','Factory','Production','Audit Team','Supply Chain'];
+type MenuCategory = 'Primary' | 'Secondary' | 'Distributor' | 'Admin Department' | 'Human Resource Department' | 'Factory' | 'Production' | 'Audit Team';
+const menuCategories: MenuCategory[] = ['Primary','Secondary','Distributor','Admin Department','Human Resource Department','Factory','Production','Audit Team'];
 const categorySectionMap: Record<MenuCategory, string[]> = {
-  Primary: ['Supply Chain Management'],
+  Primary: ['Primary'],
   Secondary: menuSections.map(section => section.label),
-  Distributor: ['Supply Chain Management'],
-  'Admin Department': ['Admin & System Control', 'Supply Chain Management'],
+  Distributor: ['Distributor Management'],
+  'Admin Department': ['Admin & System Control'], 
   'Human Resource Department': ['Team Management'],
-  Factory: ['Supply Chain Management'],
-  Production: ['Supply Chain Management'],
+  Factory: [],
+  Production: [],
   'Audit Team': ['Reports', 'Admin & System Control'],
-  'Supply Chain': ['Supply Chain Management']
 };
 
 function getReadableTextColor(hex: string) {
@@ -273,7 +253,7 @@ const roleScopes:Record<string,string>={
 };
 function defaultPermissionMatrix():PermissionMatrix {
   const roles=['sales_officer','primary','distributor','asm','rsm','zone_manager','division_manager','national_admin','admin_department','order_management','finance','distribution_manager','depot','factory','human_resource','production','audit','system_admin','mis'];
-  const modules=[...new Set([...menuSections.flatMap(section=>[section.label,...section.children.map(child=>child.label)]),'Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','AI Business Intelligence','Notification Center','SKU & Stock','Lifting Entry','Team Management','Reports','Audit Trail','Settings','Supply Chain Management','Distribution Setup','Human Resource Department','Factory','Production'])];
+  const modules=[...new Set([...menuSections.flatMap(section=>[section.label,...section.children.map(child=>child.label)]),'Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','AI Business Intelligence','Notification Center','SKU & Stock','Lifting Entry','Team Management','Reports','Audit Trail','Settings','Distribution Setup','Human Resource Department','Factory','Production'])];
   const matrix:PermissionMatrix={};
   for(const role of roles){
     matrix[role]={};
@@ -390,6 +370,7 @@ function DashboardClock({ visible }: { visible: boolean }) {
   );
 }
 
+
 export default function App() {
   const [authReady, setAuthReady] = useState(!supabase);
   const [authenticated, setAuthenticated] = useState(!supabase);
@@ -398,9 +379,8 @@ export default function App() {
   const [accountName, setAccountName] = useState(supabase ? '' : 'Development Preview');
   const [isFounder, setIsFounder] = useState(!supabase);
   const [accountRole, setAccountRole] = useState(supabase ? '' : 'development_admin_preview');
-  const [supplyChainRole, setSupplyChainRole] = useState<string | null>(supabase ? null : 'admin_department');
-  const [supplyChainCompanyId, setSupplyChainCompanyId] = useState<string | null>(null);
-  const [supplyChainConcernId, setSupplyChainConcernId] = useState<string | null>(null);
+  const [deviceAuthorized,setDeviceAuthorized] = useState(!supabase);
+  const [deviceGateLoading,setDeviceGateLoading] = useState(Boolean(supabase));
   const login = async (identifier: string, password: string, loginMode: 'employee' | 'concern_admin' | 'super_admin' = 'employee') => {
     if (!supabase) throw new Error('Authentication is not configured.');
     const value = identifier.trim();
@@ -525,6 +505,31 @@ export default function App() {
     });
     return () => { alive = false; listener.subscription.unsubscribe(); };
   }, []);
+  const requiresPhoneDevice = !isFounder && ['so','sales_officer','asm','rsm','region_manager'].includes(accountRole.toLowerCase());
+  useEffect(() => {
+    const client = supabase;
+    if (!client || !authenticated || !requiresPhoneDevice) {
+      setDeviceAuthorized(true);
+      setDeviceGateLoading(false);
+      return;
+    }
+    let alive = true;
+    let firstCheck = true;
+    const check = async () => {
+      if (!alive) return;
+      if(firstCheck)setDeviceGateLoading(true);
+      try {
+        const {data:userData,error:userError}=await client.auth.getUser();
+        if(userError||!userData.user){if(alive)setDeviceAuthorized(false);return;}
+        const {data,error}=await client.rpc('ims_current_device_access_status');
+        if(alive)setDeviceAuthorized(!error&&data===true);
+      } catch { if(alive)setDeviceAuthorized(false); }
+      finally { if(alive&&firstCheck){setDeviceGateLoading(false);firstCheck=false;} }
+    };
+    void check();
+    const timer=window.setInterval(()=>void check(),30000);
+    return ()=>{alive=false;window.clearInterval(timer);};
+  },[authenticated,accountRole,isFounder,requiresPhoneDevice]);
   const logout = async () => { window.sessionStorage.removeItem('sms-active-login-mode'); if (!supabase) { setAuthenticated(true); return; } await supabase.auth.signOut(); setAuthenticated(false); };
   const [page, setPageState] = useState<PageName>(() => readPageFromHash());
   const [pageStack, setPageStack] = useState<PageName[]>(() => [readPageFromHash()]);
@@ -561,16 +566,16 @@ export default function App() {
     try { window.close(); } catch { /* browser may block closing tabs not opened by script */ }
   };
   const panelRoles = ['sales_officer','primary','distributor','asm','rsm','zone_manager','division_manager','national_admin','admin_department','order_management','finance','distribution_manager','depot','factory','human_resource','production','audit','mis','system_admin'];
-  const panelNames: PageName[] = ['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','AI Business Intelligence','SKU & Stock','Lifting Entry','Team Management','Reports','Audit Trail','Settings'];
-  const accessCatalog = [...new Set([...menuSections.flatMap(section=>[section.label,...section.children.map(child=>child.label)]),...panelNames,'Supply Chain Management','Distribution Setup','Human Resource Department','Factory','Production'])];
-  const [panelAccess,setPanelAccess] = useState<Record<string,string[]>>(() => { const defaults={sales_officer:['Dashboard','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry'],asm:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],rsm:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],zone_manager:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],division_manager:['Dashboard','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Reports'],national_admin:['Dashboard','Reports','Self Monitoring Analysis','AI Business Intelligence'],mis:['Dashboard','Reports','Self Monitoring Analysis','AI Business Intelligence'],system_admin:['Dashboard','Reports']}; if(supabase) return defaults; try { return JSON.parse(localStorage.getItem('sms-panel-access-v1') || 'null') || defaults; } catch { return defaults; } });
+  const panelNames: PageName[] = ['Dashboard','IMS Dashboard','IMS Device Registration','IMS Device Management','IMS Device Monitor','IMS Approval Monitor','IMS Voice Alert','IMS Audit History','IMS Reminder','IMS Global Reminder Policy','IMS Alert Escalation Policy','IMS Device Alert Center','IMS Device Security Review','IMS Backup & Recovery','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','AI Business Intelligence','SKU & Stock','Lifting Entry','Team Management','Reports','Audit Trail','Settings'];
+  const accessCatalog = [...new Set([...menuSections.flatMap(section=>[section.label,...section.children.map(child=>child.label)]) ,...panelNames,'Distribution Setup','Human Resource Department','Factory','Production'])];
+  const [panelAccess,setPanelAccess] = useState<Record<string,string[]>>(() => { const defaults={admin:['Dashboard','IMS Dashboard','IMS Backup & Recovery','IMS Global Reminder Policy','IMS Alert Escalation Policy','IMS Device Alert Center','IMS Device Security Review','IMS Device Registration','IMS Device Management','IMS Device Monitor','IMS Approval Monitor','IMS Voice Alert','IMS Audit History','Reports'],head_of_sales:['IMS Dashboard'],sales_officer:['Dashboard','IMS Dashboard','IMS Device Alert Center','IMS Device Registration','IMS Device Management','IMS Device Monitor','IMS Approval Monitor','IMS Voice Alert','IMS Audit History','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry'],asm:['Dashboard','IMS Dashboard','IMS Device Alert Center','IMS Device Security Review','IMS Device Registration','IMS Device Management','IMS Device Monitor','IMS Approval Monitor','IMS Voice Alert','IMS Audit History','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],rsm:['Dashboard','IMS Dashboard','IMS Device Alert Center','IMS Device Security Review','IMS Device Registration','IMS Device Management','IMS Device Monitor','IMS Approval Monitor','IMS Voice Alert','IMS Audit History','IMS Reminder','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],zone_manager:['Dashboard','IMS Dashboard','IMS Device Registration','IMS Device Management','IMS Device Monitor','IMS Approval Monitor','IMS Voice Alert','IMS Audit History','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Team Management','Reports'],division_manager:['Dashboard','IMS Dashboard','IMS Device Registration','IMS Device Management','IMS Device Monitor','IMS Approval Monitor','IMS Voice Alert','IMS Audit History','Daily Sales Report','Work Calendar','Target & Achievement','Self Monitoring Analysis','SKU & Stock','Lifting Entry','Reports'],national_admin:['Dashboard','IMS Dashboard','IMS Backup & Recovery','IMS Device Security Review','IMS Global Reminder Policy','IMS Alert Escalation Policy','IMS Device Alert Center','IMS Device Registration','IMS Device Management','IMS Device Monitor','IMS Approval Monitor','IMS Voice Alert','IMS Audit History','Reports','Self Monitoring Analysis','AI Business Intelligence'],mis:['Dashboard','IMS Dashboard','IMS Device Security Review','IMS Global Reminder Policy','IMS Alert Escalation Policy','IMS Device Alert Center','IMS Device Registration','IMS Device Management','IMS Device Monitor','IMS Approval Monitor','IMS Voice Alert','IMS Audit History','Reports','Self Monitoring Analysis','AI Business Intelligence'],system_admin:['Dashboard','IMS Dashboard','IMS Backup & Recovery','IMS Device Security Review','IMS Global Reminder Policy','IMS Alert Escalation Policy','IMS Device Alert Center','IMS Device Registration','IMS Device Management','IMS Device Monitor','IMS Approval Monitor','IMS Voice Alert','IMS Audit History','Reports']}; if(supabase) return defaults; try { return JSON.parse(localStorage.getItem('sms-panel-access-v1') || 'null') || defaults; } catch { return defaults; } });
   const [permissionMatrix,setPermissionMatrix] = useState<PermissionMatrix>(readPermissionMatrix);
   const [selectedPermissionRole,setSelectedPermissionRole] = useState('asm');
   const rawRoleKey = accountRole.toLowerCase().replace(/ /g,'_');
-  const roleKey = rawRoleKey === 'so' ? 'sales_officer' : rawRoleKey;
+  const roleKey = rawRoleKey === 'so' || rawRoleKey === 'sales_officer' ? 'sales_officer' : rawRoleKey === 'region_manager' ? 'rsm' : rawRoleKey;
   const isAdminRole = isFounder || roleKey === 'admin' || roleKey === 'development_admin_preview';
   const canManagePermissions = isFounder || roleKey === 'admin' || roleKey === 'development_admin_preview';
-  const allowedPanels = isFounder || roleKey === 'admin' || roleKey === 'development_admin_preview'
+  const roleAllowedPanels = isFounder || roleKey === 'admin' || roleKey === 'development_admin_preview'
     ? panelNames
     : roleKey === 'concern_admin'
       ? ['Settings']
@@ -579,6 +584,7 @@ export default function App() {
         : roleKey === 'sales_officer'
         ? [...new Set([...(panelAccess.sales_officer || ['Dashboard','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry']), 'Daily Sales Report', ...((panelAccess.sales_officer || ['Dashboard','Daily Sales Report','Work Calendar','Self Monitoring Analysis','Lifting Entry']).includes('Self Monitoring Analysis') ? ['AI Business Intelligence'] : [])])]
         : [...new Set([...(panelAccess[roleKey] || ['Dashboard']), ...((panelAccess[roleKey] || []).includes('Self Monitoring Analysis') ? ['AI Business Intelligence'] : [])])];
+  const allowedPanels = requiresPhoneDevice && !deviceAuthorized ? ['IMS Device Registration','IMS Approval Monitor'] : roleAllowedPanels;
   const canManageTeam = isFounder || roleKey === 'admin' || roleKey === 'development_admin_preview';
   const canManageDistributionSetup = isFounder || ['admin_department','admin','development_admin_preview'].includes(roleKey);
   const canManageCalendar = isFounder || roleKey === 'admin' || roleKey === 'development_admin_preview' || Boolean(permissionMatrix[roleKey]?.['Work Calendar']?.edit);
@@ -622,63 +628,7 @@ export default function App() {
     });
     return () => { alive=false; };
   }, [authenticated]);
-  useEffect(() => {
-    if (!supabase || !authenticated) {
-      setSupplyChainRole(supabase ? null : 'admin_department');
-      setSupplyChainCompanyId(null);
-      setSupplyChainConcernId(null);
-      return;
-    }
-    let alive = true;
-    void (async () => {
-      try {
-        const { data: { user }, error: userError } = await supabase.auth.getUser();
-        if (userError || !user) throw userError || new Error('Authenticated user is unavailable.');
-        const { data: memberships, error: membershipError } = await supabase
-          .from('user_concern_memberships')
-          .select('company_id,concern_id')
-          .eq('user_id', user.id)
-          .eq('is_active', true);
-        if (membershipError) throw membershipError;
-        if ((memberships || []).length !== 1) {
-          if (alive) {
-            setSupplyChainRole(null);
-            setSupplyChainCompanyId(null);
-            setSupplyChainConcernId(null);
-          }
-          return;
-        }
-        // A single active membership is an explicit tenant context. Do not infer tenant
-        // identity from organization-root labels or the membership is_primary flag.
-        const membership = memberships![0];
-        if (isFounder) {
-          if (alive) {
-            setSupplyChainCompanyId(membership.company_id);
-            setSupplyChainConcernId(membership.concern_id);
-            setSupplyChainRole('system_owner');
-          }
-          return;
-        }
-        const { data: activeRole, error: roleError } = await supabase.rpc('supply_chain_actor_role', {
-          p_company_id: membership.company_id,
-          p_concern_id: membership.concern_id
-        });
-        if (roleError) throw roleError;
-        if (alive) {
-          setSupplyChainCompanyId(membership.company_id);
-          setSupplyChainConcernId(membership.concern_id);
-          setSupplyChainRole(typeof activeRole === 'string' ? activeRole : null);
-        }
-      } catch {
-        if (alive) {
-          setSupplyChainRole(null);
-          setSupplyChainCompanyId(null);
-          setSupplyChainConcernId(null);
-        }
-      }
-    })();
-    return () => { alive = false; };
-  }, [authenticated]);
+
   const [menuOpen, setMenuOpen] = useState(false);
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
   const [notificationAlertActive, setNotificationAlertActive] = useState(false);
@@ -1091,7 +1041,7 @@ export default function App() {
                   <Filter size={14}/><span>FILTER</span><strong>{selectedMenuCategory}</strong><ChevronDown size={14} className={categoryFilterOpen ? 'filter-chevron open' : 'filter-chevron'}/>
                 </button>
                 {categoryFilterOpen && <div className="menu-category-options" role="group" aria-label="Filter main menu by category">
-                  {menuCategories.filter(category => isFounder || category !== 'Supply Chain' || Boolean(supplyChainRole || canManageTeam)).map(category => <button type="button" key={category} className={'menu-category-option' + (selectedMenuCategory === category ? ' active' : '')} aria-pressed={selectedMenuCategory === category} onClick={() => {
+                  {menuCategories.map(category => <button type="button" key={category} className={'menu-category-option' + (selectedMenuCategory === category ? ' active' : '')} aria-pressed={selectedMenuCategory === category} onClick={() => {
                     setSelectedMenuCategory(category);
                     try { window.localStorage.setItem('sms-main-menu-category', category); } catch {}
                     setExpandedMenu(null);
@@ -1104,7 +1054,7 @@ export default function App() {
                   const SectionIcon = section.icon;
                   const isDirectPage = section.label === 'AI Business Intelligence';
                   if (isDirectPage && !allowedPanels.includes('AI Business Intelligence') && !isAdminRole) return null;
-                  const visibleChildren = isDirectPage ? [] : section.children.filter(child => isFounder ? true : child.page === 'Founder Dashboard' ? isFounder : child.page === 'Distribution Setup' ? canManageDistributionSetup : section.label === 'Supply Chain Management' ? (child.label === 'Master Data Import' ? ['admin_department','distribution_manager'].includes(supplyChainRole || '') : Boolean(supplyChainRole && child.roles?.includes(supplyChainRole))) : child.page === 'Panel Access' ? canManagePermissions : child.page === 'Audit Trail' ? isAdminRole && allowedPanels.includes('Audit Trail') : (panelAccess[roleKey]?.includes('__granular__') ? panelAccess[roleKey]?.includes(child.label) : allowedPanels.includes(child.page)));
+                  const visibleChildren = isDirectPage ? [] : section.children.filter(child => isFounder ? true : child.page === 'Founder Dashboard' ? isFounder : child.page === 'Distribution Setup' ? canManageDistributionSetup : child.page === 'Panel Access' ? canManagePermissions : child.page === 'Audit Trail' ? isAdminRole && allowedPanels.includes('Audit Trail') : child.page.startsWith('Primary ') ? (['rsm','asm','sales_officer'].includes(roleKey) || (panelAccess[roleKey]?.includes('__granular__') ? panelAccess[roleKey]?.includes(child.label) : allowedPanels.includes(child.page))) : (panelAccess[roleKey]?.includes('__granular__') ? panelAccess[roleKey]?.includes(child.label) : allowedPanels.includes(child.page)));
                   if (!isDirectPage && !visibleChildren.length) return null;
                   const expanded = expandedMenu === section.label;
                   return <section className={'menu-section' + (expanded ? ' expanded' : '')} key={section.label} style={{'--menu-color':section.color} as React.CSSProperties}>
@@ -1137,7 +1087,7 @@ export default function App() {
         </div>
       </header>
 
-      {page === 'Panel Access' && canManagePermissions ? <main className="secondary-page permission-page">
+      {requiresPhoneDevice && deviceGateLoading && !['IMS Device Registration','IMS Approval Monitor'].includes(page) ? <main className="dashboard-content"><section className="empty-state">Checking approved phone registration…</section></main> : requiresPhoneDevice && !deviceAuthorized && !['IMS Device Registration','IMS Approval Monitor'].includes(page) ? <IMSDeviceRegistration /> : page === 'Panel Access' && canManagePermissions ? <main className="secondary-page permission-page">
         <section className="permission-head"><div><h2>Central Access Control Panel</h2><p>Configure each job role by menu, submenu, ribbon/function and action. Founder / System Owner access is permanently unrestricted and cannot be reduced by job-role settings.</p></div><span className="permission-local-tag">{supabase ? "CENTRAL DATABASE CONFIGURATION" : "LOCAL PREVIEW CONFIGURATION"}</span></section>
         <section className="permission-role-bar">
           <label>SELECT ROLE<select value={selectedPermissionRole} onChange={e=>setSelectedPermissionRole(e.target.value)}>{panelRoles.map(role=><option key={role} value={role}>{role==='sales_officer'?'SO':role.replace(/_/g,' ').toUpperCase()}</option>)}</select></label>
@@ -1285,7 +1235,7 @@ export default function App() {
         <footer className="dashboard-footer"><span>Self Monitoring System</span><span>© 2026 Self Monitoring System. All rights reserved.</span></footer>
         <p className="demo-note">{dashboardDataLoading ? 'Loading approved Order and IMS records from Central Supabase…' : dashboardDataError ? 'Dashboard data could not be refreshed: ' + dashboardDataError : 'Central Supabase · Approved records only. Pending drafts and unapproved submissions are excluded.'} Quantity cards and trends follow the selected global display unit; target input remains carton-based. ADT, ADS and RDT use the selected reporting calendar. {dashboardTargetPerformance.byTarget.length===0?'No monthly SO + SKU targets have been entered for this month yet.':''} {dashboardTargetError ? 'Central monthly targets could not be loaded: ' + dashboardTargetError : ''} {dashboardSnapshot.recordCount === 0 && !dashboardDataLoading && !dashboardDataError ? 'No approved entries are available for this month yet.' : ''}</p>
       </main>) : <main className={page === 'AI Business Intelligence' ? 'secondary-page ai-bi-full-page' : 'secondary-page'}>
-        {page === 'Distribution Setup' ? (canManageDistributionSetup ? <DistributionSetup /> : <section className="coming-panel"><h2>Access Restricted</h2><p>Only System Admin and Admin Department can access Distribution Setup.</p></section>) : page === 'Supply Chain Management' ? <SupplyChainManagement role={supplyChainRole} companyId={supplyChainCompanyId} concernId={supplyChainConcernId} canManageMasterData={canManageTeam} isSystemOwner={isFounder} /> : page === 'Daily Sales Report' ? <CentralDailySalesReport permissions={roleKey === 'admin' || roleKey === 'development_admin_preview' ? { create: true, edit: true, delete: true, approve: true, return: true, export: true, download: true } : (permissionMatrix[roleKey]?.['Daily Sales Report'] || {})} /> : page === 'Lifting Entry' ? <TradePromotion role={accountRole} accountName={accountName} designation={accountRole} /> : page === 'SKU & Stock' ? <><CentralSkuSync /><SKUStock /></> : page === 'Work Calendar' ? <WorkCalendar canManage={canManageCalendar} /> : page === 'Target & Achievement' ? <TargetAchievement canView={allowedPanels.includes('Target & Achievement')} permissions={roleKey === 'admin' ? {create:true,edit:true,delete:true,export:true,download:true} : (permissionMatrix[roleKey]?.['Target & Achievement'] || {})} /> : page === 'Self Monitoring Analysis' ? <SelfMonitoringAnalysis /> : page === 'AI Business Intelligence' ? <AIBusinessIntelligence entries={dashboardEntries} targets={centralDashboardTargets} skus={dashboardSkus} directory={dashboardDirectory} role={accountRole} accountName={accountName} /> : page === 'Notification Center' ? <NotificationCenter /> : page === 'Team Management' ? <TeamManagement canManage={canManageTeam} /> : page === 'Reports' ? <Reports /> : (page === 'Settings' || page === 'My Profile') ? <SettingsPage fontSize={fontSize} onFontSizeChange={setFontSize} theme={theme} onThemeChange={setTheme} customColor={customColor} onCustomColorChange={setCustomColor} canManageTeam={canManageTeam} isConcernAdmin={roleKey === 'concern_admin'} activeSection={page === 'My Profile' ? 'My Profile' : settingsSection} onSectionChange={setSettingsSection} onNavigateTeam={() => setPage('Team Management')} /> : <section className="coming-panel"><h2>{page}</h2><p>This section will be implemented in its development step.</p><button onClick={() => setPage('Dashboard')}>Back to Dashboard</button></section>}
+        {page === 'Primary Order' ? <PrimaryDemandEntry parties={[]} bankAccounts={[]} skus={[]} depotName={null} loading={false} onPaymentEvidenceSubmit={async () => { throw new Error('Primary payment service is not connected.'); }} onOrderSubmit={async () => { throw new Error('Primary order service is not connected.'); }} /> : page.startsWith('Primary ') ? <section className="coming-panel"><h2>{page}</h2><p>The standalone Primary module is being connected to its own secured data services. Distributor eligibility, company bank accounts, verified payment balance, Depot stock and order submission will appear here only after their server-side integrations are ready.</p></section> : page === 'Distribution Setup' ? (canManageDistributionSetup ? <DistributionSetup /> : <section className="coming-panel"><h2>Access Restricted</h2><p>Only System Admin and Admin Department can access Distribution Setup.</p></section>) : page === 'Daily Sales Report' ? <CentralDailySalesReport permissions={roleKey === 'admin' || roleKey === 'development_admin_preview' ? { create: true, edit: true, delete: true, approve: true, return: true, export: true, download: true } : (permissionMatrix[roleKey]?.['Daily Sales Report'] || {})} /> : page === 'Lifting Entry' ? <TradePromotion role={accountRole} accountName={accountName} designation={accountRole} /> : page === 'SKU & Stock' ? <><CentralSkuSync /><SKUStock /></> : page === 'Work Calendar' ? <WorkCalendar canManage={canManageCalendar} /> : page === 'Target & Achievement' ? <TargetAchievement canView={allowedPanels.includes('Target & Achievement')} permissions={roleKey === 'admin' ? {create:true,edit:true,delete:true,export:true,download:true} : (permissionMatrix[roleKey]?.['Target & Achievement'] || {})} /> : page === 'Self Monitoring Analysis' ? <SelfMonitoringAnalysis /> : page === 'AI Business Intelligence' ? <AIBusinessIntelligence entries={dashboardEntries} targets={centralDashboardTargets} skus={dashboardSkus} directory={dashboardDirectory} role={accountRole} accountName={accountName} /> : page === 'Notification Center' ? <NotificationCenter /> : page === 'IMS Backup & Recovery' ? <IMSBackupRecovery /> : page === 'IMS Dashboard' ? <IMSManagement /> : page === 'IMS Device Registration' ? <IMSDeviceRegistration /> : page === 'IMS Device Management' ? <IMSDeviceManagement view="management" /> : page === 'IMS Device Monitor' ? <IMSManagement view="monitor" /> : page === 'IMS Approval Monitor' ? <IMSDeviceManagement view="approvals" /> : page === 'IMS Voice Alert' ? <IMSObservability view="voice" /> : page === 'IMS Audit History' ? <IMSObservability view="audit" /> : page === 'IMS Device Alert Center' ? <IMSDeviceAlertCenter /> : page === 'IMS Device Security Review' ? <IMSDeviceSecurityReview /> : page === 'IMS Alert Escalation Policy' ? <IMSAlertEscalationPolicy /> : page === 'IMS Global Reminder Policy' ? <IMSGlobalReminderPolicy /> : page === 'IMS Reminder' ? <IMSReminderPolicy /> : page === 'Team Management' ? <TeamManagement canManage={canManageTeam} /> : page === 'Reports' ? <Reports /> : (page === 'Settings' || page === 'My Profile') ? <SettingsPage fontSize={fontSize} onFontSizeChange={setFontSize} theme={theme} onThemeChange={setTheme} customColor={customColor} onCustomColorChange={setCustomColor} canManageTeam={canManageTeam} isConcernAdmin={roleKey === 'concern_admin'} activeSection={page === 'My Profile' ? 'My Profile' : settingsSection} onSectionChange={setSettingsSection} onNavigateTeam={() => setPage('Team Management')} /> : <section className="coming-panel"><h2>{page}</h2><p>This section will be implemented in its development step.</p><button onClick={() => setPage('Dashboard')}>Back to Dashboard</button></section>}
       </main>}
       {showExitConfirm && <div className="sms-exit-overlay" role="dialog" aria-modal="true" aria-labelledby="sms-exit-title"><section className="sms-exit-dialog"><h2 id="sms-exit-title">Exit Self Monitoring System?</h2><p>Do you want to leave the app now?</p><div><button type="button" onClick={() => setShowExitConfirm(false)}>Cancel</button><button type="button" className="confirm-exit" onClick={confirmExit}>Exit App</button></div></section></div>}
       {exitNotice && <div className="sms-exit-notice" role="status">The browser may block automatic closing. You can now close this app tab/window.</div>}

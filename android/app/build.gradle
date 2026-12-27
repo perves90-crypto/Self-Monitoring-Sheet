@@ -1,0 +1,63 @@
+plugins {
+    id "com.android.application"
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+}
+
+def imsSigningPath = System.getenv("IMS_ANDROID_KEYSTORE_PATH")
+def ciVersionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "2").toInteger()
+
+android {
+    namespace "com.tkfood.selfmonitoring"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.tkfood.selfmonitoring"
+        minSdk 23
+        targetSdk 35
+        // CI run numbers monotonically increase, so every distributed APK is an update.
+        versionCode ciVersionCode
+        versionName "0.2." + ciVersionCode
+    }
+
+    if (imsSigningPath) {
+        signingConfigs {
+            imsPersistent {
+                storeFile file(imsSigningPath)
+                storePassword System.getenv("IMS_ANDROID_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("IMS_ANDROID_KEY_ALIAS")
+                keyPassword System.getenv("IMS_ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
+
+    sourceSets {
+        main {
+            assets.srcDirs = ["src/main/assets"]
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix ".debug"
+            versionNameSuffix "-debug"
+            if (imsSigningPath) {
+                signingConfig signingConfigs.imsPersistent
+            }
+        }
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+            if (imsSigningPath) {
+                signingConfig signingConfigs.imsPersistent
+            }
+        }
+    }
+}

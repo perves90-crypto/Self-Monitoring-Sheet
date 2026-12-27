@@ -1,0 +1,58 @@
+-- NON-EXECUTABLE FIXTURE / RUNNER BLUEPRINT — DO NOT EXECUTE
+-- This file is a checklist, not SQL. No DDL, DML, functions, grants or policies.
+-- Full design: docs/PRIMARY-FINANCE-SYNTHETIC-SCHEMA-FIXTURE-AND-RUNNER-BLUEPRINT.md
+--
+-- SAFETY BOUNDARY:
+-- * Local disposable PostgreSQL only; no Supabase/Production/staging connection.
+-- * No real company, Distributor, user, payment or customer data.
+-- * Never place fixture files under supabase/migrations.
+--
+-- Proposed fixture sequence:
+-- 00: test-only extensions (only if approved and required)
+-- 01: synthetic Company / Concern / Distributor / Location master
+-- 02: Finance logical relations from revised schema blueprint
+-- 03: composite UNIQUE keys, FKs, CHECK constraints and child indexes
+-- 04: test-only atomicity/locking routines
+-- 05: deterministic synthetic seed
+--
+-- Required logical entities:
+-- source_batches; source_records; candidate_batches; candidate_batch_events;
+-- distributor_mapping_snapshots; candidate_distributor_rows;
+-- payment_evidence; payment_evidence_events; payment_allocations;
+-- reconciliation_runs; reconciliation_exceptions;
+-- reconciliation_exception_events; finance_approval_reviews;
+-- finance_approval_events; finance_approval_idempotency.
+--
+-- Required assertions:
+-- * composite tenant FK isolation
+-- * exact source -> candidate -> reconciliation -> approval lineage
+-- * candidate -> mapping snapshot Distributor/revision identity
+-- * all FK child indexes in declared column order
+-- * RESTRICT/NO ACTION evidence delete behavior; no cascades
+-- * append-only source/payment/exception/approval event history
+-- * allocation sum <= verified payment; no Advance double count
+-- * request idempotency and competing approval serialization
+-- * concurrency race tests with independent sessions/barriers
+--
+-- Runner stages:
+-- environment guard -> isolated container -> readiness -> version capture
+-- -> fixture -> synthetic seed -> catalog tests -> integrity tests
+-- -> lifecycle/payment/approval tests -> concurrency -> evidence report
+-- -> guaranteed container/volume cleanup.
+--
+-- Refuse execution if target is not loopback/disposable, remote/Supabase
+-- markers exist, policy bounds are missing, or cleanup cannot be guaranteed.
+--
+-- Proposed commands only; package scripts have NOT been added:
+-- pnpm primary-finance:test:preflight
+-- pnpm primary-finance:test:up
+-- pnpm primary-finance:test:fixture
+-- pnpm primary-finance:test:run
+-- pnpm primary-finance:test:report
+-- pnpm primary-finance:test:down
+-- pnpm primary-finance:test:all
+--
+-- Do not add dependencies, package scripts, Docker/CI workflows, executable
+-- fixture SQL or production migrations without separate implementation review.
+--
+-- Current status: design only. No instance, schema, runner, tests, or deployment.
