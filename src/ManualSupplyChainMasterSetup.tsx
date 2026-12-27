@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import type { FormEvent } from 'react';
 import { Building2, Factory, MapPin, Download, Trash2, Save, AlertCircle } from 'lucide-react';
 import './manual-master-setup.css';
 type MasterKind = 'db_point' | 'depot' | 'factory';
@@ -22,7 +23,7 @@ export default function ManualSupplyChainMasterSetup(){
  const counts=useMemo(()=>({db_point:drafts.filter(x=>x.kind==='db_point').length,depot:drafts.filter(x=>x.kind==='depot').length,factory:drafts.filter(x=>x.kind==='factory').length}),[drafts]);
  const persist=(next:Draft[])=>{setDrafts(next);try{window.localStorage.setItem(STORAGE_KEY,JSON.stringify(next));setStorageError('');}catch{setStorageError('Could not save to this browser. Download the JSON backup before closing the page.');}};
  const chooseKind=(next:MasterKind)=>{setKind(next);setValues(emptyValues(next));setNotice('');};
- const saveDraft=(event:React.FormEvent<HTMLFormElement>)=>{event.preventDefault();const duplicate=drafts.some(x=>x.kind===kind&&x.values.code?.trim().toLowerCase()===values.code?.trim().toLowerCase());if(duplicate){setNotice('This type already has a draft with the same code. Check the Draft Register below.');return;}const id=typeof crypto!=='undefined'&&typeof crypto.randomUUID==='function'?crypto.randomUUID():String(Date.now());persist([{id,kind,values:{...values},savedAt:new Date().toISOString()},...drafts]);setValues(emptyValues(kind));setNotice(CONFIG[kind].title+' information saved as a local draft.');};
+ const saveDraft=(event:FormEvent<HTMLFormElement>)=>{event.preventDefault();const duplicate=drafts.some(x=>x.kind===kind&&x.values.code?.trim().toLowerCase()===values.code?.trim().toLowerCase());if(duplicate){setNotice('This type already has a draft with the same code. Check the Draft Register below.');return;}const id=typeof crypto!=='undefined'&&typeof crypto.randomUUID==='function'?crypto.randomUUID():String(Date.now());persist([{id,kind,values:{...values},savedAt:new Date().toISOString()},...drafts]);setValues(emptyValues(kind));setNotice(CONFIG[kind].title+' information saved as a local draft.');};
  const removeDraft=(id:string)=>persist(drafts.filter(x=>x.id!==id));
  const exportDrafts=()=>{const payload={format:'self-monitoring-system-manual-master-drafts-v1',exported_at:new Date().toISOString(),records:drafts};const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const anchor=document.createElement('a');anchor.href=url;anchor.download='Self_Monitoring_System_Master_Setup_Drafts.json';anchor.click();URL.revokeObjectURL(url);};
  return <section className="manual-master-setup">
