@@ -43,14 +43,17 @@ function isIsoDate(value: string): boolean {
 }
 
 function getNetUsage(events: ZeroStockUsageEvent[]): { valid: boolean; usedMilli: number } {
-  let usedMilli = 0;
+  let consumedMilli = 0;
+  let releasedMilli = 0;
   for (const event of events) {
     const quantity = toMilliQuantity(event.quantity);
     if (quantity === null) return { valid: false, usedMilli: 0 };
-    usedMilli += event.kind === 'order_consumed' ? quantity : -quantity;
-    if (usedMilli < 0 || !Number.isSafeInteger(usedMilli)) return { valid: false, usedMilli: 0 };
+    if (event.kind === 'order_consumed') consumedMilli += quantity;
+    else releasedMilli += quantity;
+    if (!Number.isSafeInteger(consumedMilli) || !Number.isSafeInteger(releasedMilli)) return { valid: false, usedMilli: 0 };
   }
-  return { valid: true, usedMilli };
+  if (releasedMilli > consumedMilli) return { valid: false, usedMilli: 0 };
+  return { valid: true, usedMilli: consumedMilli - releasedMilli };
 }
 
 /**
@@ -135,6 +138,7 @@ export function evaluatePrimaryDoCancellation(input: {
   cancellationReason: string;
   cancellationQuantity: number;
   remainingUndispatchedQuantity: number;
+  permissionConsumedQuantityRemaining: number;
 }): PrimaryDoCancellationDecision {
   const deny = (reason: string): PrimaryDoCancellationDecision => ({
     allowed: false,
@@ -152,13 +156,16 @@ export function evaluatePrimaryDoCancellation(input: {
 
   const cancelMilli = toMilliQuantity(input.cancellationQuantity);
   const remainingMilli = toMilliQuantity(input.remainingUndispatchedQuantity);
-  if (cancelMilli === null || remainingMilli === null || cancelMilli > remainingMilli) {
+  const permissionRemainingMilli = input.permissionConsumedQuantityRemaining === 0
+    ? 0
+    : toMilliQuantity(input.permissionConsumedQuantityRemaining);
+  if (cancelMilli === null || remainingMilli === null || permissionRemainingMilli === null || cancelMilli > remainingMilli) {
     return deny('cancellation_quantity_invalid');
   }
 
   return {
     allowed: true,
     reason: null,
-    permissionQuantityToRelease: fromMilliQuantity(cancelMilli),
+    permissionQuantityToRelease: fromMilliQuantity(Math.min(cancelMilli, permissionRemainingMilli)),
   };
 }
