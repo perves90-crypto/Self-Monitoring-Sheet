@@ -2,7 +2,7 @@
 
 Date: 2026-12-27
 Branch: `feature/ims-reminder-voice-alert`
-Status: IMPLEMENTATION CONTRACT ONLY — no deployed Edge Function, migration, production data access, or production change is authorized.
+Status: IMPLEMENTATION CONTRACT + FRONTEND RESPONSE SHAPE — no deployed Edge Function, migration, production data access, or production change is authorized.
 
 ## 1. Objective
 
@@ -90,7 +90,7 @@ Consequently, this contract does not authorize implementing or enabling the endp
 ## 7. Release gate
 
 Do not wire the live service, create permissions/memberships, modify shared provisioning, apply migrations, or deploy until:
-- the owner selects and approves the organization-to-tenant mapping model;
+- Model B organization mapping is selected: Company → Concern → Zone → Division → Region → Area → DB Point → SO. Its live schema ownership links and migration state must still be verified and completed;
 - a read-only live preflight confirms exact migration state and source schema;
 - Distributor provisioning/membership remediation is separately approved and reviewed;
 - operational role aliases and scope cardinality are verified;
@@ -99,3 +99,14 @@ Do not wire the live service, create permissions/memberships, modify shared prov
 - the endpoint has reviewed authorization tests and RLS/Edge Function security tests.
 
 Until then, keep the UI in explicit disconnected/empty-state mode. Never substitute mock or hardcoded production-looking records.
+
+
+## 8. Frontend response contract added (2026-12-27)
+
+The branch now contains:
+- `src/domain/primaryDemandReadContract.ts`: typed response envelopes for hierarchy, parties, bank accounts and catalog; explicit readiness states; timestamp checks; and a guard that rejects data attached to unavailable sections or missing data on ready sections.
+- `src/domain/primaryDemandReadContract.test.ts`: unit tests for valid envelopes, missing readiness metadata, misleading unavailable payloads, malformed catalog data, and safe display of verified numeric values.
+
+This is a response-shape validator only. It does not call Supabase, authorize a user, prove tenant/scope membership, or make any live source authoritative. The React page remains disconnected until the approved server-side read endpoint and its authorization tests exist. Null or unavailable values must remain unavailable, not be converted to numeric zero.
+
+The previously selected Model B mapping is no longer an unresolved owner choice. The remaining blocker is implementation and verification of the Company/Concern ownership links, exact active assignments, Distributor identity/location/depot mapping, and the other source gates listed above.
