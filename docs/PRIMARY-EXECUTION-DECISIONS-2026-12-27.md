@@ -4,7 +4,7 @@ Date: 2026-12-27
 
 ## Approved SO scope — Option A
 
-One SO may have exactly one active assigned DB Point scope. SO order entry, Distributor-facing Primary Demand actions and reports must be constrained to that DB Point. A missing, inactive, duplicate or multiple active DB Point assignment fails closed. The server derives the authenticated user and assignment; client-supplied DB Point identifiers are not authority.
+One SO may have exactly one active SO org-unit assignment. The live hierarchy represents this as an `so` org unit whose trusted parent is its `db_point`; the server resolves that parent from `org_units`. SO order entry, Distributor-facing Primary Demand actions and reports must be constrained to that parent DB Point. A missing, inactive, duplicate or multiple active SO assignment, or a parent that is not a DB Point, fails closed. The server derives the authenticated user and assignment; client-supplied DB Point identifiers are not authority. Live read-only preflight found 418 active SO users, each with one active SO assignment whose parent unit type is `db_point`.
 
 This is an application/domain contract. A database constraint or assignment cleanup must not be applied until live assignment data is audited and the affected users are reconciled.
 
